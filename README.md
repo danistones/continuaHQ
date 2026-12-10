@@ -1,1 +1,80 @@
-# continuaHQ
+# Continua
+
+The intelligence layer for allied health admissions.
+
+Continua is an institutional platform for selective allied-health admissions. Published requirements, a confirmed student record, and staff review share one policy version. Preparation finishes before a person decides.
+
+## Problem
+
+- Requirements, rubrics, and deadlines are scattered across catalogs, PDFs, portals, and email, and differ by college, pathway, and cycle.
+- Students cannot tell met, missing, and unverified prerequisites apart.
+- Counselors and admissions staff repeat transcript, equivalency, and document review by hand.
+- Applications have no shared path from completeness to a decision.
+- Programs lack demand, readiness, capacity, and outcome figures with a definition and a source.
+
+## Platform
+
+| Domain | Capabilities |
+|---|---|
+| Institutional intelligence | Pathway maps, sourced policy ingestion, source review distinct from certification, published statistics only |
+| Student intelligence | Transcript extraction with confirmation, prerequisite and GPA checks, advisory points, cycle roadmap |
+| Counseling | Consented profiles, plans, caseload signals, counselor-edited briefs |
+| Admissions | Pre-review, document checks, equivalency proposals, rubric scoring, exception queue on an immutable submission |
+| Communications | Cited program assistance, inboxes, in-app messaging, information-session attendance |
+| Analytics | Demand, seats, completion and licensure, review throughput, labeled by data origin |
+
+## Architecture
+
+- Convex is the backend for data, files, functions, workflows, and webhooks.
+- Axon by Ingot UI is the design system.
+- Agents share one runtime, tool registry, and proposal queue.
+- Deterministic engines own eligibility, GPA, points, and document names.
+- Campus rules are versioned configuration.
+- Authorization, audit, and provider cost run once on the server.
+
+| Standing | Technologies |
+|---|---|
+| Approved | Convex. Axon by Ingot UI (license purchased). |
+| Under evaluation | Next.js and Vercel; Clerk, Better Auth, or WorkOS; Resend; Reducto; Context.dev; AI SDK with Anthropic. |
+
+External email, extraction, and web retrieval wait on vendor approval. In-app messages are canonical. Official transcripts and SMS are outside the first demonstration.
+
+## Market
+
+Customers are educational institutions. Users are students, counselors, admissions teams, program directors, and administrators.
+
+Initial market: California community college nursing. Reference pilot: LBCC ADN, reported interest, no signed partnership. Next: vocational nursing, LVN-to-RN, concurrent enrollment, then dental hygiene and other allied health.
+
+## Engineering principles
+
+- Build in dependency order on one engine, authorization layer, and cost ledger.
+- Treat agents as scoped capabilities on shared infrastructure.
+- Validate with strict types at boundaries.
+- Keep source wording and submitted applications immutable and attributable.
+- Leave missing evidence unresolved.
+- Agents prepare. Staff certify policy, approve equivalencies and replies, and decide admission.
+
+## Project status
+
+Pre-implementation. This repository contains this README only. Immediate milestone: the design system and institution-first marketing site, then application code. Target pilot demonstration: January 6, 2027, synthetic LBCC ADN, not a production launch. Founder: Dani Stones.
+
+[continua.sh](https://continua.sh/) is a separate Continua HQ catalog, not these workspaces.
+
+## Documentation
+
+Canonical planning documents. Not in this repository yet.
+
+| Document | Responsibility |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Engineering rules |
+| [docs/FOUNDER_DECISIONS.md](docs/FOUNDER_DECISIONS.md) | Owner decisions |
+| [docs/SPEC.md](docs/SPEC.md) | Product behavior and domain model |
+| [docs/FEATURES.md](docs/FEATURES.md) | Feature inventory and scope |
+| [docs/AGENT_REGISTRY.md](docs/AGENT_REGISTRY.md) | Agents, tools, and metering |
+| [docs/TECH_STACK.md](docs/TECH_STACK.md) | Technology research |
+| [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Prior visual proposal, not Axon |
+| [docs/PROGRAM_RESTRICTIONS.md](docs/PROGRAM_RESTRICTIONS.md) | Versioned campus rules |
+| [docs/BUILD_SEQUENCE.md](docs/BUILD_SEQUENCE.md) | Implementation order |
+| [docs/PILOT_ROADMAP.md](docs/PILOT_ROADMAP.md) | Demonstration and real-data gate |
+| [docs/COMPETITORS.md](docs/COMPETITORS.md) | Competitor research |
+| [docs/BUSINESS_OPPORTUNITIES.md](docs/BUSINESS_OPPORTUNITIES.md) | Commercial research |
