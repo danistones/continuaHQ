@@ -28,7 +28,12 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "owner.usage", label: "Read usage and cost", area: "owner" },
 ];
 
-export const STUDENT_PERMISSIONS = ["account.readOwn", "account.manageOwn"];
+export const STUDENT_PERMISSIONS = [
+  "account.readOwn",
+  "account.manageOwn",
+  "messages.read",
+  "messages.write",
+];
 
 export const STAFF_PERMISSIONS = PERMISSIONS.filter(
   (permission) => !permission.key.startsWith("owner."),

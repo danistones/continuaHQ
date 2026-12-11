@@ -57,7 +57,7 @@ export const MODULE_CONTRACTS = [
   },
   {
     id: "messenger",
-    features: ["ST-004", "AS-001"],
+    features: ["ST-004", "AS-001", "AD-004", "CO-006"],
     permission: "messages.read",
     states: ["loading", "empty", "success", "error", "incomplete", "permission-denied"],
   },

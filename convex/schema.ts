@@ -74,4 +74,56 @@ export default defineSchema({
     target: v.string(),
     createdAt: v.number(),
   }).index("by_actor", ["actorUserId"]),
+
+  programTracks: defineTable({
+    institutionId: v.id("institutions"),
+    key: v.string(),
+    label: v.string(),
+  })
+    .index("by_institution", ["institutionId"])
+    .index("by_institution_key", ["institutionId", "key"]),
+
+  programInboxes: defineTable({
+    institutionId: v.id("institutions"),
+    emailAliasesEnabled: v.boolean(),
+    createdAt: v.number(),
+  }).index("by_institution", ["institutionId"]),
+
+  messageThreads: defineTable({
+    inboxId: v.id("programInboxes"),
+    institutionId: v.id("institutions"),
+    studentUserId: v.id("users"),
+    trackKey: v.string(),
+    subject: v.string(),
+    queue: v.union(v.literal("program"), v.literal("counselor"), v.literal("admissions")),
+    status: v.union(v.literal("open"), v.literal("referred"), v.literal("waiting")),
+    referralTag: v.optional(v.string()),
+    referralNote: v.optional(v.string()),
+    referredBy: v.optional(v.id("users")),
+    explicitShare: v.optional(v.boolean()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_inbox", ["inboxId"])
+    .index("by_student", ["studentUserId"])
+    .index("by_institution", ["institutionId"]),
+
+  programMessages: defineTable({
+    threadId: v.id("messageThreads"),
+    institutionId: v.id("institutions"),
+    trackKey: v.string(),
+    authorUserId: v.optional(v.id("users")),
+    authorKind: v.union(
+      v.literal("student"),
+      v.literal("staff"),
+      v.literal("counselor"),
+      v.literal("agent"),
+    ),
+    authorName: v.string(),
+    body: v.string(),
+    status: v.union(v.literal("sent"), v.literal("pending_approval"), v.literal("rejected")),
+    createdAt: v.number(),
+    approvedBy: v.optional(v.id("users")),
+    approvedAt: v.optional(v.number()),
+  }).index("by_thread", ["threadId"]),
 });
