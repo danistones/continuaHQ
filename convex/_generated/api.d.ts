@@ -19,6 +19,8 @@ import type * as lib_catalog from "../lib/catalog.js";
 import type * as lib_effects from "../lib/effects.js";
 import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_roles from "../lib/roles.js";
+import type * as lib_transcriptMatch from "../lib/transcriptMatch.js";
+import type * as transcripts from "../transcripts.js";
 import type * as users from "../users.js";
 
 import type {
@@ -39,6 +41,8 @@ declare const fullApi: ApiFromModules<{
   "lib/effects": typeof lib_effects;
   "lib/permissions": typeof lib_permissions;
   "lib/roles": typeof lib_roles;
+  "lib/transcriptMatch": typeof lib_transcriptMatch;
+  transcripts: typeof transcripts;
   users: typeof users;
 }>;
 

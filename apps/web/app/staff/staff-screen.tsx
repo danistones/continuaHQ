@@ -38,6 +38,9 @@ export function StaffScreen() {
   return (
     <StatusPanel state="success" title="Staff access is available">
       Signed in as {ROLE_LABELS[staff.roleKey as RoleKey]}. Staff roles currently include every staff permission.
+      <a className="mt-3 block font-medium text-fu-accent" href="/staff/transcripts">
+        Open transcript intake
+      </a>
     </StatusPanel>
   );
 }

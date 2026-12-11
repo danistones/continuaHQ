@@ -83,6 +83,8 @@ Copy `.env.example` when configuring a deployment. `NEXT_PUBLIC_CONVEX_URL` must
 
 The first staff invitation is created from the Convex CLI with the internal function `bootstrap.firstInvitation`, because invitation email is not sent.
 
+Transcript intake uses simulated inbound messages and synthetic students. Staff review the queue at `/staff/transcripts`. Students track their own deliveries at `/transcripts`. No mailbox is configured, and notices stay in the app.
+
 ## Project status
 
 The institution-first marketing site and the Convex authentication foundation are in this work. Later feature modules are not built yet. Target pilot demonstration: January 6, 2027, synthetic LBCC ADN, not a production launch. Founder: Dani Stones.

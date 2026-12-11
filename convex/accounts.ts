@@ -106,6 +106,23 @@ export const completeStudentSignup = mutation({
       });
     }
 
+    const profile = await ctx.db
+      .query("studentProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .unique();
+    if (!profile) {
+      await ctx.db.insert("studentProfiles", {
+        userId,
+        legalName: displayName,
+        email,
+        studentIdentifier: "",
+        institutionSlug: "harbor-college",
+        synthetic: true,
+      });
+    } else {
+      await ctx.db.patch("studentProfiles", profile._id, { legalName: displayName, email });
+    }
+
     await recordAudit(ctx, "account.studentCompleted", userId, userId);
     return { status: "active" as const };
   },

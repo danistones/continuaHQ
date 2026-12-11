@@ -63,7 +63,7 @@ export const MODULE_CONTRACTS = [
   },
   {
     id: "transcript-intake",
-    features: ["ST-008", "AS-010", "SR-008"],
+    features: ["ST-008", "AS-010", "SR-008", "SR-007"],
     permission: "transcripts.review",
     states: ["loading", "empty", "success", "error", "incomplete", "permission-denied"],
   },

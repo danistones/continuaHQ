@@ -24,11 +24,12 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "messages.write", label: "Write program messages", area: "messages" },
   { key: "caseload.read", label: "Read consented caseload", area: "caseload" },
   { key: "transcripts.review", label: "Review transcripts", area: "transcripts" },
+  { key: "transcripts.readOwn", label: "Read own transcript deliveries", area: "transcripts" },
   { key: "owner.dashboard", label: "Open the owner dashboard", area: "owner" },
   { key: "owner.usage", label: "Read usage and cost", area: "owner" },
 ];
 
-export const STUDENT_PERMISSIONS = ["account.readOwn", "account.manageOwn"];
+export const STUDENT_PERMISSIONS = ["account.readOwn", "account.manageOwn", "transcripts.readOwn"];
 
 export const STAFF_PERMISSIONS = PERMISSIONS.filter(
   (permission) => !permission.key.startsWith("owner."),

@@ -9,12 +9,24 @@ export function AccountLinks() {
   const staff = account.permissions.includes("staff.access");
   const owner = account.permissions.includes("owner.dashboard");
   const invites = account.permissions.includes("invitations.manage");
-  if (!staff && !owner && !invites) return null;
+  const review = account.permissions.includes("transcripts.review");
+  const own = account.roleKey === "student";
+  if (!staff && !owner && !invites && !own) return null;
   return (
     <p className="mt-4 flex flex-col gap-2 text-sm">
+      {own ? (
+        <a className="font-medium text-fu-accent" href="/transcripts">
+          Transcript deliveries
+        </a>
+      ) : null}
       {staff ? (
         <a className="font-medium text-fu-accent" href="/staff">
           Staff area
+        </a>
+      ) : null}
+      {review ? (
+        <a className="font-medium text-fu-accent" href="/staff/transcripts">
+          Transcript intake
         </a>
       ) : null}
       {invites ? (
