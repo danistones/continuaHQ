@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { appUrl } from "@/lib/app-url";
 import { HeroDemo } from "@/components/landing/hero-demo";
 import { PilotForm } from "@/components/landing/pilot-form";
 import { PolicyApproval } from "@/components/landing/policy-approval";
@@ -73,6 +74,12 @@ export default function Page() {
               >
                 Explore the platform
               </a>
+              <a
+                href={appUrl("/sign-up")}
+                className="inline-flex h-12 w-full items-center justify-center rounded-full bg-white px-6 text-sm font-medium text-fu-ink ring-1 ring-black/10 sm:w-auto"
+              >
+                Create a student account
+              </a>
             </div>
           </div>
           <div className="mx-auto w-full max-w-6xl px-5 pb-20 sm:px-8 sm:pb-28">
@@ -85,7 +92,7 @@ export default function Page() {
             {JOBS.map((job) => (
               <a key={job.href} href={job.href} className="group bg-white px-6 py-8 sm:px-7 sm:py-10">
                 <p className="text-xs font-medium text-fu-accent">
-                  {job.index} · {job.who}
+                  {job.index} {job.who}
                 </p>
                 <p className="mt-4 text-xl font-medium tracking-tight text-fu-ink group-hover:text-fu-accent">{job.title}</p>
                 <p className="mt-3 text-sm leading-6 text-fu-body">{job.body}</p>
@@ -182,7 +189,7 @@ export default function Page() {
         <section id="walkthrough" className="scroll-mt-20 bg-white">
           <div className="mx-auto grid w-full max-w-6xl items-start gap-12 px-5 py-24 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20">
             <div>
-              <p className="text-sm font-medium text-fu-accent">09 · Walkthrough</p>
+              <p className="text-sm font-medium text-fu-accent">09 Walkthrough</p>
               <h2 className="mt-4 text-4xl font-medium tracking-[-0.03em] text-fu-ink sm:text-5xl sm:leading-[1.1]">
                 Walk through it on your own prerequisite questions.
               </h2>
@@ -233,7 +240,7 @@ function Chapter({
       <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-5 py-24 sm:px-8 lg:grid-cols-2 lg:gap-20">
         <div className={flip ? "min-w-0 lg:order-2" : "min-w-0"}>
           <p className="font-fu-mono text-sm text-fu-accent">
-            {index} · {eyebrow}
+            {index} {eyebrow}
           </p>
           <h2 className="mt-4 text-4xl font-medium tracking-[-0.03em] text-fu-ink sm:text-5xl sm:leading-[1.1]">{title}</h2>
           <p className="mt-5 text-lg leading-8 text-fu-body">{body}</p>
@@ -266,7 +273,7 @@ function Wide({
       <div className="mx-auto w-full max-w-6xl px-5 py-24 sm:px-8">
         <div className="max-w-2xl">
           <p className="font-fu-mono text-sm text-fu-accent">
-            {index} · {eyebrow}
+            {index} {eyebrow}
           </p>
           <h2 className="mt-4 text-4xl font-medium tracking-[-0.03em] text-fu-ink sm:text-5xl sm:leading-[1.1]">{title}</h2>
           <p className="mt-5 text-lg leading-8 text-fu-body">{body}</p>

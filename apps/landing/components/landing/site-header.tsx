@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/ingot/icons";
 import { NAV } from "@/lib/nav";
+import { appUrl } from "@/lib/app-url";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
@@ -59,6 +60,18 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
+          <a
+            href={appUrl("/sign-in")}
+            className="hidden h-10 items-center justify-center rounded-full px-3 text-sm font-medium text-fu-ink sm:inline-flex"
+          >
+            Sign in
+          </a>
+          <a
+            href={appUrl("/sign-up")}
+            className="hidden h-10 items-center justify-center rounded-full px-3 text-sm font-medium text-fu-ink md:inline-flex"
+          >
+            Student sign-up
+          </a>
           <a
             href="#walkthrough"
             className="inline-flex h-10 items-center justify-center rounded-full bg-fu-accent px-4 text-sm font-medium text-white shadow-fu-button"
@@ -116,6 +129,20 @@ export function SiteHeader() {
                 {item.label}
               </a>
             ))}
+            <a
+              href={appUrl("/sign-up")}
+              className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-fu-md border border-fu-line-strong px-4 text-sm font-medium text-fu-ink"
+              onClick={() => setOpen(false)}
+            >
+              Student sign-up
+            </a>
+            <a
+              href={appUrl("/sign-in")}
+              className="inline-flex h-11 w-full items-center justify-center rounded-fu-md px-4 text-sm font-medium text-fu-ink"
+              onClick={() => setOpen(false)}
+            >
+              Sign in
+            </a>
             <a
               href="#walkthrough"
               className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-fu-md bg-fu-accent px-4 text-sm font-medium text-fu-accent-ink"

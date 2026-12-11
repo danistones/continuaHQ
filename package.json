@@ -1,13 +1,43 @@
 {
   "name": "continua",
   "private": true,
-  "description": "Continua repository. The public landing page lives in apps/landing.",
+  "description": "Continua repository. The public landing page lives in apps/landing. The product app lives in apps/web.",
   "scripts": {
     "dev": "npm run dev --prefix apps/landing",
+    "dev:web": "npm run dev --prefix apps/web",
     "build": "npm run build --prefix apps/landing",
+    "build:web": "npm run build --prefix apps/web",
     "start": "npm run start --prefix apps/landing",
     "lint": "npm run lint --prefix apps/landing",
-    "typecheck": "npm run typecheck --prefix apps/landing",
-    "test": "npm test --prefix apps/landing"
+    "typecheck": "npm run typecheck --prefix apps/landing && npm run typecheck --prefix apps/web && tsc --noEmit -p convex/tsconfig.json",
+    "test": "npm test --prefix apps/landing && vitest run",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build",
+    "convex:dev": "convex dev"
+  },
+  "dependencies": {
+    "@convex-dev/auth": "^2.1.0",
+    "convex": "^1.51.2",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@storybook/addon-a11y": "^11.0.4",
+    "@storybook/nextjs-vite": "^11.0.4",
+    "@tailwindcss/postcss": "^4.3.3",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.19.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "convex-test": "^0.0.76",
+    "eslint": "^9.39.1",
+    "eslint-config-next": "^16.5.1",
+    "storybook": "^11.0.4",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.12",
+    "vitest": "^5.1.2"
   }
 }
