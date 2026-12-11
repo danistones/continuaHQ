@@ -1,0 +1,48 @@
+/* axon shell theme, measured from the axon templates (Ingot UI). */
+.ig-app {
+  --ig-font: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --ig-pos: #2db475;
+  --ig-pos-soft: #e3f6ec;
+  --ig-pos-ink: #1d7a4f;
+  --ig-neg: #e5484d;
+  --ig-neg-soft: #fde4e4;
+  --ig-neg-ink: #c42b2b;
+  --ig-warn-soft: #fff0e3;
+  --ig-warn-ink: #b4520a;
+  --ig-info-soft: #e8f0fe;
+  --ig-info-ink: #2f5bea;
+  --ig-ink: #15171c;
+  --ig-body: #2b2b2b;
+  --ig-muted: #6b6b6b;
+  --ig-faint: #a3a3a3;
+  --ig-surface: #ffffff;
+  --ig-main: #ffffff;
+  --ig-line: #ebebeb;
+  --ig-line-soft: #f1f1f1;
+  --ig-hover: #f3f3f3;
+  --ig-chip: #f3f3f3;
+  --ig-thead: #fafafa;
+  --ig-row-hover: #fbfbfb;
+  --ig-switch-off: #d9d9de;
+  --ig-badge-bg: #eff8ff;
+  --ig-badge-ink: #1570c2;
+  --ig-label: #8a8a8a;
+  --ig-canvas: #ffffff;
+  --ig-sidebar: #f5f5f5;
+  --ig-accent: #1b8ce8;
+  --ig-nav-ink: #6b6b6b;
+  --ig-nav-icon: #8a8a8a;
+  --ig-nav-active-bg: #ffffff;
+  --ig-nav-active-ink: #000000;
+  --ig-nav-active-icon: #1b8ce8;
+  --ig-nav-active-shadow: 0 1.4px 1px rgba(0,0,0,.06), 0 0 1px rgba(0,0,0,.25);
+  --ig-nav-radius: 6px;
+  --ig-card: #ffffff;
+  --ig-card-radius: 10px;
+  --ig-card-shadow: inset 0 0 0 1px #ececec;
+  --ig-primary-bg: linear-gradient(0deg, #1b8ce8 34.7%, #4eb0ff 93.7%);
+  --ig-primary-shadow: 0 8px 9px rgba(0,0,0,.12), inset .6px .6px 0 rgba(255,255,255,.25);
+  --ig-primary-radius: 10px;
+  --ig-title-size: 18px;
+  --ig-title-weight: 500;
+}

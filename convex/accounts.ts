@@ -149,7 +149,8 @@ export const ownerHome = query({
   ),
   handler: async (ctx) => {
     const check = await requirePermission(ctx, "owner.dashboard");
-    if (check.ok) return { status: "ready" as const };
+    if (check.ok && check.roleKey === "founder") return { status: "ready" as const };
+    if (check.ok) return { status: "permission-denied" as const };
     if (check.reason === "unauthenticated") return { status: "unauthenticated" as const };
     if (check.reason === "incomplete") return { status: "incomplete" as const };
     return { status: "permission-denied" as const };
