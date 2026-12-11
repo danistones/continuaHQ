@@ -15,7 +15,7 @@ export const MODULE_CONTRACTS = [
   },
   {
     id: "profile",
-    features: ["ST-010", "ST-009", "PD-003"],
+    features: ["ST-010", "ST-009", "PD-003", "ST-006", "RD-001", "RD-007", "IO-004"],
     permission: "account.readOwn",
     states: ["loading", "empty", "success", "error", "incomplete", "permission-denied"],
   },
