@@ -4,7 +4,7 @@ const PUBLIC_PATHS = ["/sign-in", "/sign-up", "/invite", "/staff-sign-in"];
 
 export default convexAuthNextjsProxy(async (request, { isAuthenticated }) => {
   const path = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.includes(path) || path === "/";
+  const isPublic = PUBLIC_PATHS.includes(path) || path === "/" || path.startsWith("/programs/");
   const authed = await isAuthenticated();
   if (!isPublic && !authed) {
     return nextjsProxyRedirect(request, "/sign-in");

@@ -17,6 +17,11 @@ export function AccountLinks() {
           Staff area
         </a>
       ) : null}
+      {account.permissions.includes("policies.certify") ? (
+        <a className="font-medium text-fu-accent" href="/staff/certification">
+          Program certification
+        </a>
+      ) : null}
       {invites ? (
         <a className="font-medium text-fu-accent" href="/invitations">
           Staff invitations

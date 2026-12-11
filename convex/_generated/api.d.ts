@@ -12,6 +12,8 @@ import type * as accounts from "../accounts.js";
 import type * as auth from "../auth.js";
 import type * as bootstrap from "../bootstrap.js";
 import type * as catalog from "../catalog.js";
+import type * as certification from "../certification.js";
+import type * as lib_certification from "../lib/certification.js";
 import type * as contracts from "../contracts.js";
 import type * as invitations from "../invitations.js";
 import type * as lib_access from "../lib/access.js";
@@ -32,6 +34,8 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   bootstrap: typeof bootstrap;
   catalog: typeof catalog;
+  certification: typeof certification;
+  "lib/certification": typeof lib_certification;
   contracts: typeof contracts;
   invitations: typeof invitations;
   "lib/access": typeof lib_access;
