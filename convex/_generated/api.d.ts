@@ -18,7 +18,10 @@ import type * as lib_access from "../lib/access.js";
 import type * as lib_catalog from "../lib/catalog.js";
 import type * as lib_effects from "../lib/effects.js";
 import type * as lib_permissions from "../lib/permissions.js";
+import type * as lib_profileCatalog from "../lib/profileCatalog.js";
+import type * as lib_profileDisplay from "../lib/profileDisplay.js";
 import type * as lib_roles from "../lib/roles.js";
+import type * as profile from "../profile.js";
 import type * as users from "../users.js";
 
 import type {
@@ -38,7 +41,10 @@ declare const fullApi: ApiFromModules<{
   "lib/catalog": typeof lib_catalog;
   "lib/effects": typeof lib_effects;
   "lib/permissions": typeof lib_permissions;
+  "lib/profileCatalog": typeof lib_profileCatalog;
+  "lib/profileDisplay": typeof lib_profileDisplay;
   "lib/roles": typeof lib_roles;
+  profile: typeof profile;
   users: typeof users;
 }>;
 
@@ -47,7 +53,7 @@ declare const fullApi: ApiFromModules<{
  *
  * Usage:
  * ```js
- * const myFunctionReference = api.myModule.myFunction;
+ * const myFunctionReference = api.myFunctions.myQuery;
  * ```
  */
 export declare const api: FilterApi<
@@ -60,7 +66,7 @@ export declare const api: FilterApi<
  *
  * Usage:
  * ```js
- * const myFunctionReference = internal.myModule.myFunction;
+ * const myFunctionReference = internal.myFunctions.myInternalQuery;
  * ```
  */
 export declare const internal: FilterApi<

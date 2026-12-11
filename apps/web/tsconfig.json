@@ -17,7 +17,9 @@
     "paths": {
       "@/*": ["./*"],
       "@convex/*": ["../../convex/*"],
-      "@ingot/*": ["../../shared/ingot/*"]
+      "@ingot/*": ["../../shared/ingot/*"],
+      "@ingot/axon/*": ["../../shared/ingot/axon/*"],
+      "@ingot/icons": ["../../shared/ingot/icons.tsx"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts", "../../convex/**/*.ts", "../../shared/ingot/**/*.ts", "../../shared/ingot/**/*.tsx"],
