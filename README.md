@@ -54,9 +54,20 @@ Initial market: California community college nursing. Reference pilot: LBCC ADN,
 - Leave missing evidence unresolved.
 - Agents prepare. Staff certify policy, approve equivalencies and replies, and decide admission.
 
+## Landing page
+
+The public site is `apps/landing`. Figures on it are examples. The walkthrough form checks an inquiry and does not store or send it.
+
+```bash
+npm install --prefix apps/landing
+npm run dev
+```
+
+`npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` from the repository root run in `apps/landing`.
+
 ## Project status
 
-Pre-implementation. This repository contains this README only. Immediate milestone: the design system and institution-first marketing site, then application code. Target pilot demonstration: January 6, 2027, synthetic LBCC ADN, not a production launch. Founder: Dani Stones.
+The institution-first marketing site is in this branch. Application code is not. Target pilot demonstration: January 6, 2027, synthetic LBCC ADN, not a production launch. Founder: Dani Stones.
 
 [continua.sh](https://continua.sh/) is a separate Continua HQ catalog, not these workspaces.
 

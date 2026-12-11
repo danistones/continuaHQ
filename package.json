@@ -1,0 +1,13 @@
+{
+  "name": "continua",
+  "private": true,
+  "description": "Continua repository. The public landing page lives in apps/landing.",
+  "scripts": {
+    "dev": "npm run dev --prefix apps/landing",
+    "build": "npm run build --prefix apps/landing",
+    "start": "npm run start --prefix apps/landing",
+    "lint": "npm run lint --prefix apps/landing",
+    "typecheck": "npm run typecheck --prefix apps/landing",
+    "test": "npm test --prefix apps/landing"
+  }
+}
