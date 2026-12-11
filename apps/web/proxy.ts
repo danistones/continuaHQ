@@ -1,6 +1,14 @@
 import { convexAuthNextjsProxy, nextjsProxyRedirect } from "@/lib/convexAuth";
 
-const PUBLIC_PATHS = ["/sign-in", "/sign-up", "/invite", "/staff-sign-in"];
+const PUBLIC_PATHS = [
+  "/sign-in",
+  "/sign-up",
+  "/invite",
+  "/staff-sign-in",
+  "/sessions",
+  "/sessions/claim",
+  "/sessions/check-in",
+];
 
 export default convexAuthNextjsProxy(async (request, { isAuthenticated }) => {
   const path = request.nextUrl.pathname;

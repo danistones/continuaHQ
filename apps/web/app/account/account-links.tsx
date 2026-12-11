@@ -9,9 +9,17 @@ export function AccountLinks() {
   const staff = account.permissions.includes("staff.access");
   const owner = account.permissions.includes("owner.dashboard");
   const invites = account.permissions.includes("invitations.manage");
-  if (!staff && !owner && !invites) return null;
+  const sessions = account.permissions.includes("sessions.manage");
   return (
     <p className="mt-4 flex flex-col gap-2 text-sm">
+      <a className="font-medium text-fu-accent" href="/sessions">
+        Information sessions
+      </a>
+      {sessions ? (
+        <a className="font-medium text-fu-accent" href="/staff/sessions">
+          Session dashboard
+        </a>
+      ) : null}
       {staff ? (
         <a className="font-medium text-fu-accent" href="/staff">
           Staff area
