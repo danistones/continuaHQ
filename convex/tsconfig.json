@@ -13,6 +13,6 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["./**/*"],
+  "include": ["./**/*", "../fixtures/programs.ts"],
   "exclude": ["./_generated"]
 }

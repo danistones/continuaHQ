@@ -17,6 +17,14 @@ export function AccountLinks() {
           Staff area
         </a>
       ) : null}
+      {staff ? (
+        <a className="font-medium text-fu-accent" href="/staff/programs">
+          Program editor
+        </a>
+      ) : null}
+      <a className="font-medium text-fu-accent" href="/programs">
+        Published programs
+      </a>
       {invites ? (
         <a className="font-medium text-fu-accent" href="/invitations">
           Staff invitations
