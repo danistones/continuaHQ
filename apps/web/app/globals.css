@@ -3,6 +3,8 @@
 @import "../../landing/styles/ingot/axon.css";
 @source "../../../shared/ingot";
 @source "../components";
+@source "../modules";
+@source "../app";
 
 body {
   background: var(--fu-page);
@@ -17,4 +19,25 @@ body {
 :focus-visible {
   outline: 2px solid var(--fu-accent);
   outline-offset: 2px;
+}
+
+@keyframes messenger-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.messenger-enter {
+  animation: messenger-enter 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .messenger-enter {
+    animation: none;
+  }
 }

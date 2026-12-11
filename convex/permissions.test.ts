@@ -4,8 +4,10 @@ import { isInvitedRole, isStaffRole } from "./lib/roles";
 import { externalEffectsEnabled } from "./lib/effects";
 
 describe("role permissions", () => {
-  it("gives students only their own account permissions", () => {
+  it("gives students their own account permissions and program messages", () => {
     expect(permissionsForRole("student")).toEqual(STUDENT_PERMISSIONS);
+    expect(permissionsForRole("student")).toContain("messages.read");
+    expect(permissionsForRole("student")).toContain("messages.write");
     expect(permissionsForRole("student")).not.toContain("staff.access");
   });
 
