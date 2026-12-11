@@ -36,8 +36,13 @@ export function StaffScreen() {
     );
   }
   return (
-    <StatusPanel state="success" title="Staff access is available">
-      Signed in as {ROLE_LABELS[staff.roleKey as RoleKey]}. Staff roles currently include every staff permission.
-    </StatusPanel>
+    <div className="flex flex-col gap-4">
+      <StatusPanel state="success" title="Staff access is available">
+        Signed in as {ROLE_LABELS[staff.roleKey as RoleKey]}. Staff roles currently include every staff permission.
+      </StatusPanel>
+      <a className="text-sm font-medium text-fu-accent" href="/staff/certification">
+        Program certification
+      </a>
+    </div>
   );
 }
