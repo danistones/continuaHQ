@@ -83,6 +83,8 @@ Copy `.env.example` when configuring a deployment. `NEXT_PUBLIC_CONVEX_URL` must
 
 The first staff invitation is created from the Convex CLI with the internal function `bootstrap.firstInvitation`, because invitation email is not sent.
 
+Program chat is at `/chat` for students and `/counselor/chat` for counselors. Answers come from published synthetic program data and cite a policy version. The guide is simulated. Live model calls stay off.
+
 ## Project status
 
 The institution-first marketing site and the Convex authentication foundation are in this work. Later feature modules are not built yet. Target pilot demonstration: January 6, 2027, synthetic LBCC ADN, not a production launch. Founder: Dani Stones.

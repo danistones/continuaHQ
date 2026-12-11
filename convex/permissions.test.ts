@@ -7,6 +7,7 @@ describe("role permissions", () => {
   it("gives students only their own account permissions", () => {
     expect(permissionsForRole("student")).toEqual(STUDENT_PERMISSIONS);
     expect(permissionsForRole("student")).not.toContain("staff.access");
+    expect(permissionsForRole("student")).toContain("chat.use");
   });
 
   it("gives every staff role the full staff permission set", () => {
