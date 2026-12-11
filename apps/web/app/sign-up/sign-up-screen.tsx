@@ -38,7 +38,7 @@ export function SignUpScreen() {
         const finished = await complete({ email, displayName: name });
         if (finished.status === "active") {
           setState("success");
-          router.push("/account");
+          router.push("/onboarding");
           return;
         }
         if (finished.status === "permission-denied") {

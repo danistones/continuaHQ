@@ -3,6 +3,20 @@
 @import "../../landing/styles/ingot/axon.css";
 @source "../../../shared/ingot";
 @source "../components";
+@source "../modules";
+@source "../app";
+
+.onboarding-motion {
+  transition: width 180ms ease, opacity 180ms ease, transform 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-motion,
+  .onboarding-motion * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
 
 body {
   background: var(--fu-page);
