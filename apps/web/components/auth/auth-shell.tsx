@@ -6,13 +6,17 @@ export function AuthShell({
   title,
   description,
   children,
+  wide = false,
 }: {
   title: string;
   description: string;
   children: ReactNode;
+  wide?: boolean;
 }) {
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-lg flex-col px-5 py-12">
+    <main
+      className={`mx-auto flex min-h-full w-full flex-col px-4 py-8 sm:px-5 sm:py-12 ${wide ? "max-w-3xl" : "max-w-lg"}`}
+    >
       <a href="/sign-in" className="mb-8 flex items-center gap-2 text-fu-ink">
         <Icon name="layers" size={20} />
         <span className="text-base font-medium tracking-tight">Continua</span>

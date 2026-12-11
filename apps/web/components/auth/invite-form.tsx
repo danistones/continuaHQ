@@ -1,33 +1,51 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { FieldInput } from "@ingot/axon/FieldInput";
 import { AuthButton, AuthField } from "./fields";
 import { StatusPanel, type AuthState } from "./status-panel";
+
+export type InvitePreview = {
+  roleLabel: string;
+  institutionName: string | null;
+  expiresAt: number;
+};
 
 export function InviteForm({
   state = "idle",
   message,
   pending = false,
   needsAccount = true,
+  preview,
+  acceptedRole,
   onSubmit,
+  onPreview,
 }: {
   state?: AuthState;
   message?: string;
   pending?: boolean;
   needsAccount?: boolean;
+  preview?: InvitePreview | null;
+  acceptedRole?: string;
   onSubmit?: (input: {
     name: string;
     email: string;
     password: string;
     token: string;
   }) => Promise<void> | void;
+  onPreview?: (token: string) => Promise<void> | void;
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
   const [localState, setLocalState] = useState<AuthState>("idle");
-  const view = state === "idle" ? localState : state;
+  const view =
+    localState === "incomplete" && (state === "idle" || state === "empty")
+      ? "incomplete"
+      : state === "idle"
+        ? localState
+        : state;
   const busy = pending || view === "loading";
 
   async function submit(event: FormEvent) {
@@ -57,6 +75,11 @@ export function InviteForm({
           {message ?? "Check the invitation code and try again."}
         </StatusPanel>
       ) : null}
+      {view === "expired" ? (
+        <StatusPanel state="expired" title="This invitation has expired">
+          {message ?? "Ask program staff for a new invitation. The expired code cannot be used."}
+        </StatusPanel>
+      ) : null}
       {view === "incomplete" ? (
         <StatusPanel state="incomplete" title="Invitation details are incomplete">
           Enter the invited email, a password, your name, and the invitation code.
@@ -69,11 +92,24 @@ export function InviteForm({
       ) : null}
       {view === "success" ? (
         <StatusPanel state="success" title="Invitation accepted">
-          The invited role is now on this account.
+          {acceptedRole
+            ? `This account is now ${acceptedRole}.`
+            : "The invited role is now on this account."}
         </StatusPanel>
       ) : null}
 
-      <form className="flex flex-col gap-4" method="post" onSubmit={submit}>
+      {preview ? (
+        <div className="rounded-fu-lg border border-fu-line bg-fu-surface p-4">
+          <FieldInput label="Invited role" value={preview.roleLabel} />
+          <p className="mt-2 text-sm leading-6 text-fu-body">
+            {preview.institutionName ?? "Platform invitation"}
+            {" · "}
+            Expires {new Date(preview.expiresAt).toLocaleDateString("en-US", { timeZone: "UTC" })}
+          </p>
+        </div>
+      ) : null}
+
+      <form className="flex flex-col gap-4" method="post" onSubmit={submit} noValidate>
         <AuthField
           id="invite-name"
           label="Name"
@@ -114,8 +150,12 @@ export function InviteForm({
           id="invite-token"
           label="Invitation code"
           name="token"
+          autoComplete="one-time-code"
           value={token}
           onChange={(event) => setToken(event.target.value)}
+          onBlur={() => {
+            if (token.trim().length >= 8) void onPreview?.(token.trim());
+          }}
           disabled={busy}
           required
         />

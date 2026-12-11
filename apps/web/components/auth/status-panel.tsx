@@ -8,15 +8,17 @@ export type AuthState =
   | "error"
   | "incomplete"
   | "permission-denied"
+  | "expired"
   | "idle";
 
-const COPY: Record<Exclude<AuthState, "idle">, { title: string; icon: "search" | "check" | "lock" | "mail" | "user" }> = {
-  loading: { title: "Loading", icon: "search" },
-  empty: { title: "Nothing here yet", icon: "folder" as "search" },
-  success: { title: "Done", icon: "check" },
-  error: { title: "Something went wrong", icon: "x" as "search" },
-  incomplete: { title: "Finish setting up this account", icon: "user" },
-  "permission-denied": { title: "You do not have access", icon: "lock" },
+const COPY: Record<Exclude<AuthState, "idle">, { title: string }> = {
+  loading: { title: "Loading" },
+  empty: { title: "Nothing here yet" },
+  success: { title: "Done" },
+  error: { title: "Something went wrong" },
+  incomplete: { title: "Finish setting up this account" },
+  "permission-denied": { title: "You do not have access" },
+  expired: { title: "This invitation has expired" },
 };
 
 export function StatusPanel({
@@ -25,7 +27,7 @@ export function StatusPanel({
   children,
   action,
 }: {
-  state: Exclude<AuthState, "idle">;
+  state: Exclude<AuthState, "idle"> | "expired";
   title?: string;
   children: ReactNode;
   action?: ReactNode;
@@ -40,13 +42,15 @@ export function StatusPanel({
           ? "check"
           : state === "permission-denied"
             ? "lock"
-            : state === "incomplete"
-              ? "user"
-              : "search";
+      : state === "incomplete"
+        ? "user"
+        : state === "expired"
+          ? "calendar"
+          : "search";
 
   return (
     <section
-      role={state === "error" || state === "permission-denied" ? "alert" : "status"}
+      role={state === "error" || state === "permission-denied" || state === "expired" ? "alert" : "status"}
       aria-live="polite"
       className="rounded-fu-lg border border-fu-line bg-fu-surface p-5 shadow-fu-card"
     >

@@ -10,6 +10,7 @@ export function InvitationsScreen() {
   const list = useQuery(api.invitations.list);
   const institutions = useQuery(api.invitations.listInstitutions);
   const create = useMutation(api.invitations.create);
+  const revoke = useMutation(api.invitations.revoke);
   const [createdToken, setCreatedToken] = useState<string>();
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState(false);
@@ -32,16 +33,32 @@ export function InvitationsScreen() {
 
   return (
     <InvitationsPanel
-      state={created ? "success" : list.invitations.length === 0 ? "empty" : "ready"}
+      state={error ? "ready" : created ? "success" : list.invitations.length === 0 ? "empty" : "ready"}
       invitations={list.invitations.map((row) => ({
         id: row.id,
         email: row.email,
         roleKey: row.roleKey,
+        roleLabel: row.roleLabel,
         status: row.status,
+        expiresAt: row.expiresAt,
+        institutionName: row.institutionName,
       }))}
       institutions={institutions.institutions.map((row) => ({ id: row.id, name: row.name }))}
       createdToken={createdToken}
       message={error}
+      allowFounder={list.allowFounder}
+      onRevoke={async (invitationId) => {
+        const result = await revoke({
+          invitationId: invitationId as (typeof list.invitations)[number]["id"],
+        });
+        if (result.status === "revoked") {
+          setError(undefined);
+          setCreated(false);
+          return;
+        }
+        setCreated(false);
+        setError(result.status === "error" ? result.message : "This account cannot revoke that invitation.");
+      }}
       onCreate={async ({ email, role, institutionId }) => {
         const result = await create({
           email,

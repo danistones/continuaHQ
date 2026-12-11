@@ -3,10 +3,12 @@
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { StatusPanel } from "@/components/auth/status-panel";
+import { RoleDisplay } from "@/components/auth/role-display";
 import { ROLE_LABELS, type RoleKey } from "../../../../convex/lib/roles";
 
 export function StaffScreen() {
   const staff = useQuery(api.accounts.staffHome);
+  const role = useQuery(api.memberships.myRole);
   if (staff === undefined) {
     return (
       <StatusPanel state="loading" title="Loading staff access">
@@ -36,8 +38,22 @@ export function StaffScreen() {
     );
   }
   return (
-    <StatusPanel state="success" title="Staff access is available">
-      Signed in as {ROLE_LABELS[staff.roleKey as RoleKey]}. Staff roles currently include every staff permission.
-    </StatusPanel>
+    <div className="flex flex-col gap-4">
+      <StatusPanel state="success" title="Staff access is available">
+        Signed in as {ROLE_LABELS[staff.roleKey as RoleKey]}. Staff roles currently include every staff permission.
+      </StatusPanel>
+      {role === undefined ? <RoleDisplay state="loading" /> : null}
+      {role?.status === "ready" ? (
+        <RoleDisplay
+          state="ready"
+          roleLabel={role.roleLabel}
+          institutionName={role.institutionName}
+          membershipStatus={role.membershipStatus}
+          permissions={role.permissions}
+        />
+      ) : null}
+      {role?.status === "empty" ? <RoleDisplay state="empty" /> : null}
+      {role?.status === "incomplete" ? <RoleDisplay state="incomplete" /> : null}
+    </div>
   );
 }
