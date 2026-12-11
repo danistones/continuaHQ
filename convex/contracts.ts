@@ -33,8 +33,8 @@ export const MODULE_CONTRACTS = [
   },
   {
     id: "program-chat",
-    features: ["ST-003", "AG-001", "ST-012"],
-    permission: "programs.read",
+    features: ["ST-003", "AG-001", "ST-012", "CO-006", "AD-004", "MT-001"],
+    permission: "chat.use",
     states: ["loading", "empty", "success", "error", "incomplete", "permission-denied"],
   },
   {

@@ -26,9 +26,17 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "transcripts.review", label: "Review transcripts", area: "transcripts" },
   { key: "owner.dashboard", label: "Open the owner dashboard", area: "owner" },
   { key: "owner.usage", label: "Read usage and cost", area: "owner" },
+  { key: "chat.use", label: "Use program chat", area: "chat" },
+  { key: "chat.handoff", label: "Hand off a program question", area: "chat" },
 ];
 
-export const STUDENT_PERMISSIONS = ["account.readOwn", "account.manageOwn"];
+export const STUDENT_PERMISSIONS = [
+  "account.readOwn",
+  "account.manageOwn",
+  "programs.read",
+  "chat.use",
+  "chat.handoff",
+];
 
 export const STAFF_PERMISSIONS = PERMISSIONS.filter(
   (permission) => !permission.key.startsWith("owner."),
