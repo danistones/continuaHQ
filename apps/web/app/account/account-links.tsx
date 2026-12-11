@@ -9,7 +9,8 @@ export function AccountLinks() {
   const staff = account.permissions.includes("staff.access");
   const owner = account.permissions.includes("owner.dashboard");
   const invites = account.permissions.includes("invitations.manage");
-  if (!staff && !owner && !invites) return null;
+  const memberships = account.permissions.includes("memberships.manage");
+  if (!staff && !owner && !invites && !memberships) return null;
   return (
     <p className="mt-4 flex flex-col gap-2 text-sm">
       {staff ? (
@@ -20,6 +21,11 @@ export function AccountLinks() {
       {invites ? (
         <a className="font-medium text-fu-accent" href="/invitations">
           Staff invitations
+        </a>
+      ) : null}
+      {memberships ? (
+        <a className="font-medium text-fu-accent" href="/memberships">
+          Memberships
         </a>
       ) : null}
       {owner ? (

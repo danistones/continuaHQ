@@ -14,6 +14,7 @@ import type * as bootstrap from "../bootstrap.js";
 import type * as catalog from "../catalog.js";
 import type * as contracts from "../contracts.js";
 import type * as invitations from "../invitations.js";
+import type * as memberships from "../memberships.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_catalog from "../lib/catalog.js";
 import type * as lib_effects from "../lib/effects.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   catalog: typeof catalog;
   contracts: typeof contracts;
   invitations: typeof invitations;
+  memberships: typeof memberships;
   "lib/access": typeof lib_access;
   "lib/catalog": typeof lib_catalog;
   "lib/effects": typeof lib_effects;

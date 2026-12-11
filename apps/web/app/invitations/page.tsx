@@ -3,7 +3,11 @@ import { InvitationsScreen } from "./invitations-screen";
 
 export default function InvitationsPage() {
   return (
-    <AuthShell title="Staff invitations" description="Invite program staff. Invitation email is not sent.">
+    <AuthShell
+      wide
+      title="Staff invitations"
+      description="Invite a counselor, program director, program coordinator, or program admin. Invitation email is not sent."
+    >
       <InvitationsScreen />
     </AuthShell>
   );

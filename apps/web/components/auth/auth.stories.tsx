@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { AUTH_FIXTURES } from "../../../../fixtures/auth";
+import { AUTH_FIXTURES, INVITATION_FIXTURES } from "../../../../fixtures/auth";
 import { SignInForm } from "./sign-in-form";
 import { SignUpForm } from "./sign-up-form";
 import { InviteForm } from "./invite-form";
@@ -87,11 +87,40 @@ export const SignUpPermissionDenied: Story = {
 
 export const InviteLoading: Story = { render: () => <Frame><InviteForm state="loading" /></Frame> };
 export const InviteEmpty: Story = { render: () => <Frame><InviteForm state="empty" /></Frame> };
-export const InviteSuccess: Story = { render: () => <Frame><InviteForm state="success" /></Frame> };
+export const InviteSuccess: Story = {
+  render: () => (
+    <Frame>
+      <InviteForm state="success" acceptedRole="Program director" />
+    </Frame>
+  ),
+};
 export const InviteError: Story = {
   render: () => (
     <Frame>
-      <InviteForm state="error" message="This invitation has expired." />
+      <InviteForm state="error" message="This account already has a staff role." />
+    </Frame>
+  ),
+};
+export const InviteExpired: Story = {
+  render: () => (
+    <Frame>
+      <InviteForm
+        state="expired"
+        message="This invitation has expired. Ask staff for a new invitation."
+      />
+    </Frame>
+  ),
+};
+export const InvitePreviewCounselor: Story = {
+  render: () => (
+    <Frame>
+      <InviteForm
+        preview={{
+          roleLabel: "Counselor",
+          institutionName: AUTH_FIXTURES.institution.name,
+          expiresAt: Date.UTC(2026, 11, 24),
+        }}
+      />
     </Frame>
   ),
 };
@@ -149,14 +178,8 @@ export const InvitationsSuccess: Story = {
       <InvitationsPanel
         state="success"
         createdToken={AUTH_FIXTURES.invitationToken}
-        invitations={[
-          {
-            id: "inv-1",
-            email: AUTH_FIXTURES.counselor.email,
-            roleKey: AUTH_FIXTURES.counselor.role,
-            status: "pending",
-          },
-        ]}
+        invitations={[...INVITATION_FIXTURES]}
+        onRevoke={() => undefined}
         institutions={[{ id: "harbor", name: AUTH_FIXTURES.institution.name }]}
       />
     </Frame>
@@ -173,6 +196,17 @@ export const InvitationsIncomplete: Story = {
   render: () => (
     <Frame>
       <InvitationsPanel state="incomplete" />
+    </Frame>
+  ),
+};
+export const InvitationsExpired: Story = {
+  render: () => (
+    <Frame>
+      <InvitationsPanel
+        state="ready"
+        invitations={[INVITATION_FIXTURES[1]]}
+        institutions={[{ id: "harbor", name: AUTH_FIXTURES.institution.name }]}
+      />
     </Frame>
   ),
 };

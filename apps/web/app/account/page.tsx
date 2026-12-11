@@ -4,7 +4,7 @@ import { AccountLinks } from "./account-links";
 
 export default function AccountPage() {
   return (
-    <AuthShell title="Account" description="The signed-in account, role, and permissions.">
+    <AuthShell wide title="Account" description="The signed-in account, role, and permissions.">
       <AccountScreen />
       <AccountLinks />
     </AuthShell>
