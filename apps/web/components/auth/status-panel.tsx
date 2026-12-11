@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Icon } from "@ingot/icons";
+import { Badge } from "@ingot/badge";
+import { EmptyState } from "@ingot/empty-state";
 
 export type AuthState =
   | "loading"
@@ -10,14 +11,14 @@ export type AuthState =
   | "permission-denied"
   | "idle";
 
-const COPY: Record<Exclude<AuthState, "idle">, { title: string; icon: "search" | "check" | "lock" | "mail" | "user" }> = {
-  loading: { title: "Loading", icon: "search" },
-  empty: { title: "Nothing here yet", icon: "folder" as "search" },
-  success: { title: "Done", icon: "check" },
-  error: { title: "Something went wrong", icon: "x" as "search" },
-  incomplete: { title: "Finish setting up this account", icon: "user" },
-  "permission-denied": { title: "You do not have access", icon: "lock" },
-};
+const TONE = {
+  loading: "neutral",
+  empty: "neutral",
+  success: "positive",
+  error: "negative",
+  incomplete: "warning",
+  "permission-denied": "negative",
+} as const;
 
 export function StatusPanel({
   state,
@@ -30,36 +31,18 @@ export function StatusPanel({
   children: ReactNode;
   action?: ReactNode;
 }) {
-  const copy = COPY[state];
-  const iconName =
-    state === "empty"
-      ? "folder"
-      : state === "error"
-        ? "x"
-        : state === "success"
-          ? "check"
-          : state === "permission-denied"
-            ? "lock"
-            : state === "incomplete"
-              ? "user"
-              : "search";
-
   return (
-    <section
-      role={state === "error" || state === "permission-denied" ? "alert" : "status"}
-      aria-live="polite"
-      className="rounded-fu-lg border border-fu-line bg-fu-surface p-5 shadow-fu-card"
-    >
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 text-fu-accent">
-          <Icon name={iconName} size={20} />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-base font-medium text-fu-ink">{title ?? copy.title}</h2>
-          <div className="mt-2 text-sm leading-6 text-fu-body">{children}</div>
-          {action ? <div className="mt-4">{action}</div> : null}
-        </div>
+    <section role={state === "error" || state === "permission-denied" ? "alert" : "status"} aria-live="polite">
+      <div className="mb-2">
+        <Badge tone={TONE[state]}>{state.replace("-", " ")}</Badge>
       </div>
+      <EmptyState
+        icon={state === "permission-denied" ? "lock" : state === "success" ? "check" : "folder"}
+        title={title ?? "Status"}
+        description={typeof children === "string" ? children : ""}
+        action={action}
+      />
+      {typeof children === "string" ? null : <div className="mt-2 text-sm leading-6 text-fu-body">{children}</div>}
     </section>
   );
 }

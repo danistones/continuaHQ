@@ -85,6 +85,19 @@ export function GridLines({ width, height, rows, left = 0 }: { width: number; he
   );
 }
 
+export function seededSeries(seed: number, n: number, start: number, drift: number, vol: number) {
+  let s = seed;
+  let v = start;
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    s = (s * 9301 + 49297) % 233280;
+    const r = s / 233280 - 0.5;
+    v = Math.max(start * 0.2, v + drift + r * vol);
+    out.push(Math.round(v));
+  }
+  return out;
+}
+
 export function TipCard({ title, rows, className = "" }: { title: string; rows: { label: string; value: string; color: string }[]; className?: string }) {
   return (
     <div className={"pointer-events-none min-w-40 rounded-fu-md border border-fu-tooltip-line bg-fu-tooltip px-3 py-2.5 shadow-fu-overlay " + className}>
