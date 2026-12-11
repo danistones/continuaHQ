@@ -65,9 +65,27 @@ npm run dev
 
 `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` from the repository root run in `apps/landing`.
 
+## Product foundation
+
+The product app is `apps/web`. Convex is the backend. Authentication uses Convex Auth with email and password, which is provisional while the auth vendor remains open.
+
+Students sign up from the landing page. Program staff join by invitation. Roles are student, counselor, program director, program coordinator, program admin, and founder. Staff roles currently receive every staff permission.
+
+```bash
+npm install
+npm install --prefix apps/landing
+npx convex dev
+npm run dev:web
+npm run storybook
+```
+
+Copy `.env.example` when configuring a deployment. `NEXT_PUBLIC_CONVEX_URL` must point at the Convex deployment. External email and other side effects stay off unless `CONTINUA_EXTERNAL_EFFECTS=on`.
+
+The first staff invitation is created from the Convex CLI with the internal function `bootstrap.firstInvitation`, because invitation email is not sent.
+
 ## Project status
 
-The institution-first marketing site is in this branch. Application code is not. Target pilot demonstration: January 6, 2027, synthetic LBCC ADN, not a production launch. Founder: Dani Stones.
+The institution-first marketing site and the Convex authentication foundation are in this work. Later feature modules are not built yet. Target pilot demonstration: January 6, 2027, synthetic LBCC ADN, not a production launch. Founder: Dani Stones.
 
 [continua.sh](https://continua.sh/) is a separate Continua HQ catalog, not these workspaces.
 
