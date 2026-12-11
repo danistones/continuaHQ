@@ -2,7 +2,7 @@ import type { StorybookConfig } from "@storybook/nextjs-vite";
 import tailwindcss from "@tailwindcss/vite";
 
 const config: StorybookConfig = {
-  stories: ["../apps/web/components/**/*.stories.tsx"],
+  stories: ["../apps/web/components/**/*.stories.tsx", "../apps/web/laboratory/**/*.stories.tsx"],
   addons: ["@storybook/addon-a11y"],
   framework: {
     name: "@storybook/nextjs-vite",

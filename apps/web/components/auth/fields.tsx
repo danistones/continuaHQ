@@ -1,20 +1,16 @@
+"use client";
+
 import type { InputHTMLAttributes } from "react";
+import { Button } from "@ingot/button";
+import { Input } from "@ingot/input";
 
 export function AuthField({
   id,
   label,
+  className,
   ...props
 }: { id: string; label: string } & InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <label htmlFor={id} className="flex flex-col gap-1.5 text-sm font-medium text-fu-ink">
-      {label}
-      <input
-        id={id}
-        className="h-10 rounded-fu-md border border-fu-line-strong bg-fu-surface px-3 text-sm font-normal text-fu-ink"
-        {...props}
-      />
-    </label>
-  );
+  return <Input id={id} label={label} className={className ?? "w-full"} {...props} />;
 }
 
 export function AuthButton({
@@ -29,13 +25,8 @@ export function AuthButton({
   onClick?: () => void;
 }) {
   return (
-    <button
-      type={type}
-      disabled={disabled}
-      onClick={onClick}
-      className="inline-flex h-11 w-full items-center justify-center rounded-fu-md bg-fu-accent px-4 text-sm font-medium text-fu-accent-ink disabled:opacity-60"
-    >
+    <Button type={type} disabled={disabled} onClick={onClick} variant="accent" className="w-full">
       {children}
-    </button>
+    </Button>
   );
 }

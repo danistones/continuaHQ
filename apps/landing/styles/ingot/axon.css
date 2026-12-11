@@ -53,4 +53,22 @@
   --fu-shadow-card: 0 1px 4px rgb(0 0 0 / 0.05);
   --fu-shadow-overlay: 0 16px 32px -12px rgb(13 13 18 / 0.12), 0 1px 2px rgb(13 13 18 / 0.05);
   --fu-shadow-button: 0 1px 2px rgb(15 118 110 / 0.24);
+  --fu-brand: #03363d;
+  --fu-accent-grad: linear-gradient(180deg, #14857c 0%, #0f766e 100%);
+  --fu-primary-grad: linear-gradient(180deg, #384152 0%, #15171c 100%);
+  --fu-tint-1: #e7f4f1;
+  --fu-tint-2: #e8f4fd;
+  --fu-tint-3: #f4fcf7;
+  --fu-tint-4: #fffbf0;
+  --fu-tint-5: #f7f8fa;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

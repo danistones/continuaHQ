@@ -3,6 +3,7 @@
 @import "../../landing/styles/ingot/axon.css";
 @source "../../../shared/ingot";
 @source "../components";
+@source "../laboratory";
 
 body {
   background: var(--fu-page);
