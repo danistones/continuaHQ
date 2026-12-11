@@ -50,6 +50,12 @@ export const MODULE_CONTRACTS = [
     states: ["loading", "empty", "success", "error", "incomplete", "permission-denied"],
   },
   {
+    id: "applications",
+    features: ["ST-011", "APL-001", "APL-002", "APL-003", "APL-004", "APL-005", "APL-006", "AS-004", "AG-004", "AG-006"],
+    permission: "applications.manageOwn",
+    states: ["loading", "empty", "success", "error", "incomplete", "permission-denied", "frozen"],
+  },
+  {
     id: "owner-dashboard",
     features: ["FA-001", "FA-002", "FA-005", "MT-001"],
     permission: "owner.dashboard",

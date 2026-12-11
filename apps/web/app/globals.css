@@ -3,6 +3,28 @@
 @import "../../landing/styles/ingot/axon.css";
 @source "../../../shared/ingot";
 @source "../components";
+@source "../app";
+
+.applications-enter {
+  animation: applications-enter 180ms ease-out;
+}
+
+@keyframes applications-enter {
+  from {
+    opacity: 0.72;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .applications-enter {
+    animation: none;
+  }
+}
 
 body {
   background: var(--fu-page);

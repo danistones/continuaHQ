@@ -6,6 +6,7 @@ import { externalEffectsEnabled } from "./lib/effects";
 describe("role permissions", () => {
   it("gives students only their own account permissions", () => {
     expect(permissionsForRole("student")).toEqual(STUDENT_PERMISSIONS);
+    expect(permissionsForRole("student")).toContain("applications.readOwn");
     expect(permissionsForRole("student")).not.toContain("staff.access");
   });
 

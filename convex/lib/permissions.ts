@@ -11,6 +11,8 @@ export type PermissionDef = {
 export const PERMISSIONS: PermissionDef[] = [
   { key: "account.readOwn", label: "Read own account", area: "account" },
   { key: "account.manageOwn", label: "Manage own account", area: "account" },
+  { key: "applications.readOwn", label: "Read own applications", area: "applications" },
+  { key: "applications.manageOwn", label: "Manage own applications", area: "applications" },
   { key: "staff.access", label: "Open staff features", area: "staff" },
   { key: "memberships.manage", label: "Manage memberships", area: "memberships" },
   { key: "invitations.manage", label: "Manage invitations", area: "invitations" },
@@ -28,7 +30,12 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "owner.usage", label: "Read usage and cost", area: "owner" },
 ];
 
-export const STUDENT_PERMISSIONS = ["account.readOwn", "account.manageOwn"];
+export const STUDENT_PERMISSIONS = [
+  "account.readOwn",
+  "account.manageOwn",
+  "applications.readOwn",
+  "applications.manageOwn",
+];
 
 export const STAFF_PERMISSIONS = PERMISSIONS.filter(
   (permission) => !permission.key.startsWith("owner."),
