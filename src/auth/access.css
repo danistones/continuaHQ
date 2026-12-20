@@ -50,8 +50,7 @@ main.access-frame {
   background-image: url(/clinical-path.webp);
 }
 .access-frame::after {
-  background-image: url(/quad.webp);
-  filter: hue-rotate(-19deg) saturate(1.15);
+  background-image: url(/study-terrace.webp);
 }
 .access-frame[data-intent="sign-in"]::before,
 .access-frame[data-intent="sign-up"]::after {

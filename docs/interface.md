@@ -12,7 +12,7 @@ Preserve the order and emphasis of the page title, section heading, field label,
 
 ### Component references
 
-The [Axon sign-in](https://ingotui.com/components/axon-sign-in-page-80954819) and [sign-up](https://ingotui.com/components/axon-sign-up-page-80955210) templates inform the type hierarchy, visible labels, button treatment and account switch. Loopo controls handle input and actions. The new sign-in illustration follows nursing students from campus toward the hospital. Sign-up retains the original campus with a cooler tint. Both treatments are scoped to the access screens.
+The [Axon sign-in](https://ingotui.com/components/axon-sign-in-page-80954819) and [sign-up](https://ingotui.com/components/axon-sign-up-page-80955210) templates inform the type hierarchy, visible labels, button treatment and account switch. Loopo controls handle input and actions. The two illustrations share a coastal watercolor palette. Sign-up shows a student's books and stethoscope on a terrace overlooking the bay. Sign-in follows nursing students from campus toward the hospital. The original campus panorama stays on the landing page.
 
 Use [Clerk's custom email code flow](https://clerk.com/docs/guides/development/custom-flows/authentication/email-sms-otp) for both pages. Render the sign-up challenge container before creating a registration attempt. Keep codes in memory, verify through Clerk, finalize the session and hand off to `/student` for Convex to resolve the saved route. Omit template passwords, social providers, SSO and unrelated dashboard content.
 

@@ -3,6 +3,19 @@ import { authOrigin, localStudent, liveStudent } from "./authTarget";
 const privateRoute = /^\/(student|sign-in|sign-up)(\/|$)/.test(
   location.pathname,
 );
+// Start the current illustration before the route's JS and CSS arrive.
+const artwork = {
+  "sign-in": "/clinical-path.webp",
+  "sign-up": "/study-terrace.webp",
+  "": "/quad.webp",
+}[location.pathname.split("/")[1]];
+if (artwork && !location.hash.startsWith("#/")) {
+  const preload = document.createElement("link");
+  preload.rel = "preload";
+  preload.as = "image";
+  preload.href = artwork;
+  document.head.append(preload);
+}
 if (
   (localStudent && /^\/local\/?$/.test(location.pathname)) ||
   ((localStudent || liveStudent) && privateRoute)
