@@ -1,6 +1,6 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { ClerkLoading, ClerkFailed, ClerkProvider, SignInButton, SignUpButton, useAuth, useClerk } from "@clerk/react";
+import { ClerkLoading, ClerkFailed, ClerkProvider, SignIn, SignUp, useAuth, useClerk } from "@clerk/react";
 import { ConvexReactClient, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { api } from "../convex/_generated/api";
@@ -9,6 +9,10 @@ import "./app.css";
 
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const url = import.meta.env.VITE_CONVEX_URL;
+const page = location.pathname.split("/")[1];
+const studentPath = "/student";
+const signInPath = "/sign-in";
+const signUpPath = "/sign-up";
 const client = key?.startsWith("pk_test_") && url ? new ConvexReactClient(url) : null;
 
 function Failure() {
@@ -31,92 +35,130 @@ function Waiting() {
   return slow ? <Failure /> : <Skeleton rows={1} />;
 }
 
-function Account() {
-  const account = useQuery(api.accounts.me);
-  const ensure = useMutation(api.accounts.ensure);
+function Redirect({ to }: { to: string }) {
+  useEffect(() => { location.replace(to); }, [to]);
+  return <Waiting />;
+}
+
+function Student() {
+  const student = useQuery(api.students.me);
+  const ensure = useMutation(api.students.ensure);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (account === null) {
-      let active = true;
-      void ensure({}).catch(() => { if (active) setFailed(true); });
-      return () => { active = false; };
-    }
-  }, [account, ensure]);
+    if (student !== null) return;
+    let active = true;
+    void ensure({}).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [student, ensure]);
   if (failed) return <Failure />;
-  if (!account) return <Waiting />;
+  if (!student) return <Waiting />;
+
+  // Keep the destination intentionally empty until the student routes are defined.
+  if (page === "student") return <main aria-label="Student" className="min-h-dvh bg-white" style={{ margin: 0 }} />;
   return (
     <div role="status" className="space-y-2">
       <Badge tone="positive">Connected to Convex</Badge>
-      <h1>You're signed in</h1>
-      <p className="text-fu-body">Your test account was created on {new Date(account.createdAt).toLocaleString()}.
-        Sign out and return to check that the date stays the same.</p>
+      <h1>Student account saved</h1>
+      <p>Record created on {new Date(student.createdAt).toLocaleString()}</p>
+      <a className="underline" href={studentPath}>Open empty student page</a>
     </div>
   );
 }
 
-function Session() {
-  const { isLoaded, isSignedIn, sessionId } = useAuth();
+function Status({ children }: { children: ReactNode }) {
   const { signOut } = useClerk();
-  const { isAuthenticated, isLoading } = useConvexAuth();
+  const { isSignedIn } = useAuth();
   const [failed, setFailed] = useState(false);
-  if (!isLoaded) return <Waiting />;
-  if (!isSignedIn) return (
-    <>
-      <h1>Student sign-in</h1>
-      <p className="text-fu-body">Use a test account to save your first sign-in date. Your demo applications stay separate.</p>
-      <div className="flex flex-wrap gap-3">
-        <SignInButton mode="modal"><Button>Sign in</Button></SignInButton>
-        <SignUpButton mode="modal"><Button variant="secondary">Create test account</Button></SignUpButton>
-      </div>
-    </>
-  );
   return (
-    <>
-      <Boundary key={sessionId}>
-        {isLoading ? <Waiting /> : isAuthenticated ? <Account /> : <Failure />}
-      </Boundary>
+    <section className="w-full max-w-md space-y-5 rounded-fu-lg border border-fu-line bg-fu-surface p-6">
+      {children}
+      {isSignedIn && (
+        <Button variant="secondary" onClick={() => {
+          setFailed(false);
+          void signOut({ redirectUrl: "/local" }).catch(() => setFailed(true));
+        }}>Sign out</Button>
+      )}
       {failed && <p role="alert">Sign-out failed. Check your connection and try again.</p>}
-      <Button variant="secondary" onClick={() => {
-        setFailed(false);
-        void signOut({ redirectUrl: "/local" }).catch(() => setFailed(true));
-      }}>Sign out</Button>
-    </>
+      <p className="break-words border-t border-fu-line pt-4 text-sm text-fu-muted">
+        Clerk development · {atob(key.slice(8)).replace(/\$$/, "")}
+      </p>
+    </section>
   );
 }
 
-document.title = "Local sign-in | Continua";
-createRoot(document.getElementById("root")!).render(
-  <main className="grid min-h-dvh place-items-center p-4">
-    <section className="w-full max-w-md space-y-5 rounded-fu-lg border border-fu-line bg-fu-surface p-6 sm:p-9">
-      <div className="flex items-center gap-2">
-        <img src="/mark.svg" width="28" height="28" alt="" />
-        <strong className="text-lg">Continua</strong>
-        <Badge className="ml-auto" tone="accent">Local development</Badge>
-      </div>
-      {client ? (
-        <Boundary>
-          <ClerkProvider publishableKey={key} signInFallbackRedirectUrl="/local"
-            signUpFallbackRedirectUrl="/local" afterSignOutUrl="/local" telemetry={false}
-            localization={{
-              signIn: { start: { title: "Sign in to Continua" } },
-              signUp: { start: { title: "Create a Continua test account" } },
-            }}>
-            <ClerkLoading><Waiting /></ClerkLoading>
-            <ClerkFailed><Failure /></ClerkFailed>
-            <ConvexProviderWithClerk client={client} useAuth={useAuth}>
-              <Session />
-            </ConvexProviderWithClerk>
-          </ClerkProvider>
-        </Boundary>
-      ) : (
-        <>
-          <h1>Start local sign-in</h1>
-          <p>Stop the demo server and start <code>npm run local</code> from the project folder. Then refresh this page.</p>
-        </>
-      )}
-      <footer className="border-t border-fu-line pt-4 text-sm text-fu-muted">
-        Use fictional data only. <a className="underline" href="/demo">Open the interactive demo</a>
-      </footer>
+function Routes() {
+  const { isLoaded, isSignedIn, sessionId } = useAuth();
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  if (!isLoaded) return <Waiting />;
+  if (!isSignedIn) {
+    if (page === "student") return <Redirect to={signInPath} />;
+    if (page === "sign-in") return <SignIn routing="path" path={signInPath} />;
+    if (page === "sign-up") return <SignUp routing="path" path={signUpPath} />;
+    return (
+      <Status>
+        <h1>Local testing</h1>
+        <p>Use a fictional account. The demo and student database are separate.</p>
+        <div className="flex gap-5 font-medium text-fu-accent-text">
+          <a href={signInPath}>Sign in</a>
+          <a href={signUpPath}>Sign up</a>
+        </div>
+      </Status>
+    );
+  }
+  if (page === "sign-in" || page === "sign-up") return <Redirect to={studentPath} />;
+  const content = isLoading ? <Waiting /> : isAuthenticated ? <Student /> : <Failure />;
+  return page === "local"
+    ? <Status><Boundary key={sessionId}>{content}</Boundary></Status>
+    : <Boundary key={sessionId}>{content}</Boundary>;
+}
+
+function App() {
+  if (!client) return (
+    <section className="max-w-md space-y-3 p-6">
+      <h1>Start local sign-in</h1>
+      <p>Stop the demo server and run <code>npm run dev</code> from the project folder. Then refresh the page.</p>
     </section>
-  </main>,
+  );
+  return (
+    <ClerkProvider publishableKey={key}
+      signInUrl={signInPath} signUpUrl={signUpPath}
+      signInForceRedirectUrl={studentPath} signUpForceRedirectUrl={studentPath}
+      afterSignOutUrl={signInPath} telemetry={false}
+      appearance={{
+        variables: {
+          colorPrimary: "#5346d9",
+          fontFamily: "Geist, sans-serif",
+          borderRadius: "0.625rem",
+        },
+        elements: {
+          rootBox: { width: "100%", maxWidth: "25rem" },
+          cardBox: { width: "100%" },
+        },
+      }}
+      localization={{
+        signIn: { start: { title: "Sign in to Continua", titleCombined: "Sign in to Continua" } },
+        signUp: { start: { title: "Create a student account", titleCombined: "Create a student account" } },
+      }}>
+      <ClerkLoading><Waiting /></ClerkLoading>
+      <ClerkFailed><Failure /></ClerkFailed>
+      <ConvexProviderWithClerk client={client} useAuth={useAuth}>
+        <Routes />
+      </ConvexProviderWithClerk>
+    </ClerkProvider>
+  );
+}
+
+const title = { "sign-in": "Sign in", "sign-up": "Sign up", student: "Student" }[page];
+document.title = (title || "Local testing") + " | Continua";
+const app = <Boundary><App /></Boundary>;
+createRoot(document.getElementById("root")!).render(
+  page === "student" ? app : (
+    <main style={{ margin: 0 }} className="flex min-h-dvh flex-col items-center justify-center gap-5 px-3 py-8">
+      <a href="/" className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+        <img src="/mark.svg" width="29" height="29" alt="" />Continua
+      </a>
+      {app}
+      <p className="text-sm text-fu-muted">Development only · Use fictional data</p>
+    </main>
+  ),
 );

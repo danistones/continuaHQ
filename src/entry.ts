@@ -1,8 +1,8 @@
-// Never import the development providers into the public demo.
+// Auth is isolated from both the public build and the demo's hash routes.
 if (
   import.meta.env.DEV &&
   ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
-  /^\/local\/?$/.test(location.pathname)
+  /^\/(?:local\/?|student\/?|sign-(?:in|up)(?:\/.*)?)$/.test(location.pathname)
 ) {
   void import("./local");
 } else {

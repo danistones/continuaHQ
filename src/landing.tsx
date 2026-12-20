@@ -109,6 +109,8 @@ function Navigation() {
               {label}
             </a>
           ))}
+          {import.meta.env.DEV && <a href="/sign-in">Sign in</a>}
+          {import.meta.env.DEV && <a href="/sign-up">Sign up</a>}
         </nav>
         <DemoButton compact />
         <IconButton

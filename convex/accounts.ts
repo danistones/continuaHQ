@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server.js";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 
-async function ownAccount(ctx: QueryCtx) {
+export async function ownAccount(ctx: QueryCtx) {
   const user = await ctx.auth.getUserIdentity();
   if (!user) throw new ConvexError("Sign in to access your account.");
   const identity = user.tokenIdentifier;
@@ -14,13 +14,15 @@ async function ownAccount(ctx: QueryCtx) {
 
 // The indexed lookup and insert share a transaction. Concurrent first visits
 // resolve to one account. The browser supplies no identity or permissions.
+export async function ensureAccount(ctx: MutationCtx) {
+  const { identity, account } = await ownAccount(ctx);
+  return account?._id ?? await ctx.db.insert("accounts", { identity });
+}
+
 export const ensure = mutation({
   args: {},
   returns: v.id("accounts"),
-  handler: async ctx => {
-    const { identity, account } = await ownAccount(ctx);
-    return account?._id ?? await ctx.db.insert("accounts", { identity });
-  },
+  handler: ensureAccount,
 });
 
 export const me = query({

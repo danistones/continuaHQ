@@ -10,7 +10,8 @@ if [[ -n "${CONVEX_DEPLOYMENT:-}${CONVEX_DEPLOY_KEY:-}${CONVEX_SELF_HOSTED_URL:-
 fi
 
 # Only the browser-safe development key is included. Derive its corresponding issuer.
-publishable=${VITE_CLERK_PUBLISHABLE_KEY:-pk_test_a25vd24tcGxhdHlwdXMtOTU2Mi5jbGVyay5hY2NvdW50cy5kZXYk}
+configured=$(node --env-file-if-exists=.env.local -p 'process.env.VITE_CLERK_PUBLISHABLE_KEY || ""')
+publishable=${configured:-pk_test_a25vd24tcGxhdHlwdXMtOTU2Mi5jbGVyay5hY2NvdW50cy5kZXYk}
 issuer=$(node -e '
   const key = process.argv[1];
   const domain = Buffer.from(key.slice(8), "base64").toString();
@@ -70,5 +71,8 @@ curl --noproxy 127.0.0.1 -fsS "$url/version" >/dev/null
   convex env set CLERK_JWT_ISSUER_DOMAIN "$issuer"
   convex dev --once --typecheck disable
 )
-echo "Open http://localhost:3000/local"
+echo "Student sign-in    http://localhost:3000/sign-in"
+echo "Student sign-up    http://localhost:3000/sign-up"
+echo "Local diagnostics  http://localhost:3000/local"
+echo "Clerk development  $issuer"
 VITE_CLERK_PUBLISHABLE_KEY="$publishable" VITE_CONVEX_URL="$url" vite --host 127.0.0.1 --port 3000 --strictPort
