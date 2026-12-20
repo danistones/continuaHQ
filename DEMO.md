@@ -1,6 +1,6 @@
 # Continua
 
-Private, browser-local nursing admissions simulation. The Long Beach City College ADN program is the reference for the scenario. All requirements, dates, applicants, staff, files and admissions outcomes are fictional. This application never uploads files or sends mail.
+The interactive demo is a browser-local nursing admissions simulation. The Long Beach City College ADN program is the reference for the scenario. All requirements, dates, applicants, staff, files and admissions outcomes are fictional. The demo never uploads files or sends mail.
 
 ## Run and test
 
@@ -21,9 +21,11 @@ Foundation controls include Button, Badge, AvatarGroup, Input, IconButton, Selec
 
 The integrated Loopo source has no standalone skeleton or full-panel error state. Skeleton rows use Loopo colors and a local reduced-motion-aware CSS animation. A retry panel composes EmptyState and Button. Input supplies form errors. Interaction transitions come from Loopo controls. The gallery is lazy loaded with the same skeleton.
 
-## Convex migration
+## Authenticated development and the demo
 
-src/data/model.ts defines serializable application state, commands, validation and transitions. The UI reads a snapshot and dispatches typed commands via the AdmissionsClient in src/data/client.ts. For a Convex deployment, implement the client subscription with a reactive query and map each command to a validated mutation. Preserve student, program, file-version, task and review history relationships. Generate IDs and dates on the server. Read permissions and role checks must be enforced there before handling real data. Replace the browser-local storage adapter and demo role switcher. No Convex runtime or credentials are required here.
+The separate development route at `/local` stores an authenticated account in Convex. It has no demo role switcher and shares no state with this simulation. See the [setup guide](README.md).
+
+The demo module src/data/model.ts defines serializable application state, commands, validation and transitions. The UI reads a snapshot and dispatches typed commands via the AdmissionsClient in src/data/client.ts. For a Convex deployment, implement the client subscription with a reactive query and map each command to a validated mutation. Preserve student, program, file-version, task and review history relationships. Generate IDs and dates on the server. Read permissions and role checks must be enforced there before handling real data. Replace the browser-local storage adapter and demo role switcher. The demo itself requires no Convex runtime or credentials.
 
 ## Verification
 
@@ -31,6 +33,6 @@ Automated tests cover gates, course-policy snapshots, corrections, versioning, a
 
 ## Marketing homepage
 
-The site root opens the private marketing page. Its only marketing action opens the interactive demo at `#/staff/queue`. Select the Continua wordmark to return home. Direct routes such as `#/student/overview`, `#/school/settings` and `#/student/gallery` remain available.
+The site root opens the public marketing page. Its only marketing action opens the interactive demo at `#/staff/queue`. Select the Continua wordmark to return home. Direct routes such as `#/student/overview`, `#/school/settings` and `#/student/gallery` remain available.
 
 The homepage uses the existing Loopo components, plus a marketing layout and a campus illustration. Newsreader Italic is served locally under the Open Font License. The three-role preview uses a separate, ephemeral copy of the fictional records. Changing the program's course policy updates the student preview. The correction walkthrough and the scripted Ask Continua examples run entirely in the browser. They neither access the user's demo state nor send information to an external service.
