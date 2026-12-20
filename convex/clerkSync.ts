@@ -75,13 +75,17 @@ export const refresh = internalAction({
     { cursor },
   ): Promise<{ checked: number; verified: number; changed: number } | null> => {
     const key = env.CLERK_SECRET_KEY?.trim();
-    if (
-      env.CONVEX_CLOUD_URL !== "https://abundant-crocodile-963.convex.cloud" ||
-      env.CLERK_JWT_ISSUER_DOMAIN !==
-        "https://known-platypus-9562.clerk.accounts.dev" ||
-      !key?.startsWith("sk_test_")
-    )
-      return null;
+    // A key can only be used with the matching deployment and Clerk issuer.
+    const development =
+      env.CONVEX_CLOUD_URL === "https://abundant-crocodile-963.convex.cloud" &&
+      env.CLERK_JWT_ISSUER_DOMAIN ===
+        "https://known-platypus-9562.clerk.accounts.dev" &&
+      key?.startsWith("sk_test_");
+    const production =
+      env.CONVEX_CLOUD_URL === "https://kindred-shark-107.convex.cloud" &&
+      env.CLERK_JWT_ISSUER_DOMAIN === "https://clerk.continua.sh" &&
+      key?.startsWith("sk_live_");
+    if (!development && !production) return null;
     const { ids, next }: { ids: string[]; next: string | null } =
       await ctx.runQuery(internal.clerkSync.page, { cursor: cursor ?? null });
     let changed = 0,
@@ -96,7 +100,7 @@ export const refresh = internalAction({
       });
       if (!response.ok)
         throw new Error(
-          "Clerk development sync failed (" + response.status + ").",
+          "Clerk identity sync failed (" + response.status + ").",
         );
       const results: ClerkUser[] = await response.json();
       const records = results.flatMap((user) => {

@@ -8,7 +8,7 @@ Use Node 24 and Git. For the first run on a Mac, paste this block into Terminal 
 
 ```sh
 mkdir -p "$HOME/Developer" &&
-git clone --branch feature/student-foundations https://github.com/danistones/continuaHQ.git "$HOME/Developer/continuaHQ" &&
+git clone --branch main https://github.com/danistones/continuaHQ.git "$HOME/Developer/continuaHQ" &&
 cd "$HOME/Developer/continuaHQ" &&
 npm ci &&
 npm run dev
@@ -18,9 +18,9 @@ For later runs from the same checkout, use
 
 ```sh
 cd "$HOME/Developer/continuaHQ" &&
-git fetch origin feature/student-foundations:refs/remotes/origin/feature/student-foundations &&
-git switch feature/student-foundations &&
-git pull --ff-only origin feature/student-foundations &&
+git fetch origin main:refs/remotes/origin/main &&
+git switch main &&
+git pull --ff-only origin main &&
 npm ci && npm run dev
 ```
 
@@ -45,11 +45,11 @@ Both `/sign-in` and `/sign-up` start with one email field. Clerk verifies the ad
 2. Open `/local`. Look for **Connected to Convex** and note the creation time. Sign out, then sign in with the same student. The creation time should stay the same after a refresh and a server restart.
 3. Test a second account. Each student login has one private user and one linked student profile. Returning students retain their existing data. The browser cannot supply an owner ID or a role.
 4. Compare the development hostname on `/local` to the Frontend API in the Clerk dashboard. Select **Development** on that application to see its users. The original test instance contains `continua-maya+clerk_test@example.com` and `continua-jules+clerk_test@example.com`. These shared fixtures use the development email code. If you switch instances, register your own test users.
-5. To use a different Clerk development app, enable its Convex integration, copy the development token claims described below and set `VITE_CLERK_PUBLISHABLE_KEY` in `.env.local`. Restart the server. In cloud mode, point `VITE_CONVEX_URL` at your own development deployment and ensure the issuer configured there matches. In local mode each issuer has a separate database.
+5. To use a different Clerk development app, enable its Convex integration, copy the token claims described below and set `VITE_CLERK_PUBLISHABLE_KEY` in `.env.local`. Restart the server. In cloud mode, point `VITE_CONVEX_URL` at your own development deployment and ensure the issuer configured there matches. In local mode each issuer has a separate database.
 
 ### Onboarding acceptance checks
 
-Use fictional information and sample PDFs only. Production stays on the account screen.
+Use fictional information and sample PDFs only.
 
 1. Enter both legal names, optional preferred name, phone, birth date and mailing address. Confirm the verified email is read-only. Test both unit fields with separate mailing and physical addresses. Wait for Saved and refresh. Continue should stay disabled until you grant contact permission.
 2. Select several schools and both pathways. Choose Sign out before continuing. Sign in again and verify the same step opens with the selections intact.
@@ -72,7 +72,7 @@ Clerk verifies the email address. On the first authenticated visit to the studen
 
 Public enrollment creates active students only. A staff or inactive identity cannot open the student portal or call student functions. The app returns private document metadata without storage IDs or public links. See the [student build plan](docs/student-plan.md#student-ownership) for fields and operator provisioning.
 
-In Clerk Development, configure the **convex** JWT template with the following claims. Clerk also supplies the issuer and subject.
+In each Clerk instance, configure the **convex** JWT template with the following claims. Clerk also supplies the issuer and subject.
 
 ```json
 {
@@ -84,9 +84,9 @@ In Clerk Development, configure the **convex** JWT template with the following c
 }
 ```
 
-The student app syncs signed identity changes on sign-in and token refresh. The ContinuaHQ development deployment also checks already linked users every 15 minutes using `clerkSync:refresh`. The background job runs only for the configured development host and issuer with a test key. It skips missing and unverified primary emails. Self-hosted development uses signed claims only.
+The student app syncs signed identity changes on sign-in and token refresh. Each ContinuaHQ cloud deployment also checks already linked users every 15 minutes using `clerkSync:refresh`. The background job runs only for a matched deployment, Clerk issuer and environment-specific key. It skips missing and unverified primary emails. Self-hosted development uses signed claims only.
 
-Before opening a version 1 or 2 self-hosted database, read [student migration and verification](docs/student-plan.md#student-ownership). The shared development deployment already uses schema version 3.
+Before opening a version 1 or 2 self-hosted database, read [student migration and verification](docs/student-plan.md#student-ownership). The shared development and production deployments use schema version 3.
 
 Add new fields as optional first. For required changes, support both versions while migrating existing records. For a self-hosted database, restart `npm run local` after changes. For cloud development, deploy schema changes using the development deployment selector and Convex CLI. The frontend launcher never publishes functions or modifies production settings.
 
@@ -107,7 +107,7 @@ Only the self-hosted mode downloads the pinned Convex backend and binds ports 32
 | `VITE_CLERK_PUBLISHABLE_KEY` | The launcher supplies the public development key. A shell override takes priority over `.env.local` and the default. |
 | `VITE_CONVEX_URL` | The cloud launcher accepts an HTTPS Convex development URL. Local loopback values from the self-hosted CLI are ignored in cloud mode. |
 | `CLERK_JWT_ISSUER_DOMAIN` | Configured on the Convex development deployment. The local launcher derives it from the public key. |
-| `CLERK_SECRET_KEY` | Optional development-only secret in Convex environment settings for background identity refresh. Keep this out of the frontend and source control. |
+| `CLERK_SECRET_KEY` | Server-only secret in each Convex deployment's environment settings for background identity refresh. Keep this out of the frontend and source control. |
 | `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` | Used only in the self-hosted Convex subprocess. Never expose them to the browser. |
 
 This project uses Vite. Do not put a Clerk secret key or a deploy key in frontend settings. The separate `npm run backend` command is for developers with a configured Convex CLI. Confirm the target development deployment before publishing changes.

@@ -154,8 +154,7 @@ function Student({ page }: { page: string }) {
   if (failed) return <Failure />;
   if (!student) return <Waiting />;
 
-  if (page === "student" && localStudent) return <StudentPortal />;
-  if (page === "student") return <AccountReady />;
+  if (page === "student") return <StudentPortal />;
   return (
     <div role="status" className="space-y-2">
       <Badge tone="positive">Connected to Convex</Badge>
@@ -165,38 +164,6 @@ function Student({ page }: { page: string }) {
         Open student account
       </a>
     </div>
-  );
-}
-
-function AccountReady() {
-  const { signOut } = useClerk();
-  const [failed, setFailed] = useState(false);
-  return (
-    <main
-      aria-label="Student"
-      className="flex min-h-dvh flex-col justify-center items-center gap-5 p-5"
-      style={{ margin: 0 }}
-    >
-      <a href="/" className="flex gap-2 items-center text-xl font-semibold">
-        <img src="/mark.svg" alt="" width="28" height="28" />
-        Continua
-      </a>
-      <h1>Student account</h1>
-      <p className="text-fu-muted">
-        You’re signed in. Student setup is coming soon.
-      </p>
-      <Button
-        variant="secondary"
-        onClick={() => {
-          void signOut({ redirectUrl: signInPath }).catch(() =>
-            setFailed(true),
-          );
-        }}
-      >
-        Sign out
-      </Button>
-      {failed && <p role="alert">Sign-out failed. Please try again.</p>}
-    </main>
   );
 }
 

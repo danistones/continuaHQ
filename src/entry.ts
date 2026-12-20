@@ -1,12 +1,11 @@
 import { authOrigin, localStudent, liveStudent } from "./authTarget";
 
-const privateRoute = /^\/(?:student\/?|sign-(?:in|up)(?:\/.*)?)$/.test(
+const privateRoute = /^\/(student|sign-in|sign-up)(\/|$)/.test(
   location.pathname,
 );
 if (
-  (localStudent &&
-    (/^\/(?:local\/?|student\/.*)$/.test(location.pathname) || privateRoute)) ||
-  (liveStudent && privateRoute)
+  (localStudent && /^\/local\/?$/.test(location.pathname)) ||
+  ((localStudent || liveStudent) && privateRoute)
 ) {
   if (liveStudent && location.origin !== authOrigin) {
     location.replace(

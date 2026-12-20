@@ -3,13 +3,13 @@
 ## Release boundaries
 
 - Sign-up and sign-in use one email field followed by a one-time code in both environments. Passwords and Google are disabled in Clerk.
-- Production sign-in uses Clerk on continua.sh and the ContinuaHQ production Convex deployment. An authenticated student gets a private account record and a sign-out control. The public demo stays separate.
-- Test the onboarding workflow on `feature/student-navigation` on localhost before releasing it. Start with personal details, multiple schools of interest, Generic ADN and LVN to RN, and optional transcripts for attended schools and TEAS. Save and resume a draft, then show a basic profile.
+- Production sign-in uses Clerk on continua.sh and the ContinuaHQ production Convex deployment. Authenticated students can resume onboarding or open their profile. The public demo stays separate.
+- Use a feature branch and test on localhost before releasing to main. Start with personal details, multiple schools of interest, Generic ADN and LVN to RN, and optional transcripts for attended schools and TEAS. Save and resume a draft, then show a basic profile.
 - Schools of interest and schools attended are independent. Choosing a school is private. Completing setup does not submit an application or share files with a school.
 
 ## Student ownership
 
-The development database uses [schema version 3](../convex/schema.ts). Production remains separate. Use the matching branch for local review. Earlier builds use different field names and upload arguments.
+Both databases use [schema version 3](../convex/schema.ts). Production remains separate. Use the matching branch for local review. Earlier builds use different field names and upload arguments.
 
 | Table | Fields and rules |
 | --- | --- |
@@ -24,7 +24,7 @@ Convex supplies each row's ID and creation time. Each file stores `storageId`, `
 
 ### Identity and permissions
 
-Clerk is authoritative for identity. Use the [development token template](../README.md#student-schema) for signed primary email, verification and timestamps. The app matches only the verified issuer and subject. Stale Clerk updates cannot overwrite a newer email. The background check refreshes linked users without creating profiles, updating roles or changing student progress.
+Clerk is authoritative for identity. Use the [token template](../README.md#student-schema) for signed primary email, verification and timestamps. The app matches only the verified issuer and subject. Stale Clerk updates cannot overwrite a newer email. Every 15 minutes, each environment checks its own linked users without creating profiles, updating roles or changing student progress.
 
 Public registration creates an active student. Authorized operators can provision a **separate** staff identity in Clerk and run the internal Convex mutation `users:assignStaff` with its `clerkUserId`, a stable `programId` string and one of the three staff roles. Assign that identity before first student sign-in. Repeat for another program or update an existing membership for the same program. The mutation rejects existing students. Staff members cannot access the student workflow. Staff pages, program IDs backed by a program table and permissions for specific actions are future work.
 
@@ -36,7 +36,7 @@ Both addresses support `street`, optional `unit`, `city`, `state` and `zip`. A n
 
 ### Upgrading a version 1 deployment
 
-Production remains separate and has not received this change. Never deploy the version 2-only schema directly over version 1 student records. Use the [migration commit](https://github.com/danistones/continuaHQ/commit/b878e1cc37f3d2b88319f3d800474fffa2056089) as an intermediate backend for each older database, including self-hosted development data.
+This section applies to older databases that still have version 1 data. Never deploy the version 2-only schema directly over version 1 student records. Use the [migration commit](https://github.com/danistones/continuaHQ/commit/b878e1cc37f3d2b88319f3d800474fffa2056089) as an intermediate backend for each older database, including self-hosted development data.
 
 1. Confirm the target and take a verified snapshot including files. Check the legacy identities, students and transcript links for conflicts or orphans.
 2. Deploy the intermediate backend with both schema versions. Run its internal `accounts:migrate` mutation with `{"cursor":null}` and pass each `nextCursor` back as `cursor` until it returns null. It handles up to 50 rows at a time. On a self-hosted checkout, run this step against the same local instance and Clerk issuer as before.
@@ -52,7 +52,7 @@ Production remains separate and has not received this change. Never deploy the v
 
 ### Next student work
 
-Review the personal information step first, including contact permission, name spelling, phone formatting and address units. Then refine school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep the production onboarding release separate from local review.
+Review the personal information step first, including contact permission, name spelling, phone formatting and address units. Then refine school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep testing on localhost before each release.
 
 ## Deferred work
 
@@ -67,7 +67,7 @@ Build student tools first, then colleges and program pages, then student applica
 
 ## Local onboarding review
 
-The development backend and feature branch implement four information steps, a final review and a basic profile. Production stays on the account confirmation screen. The development catalog contains six fictional schools. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. Students can add up to 40 attended schools, one PDF per school, one TEAS PDF and up to 40 titled supporting PDFs. The limit is 5 MiB per file. Replacing a file deletes the previous copy. Document history, previews and extraction are deferred.
+Localhost and production have four information steps, a saved review and a basic profile. The pilot catalog contains six fictional schools. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. Students can add up to 40 attended schools, one PDF per school, one TEAS PDF and up to 40 titled supporting PDFs. The limit is 5 MiB per file. Replacing a file deletes the previous copy. Document history, previews and extraction are deferred.
 
 Clerk authenticates the session. Convex stores the student, progress, interest IDs, attended schools and uploaded files. The server resolves ownership on every request. Sign out saves the latest onboarding edits before ending the session. A returning student without saved progress starts at personal information. A finished student can edit their profile without starting onboarding again.
 

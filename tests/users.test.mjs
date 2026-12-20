@@ -282,7 +282,7 @@ test("operators assign staff per program and background sync cannot enroll staff
   await assert.rejects(assign("A", "counselor", "user_StudentDemo"));
 });
 
-test("background sync requires the selected dev instance and a test key and uses verified primary emails only", async (testContext) => {
+test("background sync requires matched deployments, issuers and keys and uses verified primary emails only", async (testContext) => {
   const db = database();
   const issuer = "https://known-platypus-9562.clerk.accounts.dev";
   const cloud = "https://abundant-crocodile-963.convex.cloud";
@@ -334,7 +334,13 @@ test("background sync requires the selected dev instance and a test key and uses
   process.env.CLERK_JWT_ISSUER_DOMAIN = issuer;
   process.env.CLERK_SECRET_KEY = "wrong-type";
   assert.equal(await refresh(), null);
+  process.env.CLERK_SECRET_KEY = "sk_live_mock";
+  assert.equal(await refresh(), null);
   process.env.CLERK_SECRET_KEY = "sk_test_mock";
+  process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
+  process.env.CLERK_JWT_ISSUER_DOMAIN = "https://clerk.continua.sh";
+  assert.equal(await refresh(), null);
+  process.env.CONVEX_CLOUD_URL = cloud;
   process.env.CLERK_JWT_ISSUER_DOMAIN = maya.issuer;
   assert.equal(await refresh(), null);
   process.env.CLERK_JWT_ISSUER_DOMAIN = issuer;
@@ -350,5 +356,10 @@ test("background sync requires the selected dev instance and a test key and uses
     (await u.query(api.onboarding.get, {})).email,
     "new@example.test",
   );
+  assert.deepEqual(await refresh(), { checked: 1, verified: 1, changed: 0 });
+  process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
+  process.env.CLERK_JWT_ISSUER_DOMAIN = "https://clerk.continua.sh";
+  process.env.CLERK_SECRET_KEY = "sk_live_mock";
+  // A response for a different issuer cannot update this user's record.
   assert.deepEqual(await refresh(), { checked: 1, verified: 1, changed: 0 });
 });
