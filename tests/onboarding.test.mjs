@@ -190,3 +190,25 @@ test("reject invalid uploads, cross-account IDs and malformed drafts without sto
   }
   assert.equal((await files(t)).length, 0);
 });
+
+test("every field from the current forms survives a save and a new session", async () => {
+  const t = db();
+  const u = await start(t);
+  const draft = {
+    ...data,
+    physical: {
+      street: "2 Sample Ave",
+      city: "Torrance",
+      state: "CA",
+      zip: "90501-0010",
+    },
+  };
+  await save(u, 0, "next", draft);
+  const resumed = await read(await start(t));
+  assert.equal(resumed.step, "schools");
+  assert.deepEqual(resumed.draft, draft);
+  await save(u, 1, "draft", data);
+  const shared = await read(await start(t));
+  assert.deepEqual(shared.draft, data);
+  assert.equal(shared.draft.physical, null);
+});

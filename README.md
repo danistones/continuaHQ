@@ -66,11 +66,12 @@ Clerk verifies the email address. On the first authenticated visit to the studen
 | `users` | One app identity per verified Clerk login, with its original creation time | The server resolves the signed-in token identifier using `by_token`. Email and sign-in codes stay in Clerk. |
 | `students` | Version 2 profile, personal details, school and pathway interests, current step, completion time and revision | `userId` links to `users` using `by_user`. A user can exist before a student profile is created. |
 | `transcripts` | Attended schools and their PDFs, plus a separate TEAS entry | `studentId` links to the same profile throughout migration. Only the owner can manage files. |
-| `accounts` | Read-only source for upgrading older deployments | Previously linked version 1 students by `accountId`. The app creates no new rows here. |
 
 `users.me` returns only the current user's creation time. `students.me` returns only the current student's ID, schema version and creation time. The app never uses an email address or a browser-supplied owner ID to look up a profile. Onboarding exposes document metadata without storage IDs or public links.
 
-See [student migration and verification](docs/student-plan.md#student-ownership) before deploying over an older database. Use this branch or a descendant when pushing to the development backend. The previous schema cannot read version 2 students.
+The [schema](convex/schema.ts) uses the same [field validators](convex/setup.ts) as the onboarding forms, with optional profile fields for drafts. The physical address follows the mailing address when `physical` is null. For transcripts, `school` is null for TEAS and a school name for a college transcript. A school entry can exist before its PDF is uploaded.
+
+This build requires version 2 student ownership. Before running `npm run local` on a version 1 database or releasing to an older environment, follow [student migration and verification](docs/student-plan.md#student-ownership).
 
 Add new fields as optional first. For required changes, support both versions while migrating existing records. For a self-hosted database, restart `npm run local` after changes. For cloud development, deploy schema changes using the development deployment selector and Convex CLI. The frontend launcher never publishes functions or modifies production settings.
 

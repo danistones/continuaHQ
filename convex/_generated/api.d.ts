@@ -8,7 +8,6 @@
  * @module
  */
 
-import type * as accounts from "../accounts.js";
 import type * as onboarding from "../onboarding.js";
 import type * as setup from "../setup.js";
 import type * as students from "../students.js";
@@ -22,7 +21,6 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  accounts: typeof accounts;
   onboarding: typeof onboarding;
   setup: typeof setup;
   students: typeof students;

@@ -13,12 +13,16 @@ The development schema follows `users` → `students` → `transcripts`. Clerk o
 
 Keep names, contact details and interests on the student profile. Keep attended schools separate from schools of interest. Future verified staff memberships can reference a user without creating a student or accepting roles from the browser.
 
+The three development tables are `users`, `students` and `transcripts`. Each student has a required `userId` and version 2. Form fields are optional in storage so an empty profile is valid. The personal step enforces required values before advancing. A missing physical address defaults to the shared mailing address. The app uses `completedAt` to open the home page and removes `currentStep` on completion.
+
 ### Upgrading a version 1 deployment
 
-1. Confirm the deployment, check for duplicate identities and orphaned students or transcripts, and record counts. Address any conflicts before proceeding. Deploy the compatible schema first.
-2. The first authenticated student visit upgrades that user's legacy record automatically. For a full backfill, run the internal `accounts:migrate` mutation with `{"cursor":null}` on the confirmed deployment. Pass each returned `nextCursor` as `cursor` until it returns null. A batch handles up to 50 old accounts and stops on conflicting profiles. Users without a student stay users.
-3. Compare IDs, user links, registration dates, revisions, completion status and document references. Verify that each student has a valid `userId` and schema version 2. Repeat the backfill and expect zero new users and zero changed links.
-4. Keep the old `accounts` rows read-only during the transition. Restoring a version 1 backend would require reverting the ownership links first. Only retire the legacy schema and rows once all target deployments are migrated and the rollback plan is settled.
+Production remains separate and has not received this change. Never deploy the version 2-only schema directly over version 1 student records. Use the [migration commit](https://github.com/danistones/continuaHQ/commit/b878e1cc37f3d2b88319f3d800474fffa2056089) as an intermediate backend for each older database, including self-hosted development data.
+
+1. Confirm the target and take a verified snapshot including files. Check the legacy identities, students and transcript links for conflicts or orphans.
+2. Deploy the intermediate backend with both schema versions. Run its internal `accounts:migrate` mutation with `{"cursor":null}` and pass each `nextCursor` back as `cursor` until it returns null. It handles up to 50 rows at a time. On a self-hosted checkout, run this step against the same local instance and Clerk issuer as before.
+3. Check that every original identity and creation date is preserved in `users`. Require every student to have version 2, a valid `userId` and no `accountId`. Compare profile IDs, revisions, completion status and file references. Repeating the migration should create and relink zero records.
+4. Deploy the current schema, check a returning student's profile, and confirm all references to the old table have been removed from the running backend. Only then remove the old table in that environment and compare all active rows. Keep the backup and matching migration commit together for recovery.
 
 ### Next student work
 

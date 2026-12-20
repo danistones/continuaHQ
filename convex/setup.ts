@@ -21,6 +21,7 @@ export const personalFields = {
   phone: v.string(),
   dateOfBirth: v.string(),
   mailing: address,
+  // null means the physical address follows the mailing address.
   physical: v.union(v.null(), address),
 };
 export const draftValidator = v.object({

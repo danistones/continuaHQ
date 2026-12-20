@@ -3,12 +3,11 @@ import type { Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { currentUser, ensureUser } from "./users.ts";
 
-async function byUser(ctx: QueryCtx, userId: Id<"users">) {
-  const student = await ctx.db
+function byUser(ctx: QueryCtx, userId: Id<"users">) {
+  return ctx.db
     .query("students")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .unique();
-  return student?.schemaVersion === 2 ? student : null;
 }
 
 export async function ownStudent(ctx: QueryCtx) {
