@@ -8,4 +8,10 @@ crons.interval(
   internal.clerkSync.refresh,
   {},
 );
+crons.interval(
+  "Recover unfinished student registrations",
+  { minutes: 5 },
+  internal.clerkSync.recoverSignups,
+  {},
+);
 export default crons;

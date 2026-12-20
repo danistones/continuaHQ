@@ -84,7 +84,7 @@ In each Clerk instance, configure the **convex** JWT template with the following
 }
 ```
 
-The student app syncs signed identity changes on sign-in and token refresh. Each ContinuaHQ cloud deployment also checks already linked users every 15 minutes using `clerkSync:refresh`. The background job runs only for a matched deployment, Clerk issuer and environment-specific key. It skips missing and unverified primary emails. Self-hosted development uses signed claims only.
+The student app explicitly requests the named `convex` template on sign-in and token refresh. Public signups get a student profile automatically. A five-minute recovery job checks recent verified public registrations that did not reach the app. See [identity and permissions](docs/student-plan.md#identity-and-permissions) for recovery and manual staff provisioning. Each ContinuaHQ cloud deployment also checks already linked users every 15 minutes using `clerkSync:refresh`. The background job runs only for a matched deployment, Clerk issuer and environment-specific key. It skips missing and unverified primary emails. Self-hosted development uses signed claims only.
 
 Before opening a version 1 or 2 self-hosted database, read [student migration and verification](docs/student-plan.md#student-ownership). The shared development and production deployments use schema version 3.
 

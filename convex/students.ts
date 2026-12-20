@@ -1,6 +1,11 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server.js";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server.js";
 import { currentUser, ensureUser } from "./users.ts";
 
 function byUser(ctx: QueryCtx, userId: Id<"users">) {
@@ -15,22 +20,22 @@ export async function ownStudent(ctx: QueryCtx) {
   return user && (await byUser(ctx, user._id));
 }
 
-// Only the student entry point provisions a student profile for a signed-in user.
+// Called in the same transaction as the verified user upsert.
+export async function ensureProfile(ctx: MutationCtx, userId: Id<"users">) {
+  const student = await byUser(ctx, userId);
+  if (student) return student._id;
+  return ctx.db.insert("students", {
+    userId,
+    schemaVersion: 3,
+    contactConsent: false,
+    currentStep: "personal",
+    revision: 0,
+  });
+}
 export const ensure = mutation({
   args: {},
   returns: v.id("students"),
-  handler: async (ctx) => {
-    const userId = await ensureUser(ctx);
-    const student = await byUser(ctx, userId);
-    if (student) return student._id;
-    return ctx.db.insert("students", {
-      userId,
-      schemaVersion: 3,
-      contactConsent: false,
-      currentStep: "personal",
-      revision: 0,
-    });
-  },
+  handler: async (ctx) => ensureProfile(ctx, await ensureUser(ctx)),
 });
 
 export const me = query({

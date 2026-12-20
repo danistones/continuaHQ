@@ -192,7 +192,7 @@ test("verified claims sync email and sign-in timestamps without changing role or
   const t = database();
   for (const claims of [{ emailVerified: false }, { email: undefined }]) {
     const u = t.withIdentity({ ...maya, ...claims });
-    assert.equal(await u.query(api.users.access, {}), "blocked");
+    assert.equal(await u.query(api.users.access, {}), "verification_required");
     await assert.rejects(u.mutation(api.students.ensure, {}));
   }
   const u = t.withIdentity({
@@ -362,4 +362,121 @@ test("background sync requires matched deployments, issuers and keys and uses ve
   process.env.CLERK_SECRET_KEY = "sk_live_mock";
   // A response for a different issuer cannot update this user's record.
   assert.deepEqual(await refresh(), { checked: 1, verified: 1, changed: 0 });
+});
+
+test("verified public signup recovery is atomic, repeatable and leaves manual staff and unfinished profiles alone", async (t) => {
+  const vars = {
+    CLERK_JWT_ISSUER_DOMAIN: "https://known-platypus-9562.clerk.accounts.dev",
+    CONVEX_CLOUD_URL: "https://abundant-crocodile-963.convex.cloud",
+    CLERK_SECRET_KEY: "sk_test_mock",
+  };
+  const prior = { ...process.env };
+  Object.assign(process.env, vars);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+    for (const key of Object.keys(vars)) {
+      if (prior[key] === undefined) delete process.env[key];
+      else process.env[key] = prior[key];
+    }
+  });
+  const db = database();
+  const issuer = vars.CLERK_JWT_ISSUER_DOMAIN;
+  const asUser = (subject) => db.withIdentity({ ...maya, issuer, subject });
+  const signedUp = {
+    id: "user_Public",
+    created_at: Date.now() - 5000,
+    updated_at: Date.now() - 1000,
+    last_sign_in_at: Date.now() - 2000,
+    email_addresses: [
+      {
+        id: "primary",
+        email_address: "TEST@example.test",
+        verification: { status: "verified" },
+      },
+    ],
+    primary_email_address_id: "primary",
+    unsafe_metadata: {
+      registrationSource: "continua-student",
+      role: "program_director",
+    },
+  };
+  const others = [
+    { id: "user_Manual", unsafe_metadata: {} },
+    { id: "user_Reserved", private_metadata: { role: "program_coordinator" } },
+    { id: "user_Staff" },
+    { id: "user_Suspended" },
+    { id: "user_Locked", locked: true },
+    { id: "user_Banned", banned: true },
+    { id: "user_Removed", deprovisioned: true },
+    { id: "user_Unknown", primary_email_address_id: null },
+    {
+      id: "user_Unverified",
+      email_addresses: [
+        {
+          id: "primary",
+          email_address: "unverified@example.test",
+          verification: { status: "unverified" },
+        },
+      ],
+    },
+    { id: "user_Legacy", unsafe_metadata: {} },
+  ];
+  await db.mutation(internal.users.assignStaff, {
+    clerkUserId: "user_Staff",
+    programId: "A",
+    role: "counselor",
+  });
+  const suspended = await asUser("user_Suspended").mutation(
+    api.users.ensure,
+    {},
+  );
+  await db.run((ctx) => ctx.db.patch(suspended, { status: "suspended" }));
+  globalThis.fetch = async (url) => {
+    assert.equal(new URL(url).origin, "https://api.clerk.com");
+    return Response.json([
+      signedUp,
+      ...others.map((extra) => ({ ...signedUp, ...extra })),
+    ]);
+  };
+  const recover = (args = {}) =>
+    db.action(internal.clerkSync.recoverSignups, args);
+  assert.deepEqual(await recover(), { checked: 11, created: 1 });
+  const u = asUser("user_Public");
+  const profile = await u.query(api.onboarding.get, {});
+  assert.equal(profile.step, "personal");
+  assert.equal(profile.email, "test@example.test");
+  assert.equal(profile.draft.contactConsent, false);
+  await u.mutation(api.onboarding.save, {
+    draft: { ...profile.draft, firstName: "Mae" },
+    intent: "draft",
+    revision: 0,
+  });
+  assert.equal((await recover()).created, 0);
+  assert.equal((await u.query(api.onboarding.get, {})).draft.firstName, "Mae");
+  await db.run(async (ctx) => {
+    const users = await ctx.db.query("users").collect();
+    assert.equal(users.length, 3);
+    const student = await ctx.db.query("students").unique();
+    const user = await ctx.db.get(student.userId);
+    assert.equal(user.clerkUserId, "user_Public");
+    assert.equal(user.createdAt, signedUp.created_at);
+    assert.equal(user.role, "student");
+    assert.equal(user.status, "active");
+    assert.equal((await ctx.db.get(suspended)).status, "suspended");
+    assert.equal(
+      (await ctx.db.query("programMemberships").unique()).role,
+      "counselor",
+    );
+  });
+  const legacy = { legacySignupId: "user_Legacy" };
+  assert.equal((await recover(legacy)).created, 1);
+  assert.equal((await recover(legacy)).created, 0);
+  const existing = await asUser("user_Legacy").query(api.students.me, {});
+  assert.equal(
+    await asUser("user_Legacy").mutation(api.students.ensure, {}),
+    existing.id,
+  );
+  assert.equal((await recover({ legacySignupId: "user_Staff" })).created, 0);
+  await assert.rejects(asUser("user_Staff").mutation(api.students.ensure, {}));
 });

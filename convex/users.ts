@@ -77,14 +77,23 @@ export const access = query({
   handler: async (ctx) => {
     const claims = await identity(ctx);
     const user = await byToken(ctx, claims.tokenIdentifier);
+    if (!claims.email) return "verification_required" as const;
     if (!allowed(user, claims)) return "blocked" as const;
     return !user || updates(user, claims)
       ? ("sync" as const)
       : ("ready" as const);
   },
 });
-export async function ensureUser(ctx: MutationCtx) {
-  const { user, claims } = await lookup(ctx);
+// Only called with a signed session or a verified Clerk Backend API record.
+// Every caller resolves the identity server-side. Roles are never input fields.
+export async function saveStudentIdentity(
+  ctx: MutationCtx,
+  claims: Claims,
+  createdAt?: number,
+) {
+  const user = await byToken(ctx, claims.tokenIdentifier);
+  if (!allowed(user, claims))
+    throw new ConvexError("A verified, active student account is required.");
   const now = Date.now();
   if (user) {
     const patch = updates(user, claims);
@@ -95,9 +104,12 @@ export async function ensureUser(ctx: MutationCtx) {
     ...claims,
     role: "student",
     status: "active",
-    createdAt: now,
+    createdAt: createdAt ?? now,
     updatedAt: now,
   });
+}
+export async function ensureUser(ctx: MutationCtx) {
+  return saveStudentIdentity(ctx, await identity(ctx));
 }
 export const ensure = mutation({
   args: {},

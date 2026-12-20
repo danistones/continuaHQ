@@ -1,6 +1,7 @@
 import {
   Component,
   useSyncExternalStore,
+  useCallback,
   useEffect,
   useState,
   type ReactNode,
@@ -18,11 +19,11 @@ import {
 } from "@clerk/react";
 import {
   ConvexReactClient,
+  ConvexProviderWithAuth,
   useConvexAuth,
   useMutation,
   useQuery,
 } from "convex/react";
-import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { api } from "../convex/_generated/api";
 import { Badge, Button, Retry, Skeleton } from "./ui";
 import "./app.css";
@@ -67,6 +68,31 @@ const client =
     ? new ConvexReactClient(url)
     : null;
 
+// Clerk's default session may already have aud=convex without the verified
+// primary email. Explicitly request our template on every sign-in and refresh.
+function useStudentAuth() {
+  const { isLoaded, isSignedIn, getToken, sessionId, orgId, orgRole } =
+    useAuth();
+  const fetchAccessToken = useCallback(
+    async ({ forceRefreshToken }: { forceRefreshToken: boolean }) => {
+      if (!sessionId) return null;
+      try {
+        return await getToken({
+          template: "convex",
+          skipCache: forceRefreshToken,
+        });
+      } catch {
+        return null;
+      }
+    },
+    [getToken, sessionId, orgId, orgRole],
+  );
+  return {
+    isLoading: !isLoaded,
+    isAuthenticated: !!isSignedIn,
+    fetchAccessToken,
+  };
+}
 function Failure() {
   return (
     <Retry
@@ -118,19 +144,11 @@ function Redirect({ to }: { to: string }) {
 function Student({ page }: { page: string }) {
   const access = useQuery(api.users.access);
   const { signOut } = useClerk();
-  const student = useQuery(
-    api.students.me,
-    !access || access === "blocked" ? "skip" : {},
-  );
+  const student = useQuery(api.students.me, access === "ready" ? {} : "skip");
   const ensure = useMutation(api.students.ensure);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (
-      !access ||
-      access === "blocked" ||
-      (access !== "sync" && student !== null)
-    )
-      return;
+    if (access !== "sync" && !(access === "ready" && student === null)) return;
     let active = true;
     void ensure({}).catch(() => {
       if (active) setFailed(true);
@@ -139,13 +157,23 @@ function Student({ page }: { page: string }) {
       active = false;
     };
   }, [access, student, ensure]);
-  if (access === "blocked")
+  if (access === "blocked" || access === "verification_required")
     return (
       <section className="mx-auto max-w-md space-y-4 p-6">
-        <h1>Student access only</h1>
-        <p>
-          Sign in with an active student account and a verified email address.
-        </p>
+        {access === "verification_required" ? (
+          <>
+            <h1>We couldn’t confirm your email</h1>
+            <p>
+              Sign out and sign back in with your verified email. You don’t need
+              to create another account.
+            </p>
+          </>
+        ) : (
+          <>
+            <h1>Student access only</h1>
+            <p>Sign in with an active student account.</p>
+          </>
+        )}
         <Button onClick={() => void signOut({ redirectUrl: signInPath })}>
           Sign out
         </Button>
@@ -211,7 +239,14 @@ function Routes({ page }: { page: string }) {
     if (page === "sign-in")
       return <SignIn fallback={<Waiting />} routing="path" path={signInPath} />;
     if (page === "sign-up")
-      return <SignUp fallback={<Waiting />} routing="path" path={signUpPath} />;
+      return (
+        <SignUp
+          unsafeMetadata={{ registrationSource: "continua-student" }}
+          fallback={<Waiting />}
+          routing="path"
+          path={signUpPath}
+        />
+      );
     return (
       <Status>
         <h1>Local testing</h1>
@@ -259,9 +294,9 @@ function Pages() {
         <Failure />
       </ClerkFailed>
       <ClerkLoaded>
-        <ConvexProviderWithClerk client={client!} useAuth={useAuth}>
+        <ConvexProviderWithAuth client={client!} useAuth={useStudentAuth}>
           <Routes page={page} />
-        </ConvexProviderWithClerk>
+        </ConvexProviderWithAuth>
       </ClerkLoaded>
       <ClerkLoading>
         <Waiting />
