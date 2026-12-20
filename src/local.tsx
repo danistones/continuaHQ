@@ -1,4 +1,11 @@
-import { Component, useEffect, useState, type ReactNode } from "react";
+import {
+  Component,
+  Suspense,
+  lazy,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   ClerkLoading,
@@ -74,6 +81,13 @@ function Redirect({ to }: { to: string }) {
   return <Waiting />;
 }
 
+// Only the development bundle may import the onboarding UI during local review.
+const StudentPortal = import.meta.env.DEV
+  ? lazy(async () => ({
+      default: (await import("./onboarding/StudentPortal")).StudentPortal,
+    }))
+  : null;
+
 function Student() {
   const student = useQuery(api.students.me);
   const ensure = useMutation(api.students.ensure);
@@ -91,6 +105,13 @@ function Student() {
   if (failed) return <Failure />;
   if (!student) return <Waiting />;
 
+  if (page === "student" && localStudent && StudentPortal) {
+    return (
+      <Suspense fallback={<Waiting />}>
+        <StudentPortal />
+      </Suspense>
+    );
+  }
   if (page === "student") return <AccountReady />;
   return (
     <div role="status" className="space-y-2">

@@ -4,7 +4,8 @@ const privateRoute = /^\/(?:student\/?|sign-(?:in|up)(?:\/.*)?)$/.test(
   location.pathname,
 );
 if (
-  (localStudent && (/^\/local\/?$/.test(location.pathname) || privateRoute)) ||
+  (localStudent &&
+    (/^\/(?:local\/?|student\/.*)$/.test(location.pathname) || privateRoute)) ||
   (liveStudent && privateRoute)
 ) {
   if (liveStudent && location.origin !== authOrigin) {

@@ -16,3 +16,21 @@
 | Full student dashboard | Replace the basic profile with progress by program, outstanding tasks, reminders, requirements and application status as those features become available. |
 
 Build student tools first, then colleges and program pages, then student applications, then school staff review and decisions. Keep stored feature-map stages and manual completion marks independent.
+
+## Local onboarding review
+
+The development backend and feature branch implement four steps and a basic profile. Production stays on the account confirmation screen. The development catalog contains six fictional schools. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. One private PDF per school and one for TEAS are supported, up to 5 MiB each. Replacing a file deletes the previous copy. Document history, previews and extraction are deferred.
+
+Clerk authenticates the session. Convex stores the student, progress, interest IDs, attended schools and uploaded files. The server resolves ownership on every request. Save & exit saves a partial draft and signs out. A returning student without saved progress starts at personal information. A finished student can edit their profile without starting onboarding again.
+
+| Destination | When it opens |
+| --- | --- |
+| /student | After sign-in or registration, resolve progress |
+| /student/onboarding/personal | New account or personal information draft |
+| /student/onboarding/schools | Choose schools of interest |
+| /student/onboarding/pathways | Choose one or both tracks |
+| /student/onboarding/documents | Add schools attended and optional PDF copies |
+| /student/home | Finished onboarding, even if files are missing |
+| /student/profile | Edit personal information |
+| /student/interests#schools or #pathways | Edit saved interests |
+| /student/documents | Add, replace or remove documents |

@@ -1,0 +1,524 @@
+import { useEffect, useRef, useState } from "react";
+import { useClerk } from "@clerk/react";
+import { useMutation, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../convex/_generated/api";
+import {
+  schools,
+  pathways,
+  steps,
+  validateDraft,
+  type Draft,
+  type Step,
+} from "../../convex/setup";
+import { Badge, Button, Icon, Panel, Skeleton, Tile } from "../ui";
+import { Personal, Interests } from "./Fields";
+import { Documents } from "./Documents";
+import "./student.css";
+
+type Profile = FunctionReturnType<typeof api.onboarding.get>;
+const titles = {
+  personal: "Personal information",
+  schools: "Schools of interest",
+  pathways: "Pathways of interest",
+  documents: "Transcripts",
+  home: "Student home",
+};
+const short = {
+  personal: "Personal",
+  schools: "Schools",
+  pathways: "Pathways",
+  documents: "Documents",
+};
+const routes = {
+  home: "/student/home",
+  personal: "/student/profile",
+  schools: "/student/interests#schools",
+  pathways: "/student/interests#pathways",
+  documents: "/student/documents",
+};
+const path = () => location.pathname.replace(/\/$/, "") + location.hash;
+function currentView(profile: Profile) {
+  if (profile.step !== "home") return profile.step;
+  if (path() === "/student/interests") return "schools";
+  return steps.find((s) => routes[s] === path()) ?? "home";
+}
+function message(error: unknown) {
+  if (error instanceof ConvexError && typeof error.data === "string")
+    return error.data;
+  if (error instanceof RangeError) return error.message;
+  return "We couldn’t finish that request. Check your connection and try again.";
+}
+
+function Summary({
+  profile,
+  open,
+  welcome,
+}: {
+  profile: Profile;
+  open: (s: Step) => void;
+  welcome: boolean;
+}) {
+  const d = profile.draft;
+  const name = d.preferredName.trim() || d.givenName.trim();
+  const edit = (s: Step, label = "Edit") => (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={label + " · " + titles[s]}
+      onClick={() => open(s)}
+    >
+      {label}
+    </Button>
+  );
+  const docs = profile.documents;
+  const row = (name: string, added: boolean) => (
+    <div className="setup-doc-summary" key={name}>
+      <span>{name}</span>
+      <Badge tone={added ? "positive" : "neutral"}>
+        {added ? "File added" : "Add later"}
+      </Badge>
+    </div>
+  );
+  return (
+    <div className="setup-summary">
+      <div className="flex items-center gap-4">
+        <span className="setup-avatar">
+          {name[0]}
+          {d.familyName.trim()[0]}
+        </span>
+        <div>
+          <h1>
+            {welcome ? "Welcome" : "Welcome back"}, {name}
+          </h1>
+          <p className="setup-hint">Your student profile</p>
+        </div>
+      </div>
+      <Panel
+        title="Personal information"
+        action={edit("personal", "Edit profile")}
+      >
+        <div className="setup-pair">
+          <div>
+            <small>Legal name</small>
+            {d.givenName} {d.familyName}
+          </div>
+          <div>
+            <small>Mailing location</small>
+            {d.mailing.city}, {d.mailing.state}
+          </div>
+        </div>
+      </Panel>
+      <div className="setup-pair">
+        <Panel title="Schools of interest" action={edit("schools")}>
+          {d.schools.length ? (
+            schools
+              .filter((s) => d.schools.includes(s.id))
+              .map((s) => (
+                <div className="flex items-center gap-3 mt-3" key={s.id}>
+                  <Tile icon="BuildingBankBulk" />
+                  {s.name}
+                </div>
+              ))
+          ) : (
+            <small>No schools selected yet.</small>
+          )}
+        </Panel>
+        <Panel title="Pathways" action={edit("pathways")}>
+          <div className="flex gap-2 flex-wrap">
+            {d.pathways.length ? (
+              pathways
+                .filter((p) => d.pathways.includes(p.id))
+                .map((p) => (
+                  <Badge tone="accent" key={p.id}>
+                    {p.name}
+                  </Badge>
+                ))
+            ) : (
+              <small>No pathways selected yet.</small>
+            )}
+          </div>
+        </Panel>
+      </div>
+      <Panel title="Documents" action={edit("documents", "Manage files")}>
+        {docs.some((r) => r.school !== null)
+          ? docs.map((r) => r.school && row(r.school, !!r.file))
+          : row("School transcripts", false)}
+        {row(
+          "TEAS transcript",
+          docs.some((r) => r.school === null && r.file),
+        )}
+        <small>Private copies only. No application has been submitted.</small>
+      </Panel>
+    </div>
+  );
+}
+function Progress({ step, draft }: { step: Step; draft: Draft }) {
+  const index = steps.indexOf(step);
+  return (
+    <nav className="setup-progress" aria-label="Student setup">
+      <div>
+        <h2>Student setup</h2>
+        <small>Step {index + 1} of 4</small>
+      </div>
+      <ol>
+        {steps.map((s, i) => {
+          const skipped =
+            (s === "schools" || s === "pathways") && !draft[s].length;
+          return (
+            <li
+              key={s}
+              aria-current={s === step ? "step" : undefined}
+              data-saved={i < index && !skipped}
+            >
+              <span>
+                {i < index ? (
+                  skipped ? (
+                    "–"
+                  ) : (
+                    <Icon name="check" size={16} />
+                  )
+                ) : (
+                  i + 1
+                )}
+              </span>
+              <span className="setup-long">
+                {s === "documents" ? "Documents" : titles[s]}
+              </span>
+              <span className="setup-short">{short[s]}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+function Editor({
+  profile,
+  step,
+  home,
+}: {
+  profile: Profile;
+  step: Step;
+  home: () => void;
+}) {
+  const editing = profile.step === "home";
+  const { signOut } = useClerk();
+  const save = useMutation(api.onboarding.save);
+  const [data, setData] = useState(profile.draft);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const timer = useRef<number | undefined>(undefined);
+  const revision = useRef(profile.revision);
+  const latest = useRef(data);
+  const queue = useRef(Promise.resolve());
+  const lock = useRef(false);
+  const leaving = useRef(false);
+  const index = steps.indexOf(step);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!busy && !status) return;
+    function warn(e: BeforeUnloadEvent) {
+      if (leaving.current) return;
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy, status]);
+
+  // One write at a time so an older autosave cannot move the checkpoint back.
+  function write(draft: Draft, intent: "draft" | "back" | "next" | "edit") {
+    const op = queue.current.then(async () => {
+      revision.current = await save({
+        draft,
+        revision: revision.current,
+        intent,
+      });
+      if (draft === latest.current) {
+        setStatus("");
+        setError("");
+      }
+    });
+    queue.current = op.catch(() => {});
+    return op;
+  }
+  function change(patch: Partial<Draft>) {
+    const draft = { ...data, ...patch };
+    setData(draft);
+    latest.current = draft;
+    setError("");
+    if (editing) {
+      setStatus("Unsaved changes");
+      return;
+    }
+    setStatus("Saving…");
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      void write(draft, "draft").catch((e) => {
+        if (draft === latest.current) {
+          setStatus("Not saved");
+          setError(message(e));
+        }
+      });
+    }, 480);
+  }
+  async function run(action: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch (e) {
+      setError(message(e));
+      setStatus((s) => (s ? "Not saved" : s));
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+  function submit(intent: "exit" | "next" | "back" | "edit" | "draft") {
+    if (intent === "next" || intent === "edit") {
+      const invalid = validateDraft(
+        data,
+        true,
+        new Date().toISOString().slice(0, 10),
+      );
+      if (invalid) {
+        setError(invalid);
+        return;
+      }
+    }
+    window.clearTimeout(timer.current);
+    void run(async () => {
+      await write(data, intent === "exit" ? "draft" : intent);
+      if (intent === "exit") {
+        leaving.current = true;
+        try {
+          await signOut({ redirectUrl: "/sign-in" });
+        } catch {
+          leaving.current = false;
+          throw new ConvexError(
+            "Progress saved. Couldn’t sign out. Please try again.",
+          );
+        }
+      }
+      if (intent === "edit") home();
+    });
+  }
+  const later =
+    (step === "schools" || step === "pathways") && !data[step].length;
+  const files = profile.documents.some((r) => r.file);
+  const action = editing
+    ? "Save changes"
+    : step === "documents"
+      ? files
+        ? "Finish setup"
+        : "Skip files & finish"
+      : later
+        ? "Choose later"
+        : "Continue";
+  return (
+    <>
+      <Header
+        status={
+          busy
+            ? "Working…"
+            : status || (!editing && profile.revision ? "Saved" : "")
+        }
+        disabled={busy}
+        exit={editing ? undefined : () => submit("exit")}
+      />
+      <div className={editing ? "setup-edit" : "setup-workspace"}>
+        {!editing && <Progress step={step} draft={data} />}
+        <Panel>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (editing && step === "documents") home();
+              else submit(editing ? "edit" : "next");
+            }}
+          >
+            <fieldset disabled={busy}>
+              <h1>{titles[step]}</h1>
+              {step === "personal" ? (
+                <Personal data={data} change={change} />
+              ) : step === "documents" ? (
+                <Documents rows={profile.documents} run={run} />
+              ) : (
+                <Interests kind={step} data={data} change={change} />
+              )}
+              {error && (
+                <div className="setup-error" role="alert">
+                  {error}
+                  {error.includes("Reload") ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      type="button"
+                      onClick={() => location.reload()}
+                    >
+                      Reload
+                    </Button>
+                  ) : (
+                    status === "Not saved" &&
+                    !editing && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => submit("draft")}
+                      >
+                        Retry save
+                      </Button>
+                    )
+                  )}
+                </div>
+              )}
+              <div className="setup-footer">
+                {editing ? (
+                  step !== "documents" && (
+                    <Button type="button" variant="ghost" onClick={home}>
+                      Cancel
+                    </Button>
+                  )
+                ) : index === 0 ? (
+                  <small>Step 1 of 4</small>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    leading={<Icon name="ChevronLeft" size={16} />}
+                    onClick={() => submit("back")}
+                  >
+                    Back
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  variant="accent"
+                  className="ml-auto"
+                  trailing={
+                    !editing &&
+                    step !== "documents" && (
+                      <Icon name="chevron-right" size={16} />
+                    )
+                  }
+                >
+                  {editing && step === "documents" ? "Back to profile" : action}
+                </Button>
+              </div>
+            </fieldset>
+          </form>
+        </Panel>
+      </div>
+    </>
+  );
+}
+function Header({
+  status,
+  disabled,
+  exit,
+  done,
+}: {
+  status?: string;
+  disabled?: boolean;
+  exit?: () => void;
+  done?: boolean;
+}) {
+  return (
+    <header className="setup-header">
+      <div className="flex items-center gap-2 font-semibold text-xl tracking-tight text-fu-accent-text">
+        <img src="/mark.svg" width="26" height="26" alt="" />
+        Continua
+      </div>
+      <div className="flex items-center gap-2 flex-wrap justify-end">
+        <span className="text-sm text-fu-muted" role="status">
+          {status}
+        </span>
+        {exit && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={disabled}
+            onClick={exit}
+          >
+            {done ? "Sign out" : "Save & exit"}
+          </Button>
+        )}
+      </div>
+    </header>
+  );
+}
+export function StudentPortal() {
+  const profile = useQuery(api.onboarding.get);
+  const { signOut } = useClerk();
+  const [signOutError, setSignOutError] = useState(false);
+  const [, refresh] = useState(0);
+  const initial = useRef<Profile["step"] | undefined>(undefined);
+  const view = profile ? currentView(profile) : undefined;
+  const url =
+    profile && view
+      ? profile.step === "home"
+        ? routes[view]
+        : "/student/onboarding/" + view
+      : null;
+  useEffect(() => {
+    function sync() {
+      refresh((n) => n + 1);
+    }
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  useEffect(() => {
+    if (!view || !url) return;
+    initial.current ??= view;
+    if (path() !== url) history.replaceState(null, "", url);
+    document.title = titles[view] + " | Continua";
+    window.scrollTo(0, 0);
+  }, [url, view]);
+  function open(s: Step | "home") {
+    history.pushState(null, "", routes[s]);
+    refresh((n) => n + 1);
+  }
+  if (!profile || !view) return <Skeleton rows={3} />;
+  return (
+    <main aria-label="Student" className="student-setup">
+      {view === "home" ? (
+        <>
+          <Header
+            done
+            exit={() =>
+              void signOut({ redirectUrl: "/sign-in" }).catch(() =>
+                setSignOutError(true),
+              )
+            }
+          />
+          {signOutError && (
+            <p role="alert" className="setup-error">
+              Couldn’t sign out. Try again.
+            </p>
+          )}
+          <Summary
+            profile={profile}
+            open={open}
+            welcome={
+              initial.current !== undefined && initial.current !== "home"
+            }
+          />
+        </>
+      ) : (
+        <Editor
+          key={view}
+          profile={profile}
+          step={view}
+          home={() => open("home")}
+        />
+      )}
+    </main>
+  );
+}

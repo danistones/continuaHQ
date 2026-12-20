@@ -3,7 +3,7 @@ import type { Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { ensureAccount, ownAccount } from "./accounts.ts";
 
-function byAccount(ctx: QueryCtx, accountId: Id<"accounts">) {
+export function byAccount(ctx: QueryCtx, accountId: Id<"accounts">) {
   return ctx.db.query("students")
     .withIndex("by_account", q => q.eq("accountId", accountId))
     .unique();
