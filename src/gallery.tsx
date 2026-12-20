@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AccessPreview } from "./auth/AccessPreview";
 import { iconNames } from "./ingot/icons";
 import { seed, type Applicant, type Status } from "./data/model";
 import { ApplicationChecklist, Sample } from "./student";
@@ -74,6 +75,20 @@ const components: [string, string[], number, string][] = [
     ["Default", "Filtered", "Empty", "Loading", "Error"],
     0,
     "Hover a segment or its legend to inspect the count.",
+  ],
+  [
+    "Student access",
+    [
+      "Sign in",
+      "Sign up",
+      "Sending",
+      "Code",
+      "Incorrect",
+      "Expired",
+      "Verified",
+    ],
+    2,
+    "Try the email and verification screens with demo code 123456. Use fictional information. No email is sent.",
   ],
   [
     "Button",
@@ -308,6 +323,8 @@ function StateDemo({
       return (
         <IntakeChart records={db.records.slice(mode === "Filtered" ? 3 : 0)} />
       );
+    case "Student access":
+      return <AccessPreview mode={mode} />;
     case "Button":
       return (
         <Button
@@ -562,8 +579,10 @@ function StateDemo({
       );
   }
 }
-export function Gallery() {
-  const [index, change] = useState(0),
+export function Gallery({ access }: { access: boolean }) {
+  const [index, change] = useState(
+      access ? components.findIndex(([name]) => name === "Student access") : 0,
+    ),
     [mode, set] = useState(0),
     [q, search] = useState(""),
     [tick, restart] = useState(0);

@@ -6,6 +6,9 @@ import { client, useAdmissions } from "./data/client";
 import type { Action } from "./data/model";
 import { Student, nextSection } from "./student";
 import { Staff, School } from "./team";
+const AccessPreview = React.lazy(() =>
+  import("./auth/AccessPreview").then((m) => ({ default: m.AccessPreview })),
+);
 const Gallery = React.lazy(() =>
   import("./gallery").then((m) => ({ default: m.Gallery })),
 );
@@ -200,6 +203,19 @@ function App() {
       document.getElementById("workspace")?.focus({ preventScroll: true });
     }
   }, [route]);
+  if (
+    route === "#/student/gallery/access-sign-in" ||
+    route === "#/student/gallery/access-sign-up"
+  )
+    return (
+      <React.Suspense fallback={<Skeleton rows={2} />}>
+        <AccessPreview
+          key={route}
+          full
+          mode={route.endsWith("-up") ? "Sign up" : "Sign in"}
+        />
+      </React.Suspense>
+    );
   return isDemo(route) ? (
     <Workspace route={route} />
   ) : (
@@ -421,7 +437,7 @@ function Workspace({ route }: { route: string }) {
             {page === "guide" ? (
               <Guide reset={() => setReset(true)} />
             ) : page === "gallery" ? (
-              <Gallery />
+              <Gallery access={id === "access"} />
             ) : role === "student" ? (
               <Student page={page} />
             ) : role === "school" ? (

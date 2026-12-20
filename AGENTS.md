@@ -4,6 +4,8 @@ Use one Git branch per feature, based on the latest main. Keep production infras
 
 Read [Student build plan](docs/student-plan.md) at the start of student tasks and keep the implementation status current. Use existing Ingot UI components and tokens in src/ingot. Keep the synthetic demo separate from authenticated student records. Keep applicant uploads and identifiers out of logs, source code and demo fixtures. Never put server keys in Vite variables.
 
+For UI work, read [Continua interface decisions](docs/interface.md). Start with the Ingot controls and src/patterns. Exercise the gallery with synthetic data and test live service integrations in development.
+
 Run npm run check, npm test and npm run build before publishing changes. Verify the target deployment before a Convex push. The public demo, /adn, /v2 and /map must remain available.
 
 End final project responses with a short “Next development sequence” section based on the student build plan. Keep the next unfinished step first.

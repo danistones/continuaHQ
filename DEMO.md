@@ -11,7 +11,9 @@ With Node 24, run `npm ci`, `npm run check`, `npm test`, and `npm run build`. Se
 - Complete English Composition and attach the simulated score report as Maya Chen. Confirm and submit.
 - School admin manages seats, dates, intake and an optional prerequisite. Changes to the course list affect drafts. A submission preserves the required course count.
 - Staff can manage personal tasks independently. Search for ADN-1042 in the review queue, start a review and open each file. A correction request unlocks only that file. Return as Maya, attach the replacement and resubmit, then restart review as staff. Both files must be approved to release a simulated decision. Return to Application status as Maya.
-- Open the Component gallery to inspect 28 reusable examples across 92 states. All gallery data is isolated from the workflow.
+- Open the Component gallery to inspect 29 reusable examples across 99 states. All gallery data is isolated from the workflow.
+
+The [student access preview](http://localhost:3000/#/student/gallery/access) offers seven states and a full-screen view. It uses the same form as the student routes with a simulated service. Use 123456 to complete the preview. It sends no email and never contacts Clerk or Convex.
 
 ## Front end and provenance
 

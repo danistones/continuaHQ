@@ -12,9 +12,9 @@ import {
   ClerkLoading,
   ClerkFailed,
   ClerkProvider,
-  SignIn,
-  SignUp,
   useAuth,
+  useSignIn,
+  useSignUp,
   useClerk,
 } from "@clerk/react";
 import {
@@ -27,6 +27,10 @@ import {
 import { api } from "../convex/_generated/api";
 import { Badge, Button, Retry, Skeleton } from "./ui";
 import "./app.css";
+import { AccessForm } from "./auth/AccessForm";
+import { AccessFrame } from "./auth/AccessFrame";
+import { clerkEmail } from "./auth/clerkEmail";
+import type { Intent } from "./auth/emailCode";
 import { liveStudent, localStudent } from "./authTarget";
 import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
 
@@ -62,7 +66,6 @@ const replaceRoute = (to: string) => navigate(to, true);
 const studentPath = "/student";
 const signInPath = "/sign-in";
 const signUpPath = "/sign-up";
-const emailCodeHint = "We’ll email you a one-time code.";
 const client =
   (liveStudent || (localStudent && key?.startsWith("pk_test_"))) && url
     ? new ConvexReactClient(url)
@@ -236,17 +239,6 @@ function Routes({ page }: { page: string }) {
   if (!isLoaded) return <Waiting />;
   if (!isSignedIn) {
     if (page === "student") return <Redirect to={signInPath} />;
-    if (page === "sign-in")
-      return <SignIn fallback={<Waiting />} routing="path" path={signInPath} />;
-    if (page === "sign-up")
-      return (
-        <SignUp
-          unsafeMetadata={{ registrationSource: "continua-student" }}
-          fallback={<Waiting />}
-          routing="path"
-          path={signUpPath}
-        />
-      );
     return (
       <Status>
         <h1>Local testing</h1>
@@ -260,8 +252,6 @@ function Routes({ page }: { page: string }) {
       </Status>
     );
   }
-  if (page === "sign-in" || page === "sign-up")
-    return <Redirect to={studentPath} />;
   const content = isLoading ? (
     <Waiting />
   ) : isAuthenticated ? (
@@ -278,6 +268,41 @@ function Routes({ page }: { page: string }) {
   );
 }
 
+function Access({ intent }: { intent: Intent }) {
+  const { isLoaded, isSignedIn } = useAuth();
+  const [email, changeEmail] = useState("");
+  const [slow, setSlow] = useState(false);
+  const { signIn } = useSignIn();
+  const { signUp } = useSignUp();
+  const service = clerkEmail(intent, signIn, signUp, replaceRoute);
+  useEffect(() => {
+    if (isLoaded) return;
+    const timer = setTimeout(() => setSlow(true), 15000);
+    return () => clearTimeout(timer);
+  }, [isLoaded]);
+  if (isSignedIn) return <Redirect to={studentPath} />;
+  return (
+    <AccessFrame
+      notice={localStudent && <span>Development · Use fictional data</span>}
+    >
+      {slow && !isLoaded ? (
+        <Failure />
+      ) : (
+        <AccessForm
+          key={intent}
+          intent={intent}
+          client={service}
+          ready={isLoaded}
+          email={email}
+          changeEmail={changeEmail}
+          switchMode={(next) => pushRoute("/" + next)}
+          challenge={<div id="clerk-captcha" />}
+        />
+      )}
+    </AccessFrame>
+  );
+}
+
 function Pages() {
   const page = useSyncExternalStore(subscribePage, currentPage);
   useEffect(() => {
@@ -288,6 +313,7 @@ function Pages() {
     }[page];
     document.title = (title || "Local testing") + " | Continua";
   }, [page]);
+  if (page === "sign-in" || page === "sign-up") return <Access intent={page} />;
   const content = (
     <>
       <ClerkFailed>
@@ -348,35 +374,6 @@ function App() {
       signUpForceRedirectUrl={studentPath}
       afterSignOutUrl={signInPath}
       telemetry={false}
-      appearance={{
-        variables: {
-          colorPrimary: "#5346d9",
-          fontFamily: "Geist, sans-serif",
-          borderRadius: "0.625rem",
-        },
-        elements: {
-          rootBox: { width: "100%", maxWidth: "25rem" },
-          cardBox: { width: "100%" },
-        },
-      }}
-      localization={{
-        signIn: {
-          start: {
-            title: "Sign in to Continua",
-            titleCombined: "Sign in to Continua",
-            subtitle: emailCodeHint,
-            subtitleCombined: emailCodeHint,
-          },
-        },
-        signUp: {
-          start: {
-            title: "Create a student account",
-            titleCombined: "Create a student account",
-            subtitle: emailCodeHint,
-            subtitleCombined: emailCodeHint,
-          },
-        },
-      }}
     >
       <Pages />
     </ClerkProvider>

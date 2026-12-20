@@ -1,0 +1,173 @@
+/* The campus is an existing brand asset. The form stays legible without it. */
+main.access-frame {
+  margin: 0;
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 5.5rem 1.25rem max(6rem, 17svh);
+  background: linear-gradient(var(--fu-surface), var(--fu-accent-soft));
+}
+.access-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url(/quad.webp) no-repeat center bottom / 100% auto;
+  mask-image: linear-gradient(
+    to top,
+    black 0 max(5rem, 25vw),
+    transparent 42vw
+  );
+  pointer-events: none;
+}
+.access-top {
+  position: absolute;
+  inset: clamp(1.25rem, 3vw, 2.5rem) clamp(1.25rem, 4vw, 3.25rem) auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.82rem;
+  color: var(--fu-muted);
+}
+.access-top a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 500;
+  font-size: 0.9rem;
+  min-height: 2.5rem;
+  color: var(--fu-body);
+}
+.access-top a:hover {
+  color: var(--fu-accent-text);
+  text-decoration: none;
+}
+.access-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.125rem;
+  width: min(100%, 27rem);
+}
+a.access-brand {
+  display: inline-flex;
+  justify-self: center;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--fu-ink);
+  font-size: 1.875rem;
+  letter-spacing: -0.056em;
+  line-height: 1;
+  font-weight: 660;
+  text-decoration: none;
+}
+.access-form {
+  max-width: 27rem;
+  width: 100%;
+  margin-inline: auto;
+  --fu-muted: #596580;
+  --fu-faint: #69768d;
+  --fu-line-strong: #a5adc1;
+}
+.access-form .form-surface {
+  box-shadow:
+    0 0 0 5px rgb(255 255 255 / 0.5),
+    0 1px 3px rgb(32 38 82 / 0.05),
+    0 10px 25px -12px rgb(32 38 82 / 0.14),
+    0 32px 72px -24px rgb(45 38 123 / 0.14);
+}
+.access-form .form-intro {
+  text-align: center;
+}
+.access-form .form-intro p {
+  margin-inline: auto;
+  text-wrap: balance;
+}
+.access-form .form-intro b {
+  font-weight: 540;
+  color: var(--fu-ink);
+}
+.access-form form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.125rem;
+}
+.access-form .form-foot a,
+.access-form button.access-text {
+  color: var(--fu-accent-text);
+  font-weight: 570;
+}
+.access-form #clerk-captcha:empty {
+  display: none;
+}
+.access-form button.access-text {
+  font-size: 0.9rem;
+  height: auto;
+  min-height: 2.5rem;
+  padding-inline: 0.375rem;
+  white-space: normal;
+}
+.access-form button.access-text:disabled {
+  opacity: 1;
+  color: var(--fu-muted);
+}
+.access-options {
+  margin: -0.5rem -0.375rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.access-code input {
+  font-size: 1.25rem;
+  text-align: center;
+  letter-spacing: 0.55em;
+  text-indent: 0.55em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 540;
+}
+@media (max-width: 650px) {
+  main.access-frame {
+    padding-bottom: max(6rem, 22svh);
+  }
+  .access-frame::before {
+    background-size: auto 52vw;
+    background-position: 100% 100%;
+    mask-image: linear-gradient(to top, black 32vw, transparent 51vw);
+  }
+  .access-stack {
+    gap: 1.625rem;
+  }
+  .access-top {
+    font-size: 0.75rem;
+    text-align: right;
+  }
+  .access-top a {
+    flex: none;
+  }
+  .access-brand img {
+    width: 2.125rem;
+  }
+  a.access-brand {
+    font-size: 1.625rem;
+  }
+  .access-form .form-body {
+    padding-block: 1.625rem;
+  }
+}
+@media (max-height: 640px) {
+  main.access-frame {
+    padding: 4.5rem 1.25rem 3rem;
+  }
+  .access-top {
+    top: 0.625rem;
+  }
+  .access-stack {
+    gap: 1.25rem;
+  }
+}

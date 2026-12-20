@@ -1,0 +1,284 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Button, Input } from "../ui";
+import { FormAction, FormIntro, FormSurface } from "../patterns/Form";
+import {
+  digits,
+  problem,
+  type EmailCodeClient,
+  type Intent,
+  type Operation,
+} from "./emailCode";
+import "./access.css";
+
+function Resend({
+  until,
+  busy,
+  onClick,
+}: {
+  until: number;
+  busy: boolean;
+  onClick: () => void;
+}) {
+  const [now, setNow] = useState(Date.now);
+  const seconds = Math.max(0, Math.ceil((until - now) / 1000));
+  useEffect(() => {
+    if (seconds === 0) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), 1000);
+    return () => window.clearTimeout(timer);
+  }, [seconds]);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="access-text"
+      disabled={busy || seconds > 0}
+      onClick={onClick}
+    >
+      {seconds ? `Resend in ${seconds}s` : "Resend code"}
+    </Button>
+  );
+}
+
+export type InitialState = {
+  stage: "email" | "code";
+  error?: string;
+  pending?: Operation;
+};
+
+type Props = {
+  intent: Intent;
+  email: string;
+  changeEmail: (value: string) => void;
+  switchMode: (intent: Intent) => void;
+  client: EmailCodeClient;
+  ready?: boolean;
+  challenge?: ReactNode;
+  initial?: InitialState;
+  preview?: "gallery" | "page";
+};
+
+export function AccessForm({
+  intent,
+  email,
+  changeEmail,
+  switchMode,
+  client,
+  ready = true,
+  challenge,
+  initial,
+  preview,
+}: Props) {
+  const [verifying, setVerifying] = useState(initial?.stage === "code");
+  const [pending, setPending] = useState<Operation | undefined>(
+    initial?.pending,
+  );
+  const [error, setError] = useState(initial?.error);
+  const [code, setCode] = useState("");
+  const [resent, setResent] = useState(false);
+  const [until, setUntil] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  const active = useRef(false);
+  const registering = intent === "sign-up";
+  const alternate = registering ? "sign-in" : "sign-up";
+  const pendingLabel =
+    pending === "verify"
+      ? "Verifying…"
+      : pending === "resend"
+        ? "Resending…"
+        : pending
+          ? "Sending…"
+          : undefined;
+  const focusInput = () => form.current?.querySelector("input")?.select();
+
+  async function run(operation: Operation) {
+    if (active.current || !ready || pending) return;
+    const input = form.current?.querySelector("input");
+    if (operation === "send" && (!email.trim() || !input?.validity.valid)) {
+      setError("Enter a valid email address.");
+      input?.focus();
+      return;
+    }
+    if (operation === "verify" && code.length !== 6) {
+      setError("Enter all six digits.");
+      input?.focus();
+      return;
+    }
+    active.current = true;
+    setPending(operation);
+    setError(undefined);
+    setResent(false);
+    try {
+      if (operation === "verify") {
+        await client.verify(code);
+      } else {
+        if (operation === "send") {
+          const address = email.trim();
+          changeEmail(address);
+          await client.send(address);
+        } else {
+          await client.resend();
+          setResent(true);
+        }
+        setCode("");
+        setUntil(Date.now() + 30000);
+        setVerifying(true);
+        window.requestAnimationFrame(focusInput);
+      }
+    } catch (err) {
+      setError(problem(err, operation));
+      window.requestAnimationFrame(focusInput);
+    } finally {
+      setPending(undefined);
+      active.current = false;
+    }
+  }
+
+  const switchLink = (
+    <a
+      href={preview ? "#/student/gallery/access-" + alternate : "/" + alternate}
+      aria-disabled={!!pending}
+      onClick={(event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+          return;
+        event.preventDefault();
+        if (!pending) {
+          switchMode(alternate);
+          requestAnimationFrame(() =>
+            document.getElementById("access-email")?.focus(),
+          );
+        }
+      }}
+    >
+      {registering ? "Sign in" : "Sign up"}
+    </a>
+  );
+
+  return (
+    <div className="access-form">
+      <FormSurface
+        footer={
+          verifying ? (
+            <div className="access-options">
+              <Button
+                className="access-text"
+                type="button"
+                variant="ghost"
+                disabled={!!pending}
+                onClick={() => {
+                  setError(undefined);
+                  setResent(false);
+                  setCode("");
+                  setVerifying(false);
+                  window.requestAnimationFrame(focusInput);
+                }}
+              >
+                Change email
+              </Button>
+              <Resend
+                key={until}
+                until={until}
+                busy={!!pending}
+                onClick={() => void run("resend")}
+              />
+            </div>
+          ) : (
+            <>
+              {registering ? "Already have an account?" : "New to Continua?"}{" "}
+              {switchLink}
+            </>
+          )
+        }
+      >
+        <div aria-live="polite">
+          <FormIntro
+            level={preview === "gallery" ? 3 : 1}
+            title={
+              verifying
+                ? "Check your email"
+                : registering
+                  ? "Create your account"
+                  : "Welcome back"
+            }
+          >
+            {verifying ? (
+              <>
+                {resent
+                  ? "We sent a new code to "
+                  : "Enter the six-digit code sent to "}
+                <b>{email}</b>.
+              </>
+            ) : registering ? (
+              "Sign up with your email to start your student profile."
+            ) : (
+              "Sign in to your student account with a one-time email code."
+            )}
+          </FormIntro>
+        </div>
+        <form
+          ref={form}
+          noValidate
+          aria-busy={!!pending}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(verifying ? "verify" : "send");
+          }}
+        >
+          {verifying ? (
+            <Input
+              key="code"
+              label="Verification code"
+              id="access-code"
+              fieldSize="lg"
+              name="code"
+              type="text"
+              className="access-code"
+              inputMode="numeric"
+              autoComplete={preview ? "off" : "one-time-code"}
+              required
+              pattern="[0-9]{6}"
+              placeholder="––––––"
+              readOnly={!!pending}
+              value={code}
+              error={error}
+              onChange={(e) => {
+                setCode(digits(e.target.value));
+                setError(undefined);
+              }}
+            />
+          ) : (
+            <Input
+              key="email"
+              label="Email address"
+              id="access-email"
+              fieldSize="lg"
+              type="email"
+              name={registering ? "emailAddress" : "identifier"}
+              leadingIcon="mail"
+              autoComplete={preview ? "off" : "email"}
+              autoCapitalize="none"
+              inputMode="email"
+              spellCheck={false}
+              placeholder="you@example.com"
+              required
+              readOnly={!!pending}
+              value={email}
+              error={error}
+              onChange={(e) => {
+                changeEmail(e.target.value);
+                setError(undefined);
+              }}
+            />
+          )}
+          {challenge}
+          <FormAction pending={pendingLabel} disabled={!ready}>
+            {verifying
+              ? registering
+                ? "Create account"
+                : "Sign in"
+              : "Send code"}
+          </FormAction>
+        </form>
+      </FormSurface>
+    </div>
+  );
+}

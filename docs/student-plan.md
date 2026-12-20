@@ -56,6 +56,8 @@ This section applies to older databases that still have version 1 data. Never de
 
 ### Next student work
 
+The development branch includes a custom email and code flow using the shared Ingot form components. See [interface decisions and acceptance checks](interface.md) for the interactive preview and the controls selected for each student step. The production release is separate.
+
 Review the personal information step first, including contact permission, name spelling, phone formatting and address units. Then refine school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep testing on localhost before each release.
 
 ## Deferred work
