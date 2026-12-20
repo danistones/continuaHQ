@@ -39,7 +39,9 @@ Use `npm run local` to start a separate database on this computer. Local records
 
 ### Verify the student flow
 
-1. Sign up with a unique fictional address such as `continua-test-01+clerk_test@example.com`. Use a unique test password and the Clerk development verification code `424242`. The app should land on `/student/onboarding/personal` after verification.
+Both `/sign-in` and `/sign-up` start with one email field. Clerk verifies the address with a one-time code. In both Clerk environments, keep email required, enable email verification codes for registration and sign-in, and leave passwords and Google disabled. These settings live in Clerk and apply independently of a Vercel deployment.
+
+1. Open `/sign-up` with a unique fictional address such as `continua-test-01+clerk_test@example.com`. Enter `424242` when prompted. This code is for Clerk development test addresses only. After verification, expect `/student/onboarding/personal`.
 2. Open `/local`. Look for **Connected to Convex** and note the creation time. Sign out, then sign in with the same student. The creation time should stay the same after a refresh and a server restart.
 3. Test a second account. Each verified identity has one private account and one linked student. Returning students retain their existing data. The browser cannot supply an owner ID or a role.
 4. Compare the development hostname on `/local` to the Frontend API in the Clerk dashboard. Select **Development** on that application to see its users. The original test instance contains `continua-maya+clerk_test@example.com` and `continua-jules+clerk_test@example.com`. These shared fixtures use the development email code. If you switch instances, register your own test users.

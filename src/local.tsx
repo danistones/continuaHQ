@@ -35,6 +35,7 @@ const page = location.pathname.split("/")[1];
 const studentPath = "/student";
 const signInPath = "/sign-in";
 const signUpPath = "/sign-up";
+const emailCodeHint = "We’ll email you a one-time code.";
 const client =
   (liveStudent || (localStudent && key?.startsWith("pk_test_"))) && url
     ? new ConvexReactClient(url)
@@ -267,12 +268,16 @@ function App() {
           start: {
             title: "Sign in to Continua",
             titleCombined: "Sign in to Continua",
+            subtitle: emailCodeHint,
+            subtitleCombined: emailCodeHint,
           },
         },
         signUp: {
           start: {
             title: "Create a student account",
             titleCombined: "Create a student account",
+            subtitle: emailCodeHint,
+            subtitleCombined: emailCodeHint,
           },
         },
       }}
