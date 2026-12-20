@@ -1,12 +1,19 @@
 import { v, type Infer } from "convex/values";
 
-export const steps = ["personal", "schools", "pathways", "documents"] as const;
+export const steps = [
+  "personal",
+  "schools",
+  "pathways",
+  "documents",
+  "review",
+] as const;
 export type Step = (typeof steps)[number];
 export const step = v.union(
   v.literal("personal"),
   v.literal("schools"),
   v.literal("pathways"),
   v.literal("documents"),
+  v.literal("review"),
 );
 export const address = v.object({
   street: v.string(),

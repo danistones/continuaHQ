@@ -1,13 +1,13 @@
 import {
   Component,
-  Suspense,
-  lazy,
+  useSyncExternalStore,
   useEffect,
   useState,
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ClerkLoaded,
   ClerkLoading,
   ClerkFailed,
   ClerkProvider,
@@ -27,11 +27,37 @@ import { api } from "../convex/_generated/api";
 import { Badge, Button, Retry, Skeleton } from "./ui";
 import "./app.css";
 import { liveStudent, localStudent } from "./authTarget";
+import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
 
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const url = import.meta.env.VITE_CONVEX_URL;
 const cloud = url?.endsWith(".convex.cloud");
-const page = location.pathname.split("/")[1];
+const currentPage = () => location.pathname.split("/")[1];
+function subscribePage(update: () => void) {
+  window.addEventListener("popstate", update);
+  window.addEventListener("continua:navigate", update);
+  return () => {
+    window.removeEventListener("popstate", update);
+    window.removeEventListener("continua:navigate", update);
+  };
+}
+function navigate(to: string, replace = false) {
+  const dest = new URL(to, location.href);
+  if (
+    dest.origin !== location.origin ||
+    !/^\/(sign-in|sign-up|student|local)(\/|$)/.test(dest.pathname)
+  ) {
+    if (replace) location.replace(dest.href);
+    else location.assign(dest.href);
+    return;
+  }
+  if (dest.href === location.href) return;
+  if (replace) history.replaceState(null, "", dest);
+  else history.pushState(null, "", dest);
+  window.dispatchEvent(new Event("continua:navigate"));
+}
+const pushRoute = (to: string) => navigate(to);
+const replaceRoute = (to: string) => navigate(to, true);
 const studentPath = "/student";
 const signInPath = "/sign-in";
 const signUpPath = "/sign-up";
@@ -72,24 +98,24 @@ function Waiting() {
     const timer = setTimeout(() => setSlow(true), 15000);
     return () => clearTimeout(timer);
   }, []);
-  return slow ? <Failure /> : <Skeleton rows={1} />;
+  if (slow) return <Failure />;
+  return currentPage() === "student" ? (
+    <StudentLoading />
+  ) : (
+    <div className="auth-wait">
+      <Skeleton rows={2} />
+    </div>
+  );
 }
 
 function Redirect({ to }: { to: string }) {
   useEffect(() => {
-    location.replace(to);
+    replaceRoute(to);
   }, [to]);
   return <Waiting />;
 }
 
-// Only the development bundle may import the onboarding UI during local review.
-const StudentPortal = import.meta.env.DEV
-  ? lazy(async () => ({
-      default: (await import("./onboarding/StudentPortal")).StudentPortal,
-    }))
-  : null;
-
-function Student() {
+function Student({ page }: { page: string }) {
   const access = useQuery(api.users.access);
   const { signOut } = useClerk();
   const student = useQuery(
@@ -128,13 +154,7 @@ function Student() {
   if (failed) return <Failure />;
   if (!student) return <Waiting />;
 
-  if (page === "student" && localStudent && StudentPortal) {
-    return (
-      <Suspense fallback={<Waiting />}>
-        <StudentPortal />
-      </Suspense>
-    );
-  }
+  if (page === "student" && localStudent) return <StudentPortal />;
   if (page === "student") return <AccountReady />;
   return (
     <div role="status" className="space-y-2">
@@ -215,14 +235,16 @@ function Status({ children }: { children: ReactNode }) {
   );
 }
 
-function Routes() {
+function Routes({ page }: { page: string }) {
   const { isLoaded, isSignedIn, sessionId } = useAuth();
   const { isAuthenticated, isLoading } = useConvexAuth();
   if (!isLoaded) return <Waiting />;
   if (!isSignedIn) {
     if (page === "student") return <Redirect to={signInPath} />;
-    if (page === "sign-in") return <SignIn routing="path" path={signInPath} />;
-    if (page === "sign-up") return <SignUp routing="path" path={signUpPath} />;
+    if (page === "sign-in")
+      return <SignIn fallback={<Waiting />} routing="path" path={signInPath} />;
+    if (page === "sign-up")
+      return <SignUp fallback={<Waiting />} routing="path" path={signUpPath} />;
     return (
       <Status>
         <h1>Local testing</h1>
@@ -241,7 +263,7 @@ function Routes() {
   const content = isLoading ? (
     <Waiting />
   ) : isAuthenticated ? (
-    <Student />
+    <Student page={page} />
   ) : (
     <Failure />
   );
@@ -251,6 +273,54 @@ function Routes() {
     </Status>
   ) : (
     <Boundary key={sessionId}>{content}</Boundary>
+  );
+}
+
+function Pages() {
+  const page = useSyncExternalStore(subscribePage, currentPage);
+  useEffect(() => {
+    const title = {
+      "sign-in": "Sign in",
+      "sign-up": "Sign up",
+      student: "Student",
+    }[page];
+    document.title = (title || "Local testing") + " | Continua";
+  }, [page]);
+  const content = (
+    <>
+      <ClerkFailed>
+        <Failure />
+      </ClerkFailed>
+      <ClerkLoaded>
+        <ConvexProviderWithClerk client={client!} useAuth={useAuth}>
+          <Routes page={page} />
+        </ConvexProviderWithClerk>
+      </ClerkLoaded>
+      <ClerkLoading>
+        <Waiting />
+      </ClerkLoading>
+    </>
+  );
+  if (page === "student") return content;
+  return (
+    <main
+      style={{ margin: 0 }}
+      className="auth-frame flex min-h-dvh flex-col items-center justify-center gap-5 px-3 py-8"
+    >
+      <a
+        href="/"
+        className="flex items-center gap-2 text-xl font-semibold tracking-tight"
+      >
+        <img src="/mark.svg" width="29" height="29" alt="" />
+        Continua
+      </a>
+      <div className="auth-slot">{content}</div>
+      {localStudent && (
+        <p className="text-sm text-fu-muted">
+          Development only · Use fictional data
+        </p>
+      )}
+    </main>
   );
 }
 
@@ -268,6 +338,8 @@ function App() {
   return (
     <ClerkProvider
       publishableKey={key}
+      routerPush={pushRoute}
+      routerReplace={replaceRoute}
       signInUrl={signInPath}
       signUpUrl={signUpPath}
       signInForceRedirectUrl={studentPath}
@@ -304,51 +376,13 @@ function App() {
         },
       }}
     >
-      <ClerkLoading>
-        <Waiting />
-      </ClerkLoading>
-      <ClerkFailed>
-        <Failure />
-      </ClerkFailed>
-      <ConvexProviderWithClerk client={client} useAuth={useAuth}>
-        <Routes />
-      </ConvexProviderWithClerk>
+      <Pages />
     </ClerkProvider>
   );
 }
 
-const title = {
-  "sign-in": "Sign in",
-  "sign-up": "Sign up",
-  student: "Student",
-}[page];
-document.title = (title || "Local testing") + " | Continua";
-const app = (
+createRoot(document.getElementById("root")!).render(
   <Boundary>
     <App />
-  </Boundary>
-);
-createRoot(document.getElementById("root")!).render(
-  page === "student" ? (
-    app
-  ) : (
-    <main
-      style={{ margin: 0 }}
-      className="flex min-h-dvh flex-col items-center justify-center gap-5 px-3 py-8"
-    >
-      <a
-        href="/"
-        className="flex items-center gap-2 text-xl font-semibold tracking-tight"
-      >
-        <img src="/mark.svg" width="29" height="29" alt="" />
-        Continua
-      </a>
-      {app}
-      {localStudent && (
-        <p className="text-sm text-fu-muted">
-          Development only · Use fictional data
-        </p>
-      )}
-    </main>
-  ),
+  </Boundary>,
 );

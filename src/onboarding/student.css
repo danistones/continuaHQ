@@ -21,7 +21,6 @@ main.student-setup {
   flex-wrap: wrap;
 }
 .student-setup fieldset:disabled {
-  opacity: 0.75;
   pointer-events: none;
 }
 .student-setup .tile {
@@ -254,7 +253,7 @@ main.student-setup {
   }
   .setup-progress ol {
     margin: 0;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 5px;
   }
   .setup-progress li {
@@ -278,7 +277,7 @@ main.student-setup {
   .setup-header {
     padding: 10px 12px;
   }
-  .setup-header > div:last-child {
+  .setup-session {
     gap: 0;
   }
   .setup-header button {
@@ -304,10 +303,11 @@ main.student-setup {
   }
 }
 @media (max-width: 390px) {
-  .setup-header [role="status"] {
-    width: 100%;
-    text-align: right;
-    padding-right: 8px;
+  .setup-progress li {
+    font-size: 0.67rem;
+  }
+  .setup-session [role="status"] {
+    max-width: 72px;
   }
   .setup-footer {
     gap: 2px;
@@ -334,5 +334,56 @@ main.student-setup {
   .setup-street,
   .setup-unit {
     grid-column: 1/-1;
+  }
+}
+
+html:has(.student-setup, .auth-frame) {
+  scrollbar-gutter: stable;
+}
+.setup-session {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.setup-session button {
+  flex-shrink: 0;
+}
+.setup-session [role="status"] {
+  text-align: right;
+  line-height: 1.2;
+}
+.setup-review > div {
+  border-top: 1px solid var(--fu-line);
+  padding: 15px 0;
+}
+.setup-review dt {
+  color: var(--fu-muted);
+  font-size: 0.84rem;
+}
+.setup-review dd {
+  margin-top: 4px;
+}
+.auth-slot {
+  width: min(100%, 25rem);
+  min-height: 25rem;
+}
+.auth-wait {
+  width: 100%;
+  padding: 2rem;
+  animation: show-auth-progress 160ms 160ms backwards;
+}
+@keyframes show-auth-progress {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-wait {
+    animation: none;
   }
 }

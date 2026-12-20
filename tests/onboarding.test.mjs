@@ -84,9 +84,11 @@ test("draft, back, resume and finish persist without documents and keep complete
   assert.equal((await read(u)).step, "pathways");
   await save(u, 5);
   await save(u, 6);
+  assert.equal((await read(await start(t))).step, "review");
+  await save(u, 7, "finish");
   assert.equal((await read(await start(t))).step, "home");
-  await assert.rejects(save(u, 7, "back"), /latest/);
-  await save(u, 7, "edit", {
+  await assert.rejects(save(u, 8, "back"), /latest/);
+  await save(u, 8, "edit", {
     ...data,
     preferredFirstName: "M",
     physical: { ...address, city: "Torrance" },
@@ -257,8 +259,10 @@ test("drafts allow incomplete details, require consent to advance, and support w
   assert.equal(typeof when, "number");
   for (let i = 2; i < 6; i++) await save(u, i);
   assert.equal((await stored()).contactConsentAt, when);
+  assert.equal((await stored()).currentStep, "review");
+  await save(u, 6, "finish");
   assert.equal((await stored()).currentStep, undefined);
-  await save(u, 6, "edit", pending);
+  await save(u, 7, "edit", pending);
   assert.equal((await stored()).contactConsentAt, undefined);
   assert.equal((await read(u)).step, "home");
 });
@@ -329,4 +333,33 @@ test("TEAS has no school and labeled supplemental files are private and independ
     const extras = await ctx.db.query("supplementalDocuments").collect();
     assert.ok(extras.every((x) => x.studentId === teas.studentId));
   });
+});
+
+test("skip never finishes setup and review survives sign-out before explicit completion", async () => {
+  const t = db(),
+    u = await start(t);
+  const empty = { ...data, schools: [], pathways: [] };
+  await assert.rejects(save(u, 0, "skip", empty), /personal/);
+  await save(u, 0, "next", empty);
+  for (const [i, step] of ["schools", "pathways", "documents"].entries()) {
+    assert.equal((await read(u)).step, step);
+    await assert.rejects(save(u, i + 1, "finish", empty), /Review/);
+    await save(u, i + 1, "skip", empty);
+  }
+  const again = await start(t);
+  assert.equal((await read(again)).step, "review");
+  const stored = () => t.run((ctx) => ctx.db.query("students").unique());
+  assert.equal((await stored()).completedAt, undefined);
+  for (const intent of ["skip", "next"])
+    await assert.rejects(save(again, 4, intent, empty), /Review/);
+  await save(again, 4, "back", empty);
+  assert.equal((await read(again)).step, "documents");
+  await save(again, 5, "skip", empty);
+  await assert.rejects(
+    save(again, 6, "finish", { ...empty, contactConsent: false }),
+    /contact/,
+  );
+  await save(again, 6, "finish", empty);
+  assert.equal(typeof (await stored()).completedAt, "number");
+  assert.equal((await read(again)).step, "home");
 });

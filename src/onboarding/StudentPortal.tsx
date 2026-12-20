@@ -12,7 +12,7 @@ import {
   type Draft,
   type Step,
 } from "../../convex/setup";
-import { Badge, Button, Icon, Panel, Skeleton, Tile } from "../ui";
+import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Interests } from "./Fields";
 import { Documents } from "./Documents";
 import "./student.css";
@@ -23,13 +23,15 @@ const titles = {
   schools: "Schools of interest",
   pathways: "Pathways of interest",
   documents: "Documents",
+  review: "Review your setup",
   home: "Student home",
 };
 const short = {
   personal: "Personal",
   schools: "Schools",
   pathways: "Pathways",
-  documents: "Documents",
+  documents: "Files",
+  review: "Review",
 };
 const routes = {
   home: "/student/home",
@@ -37,12 +39,13 @@ const routes = {
   schools: "/student/interests#schools",
   pathways: "/student/interests#pathways",
   documents: "/student/documents",
+  review: "/student/onboarding/review",
 };
 const path = () => location.pathname.replace(/\/$/, "") + location.hash;
 function currentView(profile: Profile) {
   if (profile.step !== "home") return profile.step;
   if (path() === "/student/interests") return "schools";
-  return steps.find((s) => routes[s] === path()) ?? "home";
+  return steps.find((s) => s !== "review" && routes[s] === path()) ?? "home";
 }
 function message(error: unknown) {
   if (error instanceof ConvexError && typeof error.data === "string")
@@ -175,18 +178,29 @@ function Summary({
     </div>
   );
 }
-function Progress({ step, draft }: { step: Step; draft: Draft }) {
+function Progress({
+  step,
+  draft,
+  files,
+}: {
+  step: Step;
+  draft: Draft;
+  files: boolean;
+}) {
   const index = steps.indexOf(step);
   return (
     <nav className="setup-progress" aria-label="Student setup">
       <div>
         <h2>Student setup</h2>
-        <small>Step {index + 1} of 4</small>
+        <small>
+          Step {index + 1} of {steps.length}
+        </small>
       </div>
       <ol>
         {steps.map((s, i) => {
           const skipped =
-            (s === "schools" || s === "pathways") && !draft[s].length;
+            (s === "documents" && !files) ||
+            ((s === "schools" || s === "pathways") && !draft[s].length);
           return (
             <li
               key={s}
@@ -216,6 +230,53 @@ function Progress({ step, draft }: { step: Step; draft: Draft }) {
   );
 }
 
+function Review({ profile }: { profile: Profile }) {
+  const d = profile.draft;
+  const selected = (choices: { name: string; id: string }[], ids: string[]) =>
+    choices
+      .filter((c) => ids.includes(c.id))
+      .map((c) => c.name)
+      .join(", ") || "Add later";
+  const files = profile.documents.filter((r) => r.file);
+  return (
+    <>
+      <p className="setup-hint">
+        Check your details before finishing. You can update your profile and add
+        documents later. Finishing setup keeps your information private and does
+        not submit an application.
+      </p>
+      <dl className="setup-review">
+        <div>
+          <dt>Personal information</dt>
+          <dd>
+            {d.firstName} {d.lastName}
+            <br />
+            {profile.email}
+            <br />
+            {d.phone}
+          </dd>
+        </div>
+        <div>
+          <dt>Schools of interest</dt>
+          <dd>{selected(schools, d.schools)}</dd>
+        </div>
+        <div>
+          <dt>Pathways of interest</dt>
+          <dd>{selected(pathways, d.pathways)}</dd>
+        </div>
+        <div>
+          <dt>Documents</dt>
+          <dd>
+            {files.length
+              ? files.map((r) => r.file?.name).join(", ")
+              : "Add later"}
+          </dd>
+        </div>
+      </dl>
+    </>
+  );
+}
+type SaveIntent = "draft" | "back" | "next" | "skip" | "finish" | "edit";
 function Editor({
   profile,
   step,
@@ -232,6 +293,7 @@ function Editor({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [confirmExit, setConfirmExit] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const revision = useRef(profile.revision);
   const latest = useRef(data);
@@ -252,7 +314,7 @@ function Editor({
   }, [busy, status]);
 
   // One write at a time so an older autosave cannot move the checkpoint back.
-  function write(draft: Draft, intent: "draft" | "back" | "next" | "edit") {
+  function write(draft: Draft, intent: SaveIntent) {
     const op = queue.current.then(async () => {
       revision.current = await save({
         draft,
@@ -302,8 +364,8 @@ function Editor({
       lock.current = false;
     }
   }
-  function submit(intent: "exit" | "next" | "back" | "edit" | "draft") {
-    if (intent === "next" || intent === "edit") {
+  function submit(intent: "exit" | SaveIntent) {
+    if (intent !== "exit" && intent !== "draft" && intent !== "back") {
       const invalid = validateDraft(
         latest.current,
         true,
@@ -317,33 +379,37 @@ function Editor({
     }
     window.clearTimeout(timer.current);
     void run(async () => {
-      await write(latest.current, intent === "exit" ? "draft" : intent);
+      if (intent !== "exit") await write(latest.current, intent);
+      else if (!editing && status) await write(latest.current, "draft");
       if (intent === "exit") {
         leaving.current = true;
         try {
           await signOut({ redirectUrl: "/sign-in" });
         } catch {
           leaving.current = false;
-          throw new ConvexError(
-            "Progress saved. Couldn’t sign out. Please try again.",
-          );
+          throw new ConvexError("Couldn’t sign out. Please try again.");
         }
       }
       if (intent === "edit") home();
     });
   }
-  const later =
-    (step === "schools" || step === "pathways") && !data[step].length;
   const files = profile.documents.some((r) => r.file);
-  const action = editing
-    ? "Save changes"
-    : step === "documents"
-      ? files
-        ? "Finish setup"
-        : "Skip files & finish"
-      : later
-        ? "Choose later"
-        : "Continue";
+  const canSkip =
+    (step === "documents" && !files) ||
+    ((step === "schools" || step === "pathways") && !data[step].length);
+  const forward = editing
+    ? "edit"
+    : step === "review"
+      ? "finish"
+      : canSkip
+        ? "skip"
+        : "next";
+  const action = {
+    edit: "Save changes",
+    finish: "Finish setup",
+    skip: "Skip",
+    next: "Continue",
+  }[forward];
   return (
     <>
       <Header
@@ -353,21 +419,45 @@ function Editor({
             : status || (!editing && profile.revision ? "Saved" : "")
         }
         disabled={busy}
-        exit={editing ? undefined : () => submit("exit")}
+        exit={() => (editing && status ? setConfirmExit(true) : submit("exit"))}
+      />
+      <Dialog
+        open={confirmExit}
+        onOpenChange={setConfirmExit}
+        title="Sign out without saving?"
+        description="Your unsaved profile changes will be discarded."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmExit(false)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setConfirmExit(false);
+                submit("exit");
+              }}
+            >
+              Discard and sign out
+            </Button>
+          </>
+        }
       />
       <div className={editing ? "setup-edit" : "setup-workspace"}>
-        {!editing && <Progress step={step} draft={data} />}
+        {!editing && <Progress step={step} draft={data} files={files} />}
         <Panel>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (editing && step === "documents") home();
-              else submit(editing ? "edit" : "next");
+              else submit(forward);
             }}
           >
             <fieldset disabled={busy}>
               <h1>{titles[step]}</h1>
-              {step === "personal" ? (
+              {step === "review" ? (
+                <Review profile={profile} />
+              ) : step === "personal" ? (
                 <Personal
                   email={profile.email}
                   editing={editing}
@@ -414,7 +504,7 @@ function Editor({
                     </Button>
                   )
                 ) : index === 0 ? (
-                  <small>Step 1 of 4</small>
+                  <small>Step 1 of {steps.length}</small>
                 ) : (
                   <Button
                     type="button"
@@ -434,9 +524,7 @@ function Editor({
                   className="ml-auto"
                   trailing={
                     !editing &&
-                    step !== "documents" && (
-                      <Icon name="chevron-right" size={16} />
-                    )
+                    step !== "review" && <Icon name="chevron-right" size={16} />
                   }
                 >
                   {editing && step === "documents" ? "Back to profile" : action}
@@ -453,12 +541,10 @@ function Header({
   status,
   disabled,
   exit,
-  done,
 }: {
   status?: string;
   disabled?: boolean;
   exit?: () => void;
-  done?: boolean;
 }) {
   return (
     <header className="setup-header">
@@ -466,7 +552,7 @@ function Header({
         <img src="/mark.svg" width="26" height="26" alt="" />
         Continua
       </div>
-      <div className="flex items-center gap-2 flex-wrap justify-end">
+      <div className="setup-session">
         <span className="text-sm text-fu-muted" role="status">
           {status}
         </span>
@@ -477,11 +563,21 @@ function Header({
             disabled={disabled}
             onClick={exit}
           >
-            {done ? "Sign out" : "Save & exit"}
+            Sign out
           </Button>
         )}
       </div>
     </header>
+  );
+}
+export function StudentLoading() {
+  return (
+    <main aria-label="Loading student account" className="student-setup">
+      <Header disabled exit={() => {}} />
+      <div className="setup-summary">
+        <Skeleton rows={3} />
+      </div>
+    </main>
   );
 }
 export function StudentPortal() {
@@ -515,13 +611,12 @@ export function StudentPortal() {
     history.pushState(null, "", routes[s]);
     refresh((n) => n + 1);
   }
-  if (!profile || !view) return <Skeleton rows={3} />;
+  if (!profile || !view) return <StudentLoading />;
   return (
     <main aria-label="Student" className="student-setup">
       {view === "home" ? (
         <>
           <Header
-            done
             exit={() =>
               void signOut({ redirectUrl: "/sign-in" }).catch(() =>
                 setSignOutError(true),

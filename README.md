@@ -52,8 +52,8 @@ Both `/sign-in` and `/sign-up` start with one email field. Clerk verifies the ad
 Use fictional information and sample PDFs only. Production stays on the account screen.
 
 1. Enter both legal names, optional preferred name, phone, birth date and mailing address. Confirm the verified email is read-only. Test both unit fields with separate mailing and physical addresses. Wait for Saved and refresh. Continue should stay disabled until you grant contact permission.
-2. Select several schools and both pathways. Choose Save & exit before continuing. Sign in again and verify the same step opens with the selections intact.
-3. Add an attended school, including one outside the interest list. Attach a sample PDF, replace it and upload a separate TEAS PDF and a labeled supplemental PDF. The limit is 5 MiB each. Alternatively, finish without any files.
+2. Select several schools and both pathways. Choose Sign out before continuing. Sign in again and verify the same step opens with the selections intact.
+3. Add an attended school, including one outside the interest list. Attach a sample PDF, replace it and upload a separate TEAS PDF and a labeled supplemental PDF. The limit is 5 MiB each. With no files, use Skip. Confirm you reach Review before choosing Finish setup.
 4. Open /student after signing out and back in. Confirm /student/home shows the profile and any deferred documents. Edit personal details or interests and check that Cancel discards edits. Document changes save immediately.
 5. Try a second account. It should begin on its own personal information page. The demo at /demo must remain independent.
 

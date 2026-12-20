@@ -83,6 +83,8 @@ export const save = mutation({
     intent: v.union(
       v.literal("draft"),
       v.literal("next"),
+      v.literal("skip"),
+      v.literal("finish"),
       v.literal("back"),
       v.literal("edit"),
     ),
@@ -97,19 +99,27 @@ export const save = mutation({
     if (finished !== (intent === "edit"))
       throw new ConvexError("Reload to see the latest step.");
     const current = s.currentStep ?? "personal";
+    const advancing = intent === "next" || intent === "skip";
+    if (intent === "skip" && current === "personal")
+      throw new ConvexError("Complete your personal information first.");
+    if (
+      (intent === "finish" && current !== "review") ||
+      (advancing && current === "review")
+    )
+      throw new ConvexError("Review your setup before finishing.");
+    const needsConsent = advancing || intent === "finish";
     const error = validateDraft(
       draft,
-      finished || intent === "next",
+      finished || needsConsent,
       new Date().toISOString().slice(0, 10),
-      intent === "next",
+      needsConsent,
     );
     if (error) throw new ConvexError(error);
     const index =
-      steps.indexOf(current) +
-      (intent === "next" ? 1 : intent === "back" ? -1 : 0);
+      steps.indexOf(current) + (advancing ? 1 : intent === "back" ? -1 : 0);
     const completedAt = finished
       ? s.completedAt
-      : index === steps.length
+      : intent === "finish"
         ? Date.now()
         : undefined;
     const next = steps[Math.max(index, 0)];
