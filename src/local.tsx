@@ -9,6 +9,7 @@ import "./app.css";
 
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const url = import.meta.env.VITE_CONVEX_URL;
+const cloud = url?.endsWith(".convex.cloud");
 const page = location.pathname.split("/")[1];
 const studentPath = "/student";
 const signInPath = "/sign-in";
@@ -17,7 +18,9 @@ const client = key?.startsWith("pk_test_") && url ? new ConvexReactClient(url) :
 
 function Failure() {
   return <Retry retry={() => location.reload()}
-    detail="Check your connection and make sure the local Convex server is running. Restart with npm run local if needed." />;
+    detail={cloud
+      ? "Check your connection and the development deployment on Convex Cloud. Use /local to check your account."
+      : "Check your connection and make sure the local Convex server is running. Restart with npm run local if needed."} />;
 }
 
 class Boundary extends Component<{ children: ReactNode }> {
@@ -79,9 +82,10 @@ function Status({ children }: { children: ReactNode }) {
         }}>Sign out</Button>
       )}
       {failed && <p role="alert">Sign-out failed. Check your connection and try again.</p>}
-      <p className="break-words border-t border-fu-line pt-4 text-sm text-fu-muted">
-        Clerk development · {atob(key.slice(8)).replace(/\$$/, "")}
-      </p>
+      <div className="space-y-2 break-words border-t border-fu-line pt-4 text-sm text-fu-muted">
+        <p>{cloud ? "Convex Cloud" : "Local Convex"} · {new URL(url).host}</p>
+        <p>Clerk development · {atob(key.slice(8)).replace(/\$$/, "")}</p>
+      </div>
     </section>
   );
 }

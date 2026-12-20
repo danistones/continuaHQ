@@ -1,17 +1,26 @@
 # ContinuaHQ
 
-Continua connects nursing applicants and college admissions teams. The [landing page](https://continuahq.app/) opens an [interactive demo](https://continuahq.app/demo) with fictional records. The student sign-in and sign-up pages connect Clerk development sessions to a persistent local Convex database. No student records or staff privileges carry over from the demo.
+Continua connects nursing applicants and college admissions teams. The [landing page](https://continuahq.app/) opens an [interactive demo](https://continuahq.app/demo) with fictional records. The student sign-in and sign-up pages connect Clerk development sessions to the ContinuaHQ development database on Convex Cloud. No student records or staff privileges carry over from the demo.
 
 ## Run locally
 
-Use Node 24 on macOS or Linux. From the repository root, run
+Use Node 24 and Git. For the first run on a Mac, paste this block into Terminal from any directory. The commands stop if cloning or installation fails.
 
 ```sh
-npm ci
+mkdir -p "$HOME/Developer" &&
+git clone https://github.com/danistones/continuaHQ.git "$HOME/Developer/continuaHQ" &&
+cd "$HOME/Developer/continuaHQ" &&
+npm ci &&
 npm run dev
 ```
 
-Keep the terminal running. Use the same hostname for all pages. The local homepage includes sign-in and sign-up links. The public homepage keeps its demo-only navigation.
+For later runs from the same checkout, use
+
+```sh
+cd "$HOME/Developer/continuaHQ" && git pull --ff-only origin main && npm ci && npm run dev
+```
+
+Keep Terminal open while testing. Stop the server with Ctrl+C. The default command runs Vite on this computer and connects to the [ContinuaHQ development deployment](https://dashboard.convex.dev/d/abundant-crocodile-963). A fresh clone needs no secret keys or Convex CLI login. The local homepage includes student links. The public homepage keeps its demo-only navigation.
 
 | URL | What to check |
 | --- | --- |
@@ -19,10 +28,10 @@ Keep the terminal running. Use the same hostname for all pages. The local homepa
 | [localhost:3000/sign-in](http://localhost:3000/sign-in) | Returning student sign-in |
 | [localhost:3000/sign-up](http://localhost:3000/sign-up) | New student registration |
 | [localhost:3000/student](http://localhost:3000/student) | Intentionally empty after authentication. Signed-out visitors go to sign-in. |
-| [localhost:3000/local](http://localhost:3000/local) | Clerk development host, Convex status, creation time and sign-out control |
+| [localhost:3000/local](http://localhost:3000/local) | Clerk and Convex hosts, record creation time and sign-out control |
 | [localhost:3000/demo](http://localhost:3000/demo) | Separate [demo and component gallery](DEMO.md) |
 
-`npm run local` also starts the full development environment. Use `npm run demo` for just the Vite demo. All demo uploads, role changes and admissions decisions are simulations. Use fictional data throughout.
+Use `npm run local` to start a separate database on this computer. Local records stay on this computer. Use `npm run demo` to start Vite without the launcher. All demo uploads, role changes and admissions decisions are simulations. Use fictional data throughout.
 
 ### Verify the student flow
 
@@ -30,26 +39,38 @@ Keep the terminal running. Use the same hostname for all pages. The local homepa
 2. Open `/local`. Look for **Connected to Convex** and note the creation time. Sign out, then sign in with the same student. The creation time should stay the same after a refresh and a server restart.
 3. Test a second account. Each verified identity has one private account and one linked student. Returning students retain their existing data. The browser cannot supply an owner ID or a role.
 4. Compare the development hostname on `/local` to the Frontend API in the Clerk dashboard. Select **Development** on that application to see its users. The original test instance contains `continua-maya+clerk_test@example.com` and `continua-jules+clerk_test@example.com`. These shared fixtures use the development email code. If you switch instances, register your own test users.
-5. To use a different Clerk development app, enable its Convex integration and set `VITE_CLERK_PUBLISHABLE_KEY` in `.env.local`. Restart the server. This selects a separate local database for that issuer. No Clerk secret key is needed.
+5. To use a different Clerk development app, enable its Convex integration and set `VITE_CLERK_PUBLISHABLE_KEY` in `.env.local`. Restart the server. In cloud mode, point `VITE_CONVEX_URL` at your own development deployment and ensure the issuer configured there matches. In local mode each issuer has a separate database.
 
 ### Student schema
 
 The Convex `accounts` table uniquely identifies each signed-in user by their verified token identifier. The `students` table links to that account through the `by_account` index. Version 1 reserves optional given, family and preferred names. Sign-in leaves them empty. The creation time comes from Convex. The `students.ensure` mutation creates missing records atomically and `students.me` returns only the current student's ID, schema version and creation time.
 
-Add new fields as optional first. For required changes, support both versions while migrating existing records. Restart the local command after changing the schema or functions.
+Add new fields as optional first. For required changes, support both versions while migrating existing records. For a self-hosted database, restart `npm run local` after changes. For cloud development, deploy schema changes using the development deployment selector and Convex CLI. The frontend launcher never publishes functions or modifies production settings.
 
 ### How it runs
 
-The local launcher needs Bash, curl, unzip and shasum. It verifies a pinned official Convex release, starts a loopback-only database on ports 3210 and 3211, deploys the schema and functions, then starts Vite on port 3000. It keeps local data under `~/.continua/local` outside the repository. Clerk requires internet access. No cloud Convex project or production sign-in is enabled.
+| Command | Frontend | Database |
+| --- | --- | --- |
+| `npm run dev` | Localhost | ContinuaHQ Convex Cloud development deployment |
+| `npm run local` | Localhost | Self-hosted Convex with data under `~/.continua/local` |
+| `npm run demo` | Localhost | Browser-local demo |
+
+Only the self-hosted mode downloads the pinned Convex backend and binds ports 3210 and 3211. It requires Bash, curl, unzip and shasum on macOS or Linux. It refuses to run over a configured deployment. Both authenticated modes require an internet connection to Clerk.
+
+### Environment settings
 
 | Setting | Consumer |
 | --- | --- |
-| `VITE_CLERK_PUBLISHABLE_KEY` | The launcher provides the public Clerk development key to Vite. A shell override takes priority over `.env.local` and the bundled development default. |
-| `VITE_CONVEX_URL` | Vite receives the local database URL from the launcher. |
-| `CLERK_JWT_ISSUER_DOMAIN` | The launcher derives the issuer from the development key and stores it on the local Convex server. |
-| `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` | Only the local Convex CLI subprocess receives these. Keep all secret keys out of Vite and Git. |
+| `VITE_CLERK_PUBLISHABLE_KEY` | The launcher supplies the public development key. A shell override takes priority over `.env.local` and the default. |
+| `VITE_CONVEX_URL` | The cloud launcher accepts an HTTPS Convex development URL. Local loopback values from the self-hosted CLI are ignored in cloud mode. |
+| `CLERK_JWT_ISSUER_DOMAIN` | Configured on the Convex development deployment. The local launcher derives it from the public key. |
+| `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` | Used only in the self-hosted Convex subprocess. Never expose them to the browser. |
 
-The launcher refuses to run over a configured Convex deployment. Use a clean checkout for the isolated database. The separate `npm run backend` command is for developers managing their own Convex environment. Configure its issuer before deploying the functions. The optional `.env.example` shows the public variables for a manually managed development setup.
+This project uses Vite. Do not put a Clerk secret key or a deploy key in frontend settings. The separate `npm run backend` command is for developers with a configured Convex CLI. Confirm the target development deployment before publishing changes.
+
+### Troubleshooting
+
+If Git reports “not a git repository” or npm reports “Missing script: dev”, check `pwd` and `git remote get-url origin`. Both Git and npm must run inside the ContinuaHQ checkout. Running npm in your home directory can install an unrelated package. If port 3000 is occupied, stop the existing development server first.
 
 ## Release
 
