@@ -120,6 +120,46 @@ test("codes preserve leading zeroes and errors never print provider details", ()
   );
 });
 
+test("expired challenges and previously registered addresses give actionable guidance", () => {
+  for (const code of [
+    "captcha_expired",
+    "captcha_missing_token",
+    "captcha_invalid",
+  ]) {
+    assert.match(problem({ code }, "send"), /security check/);
+  }
+  assert.match(
+    problem({ code: "form_identifier_exists" }, "send"),
+    /signing in/,
+  );
+  assert.match(
+    problem({ code: "form_identifier_not_found" }, "send"),
+    /create a student account/,
+  );
+  assert.match(problem({ code: "too_many_requests" }, "resend"), /Wait/);
+});
+
+test("retrying a failed session activation does not consume a second code", async () => {
+  for (const mode of ["sign-up", "sign-in"]) {
+    const { make, signUp, signIn, events } = transaction();
+    const attempt = mode === "sign-up" ? signUp : signIn;
+    const client = make(mode);
+    const finalize = attempt.finalize;
+    await client.send(emailAddress);
+    attempt.finalize = async () => ({ error: { code: "network" } });
+    await assert.rejects(client.verify("123456"), { code: "network" });
+    assert.equal(attempt.status, "complete");
+    attempt.finalize = finalize;
+    signIn.emailCode.verifyCode = signUp.verifications.verifyEmailCode =
+      async () => assert.fail("Code was already verified");
+    await client.verify("123456");
+    assert.deepEqual(
+      events.filter(([name]) => name === "finish"),
+      [["finish", "/student"]],
+    );
+  }
+});
+
 test("Clerk API failures show the field error and never expose internal error text", async () => {
   const { make, signIn } = transaction();
   const error = new ClerkAPIResponseError("private details", {
@@ -132,4 +172,36 @@ test("Clerk API failures show the field error and never expose internal error te
     assert.doesNotMatch(problem(err, "verify"), /private details/);
     return true;
   });
+});
+
+test("an interrupted sign-up challenge can be retried before any code is sent", async () => {
+  const { signUp, make, events } = transaction();
+  const create = signUp.create;
+  const client = make("sign-up");
+  signUp.create = async () => ({ error: { code: "captcha_invalid" } });
+  await assert.rejects(client.send(emailAddress), (error) => {
+    assert.match(problem(error, "send"), /security check/i);
+    return true;
+  });
+  assert.deepEqual(events, []);
+  signUp.create = create;
+  await client.send(emailAddress);
+  assert.deepEqual(events.map(([event]) => event), ["create", "prepare"]);
+});
+
+test("a failed finalization retries the same verified attempt and honors Clerk navigation", async () => {
+  const { signIn, make, events } = transaction();
+  const client = make("sign-in");
+  await client.send(emailAddress);
+  signIn.finalize = async () => ({ error: { code: "network_error" } });
+  await assert.rejects(client.verify("123456"), { code: "network_error" });
+  assert.equal(signIn.status, "complete");
+  assert.equal(events.length, 1);
+  signIn.emailCode.verifyCode = assert.fail;
+  signIn.finalize = async ({ navigate }) => {
+    await navigate({ session: {}, decorateUrl: (url) => url + "?returning" });
+    return ok;
+  };
+  await client.verify("123456");
+  assert.deepEqual(events.at(-1), ["finish", "/student?returning"]);
 });

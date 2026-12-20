@@ -71,6 +71,7 @@ export function AccessPreview({
   if (full)
     return (
       <AccessFrame
+        intent={intent}
         home="#/student/gallery/access"
         notice={<span>Preview only · No email sent · Code 123456</span>}
       >

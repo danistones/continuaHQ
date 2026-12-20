@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button, Input } from "../ui";
 import { FormAction, FormIntro, FormSurface } from "../patterns/Form";
 import {
@@ -52,6 +58,7 @@ type Props = {
   switchMode: (intent: Intent) => void;
   client: EmailCodeClient;
   ready?: boolean;
+  slow?: boolean;
   challenge?: ReactNode;
   initial?: InitialState;
   preview?: "gallery" | "page";
@@ -64,6 +71,7 @@ export function AccessForm({
   switchMode,
   client,
   ready = true,
+  slow = false,
   challenge,
   initial,
   preview,
@@ -87,8 +95,19 @@ export function AccessForm({
         ? "Resending…"
         : pending
           ? "Sending…"
-          : undefined;
-  const focusInput = () => form.current?.querySelector("input")?.select();
+          : !ready && slow
+            ? "Connecting…"
+            : undefined;
+  // A frame callback can run before React replaces the email field.
+  // Wait for the form to commit before focusing its current input.
+  const focusOnCommit = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusOnCommit.current || pending) return;
+    focusOnCommit.current = false;
+    const input = form.current?.querySelector("input");
+    input?.focus();
+    input?.select();
+  });
 
   async function run(operation: Operation) {
     if (active.current || !ready || pending) return;
@@ -119,14 +138,14 @@ export function AccessForm({
           await client.resend();
           setResent(true);
         }
+        focusOnCommit.current = true;
         setCode("");
         setUntil(Date.now() + 30000);
         setVerifying(true);
-        window.requestAnimationFrame(focusInput);
       }
     } catch (err) {
+      focusOnCommit.current = true;
       setError(problem(err, operation));
-      window.requestAnimationFrame(focusInput);
     } finally {
       setPending(undefined);
       active.current = false;
@@ -154,7 +173,7 @@ export function AccessForm({
   );
 
   return (
-    <div className="access-form">
+    <div className="access-form" data-intent={intent}>
       <FormSurface
         footer={
           verifying ? (
@@ -165,11 +184,11 @@ export function AccessForm({
                 variant="ghost"
                 disabled={!!pending}
                 onClick={() => {
+                  focusOnCommit.current = true;
                   setError(undefined);
                   setResent(false);
                   setCode("");
                   setVerifying(false);
-                  window.requestAnimationFrame(focusInput);
                 }}
               >
                 Change email
@@ -208,9 +227,9 @@ export function AccessForm({
                 <b>{email}</b>.
               </>
             ) : registering ? (
-              "Sign up with your email to start your student profile."
+              "Use your email to start your student profile."
             ) : (
-              "Sign in to your student account with a one-time email code."
+              "We’ll email you a one-time code to sign in."
             )}
           </FormIntro>
         </div>
@@ -231,12 +250,13 @@ export function AccessForm({
               fieldSize="lg"
               name="code"
               type="text"
+              enterKeyHint="go"
               className="access-code"
               inputMode="numeric"
               autoComplete={preview ? "off" : "one-time-code"}
               required
               pattern="[0-9]{6}"
-              placeholder="––––––"
+              placeholder="000000"
               readOnly={!!pending}
               value={code}
               error={error}
@@ -257,6 +277,7 @@ export function AccessForm({
               autoComplete={preview ? "off" : "email"}
               autoCapitalize="none"
               inputMode="email"
+              enterKeyHint="send"
               spellCheck={false}
               placeholder="you@example.com"
               required
@@ -269,7 +290,13 @@ export function AccessForm({
               }}
             />
           )}
-          {challenge}
+          {!verifying && challenge}
+          {!ready && slow && (
+            <p role="alert" className="access-connection">
+              Connecting is taking longer than usual. Check your connection or{" "}
+              <a href={location.href}>reload this page</a>.
+            </p>
+          )}
           <FormAction pending={pendingLabel} disabled={!ready}>
             {verifying
               ? registering

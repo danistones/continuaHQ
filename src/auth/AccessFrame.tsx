@@ -1,18 +1,21 @@
 import type { ReactNode } from "react";
 import { Icon } from "../ui";
+import type { Intent } from "./emailCode";
 import "./access.css";
 
 export function AccessFrame({
+  intent,
   children,
   notice,
   home = "/",
 }: {
+  intent: Intent;
   children: ReactNode;
   notice?: ReactNode;
   home?: string;
 }) {
   return (
-    <main className="access-frame">
+    <main className="access-frame" data-intent={intent}>
       <div className="access-top">
         <a href={home}>
           <Icon name="ChevronLeft" size={16} />
@@ -22,7 +25,7 @@ export function AccessFrame({
       </div>
       <div className="access-stack">
         <a className="access-brand" href="/" aria-label="Continua home">
-          <img src="/mark.svg" width="40" height="40" alt="" />
+          <img src="/access-mark.svg" width="38" height="38" alt="" />
           Continua
         </a>
         {children}

@@ -23,6 +23,10 @@ export function problem(error: unknown, operation: Operation) {
     case "verification_not_sent":
     case "verification_attempts_exceeded":
       return "That code is no longer valid. Request a new one.";
+    case "captcha_invalid":
+    case "captcha_missing_token":
+    case "captcha_expired":
+      return "The security check didn’t finish. Please try again.";
     case "form_identifier_exists":
       return "Try signing in with this email instead.";
     case "form_identifier_not_found":

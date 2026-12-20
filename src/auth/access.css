@@ -1,28 +1,65 @@
-/* The campus is an existing brand asset. The form stays legible without it. */
+/* Axon auth's blue palette, adapted for accessible text and focus contrast.
+   Keep these tokens scoped to student access and its component previews. */
+.access-frame,
+.access-form {
+  --fu-ink: #15171c;
+  --fu-body: #384152;
+  --fu-muted: #596578;
+  --fu-faint: #687588;
+  --fu-line: #e1e6ed;
+  --fu-line-strong: #8695a7;
+  --fu-hover: #edf6ff;
+  --fu-sunken: #f9fbfe;
+  --fu-accent: #1477cb;
+  --fu-accent-text: #0765b9;
+  --fu-accent-soft: #e9f5ff;
+  --fu-primary-grad: linear-gradient(180deg, #4eb0ff, #1377ce 12%, #0966bd 90%);
+  --fu-shadow-button:
+    inset 0 0 0 1px #0059b64d, inset 0 2px 1px #ffffff40, 0 2px 3px #143c6021,
+    0 5px 10px -4px #0564b933;
+  --fu-radius-md: 10px;
+  --fu-radius-xl: 20px;
+  color: var(--fu-ink);
+}
 main.access-frame {
   margin: 0;
   position: relative;
   isolation: isolate;
   min-height: 100svh;
   display: grid;
-  justify-items: center;
-  align-items: center;
+  place-items: center;
   grid-template-columns: minmax(0, 1fr);
-  padding: 5.5rem 1.25rem max(6rem, 17svh);
-  background: linear-gradient(var(--fu-surface), var(--fu-accent-soft));
+  padding: 5rem 1.25rem max(7rem, 20svh);
+  background: linear-gradient(#fff 7%, #f5faff 43%, #e6f4ff);
 }
-.access-frame::before {
+/* Keep both landscape layers mounted while switching between the two forms. */
+.access-frame::before,
+.access-frame::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: auto 0 0;
+  height: min(41.66vw, 88svh);
   z-index: -1;
-  background: url(/quad.webp) no-repeat center bottom / 100% auto;
-  mask-image: linear-gradient(
-    to top,
-    black 0 max(5rem, 25vw),
-    transparent 42vw
-  );
   pointer-events: none;
+  background: center bottom / cover no-repeat;
+  mask-image: linear-gradient(transparent, #000 38%);
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.access-frame::before {
+  background-image: url(/clinical-path.webp);
+}
+.access-frame::after {
+  background-image: url(/quad.webp);
+  filter: hue-rotate(-19deg) saturate(1.15);
+}
+.access-frame[data-intent="sign-in"]::before,
+.access-frame[data-intent="sign-up"]::after {
+  opacity: 1;
+}
+.access-frame :is(button, a):focus-visible,
+.access-form :is(button, a):focus-visible {
+  outline-color: var(--fu-accent);
 }
 .access-top {
   position: absolute;
@@ -50,42 +87,43 @@ main.access-frame {
 .access-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2.125rem;
-  width: min(100%, 27rem);
+  gap: 2rem;
+  width: min(100%, 26.5rem);
 }
 a.access-brand {
   display: inline-flex;
   justify-self: center;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
   color: var(--fu-ink);
   font-size: 1.875rem;
-  letter-spacing: -0.056em;
+  letter-spacing: -0.055em;
   line-height: 1;
-  font-weight: 660;
+  font-weight: 640;
   text-decoration: none;
 }
 .access-form {
-  max-width: 27rem;
+  max-width: 26.5rem;
   width: 100%;
   margin-inline: auto;
-  --fu-muted: #596580;
-  --fu-faint: #69768d;
-  --fu-line-strong: #a5adc1;
 }
 .access-form .form-surface {
+  --form-inset: clamp(1.375rem, 3vw, 2.125rem);
   box-shadow:
-    0 0 0 5px rgb(255 255 255 / 0.5),
-    0 1px 3px rgb(32 38 82 / 0.05),
-    0 10px 25px -12px rgb(32 38 82 / 0.14),
-    0 32px 72px -24px rgb(45 38 123 / 0.14);
+    0 1px 2px #16375b0a,
+    0 8px 28px -12px #1e46782b,
+    0 26px 64px -30px #24578424;
 }
-.access-form .form-intro {
-  text-align: center;
+.access-form .form-intro :is(h1, h3) {
+  font-size: 1.75rem;
+  font-weight: 550;
+  letter-spacing: -0.038em;
+  line-height: 2.25rem;
 }
 .access-form .form-intro p {
-  margin-inline: auto;
-  text-wrap: balance;
+  margin-top: 0.375rem;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
 }
 .access-form .form-intro b {
   font-weight: 540;
@@ -96,10 +134,35 @@ a.access-brand {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.125rem;
 }
+.access-form label {
+  color: var(--fu-body);
+}
+.access-form input {
+  caret-color: var(--fu-accent);
+}
+.access-form .form-action {
+  font-size: 0.96875rem;
+  font-weight: 520;
+  filter: none;
+}
+.access-form .form-action:enabled:hover {
+  filter: brightness(0.94);
+}
+.access-form .form-action:disabled {
+  opacity: 1;
+  background: #536d87;
+}
 .access-form .form-foot a,
 .access-form button.access-text {
   color: var(--fu-accent-text);
-  font-weight: 570;
+  font-weight: 540;
+}
+.access-connection {
+  font-size: 0.875rem;
+  color: var(--fu-body);
+}
+.access-connection a {
+  text-decoration: underline;
 }
 .access-form #clerk-captcha:empty {
   display: none;
@@ -107,7 +170,7 @@ a.access-brand {
 .access-form button.access-text {
   font-size: 0.9rem;
   height: auto;
-  min-height: 2.5rem;
+  min-height: 2.625rem;
   padding-inline: 0.375rem;
   white-space: normal;
 }
@@ -133,15 +196,17 @@ a.access-brand {
 }
 @media (max-width: 650px) {
   main.access-frame {
-    padding-bottom: max(6rem, 22svh);
+    padding-bottom: max(9rem, 25svh);
   }
-  .access-frame::before {
-    background-size: auto 52vw;
-    background-position: 100% 100%;
-    mask-image: linear-gradient(to top, black 32vw, transparent 51vw);
+  .access-frame::before,
+  .access-frame::after {
+    height: min(66vw, 38svh);
+    background-size: auto 100%;
+    background-position: right bottom;
+    mask-image: linear-gradient(transparent, #000 42%);
   }
   .access-stack {
-    gap: 1.625rem;
+    gap: 1.5rem;
   }
   .access-top {
     font-size: 0.75rem;
@@ -159,15 +224,32 @@ a.access-brand {
   .access-form .form-body {
     padding-block: 1.625rem;
   }
+  .access-form .form-intro :is(h1, h3) {
+    font-size: clamp(1.375rem, 6.6vw, 1.75rem);
+    line-height: 1.25;
+  }
 }
-@media (max-height: 640px) {
+@media (max-height: 650px) {
   main.access-frame {
-    padding: 4.5rem 1.25rem 3rem;
+    padding: 4.5rem 1.25rem 4rem;
   }
   .access-top {
     top: 0.625rem;
   }
   .access-stack {
     gap: 1.25rem;
+  }
+}
+@media (max-height: 650px) and (max-width: 650px) {
+  main.access-frame {
+    /* Keep the students visible below the form on short phones. */
+    padding-bottom: min(32vw, 19svh);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .access-frame::before,
+  .access-frame::after,
+  .access-form * {
+    transition: none;
   }
 }

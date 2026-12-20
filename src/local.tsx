@@ -283,22 +283,20 @@ function Access({ intent }: { intent: Intent }) {
   if (isSignedIn) return <Redirect to={studentPath} />;
   return (
     <AccessFrame
+      intent={intent}
       notice={localStudent && <span>Development · Use fictional data</span>}
     >
-      {slow && !isLoaded ? (
-        <Failure />
-      ) : (
-        <AccessForm
-          key={intent}
-          intent={intent}
-          client={service}
-          ready={isLoaded}
-          email={email}
-          changeEmail={changeEmail}
-          switchMode={(next) => pushRoute("/" + next)}
-          challenge={<div id="clerk-captcha" />}
-        />
-      )}
+      <AccessForm
+        key={intent}
+        intent={intent}
+        client={service}
+        ready={isLoaded}
+        slow={slow}
+        email={email}
+        changeEmail={changeEmail}
+        switchMode={(next) => pushRoute("/" + next)}
+        challenge={intent === "sign-up" && <div id="clerk-captcha" />}
+      />
     </AccessFrame>
   );
 }

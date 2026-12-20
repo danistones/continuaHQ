@@ -4,7 +4,27 @@
 
 Use the [component gallery](http://localhost:3000/#/student/gallery/access) to try a state before adding a new control. The source for the current controls is the [Ingot UI Loopo system](https://ingotui.com/systems/loopo), pinned in [DEMO.md](../DEMO.md). Import controls through `src/ui.tsx`. Preserve the upstream licenses. New shared arrangements go in `src/patterns`. Feature folders own workflows, content and calls to services.
 
-The [Axon sign-in](https://ingotui.com/components/axon-sign-in-page-80954819) and [sign-up](https://ingotui.com/components/axon-sign-up-page-80955210) templates inform the type hierarchy, visible field labels, email icon and account switch. The [Loopo signup](https://ingotui.com/components/loopo-sign-up-page-25452578) is a second reference. Their full layouts include unrelated products and authentication choices. We use the functional Loopo primitives, the original Continua campus and the existing indigo mark. No Pro source files were imported. For future Axon work, use [authenticated Ingot access](https://ingotui.com/mcp) to check the component, tokens and distribution terms before adding source to the public repository.
+### Visual direction
+
+Use [Axon](https://ingotui.com/systems/axon) as the visual reference for the student app. Choose components from any Ingot system based on how well they serve the student. Use Geist, the blues from Axon's access templates (`#4eb0ff` and `#1b8ce8`), neutral surfaces, understated borders and Ingot icons. Darken the blue behind white text and on links for contrast. Axon embeds styles in each component. Map those styles to Continua's shared `--fu-*` variables when adapting controls. Keep success, warning and error states distinct from the primary action.
+
+Preserve the order and emphasis of the page title, section heading, field label, help or error message and actions. Give the main action the strongest treatment. Keep secondary actions such as Back and Skip visually distinct from Continue and Finish. Check reading order, keyboard focus, contrast and mobile layout when combining components. Compare alternatives with the same content and states in the gallery before choosing one.
+
+### Component references
+
+The [Axon sign-in](https://ingotui.com/components/axon-sign-in-page-80954819) and [sign-up](https://ingotui.com/components/axon-sign-up-page-80955210) templates inform the type hierarchy, visible labels, button treatment and account switch. Loopo controls handle input and actions. The new sign-in illustration follows nursing students from campus toward the hospital. Sign-up retains the original campus with a cooler tint. Both treatments are scoped to the access screens.
+
+Use [Clerk's custom email code flow](https://clerk.com/docs/guides/development/custom-flows/authentication/email-sms-otp) for both pages. Render the sign-up challenge container before creating a registration attempt. Keep codes in memory, verify through Clerk, finalize the session and hand off to `/student` for Convex to resolve the saved route. Omit template passwords, social providers, SSO and unrelated dashboard content.
+
+Other candidates reviewed through [Ingot UI](https://ingotui.com/mcp) are ready for comparison in the gallery. No Pro source has been added to this repository. Check distribution terms before publishing licensed files.
+
+| Candidate | How to adapt it |
+| --- | --- |
+| [Montra stepper](https://ingotui.com/components/montra-stepper-3830712) | Show the four onboarding steps and review. Use the saved step and distinguish skipped steps from completed ones. |
+| [Axon filter popover](https://ingotui.com/components/axon-filter-popover-73237582) | Try filters when the school catalog grows. Preserve selections when changing or clearing filters. |
+| [Abotix upload evidence](https://ingotui.com/components/abotix-upload-evidence-826280) | Reuse the file list and progress layout. Use real upload states and the 5 MiB PDF limit. Keep college transcripts separate from the TEAS report. |
+
+### Student workflows
 
 | Student task | Chosen building blocks | Behavior to review |
 | --- | --- | --- |
@@ -22,7 +42,7 @@ The first row is implemented in this branch. The other rows guide the next itera
 [How we built Intelligent UI in ChatGPT](https://openai.com/index/how-we-built-intelligent-ui/) describes a response system that generates interactive views. Continua uses the following principles in a conventional React app.
 
 1. **Compose at the task level.** Start with semantic elements and existing controls. Let each page supply the order, copy and actions. For example, one verification field supports native paste and autofill across phones and laptops.
-2. **Set the defaults once.** Use Loopo’s `--fu-*` tokens, Geist and the shared form spacing, typography and primary action. The larger Input supports touch and browser zoom while keeping compact controls available for dense views.
+2. **Set the defaults once.** Use the shared `--fu-*` variables, Geist and common form spacing, typography and primary action across Ingot systems. The larger Input supports touch and browser zoom while keeping compact controls available for dense views.
 3. **Keep the interface useful during loading.** Render the form immediately. Allow typing while Clerk connects. Enable submission when ready. Preserve the email when switching modes, discard obsolete codes and never put either value in the URL or persistent browser storage.
 4. **Keep service access narrow.** The form can only send, resend and verify. The real adapter uses Clerk. The gallery uses an isolated simulation. Convex validates identity, roles and ownership. A preview can never create an account. Authentication does not need model-generated code or a runtime for executing it.
 5. **Fit the interaction to the device.** Use native form submission, a numeric keyboard for verification, one keyboard focus target per input and visible errors. Keep decorative artwork separate from the controls. Honor reduced motion.
