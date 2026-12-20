@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/demo", "destination": "/index.html" },
+    { "source": "/adn/:path*", "destination": "https://continua-agents.vercel.app/adn/:path*" },
+    { "source": "/v2/:path*", "destination": "https://continua-agents.vercel.app/v2/:path*" },
+    { "source": "/map/:path*", "destination": "https://continua-agents.vercel.app/map/:path*" },
+    { "source": "/_next/:path*", "destination": "https://continua-agents.vercel.app/_next/:path*" },
+    { "source": "/api/:path*", "destination": "https://continua-agents.vercel.app/api/:path*" },
+    { "source": "/favicon.ico", "destination": "https://continua-agents.vercel.app/favicon.ico" }
+  ]
+}
