@@ -90,11 +90,21 @@ const StudentPortal = import.meta.env.DEV
   : null;
 
 function Student() {
-  const student = useQuery(api.students.me);
+  const access = useQuery(api.users.access);
+  const { signOut } = useClerk();
+  const student = useQuery(
+    api.students.me,
+    !access || access === "blocked" ? "skip" : {},
+  );
   const ensure = useMutation(api.students.ensure);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (student !== null) return;
+    if (
+      !access ||
+      access === "blocked" ||
+      (access !== "sync" && student !== null)
+    )
+      return;
     let active = true;
     void ensure({}).catch(() => {
       if (active) setFailed(true);
@@ -102,7 +112,19 @@ function Student() {
     return () => {
       active = false;
     };
-  }, [student, ensure]);
+  }, [access, student, ensure]);
+  if (access === "blocked")
+    return (
+      <section className="mx-auto max-w-md space-y-4 p-6">
+        <h1>Student access only</h1>
+        <p>
+          Sign in with an active student account and a verified email address.
+        </p>
+        <Button onClick={() => void signOut({ redirectUrl: signInPath })}>
+          Sign out
+        </Button>
+      </section>
+    );
   if (failed) return <Failure />;
   if (!student) return <Waiting />;
 

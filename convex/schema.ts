@@ -2,34 +2,70 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { draftValidator, step } from "./setup.ts";
 
+export const staffRole = v.union(
+  v.literal("program_director"),
+  v.literal("program_coordinator"),
+  v.literal("counselor"),
+);
+export const documentFile = v.object({
+  storageId: v.id("_storage"),
+  name: v.string(),
+  size: v.number(),
+  uploadedAt: v.number(),
+});
+export const userFields = {
+  tokenIdentifier: v.string(),
+  clerkUserId: v.string(),
+  // Pre-sync accounts have no email or sign-in claim until Clerk supplies one.
+  email: v.optional(v.string()),
+  role: v.union(v.literal("student"), v.literal("staff")),
+  status: v.union(
+    v.literal("active"),
+    v.literal("suspended"),
+    v.literal("pending_deletion"),
+  ),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+  lastSignInAt: v.optional(v.number()),
+  clerkUpdatedAt: v.optional(v.number()),
+};
+export const studentFields = {
+  ...draftValidator.partial().fields,
+  userId: v.id("users"),
+  schemaVersion: v.literal(3),
+  revision: v.number(),
+  currentStep: v.optional(step),
+  completedAt: v.optional(v.number()),
+  contactConsent: v.boolean(),
+  contactConsentAt: v.optional(v.number()),
+};
+
 export default defineSchema({
-  // Clerk owns authentication. This identifier includes the issuer and subject.
-  users: defineTable({
-    tokenIdentifier: v.string(),
-    createdAt: v.number(), // Preserves the original registration time on migration.
-  }).index("by_token", ["tokenIdentifier"]),
-
-  students: defineTable({
+  users: defineTable(userFields)
+    .index("by_token", ["tokenIdentifier"])
+    .index("by_clerk", ["clerkUserId"])
+    .index("by_email", ["email"]),
+  programMemberships: defineTable({
     userId: v.id("users"),
-    schemaVersion: v.literal(2),
-    revision: v.number(),
-    currentStep: v.optional(step),
-    completedAt: v.optional(v.number()),
-    // Reuse the onboarding fields. A new student can exist before the first save.
-    ...draftValidator.partial().fields,
-  }).index("by_user", ["userId"]),
-
-  // A row with no file is a school attended whose transcript is still outstanding.
+    programId: v.string(),
+    role: staffRole,
+    updatedAt: v.number(),
+  })
+    .index("by_program_user", ["programId", "userId"])
+    .index("by_user", ["userId"]),
+  students: defineTable(studentFields).index("by_user", ["userId"]),
   transcripts: defineTable({
     studentId: v.id("students"),
-    school: v.union(v.string(), v.null()), // null is reserved for TEAS
-    file: v.optional(
-      v.object({
-        storageId: v.id("_storage"),
-        name: v.string(),
-        size: v.number(),
-        uploadedAt: v.number(),
-      }),
-    ),
+    school: v.string(),
+    file: v.optional(documentFile),
   }).index("by_student_school", ["studentId", "school"]),
+  teasTranscripts: defineTable({
+    studentId: v.id("students"),
+    file: documentFile,
+  }).index("by_student", ["studentId"]),
+  supplementalDocuments: defineTable({
+    studentId: v.id("students"),
+    label: v.string(),
+    file: documentFile,
+  }).index("by_student_label", ["studentId", "label"]),
 });

@@ -10,14 +10,16 @@ export const step = v.union(
 );
 export const address = v.object({
   street: v.string(),
+  unit: v.optional(v.string()),
   city: v.string(),
   state: v.string(),
   zip: v.string(),
 });
 export const personalFields = {
-  givenName: v.string(),
-  familyName: v.string(),
-  preferredName: v.string(),
+  contactConsent: v.boolean(),
+  firstName: v.string(),
+  lastName: v.string(),
+  preferredFirstName: v.string(),
   phone: v.string(),
   dateOfBirth: v.string(),
   mailing: address,
@@ -58,11 +60,62 @@ export const pathways = [
   },
 ];
 export const maxBytes = 5 * 1024 * 1024;
+
+export const cleanText = (s: string) =>
+  s.normalize("NFC").trim().replace(/\s+/gu, " ");
+export const formatZip = (s: string) =>
+  cleanText(s).replace(/^(\d{5})[ -]?(\d{4})$/, "$1-$2");
+const states = new Set(
+  "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI AA AE AP FM MH PW".split(
+    " ",
+  ),
+);
+
+// Keep incomplete numbers editable. Store complete numbers with the country code.
+export function canonicalPhone(input: string) {
+  const value = cleanText(input);
+  if (!/^\+?[\d .()-]+$/.test(value)) return value;
+  const digits = value.replace(/\D/g, "");
+  if (value.startsWith("+")) return "+" + digits;
+  if (digits.length === 10) return "+1" + digits;
+  if (digits.length === 11 && digits[0] === "1") return "+" + digits;
+  return value;
+}
+export function displayPhone(input: string) {
+  return canonicalPhone(input).replace(
+    /^\+1(\d{3})(\d{3})(\d{4})$/,
+    "($1) $2-$3",
+  );
+}
+export function normalizeAddress(value: Infer<typeof address>) {
+  const unit = cleanText(value.unit ?? "");
+  return {
+    street: cleanText(value.street),
+    ...(unit ? { unit } : {}),
+    city: cleanText(value.city),
+    state: cleanText(value.state).toUpperCase(),
+    zip: formatZip(value.zip),
+  };
+}
+export function normalizeDraft(data: Draft): Draft {
+  return {
+    ...data,
+    firstName: cleanText(data.firstName),
+    lastName: cleanText(data.lastName),
+    preferredFirstName: cleanText(data.preferredFirstName),
+    phone: canonicalPhone(data.phone),
+    dateOfBirth: data.dateOfBirth.trim(),
+    mailing: normalizeAddress(data.mailing),
+    physical: data.physical ? normalizeAddress(data.physical) : null,
+  };
+}
 export function validateDraft(
-  data: Draft,
+  input: Draft,
   requirePersonal: boolean,
   today: string,
+  requireConsent = requirePersonal,
 ) {
+  const data = normalizeDraft(input);
   const validList = (ids: string[], options: { id: string }[]) =>
     ids.length <= options.length &&
     new Set(ids).size === ids.length &&
@@ -72,9 +125,9 @@ export function validateDraft(
   const lines = [data.mailing, ...(data.physical ? [data.physical] : [])];
   if (
     [
-      data.givenName,
-      data.familyName,
-      data.preferredName,
+      data.firstName,
+      data.lastName,
+      data.preferredFirstName,
       ...lines.flatMap((a) => Object.values(a)),
     ].some((s) => s.length > 160) ||
     data.phone.length > 32 ||
@@ -82,13 +135,10 @@ export function validateDraft(
   )
     return "One or more fields are too long.";
   if (!requirePersonal) return null;
-  if (!data.givenName.trim() || !data.familyName.trim())
+  if (!data.firstName || !data.lastName)
     return "Enter your legal first and last names.";
-  if (
-    !/^[0-9 ()+.-]+$/.test(data.phone) ||
-    !/^\d{7,15}$/.test(data.phone.replace(/\D/g, ""))
-  )
-    return "Enter a valid phone number.";
+  if (!/^\+(?:1\d{10}|[2-9]\d{7,14})$/.test(data.phone))
+    return "Enter a 10-digit phone number or include an international country code.";
   const dob = new Date(data.dateOfBirth + "T00:00:00Z");
   if (
     !Number.isFinite(dob.valueOf()) ||
@@ -97,10 +147,14 @@ export function validateDraft(
   )
     return "Enter a valid date of birth in the past.";
   for (const a of lines) {
-    if (!a.street.trim() || !a.city.trim() || !a.state.trim() || !a.zip.trim())
+    if (!a.street || !a.city || !a.state || !a.zip)
       return "Complete each address.";
-    if (!/^\d{5}(-\d{4})?$/.test(a.zip.trim()))
+    if (!states.has(a.state))
+      return "Enter the two-letter state or territory code.";
+    if (!/^\d{5}(-\d{4})?$/.test(a.zip))
       return "Enter a five-digit ZIP code or ZIP+4.";
   }
+  if (requireConsent && !data.contactConsent)
+    return "Confirm that Continua may contact you by email or phone to continue.";
   return null;
 }

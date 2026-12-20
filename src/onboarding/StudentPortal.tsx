@@ -22,7 +22,7 @@ const titles = {
   personal: "Personal information",
   schools: "Schools of interest",
   pathways: "Pathways of interest",
-  documents: "Transcripts",
+  documents: "Documents",
   home: "Student home",
 };
 const short = {
@@ -61,7 +61,7 @@ function Summary({
   welcome: boolean;
 }) {
   const d = profile.draft;
-  const name = d.preferredName.trim() || d.givenName.trim();
+  const name = d.preferredFirstName.trim() || d.firstName.trim();
   const edit = (s: Step, label = "Edit") => (
     <Button
       variant="ghost"
@@ -73,8 +73,8 @@ function Summary({
     </Button>
   );
   const docs = profile.documents;
-  const row = (name: string, added: boolean) => (
-    <div className="setup-doc-summary" key={name}>
+  const row = (name: string, added: boolean, key = name) => (
+    <div className="setup-doc-summary" key={key}>
       <span>{name}</span>
       <Badge tone={added ? "positive" : "neutral"}>
         {added ? "File added" : "Add later"}
@@ -86,7 +86,7 @@ function Summary({
       <div className="flex items-center gap-4">
         <span className="setup-avatar">
           {name[0]}
-          {d.familyName.trim()[0]}
+          {d.lastName.trim()[0]}
         </span>
         <div>
           <h1>
@@ -102,11 +102,23 @@ function Summary({
         <div className="setup-pair">
           <div>
             <small>Legal name</small>
-            {d.givenName} {d.familyName}
+            {d.firstName} {d.lastName}
           </div>
           <div>
             <small>Mailing location</small>
             {d.mailing.city}, {d.mailing.state}
+          </div>
+          <div>
+            <small>Verified email</small>
+            {profile.email}
+          </div>
+          <div>
+            <small>Phone</small>
+            {d.phone}
+          </div>
+          <div>
+            <small>Contact permission</small>
+            {d.contactConsent ? "Email or phone" : "Not granted"}
           </div>
         </div>
       </Panel>
@@ -142,12 +154,21 @@ function Summary({
         </Panel>
       </div>
       <Panel title="Documents" action={edit("documents", "Manage files")}>
-        {docs.some((r) => r.school !== null)
-          ? docs.map((r) => r.school && row(r.school, !!r.file))
+        {docs.some((r) => r.target.kind === "school")
+          ? docs.map(
+              ({ target, file }) =>
+                target.kind === "school" &&
+                row(target.school, !!file, "school:" + target.school),
+            )
           : row("School transcripts", false)}
         {row(
           "TEAS transcript",
-          docs.some((r) => r.school === null && r.file),
+          docs.some((r) => r.target.kind === "teas" && !!r.file),
+        )}
+        {docs.map(
+          ({ target, file }) =>
+            target.kind === "supplemental" &&
+            row(target.label, !!file, "extra:" + target.label),
         )}
         <small>Private copies only. No application has been submitted.</small>
       </Panel>
@@ -247,7 +268,7 @@ function Editor({
     return op;
   }
   function change(patch: Partial<Draft>) {
-    const draft = { ...data, ...patch };
+    const draft = { ...latest.current, ...patch };
     setData(draft);
     latest.current = draft;
     setError("");
@@ -284,9 +305,10 @@ function Editor({
   function submit(intent: "exit" | "next" | "back" | "edit" | "draft") {
     if (intent === "next" || intent === "edit") {
       const invalid = validateDraft(
-        data,
+        latest.current,
         true,
         new Date().toISOString().slice(0, 10),
+        !editing,
       );
       if (invalid) {
         setError(invalid);
@@ -295,7 +317,7 @@ function Editor({
     }
     window.clearTimeout(timer.current);
     void run(async () => {
-      await write(data, intent === "exit" ? "draft" : intent);
+      await write(latest.current, intent === "exit" ? "draft" : intent);
       if (intent === "exit") {
         leaving.current = true;
         try {
@@ -346,7 +368,12 @@ function Editor({
             <fieldset disabled={busy}>
               <h1>{titles[step]}</h1>
               {step === "personal" ? (
-                <Personal data={data} change={change} />
+                <Personal
+                  email={profile.email}
+                  editing={editing}
+                  data={data}
+                  change={change}
+                />
               ) : step === "documents" ? (
                 <Documents rows={profile.documents} run={run} />
               ) : (
@@ -400,6 +427,9 @@ function Editor({
                 )}
                 <Button
                   type="submit"
+                  disabled={
+                    !editing && step === "personal" && !data.contactConsent
+                  }
                   variant="accent"
                   className="ml-auto"
                   trailing={

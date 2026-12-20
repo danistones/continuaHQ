@@ -2,6 +2,9 @@ import { useRef } from "react";
 import { Checkbox, Icon, Input, Tile } from "../ui";
 import {
   blankAddress,
+  cleanText,
+  displayPhone,
+  formatZip,
   schools,
   pathways,
   type Draft,
@@ -9,9 +12,13 @@ import {
 
 export function Personal({
   data,
+  email,
+  editing,
   change,
 }: {
   data: Draft;
+  editing: boolean;
+  email?: string;
   change: (update: Partial<Draft>) => void;
 }) {
   const physical = useRef(data.physical ?? blankAddress());
@@ -26,24 +33,39 @@ export function Personal({
       <Input
         id={key + "-" + id}
         label={label}
-        required
+        required={id !== "unit"}
+        placeholder={
+          id === "unit" ? "Optional" : id === "state" ? "CA" : undefined
+        }
         className={span}
-        maxLength={160}
+        maxLength={id === "state" ? 2 : id === "zip" ? 10 : 160}
         autoComplete={"section-" + key + " " + auto}
-        value={value[id]}
-        onChange={(e) => change({ [key]: { ...value, [id]: e.target.value } })}
+        value={value[id] ?? ""}
+        onBlur={(e) => {
+          const cleaned =
+            id === "zip"
+              ? formatZip(e.target.value)
+              : cleanText(e.target.value);
+          if (cleaned !== e.target.value)
+            change({ [key]: { ...value, [id]: cleaned } });
+        }}
+        onChange={(e) =>
+          change({
+            [key]: {
+              ...value,
+              [id]:
+                id === "state" ? e.target.value.toUpperCase() : e.target.value,
+            },
+          })
+        }
       />
     );
     return (
       <div className="setup-part">
         <h2>{key === "mailing" ? "Mailing" : "Physical"} address</h2>
         <div className="setup-address">
-          {field(
-            "street",
-            "Street address, apartment or unit",
-            "street-address",
-            "setup-full",
-          )}
+          {field("street", "Street address", "address-line1", "setup-street")}
+          {field("unit", "Apt, suite or unit", "address-line2", "setup-unit")}
           {field("city", "City", "address-level2", "setup-city")}
           {field("state", "State", "address-level1")}
           {field("zip", "ZIP code", "postal-code")}
@@ -52,11 +74,17 @@ export function Personal({
     );
   };
   const bind = (
-    key: "givenName" | "familyName" | "preferredName" | "phone" | "dateOfBirth",
+    key:
+      "firstName" | "lastName" | "preferredFirstName" | "phone" | "dateOfBirth",
   ) => ({
     value: data[key],
     maxLength: 160,
-    required: key !== "preferredName",
+    required: key !== "preferredFirstName",
+    onBlur: (event: React.FocusEvent<HTMLInputElement>) => {
+      const value = event.target.value;
+      const cleaned = key === "phone" ? displayPhone(value) : cleanText(value);
+      if (cleaned !== value) change({ [key]: cleaned });
+    },
     onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
       change({ [key]: e.target.value }),
   });
@@ -70,18 +98,18 @@ export function Personal({
         <Input
           label="Legal first name"
           autoComplete="given-name"
-          {...bind("givenName")}
+          {...bind("firstName")}
         />
         <Input
           label="Legal last name"
           autoComplete="family-name"
-          {...bind("familyName")}
+          {...bind("lastName")}
         />
         <Input
           label="Preferred first name"
           autoComplete="nickname"
           placeholder="Optional"
-          {...bind("preferredName")}
+          {...bind("preferredFirstName")}
         />
       </div>
       <div className="setup-pair">
@@ -100,6 +128,9 @@ export function Personal({
           {...bind("dateOfBirth")}
         />
       </div>
+      {email && (
+        <Input label="Verified email" readOnly type="email" value={email} />
+      )}
       {address("mailing")}
       <div className="mt-4">
         <Checkbox
@@ -112,6 +143,19 @@ export function Personal({
         />
       </div>
       {data.physical && address("physical")}
+      <div className="setup-part setup-consent">
+        <h2>Contact permission{!editing && " (required)"}</h2>
+        <Checkbox
+          label="I agree that Continua may contact me by email or phone about my student account and applications."
+          checked={data.contactConsent}
+          onCheckedChange={(contactConsent) => change({ contactConsent })}
+        />
+        <small>
+          {editing
+            ? "You can withdraw permission by unchecking this box and saving your changes."
+            : "You can save a draft now. Check this box to continue."}
+        </small>
+      </div>
     </>
   );
 }

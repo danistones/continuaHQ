@@ -4,16 +4,35 @@
 
 - Sign-up and sign-in use one email field followed by a one-time code in both environments. Passwords and Google are disabled in Clerk.
 - Production sign-in uses Clerk on continua.sh and the ContinuaHQ production Convex deployment. An authenticated student gets a private account record and a sign-out control. The public demo stays separate.
-- Test the onboarding workflow on `feature/student-schema` on localhost before releasing it. Start with personal details, multiple schools of interest, Generic ADN and LVN to RN, and optional transcripts for attended schools and TEAS. Save and resume a draft, then show a basic profile.
+- Test the onboarding workflow on `feature/student-foundations` on localhost before releasing it. Start with personal details, multiple schools of interest, Generic ADN and LVN to RN, and optional transcripts for attended schools and TEAS. Save and resume a draft, then show a basic profile.
 - Schools of interest and schools attended are independent. Choosing a school is private. Completing setup does not submit an application or share files with a school.
 
 ## Student ownership
 
-The development schema follows `users` → `students` → `transcripts`. Clerk owns authentication. Convex identifies the current user by their verified token identifier, which includes the issuer. Email changes cannot transfer a student's data. New student profiles start at `personal` with revision 0. Saving a draft increments the revision, and a completed profile opens at `/student/home`.
+The development database uses [schema version 3](../convex/schema.ts). Production remains separate. Use the matching branch for local review. Earlier builds use different field names and upload arguments.
 
-Keep names, contact details and interests on the student profile. Keep attended schools separate from schools of interest. Future verified staff memberships can reference a user without creating a student or accepting roles from the browser.
+| Table | Fields and rules |
+| --- | --- |
+| `users` | `tokenIdentifier` (issuer and subject), `clerkUserId`, verified `email`, `role` (student or staff), `status` (active, suspended or pending_deletion), `createdAt`, `updatedAt`, `lastSignInAt`, `clerkUpdatedAt`. A provisioned account can await its first verified email or sign-in. |
+| `programMemberships` | `userId`, `programId`, `role`, `updatedAt`. Roles are `program_director`, `program_coordinator` or `counselor`. |
+| `students` | `userId`, `schemaVersion`, `firstName`, `lastName`, `preferredFirstName`, `dateOfBirth`, `phone`, `mailing`, `physical`, `contactConsent`, `contactConsentAt`, `schools`, `pathways`, `currentStep`, `revision`, `completedAt`. |
+| `transcripts` | `studentId`, `school`, optional `file`. Each attended school can be saved before the PDF arrives. |
+| `teasTranscripts` | `studentId`, `file`. One current exam PDF per student. |
+| `supplementalDocuments` | `studentId`, `label`, `file`. Multiple PDFs with distinct titles. |
 
-The three development tables are `users`, `students` and `transcripts`. Each student has a required `userId` and version 2. Form fields are optional in storage so an empty profile is valid. The personal step enforces required values before advancing. A missing physical address defaults to the shared mailing address. The app uses `completedAt` to open the home page and removes `currentStep` on completion.
+Convex supplies each row's ID and creation time. Each file stores `storageId`, `name`, `size` and `uploadedAt`. The server derives ownership from the authenticated session. School interests and attendance are independent.
+
+### Identity and permissions
+
+Clerk is authoritative for identity. Use the [development token template](../README.md#student-schema) for signed primary email, verification and timestamps. The app matches only the verified issuer and subject. Stale Clerk updates cannot overwrite a newer email. The background check refreshes linked users without creating profiles, updating roles or changing student progress.
+
+Public registration creates an active student. Authorized operators can provision a **separate** staff identity in Clerk and run the internal Convex mutation `users:assignStaff` with its `clerkUserId`, a stable `programId` string and one of the three staff roles. Assign that identity before first student sign-in. Repeat for another program or update an existing membership for the same program. The mutation rejects existing students. Staff members cannot access the student workflow. Staff pages, program IDs backed by a program table and permissions for specific actions are future work.
+
+### Onboarding rules
+
+New students begin at `personal` with revision 0. Drafts autosave to Convex after a short pause. The server advances the checkpoint only after validation and rejects stale revisions. Contact permission starts off. Saving a draft is allowed without consent. Continuing requires the checkbox, and the server records the grant time. Withdrawing permission through the completed profile clears the timestamp. Never infer permission from a verified email, a phone number or past completion.
+
+Both addresses support `street`, optional `unit`, `city`, `state` and `zip`. A null physical address follows the mailing address. The [shared validators](../convex/setup.ts) trim extra spaces, preserve name spelling, capitalize state codes, format ZIP+4 and store completed phone numbers with a country code. Dates of birth use YYYY-MM-DD. Partial drafts can contain incomplete values. A completed profile has `completedAt` and no `currentStep`.
 
 ### Upgrading a version 1 deployment
 
@@ -22,11 +41,18 @@ Production remains separate and has not received this change. Never deploy the v
 1. Confirm the target and take a verified snapshot including files. Check the legacy identities, students and transcript links for conflicts or orphans.
 2. Deploy the intermediate backend with both schema versions. Run its internal `accounts:migrate` mutation with `{"cursor":null}` and pass each `nextCursor` back as `cursor` until it returns null. It handles up to 50 rows at a time. On a self-hosted checkout, run this step against the same local instance and Clerk issuer as before.
 3. Check that every original identity and creation date is preserved in `users`. Require every student to have version 2, a valid `userId` and no `accountId`. Compare profile IDs, revisions, completion status and file references. Repeating the migration should create and relink zero records.
-4. Deploy the current schema, check a returning student's profile, and confirm all references to the old table have been removed from the running backend. Only then remove the old table in that environment and compare all active rows. Keep the backup and matching migration commit together for recovery.
+4. Deploy the [strict version 2 schema](https://github.com/danistones/continuaHQ/commit/e91957502b7feec396438da9722545a98d1f7484), check a returning student's profile, and confirm all references to the old table have been removed from the running backend. Only then remove the old table in that environment and compare all active rows. Keep the backup and matching migration commit together for recovery.
+
+### Upgrading a version 2 development database
+
+1. Confirm the target, deployment type and matching Clerk issuer. Take a snapshot including file storage. For an isolated local database, stop the server and back up its entire data directory. The migration supports up to 100 users, 100 students and 1,000 transcript rows.
+2. Run `bash migrations/v3/prepare.sh ../continua-v3-transition` from this repository with dependencies installed. In the new directory, use the target's existing development CLI configuration and run `npx convex dev --once --typecheck disable`. Do not start a different database. The temporary schema accepts both versions.
+3. Run `npx convex run migrateV3:run '{}'` on the same deployment. The internal migration keeps the existing IDs and registration times, renames personal fields and moves TEAS references without copying the stored bytes. Unfinished students return to personal details to grant consent. Completed students keep their existing home route. Verify all ownership, file references and completion times and confirm that repeating the migration changes zero rows.
+4. Deploy the strict version 3 backend from this checkout to the same development target. The temporary migration must disappear. For the shared development deployment, run `clerkSync:refresh` once and verify counts. Test the returning student flow in the browser. No production migration is included.
 
 ### Next student work
 
-Review personal details, school interests, pathways, documents and the student profile in that order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep the production onboarding release separate from local review.
+Review the personal information step first, including contact permission, name spelling, phone formatting and address units. Then refine school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep the production onboarding release separate from local review.
 
 ## Deferred work
 
@@ -41,7 +67,7 @@ Build student tools first, then colleges and program pages, then student applica
 
 ## Local onboarding review
 
-The development backend and feature branch implement four steps and a basic profile. Production stays on the account confirmation screen. The development catalog contains six fictional schools. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. One private PDF per school and one for TEAS are supported, up to 5 MiB each. Replacing a file deletes the previous copy. Document history, previews and extraction are deferred.
+The development backend and feature branch implement four steps and a basic profile. Production stays on the account confirmation screen. The development catalog contains six fictional schools. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. Students can add up to 40 attended schools, one PDF per school, one TEAS PDF and up to 40 titled supporting PDFs. The limit is 5 MiB per file. Replacing a file deletes the previous copy. Document history, previews and extraction are deferred.
 
 Clerk authenticates the session. Convex stores the student, progress, interest IDs, attended schools and uploaded files. The server resolves ownership on every request. Save & exit saves a partial draft and signs out. A returning student without saved progress starts at personal information. A finished student can edit their profile without starting onboarding again.
 

@@ -1,7 +1,14 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { ownStudent } from "./students.ts";
-import { steps, draftValidator, blankAddress, validateDraft } from "./setup.ts";
+import {
+  steps,
+  draftValidator,
+  blankAddress,
+  validateDraft,
+  normalizeDraft,
+  displayPhone,
+} from "./setup.ts";
 
 export async function currentStudent(ctx: QueryCtx) {
   const student = await ownStudent(ctx);
@@ -18,29 +25,52 @@ export const get = query({
       .query("transcripts")
       .withIndex("by_student_school", (q) => q.eq("studentId", s._id))
       .collect();
+    const [teas, supplements, user] = await Promise.all([
+      ctx.db
+        .query("teasTranscripts")
+        .withIndex("by_student", (q) => q.eq("studentId", s._id))
+        .unique(),
+      ctx.db
+        .query("supplementalDocuments")
+        .withIndex("by_student_label", (q) => q.eq("studentId", s._id))
+        .collect(),
+      ctx.db.get(s.userId),
+    ]);
+    function metadata(file: NonNullable<(typeof transcripts)[number]["file"]>) {
+      return { name: file.name, size: file.size, uploadedAt: file.uploadedAt };
+    }
     return {
+      email: user?.email,
       step:
         s.completedAt !== undefined
           ? ("home" as const)
           : (s.currentStep ?? "personal"),
       revision: s.revision,
       draft: {
-        givenName: s.givenName ?? "",
-        familyName: s.familyName ?? "",
-        preferredName: s.preferredName ?? "",
+        firstName: s.firstName ?? "",
+        lastName: s.lastName ?? "",
+        preferredFirstName: s.preferredFirstName ?? "",
         dateOfBirth: s.dateOfBirth ?? "",
-        phone: s.phone ?? "",
+        phone: displayPhone(s.phone ?? ""),
+        contactConsent: s.contactConsent,
         mailing: s.mailing ?? blankAddress(),
         physical: s.physical ?? null,
         schools: s.schools ?? [],
         pathways: s.pathways ?? [],
       },
-      documents: transcripts.map(({ school, file }) => ({
-        school,
-        file: file
-          ? { name: file.name, size: file.size, uploadedAt: file.uploadedAt }
-          : null,
-      })),
+      documents: [
+        ...transcripts.map(({ school, file }) => ({
+          target: { kind: "school" as const, school },
+          file: file ? metadata(file) : null,
+        })),
+        ...(teas
+          ? [{ target: { kind: "teas" as const }, file: metadata(teas.file) }]
+          : []),
+        ...supplements.map(({ label, file }) => ({
+          target: { kind: "supplemental" as const, label },
+          file: metadata(file),
+        })),
+      ],
     };
   },
 });
@@ -71,6 +101,7 @@ export const save = mutation({
       draft,
       finished || intent === "next",
       new Date().toISOString().slice(0, 10),
+      intent === "next",
     );
     if (error) throw new ConvexError(error);
     const index =
@@ -83,7 +114,10 @@ export const save = mutation({
         : undefined;
     const next = steps[Math.max(index, 0)];
     await ctx.db.patch(s._id, {
-      ...draft,
+      ...normalizeDraft(draft),
+      contactConsentAt: draft.contactConsent
+        ? (s.contactConsentAt ?? Date.now())
+        : undefined,
       revision: revision + 1,
       currentStep: completedAt === undefined ? next : undefined,
       completedAt,

@@ -2,20 +2,34 @@ import { useRef, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
-import { maxBytes } from "../../convex/setup";
+import { maxBytes, cleanText } from "../../convex/setup";
 import { Button, Input, Tile } from "../ui";
 
 type Rows = FunctionReturnType<typeof api.onboarding.get>["documents"];
 type Run = (action: () => Promise<void>) => void;
 
-function FileRow({ row, run }: { row: Rows[number]; run: Run }) {
+type Target = Rows[number]["target"];
+function FileRow({
+  row,
+  run,
+  added,
+}: {
+  row: { target: Target; file: Rows[number]["file"] };
+  run: Run;
+  added?: () => void;
+}) {
   const upload = useAction(api.transcripts.upload);
   const remove = useMutation(api.transcripts.remove);
   const input = useRef<HTMLInputElement>(null);
   const [confirm, setConfirm] = useState(false);
-  const { school, file } = row;
-  const title = school ?? "TEAS transcript";
-  const slot = { school, uploadedAt: file?.uploadedAt ?? null };
+  const { target, file } = row;
+  const title =
+    target.kind === "school"
+      ? target.school
+      : target.kind === "teas"
+        ? "TEAS transcript"
+        : target.label;
+  const slot = { target, uploadedAt: file?.uploadedAt ?? null };
   return (
     <div className="setup-file">
       <Tile icon={file ? "FileTypePdfBulk" : "FileUpload"} />
@@ -45,6 +59,7 @@ function FileRow({ row, run }: { row: Rows[number]; run: Run }) {
               name: pdf.name,
               bytes: await pdf.arrayBuffer(),
             });
+            added?.();
           });
         }}
       />
@@ -86,7 +101,7 @@ function FileRow({ row, run }: { row: Rows[number]; run: Run }) {
             >
               {file ? "Replace" : "Upload PDF"}
             </Button>
-            {(file || school) && (
+            {(file || target.kind === "school") && (
               <Button
                 type="button"
                 size="sm"
@@ -108,15 +123,16 @@ function FileRow({ row, run }: { row: Rows[number]; run: Run }) {
 
 export function Documents({ rows, run }: { rows: Rows; run: Run }) {
   const [school, setSchool] = useState("");
+  const [label, setLabel] = useState("");
   const add = useMutation(api.transcripts.addSchool);
-  const teas = rows.find((r) => r.school === null) ?? {
-    school: null,
+  const teas = rows.find((r) => r.target.kind === "teas") ?? {
+    target: { kind: "teas" as const },
     file: null,
   };
   function addSchool() {
     if (!school.trim()) return;
     run(async () => {
-      await add({ school });
+      await add({ school: cleanText(school) });
       setSchool("");
     });
   }
@@ -128,16 +144,18 @@ export function Documents({ rows, run }: { rows: Rows; run: Run }) {
       </p>
       <div className="setup-part">
         <h2>Schools attended</h2>
-        {rows
-          .filter((r) => r.school !== null)
-          .map((r) => (
-            <FileRow key={r.school} row={r} run={run} />
-          ))}
+        {rows.map(
+          (r) =>
+            r.target.kind === "school" && (
+              <FileRow key={r.target.school} row={r} run={run} />
+            ),
+        )}
         <div className="mt-4 flex items-end gap-2 flex-wrap">
           <Input
             label="School attended"
             className="grow basis-44"
             value={school}
+            onBlur={() => setSchool(cleanText(school))}
             maxLength={160}
             placeholder="Enter school name"
             onChange={(e) => setSchool(e.target.value)}
@@ -161,7 +179,45 @@ export function Documents({ rows, run }: { rows: Rows; run: Run }) {
       </div>
       <div className="setup-part">
         <h2>TEAS</h2>
+        <small>
+          Your placement exam transcript is separate from school records.
+        </small>
         <FileRow row={teas} run={run} />
+      </div>
+      <div className="setup-part">
+        <h2>Supplemental documents</h2>
+        <small>
+          Optional supporting PDFs, such as a certificate or verification
+          letter.
+        </small>
+        {rows.map(
+          (r) =>
+            r.target.kind === "supplemental" && (
+              <FileRow key={r.target.label} row={r} run={run} />
+            ),
+        )}
+        <Input
+          className="mt-4"
+          label="Document title"
+          placeholder="e.g. Volunteer hours"
+          maxLength={160}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onBlur={() => setLabel(cleanText(label))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.preventDefault();
+          }}
+        />
+        {cleanText(label) && (
+          <FileRow
+            run={run}
+            added={() => setLabel("")}
+            row={{
+              target: { kind: "supplemental", label: cleanText(label) },
+              file: null,
+            }}
+          />
+        )}
       </div>
       <p className="setup-info">
         Use fictional PDFs up to 5 MB each. Changes save immediately. These

@@ -25,7 +25,8 @@ export const ensure = mutation({
     if (student) return student._id;
     return ctx.db.insert("students", {
       userId,
-      schemaVersion: 2,
+      schemaVersion: 3,
+      contactConsent: false,
       currentStep: "personal",
       revision: 0,
     });
@@ -39,7 +40,7 @@ export const me = query({
     v.object({
       id: v.id("students"),
       createdAt: v.number(),
-      schemaVersion: v.literal(2),
+      schemaVersion: v.literal(3),
     }),
   ),
   handler: async (ctx) => {

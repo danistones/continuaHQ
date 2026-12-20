@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema.ts";
-import { api } from "../convex/_generated/api.js";
+import { api, internal } from "../convex/_generated/api.js";
 
 function database() {
   return convexTest(schema, {
+    "../convex/clerkSync.ts": () => import("../convex/clerkSync.ts"),
     "../convex/students.ts": () => import("../convex/students.ts"),
     "../convex/users.ts": () => import("../convex/users.ts"),
     "../convex/onboarding.ts": () => import("../convex/onboarding.ts"),
@@ -13,7 +14,12 @@ function database() {
       import("../convex/_generated/server.js"),
   });
 }
-const maya = { subject: "maya", issuer: "https://example.test" };
+const maya = {
+  subject: "maya",
+  email: "maya@example.test",
+  emailVerified: true,
+  issuer: "https://example.test",
+};
 
 test("signed-out queries and writes fail", async () => {
   const t = database();
@@ -65,7 +71,7 @@ test("first login creates one versioned student even across concurrent tabs", as
   assert.equal(new Set(ids).size, 1);
   const me = await user.query(api.students.me, {});
   assert.equal(me.id, ids[0]);
-  assert.equal(me.schemaVersion, 2);
+  assert.equal(me.schemaVersion, 3);
   assert.equal(typeof me.createdAt, "number");
   await t.run(async (ctx) => {
     const users = await ctx.db.query("users").collect();
@@ -85,14 +91,14 @@ test("existing users gain a student without changing their identity or profile",
   const userId = await user.mutation(api.users.ensure, {});
   assert.equal(await user.query(api.students.me, {}), null);
   const id = await user.mutation(api.students.ensure, {});
-  await t.run((ctx) => ctx.db.patch(id, { preferredName: "Maya" }));
+  await t.run((ctx) => ctx.db.patch(id, { preferredFirstName: "Maya" }));
   assert.equal(
     await t.withIdentity(maya).mutation(api.students.ensure, {}),
     id,
   );
   const saved = await t.run((ctx) => ctx.db.get(id));
   assert.equal(saved.userId, userId);
-  assert.equal(saved.preferredName, "Maya");
+  assert.equal(saved.preferredFirstName, "Maya");
 });
 
 test("students require authentication and reject client-selected ownership", async () => {
@@ -134,9 +140,12 @@ test("ownership follows the verified identity even if emails change or match", a
   );
 });
 
-test("the only application tables are users, students and transcripts", () => {
+test("accounts are retired and files are separated by purpose", () => {
   assert.deepEqual(Object.keys(schema.tables).sort(), [
+    "programMemberships",
     "students",
+    "supplementalDocuments",
+    "teasTranscripts",
     "transcripts",
     "users",
   ]);
@@ -154,7 +163,8 @@ test("students require one user owner and reject old or ambiguous ownership", as
     await assert.rejects(
       t.run((ctx) =>
         ctx.db.insert("students", {
-          schemaVersion: 2,
+          schemaVersion: 3,
+          contactConsent: false,
           revision: 0,
           ...fields,
         }),
@@ -176,4 +186,169 @@ test("signing in again preserves identity and registration dates and returns the
   const profile = await next.query(api.onboarding.get, {});
   assert.equal(profile.step, "personal");
   assert.deepEqual(profile.documents, []);
+});
+
+test("verified claims sync email and sign-in timestamps without changing role or accepting stale tokens", async () => {
+  const t = database();
+  for (const claims of [{ emailVerified: false }, { email: undefined }]) {
+    const u = t.withIdentity({ ...maya, ...claims });
+    assert.equal(await u.query(api.users.access, {}), "blocked");
+    await assert.rejects(u.mutation(api.students.ensure, {}));
+  }
+  const u = t.withIdentity({
+    ...maya,
+    email: "Maya@EXAMPLE.test",
+    clerk_updated_at: 1700000000,
+    last_sign_in_at: 1700000000,
+  });
+  assert.equal(await u.query(api.users.access, {}), "sync");
+  const id = await u.mutation(api.users.ensure, {});
+  assert.equal(await u.query(api.users.access, {}), "ready");
+  const before = await t.run((ctx) => ctx.db.get(id));
+  assert.equal(before.email, maya.email);
+  assert.equal(before.clerkUserId, maya.subject);
+  assert.equal(before.lastSignInAt, 1700000000000);
+  assert.equal(before.role, "student");
+  const next = t.withIdentity({
+    ...maya,
+    email: "new@example.test",
+    clerk_updated_at: 1700000001000,
+  });
+  assert.equal(await next.query(api.users.access, {}), "sync");
+  assert.equal(await next.mutation(api.users.ensure, {}), id);
+  await u.mutation(api.users.ensure, {});
+  const after = await t.run((ctx) => ctx.db.get(id));
+  assert.equal(after.email, "new@example.test");
+  assert.equal(after.createdAt, before.createdAt);
+  assert.equal(after.status, "active");
+  for (const status of ["suspended", "pending_deletion"]) {
+    await t.run((ctx) => ctx.db.patch(id, { status }));
+    assert.equal(await next.query(api.users.access, {}), "blocked");
+    await assert.rejects(next.mutation(api.students.ensure, {}));
+    await assert.rejects(next.query(api.onboarding.get, {}));
+  }
+});
+
+test("operators assign staff per program and background sync cannot enroll staff as students", async () => {
+  process.env.CLERK_JWT_ISSUER_DOMAIN = maya.issuer;
+  const t = database();
+  const subject = "user_StaffDemo";
+  const staff = t.withIdentity({ ...maya, subject });
+  const assign = (programId, role, clerkUserId = subject) =>
+    t.mutation(internal.users.assignStaff, { clerkUserId, programId, role });
+  await assign("A", "program_director");
+  await assign("A", "program_coordinator");
+  await assign("B", "counselor");
+  assert.equal(await staff.query(api.users.access, {}), "blocked");
+  await assert.rejects(staff.mutation(api.students.ensure, {}));
+  await assert.rejects(staff.query(api.onboarding.get, {}));
+  await assert.rejects(staff.mutation(api.users.ensure, {}));
+  const record = {
+    clerkUserId: subject,
+    email: "staff@example.test",
+    updated: 1700000010000,
+    signedIn: null,
+  };
+  const apply = (records) =>
+    t.mutation(internal.clerkSync.applyVerified, { records });
+  assert.equal(
+    await apply([record, { ...record, clerkUserId: "user_Unlinked" }]),
+    1,
+  );
+  assert.equal(await apply([record]), 0);
+  assert.equal(
+    await apply([{ ...record, updated: 1700000000000, email: maya.email }]),
+    0,
+  );
+  await t.run(async (ctx) => {
+    const accounts = await ctx.db.query("users").collect();
+    assert.equal(accounts.length, 1);
+    assert.equal(accounts[0].role, "staff");
+    assert.equal(accounts[0].email, record.email);
+    const memberships = await ctx.db.query("programMemberships").collect();
+    assert.deepEqual(
+      memberships.map((m) => [m.programId, m.role]),
+      [
+        ["A", "program_coordinator"],
+        ["B", "counselor"],
+      ],
+    );
+    assert.ok(memberships.every((m) => m.userId === accounts[0]._id));
+    assert.equal((await ctx.db.query("students").collect()).length, 0);
+  });
+  await t
+    .withIdentity({ ...maya, subject: "user_StudentDemo" })
+    .mutation(api.students.ensure, {});
+  await assert.rejects(assign("A", "counselor", "user_StudentDemo"));
+});
+
+test("background sync requires the selected dev instance and a test key and uses verified primary emails only", async (testContext) => {
+  const db = database();
+  const issuer = "https://known-platypus-9562.clerk.accounts.dev";
+  const cloud = "https://abundant-crocodile-963.convex.cloud";
+  const orig = { ...process.env };
+  testContext.after(() => {
+    for (const key of [
+      "CONVEX_CLOUD_URL",
+      "CLERK_SECRET_KEY",
+      "CLERK_JWT_ISSUER_DOMAIN",
+    ]) {
+      if (orig[key] === undefined) delete process.env[key];
+      else process.env[key] = orig[key];
+    }
+  });
+  const u = db.withIdentity({ ...maya, issuer, subject: "user_Example" });
+  await u.mutation(api.students.ensure, {});
+  const refresh = () => db.action(internal.clerkSync.refresh, {});
+  let verified = false;
+  const originalFetch = globalThis.fetch;
+  testContext.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  const fetchMock = testContext.mock.fn(async (url) => {
+    assert.deepEqual(new URL(url).searchParams.getAll("user_id"), [
+      "user_Example",
+    ]);
+    const user = {
+      id: "user_Example",
+      updated_at: 1700000001000,
+      last_sign_in_at: null,
+      primary_email_address_id: "primary",
+      email_addresses: [
+        {
+          id: "secondary",
+          email_address: "other@example.test",
+          verification: { status: "verified" },
+        },
+        {
+          id: "primary",
+          email_address: "New@example.test",
+          verification: { status: verified ? "verified" : "unverified" },
+        },
+      ],
+    };
+    return Response.json([user, { ...user, id: "user_Unlinked" }]);
+  });
+  globalThis.fetch = fetchMock;
+  process.env.CONVEX_CLOUD_URL = cloud;
+  process.env.CLERK_JWT_ISSUER_DOMAIN = issuer;
+  process.env.CLERK_SECRET_KEY = "wrong-type";
+  assert.equal(await refresh(), null);
+  process.env.CLERK_SECRET_KEY = "sk_test_mock";
+  process.env.CLERK_JWT_ISSUER_DOMAIN = maya.issuer;
+  assert.equal(await refresh(), null);
+  process.env.CLERK_JWT_ISSUER_DOMAIN = issuer;
+  process.env.CONVEX_CLOUD_URL = "http://127.0.0.1:3210";
+  assert.equal(await refresh(), null);
+  assert.equal(fetchMock.mock.callCount(), 0);
+  process.env.CONVEX_CLOUD_URL = cloud;
+  assert.deepEqual(await refresh(), { checked: 1, verified: 0, changed: 0 });
+  assert.equal((await u.query(api.onboarding.get, {})).email, maya.email);
+  verified = true;
+  assert.deepEqual(await refresh(), { checked: 1, verified: 1, changed: 1 });
+  assert.equal(
+    (await u.query(api.onboarding.get, {})).email,
+    "new@example.test",
+  );
+  assert.deepEqual(await refresh(), { checked: 1, verified: 1, changed: 0 });
 });

@@ -2,11 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema.ts";
-import { api } from "../convex/_generated/api.js";
+import { api, internal } from "../convex/_generated/api.js";
 import { maxBytes } from "../convex/setup.ts";
 
-const maya = { subject: "maya", issuer: "https://example.test" };
-const other = { subject: "jules", issuer: "https://example.test" };
+const maya = {
+  subject: "maya",
+  email: "maya@example.test",
+  emailVerified: true,
+  issuer: "https://example.test",
+};
+const other = {
+  subject: "jules",
+  email: "jules@example.test",
+  emailVerified: true,
+  issuer: "https://example.test",
+};
 const address = {
   street: "44 Example Way",
   city: "Long Beach",
@@ -14,9 +24,10 @@ const address = {
   zip: "90801",
 };
 const data = {
-  givenName: "Maya",
-  familyName: "Example",
-  preferredName: "May",
+  contactConsent: true,
+  firstName: "Maya",
+  lastName: "Example",
+  preferredFirstName: "May",
   phone: "(310) 555-0101",
   dateOfBirth: "2001-01-03",
   mailing: address,
@@ -50,7 +61,7 @@ async function start(t, identity = maya, count = 0) {
   return u;
 }
 const upload = {
-  school: null,
+  target: { kind: "teas" },
   name: "sample.pdf",
   bytes: new TextEncoder().encode("%PDF-1.7\n% Only a test\n%%EOF").buffer,
   uploadedAt: null,
@@ -60,7 +71,7 @@ test("draft, back, resume and finish persist without documents and keep complete
   const t = db(),
     u = await start(t);
   assert.equal((await read(u)).step, "personal");
-  const partial = { ...(await read(u)).draft, givenName: "Maya" };
+  const partial = { ...(await read(u)).draft, firstName: "Maya" };
   await save(u, 0, "draft", partial);
   assert.deepEqual((await read(await start(t))).draft, partial);
   await assert.rejects(save(u, 1, "next", partial), /legal/);
@@ -77,13 +88,13 @@ test("draft, back, resume and finish persist without documents and keep complete
   await assert.rejects(save(u, 7, "back"), /latest/);
   await save(u, 7, "edit", {
     ...data,
-    preferredName: "M",
+    preferredFirstName: "M",
     physical: { ...address, city: "Torrance" },
   });
   const home = await read(await start(t));
   assert.equal(home.step, "home");
   assert.equal(home.draft.physical.city, "Torrance");
-  assert.equal(home.draft.preferredName, "M");
+  assert.equal(home.draft.preferredFirstName, "M");
 });
 test("stale tabs, invalid data and untrusted fields cannot advance or overwrite progress", async () => {
   const t = db(),
@@ -113,7 +124,10 @@ test("stale tabs, invalid data and untrusted fields cannot advance or overwrite 
     /Sign in/,
   );
   await assert.rejects(
-    t.mutation(api.transcripts.remove, { school: null, uploadedAt: null }),
+    t.mutation(api.transcripts.remove, {
+      target: { kind: "teas" },
+      uploadedAt: null,
+    }),
     /Sign in/,
   );
 });
@@ -128,21 +142,32 @@ test("school and TEAS PDFs stay private, support replacement and remove their st
     /already/,
   );
   assert.equal((await read(u)).documents[0].file, null);
-  await u.action(api.transcripts.upload, { ...upload, school });
+  await u.action(api.transcripts.upload, {
+    ...upload,
+    target: { kind: "school", school },
+  });
   await u.action(api.transcripts.upload, upload);
   const active = await read(u);
   assert.equal(active.documents.length, 2);
-  const first = active.documents.find((r) => r.school === school).file;
+  const first = active.documents.find((r) => r.target.school === school).file;
   assert.equal(first.name, upload.name);
   assert.equal(first.storageId, undefined);
   assert.equal((await files(t)).length, 2);
   assert.deepEqual((await read(stranger)).documents, []);
-  const slot = { school, uploadedAt: first.uploadedAt };
+  const slot = {
+    target: { kind: "school", school },
+    uploadedAt: first.uploadedAt,
+  };
   await assert.rejects(stranger.mutation(api.transcripts.remove, slot));
   await assert.rejects(
     stranger.action(api.transcripts.upload, { ...upload, ...slot }),
   );
-  await assert.rejects(u.action(api.transcripts.upload, { ...upload, school }));
+  await assert.rejects(
+    u.action(api.transcripts.upload, {
+      ...upload,
+      target: { kind: "school", school },
+    }),
+  );
   await u.action(api.transcripts.upload, {
     ...upload,
     ...slot,
@@ -150,19 +175,22 @@ test("school and TEAS PDFs stay private, support replacement and remove their st
   });
   assert.equal((await files(t)).length, 2);
   const replacement = (await read(u)).documents.find(
-    (r) => r.school === school,
+    (r) => r.target.school === school,
   ).file;
   assert.equal(replacement.name, "new.pdf");
   await assert.rejects(u.mutation(api.transcripts.remove, slot));
   await u.mutation(api.transcripts.remove, {
-    school,
+    target: { kind: "school", school },
     uploadedAt: replacement.uploadedAt,
   });
-  await u.mutation(api.transcripts.remove, { school, uploadedAt: null });
-  const teas = (await read(u)).documents[0];
-  assert.equal(teas.school, null);
   await u.mutation(api.transcripts.remove, {
-    school: null,
+    target: { kind: "school", school },
+    uploadedAt: null,
+  });
+  const teas = (await read(u)).documents[0];
+  assert.deepEqual(teas.target, { kind: "teas" });
+  await u.mutation(api.transcripts.remove, {
+    target: { kind: "teas" },
     uploadedAt: teas.file.uploadedAt,
   });
   assert.deepEqual(await files(t), []);
@@ -183,6 +211,7 @@ test("reject invalid uploads, cross-account IDs and malformed drafts without sto
     { bytes: new ArrayBuffer(9) },
     { storageId: "foreign" },
     { school: "Other school" },
+    { target: { kind: "teas", school: "Wrong" } },
   ]) {
     await assert.rejects(
       u.action(api.transcripts.upload, { ...upload, ...values }),
@@ -211,4 +240,93 @@ test("every field from the current forms survives a save and a new session", asy
   const shared = await read(await start(t));
   assert.deepEqual(shared.draft, data);
   assert.equal(shared.draft.physical, null);
+});
+
+test("drafts allow incomplete details, require consent to advance, and support withdrawal after completion", async () => {
+  const t = db(),
+    u = await start(t);
+  const stored = () => t.run((ctx) => ctx.db.query("students").unique());
+  const pending = { ...data, contactConsent: false };
+  assert.equal((await stored()).contactConsent, false);
+  await save(u, 0, "draft", pending);
+  await assert.rejects(save(u, 1, "next", pending), /contact/);
+  assert.equal((await read(await start(t))).step, "personal");
+  assert.equal((await stored()).contactConsentAt, undefined);
+  await save(u, 1, "draft");
+  const when = (await stored()).contactConsentAt;
+  assert.equal(typeof when, "number");
+  for (let i = 2; i < 6; i++) await save(u, i);
+  assert.equal((await stored()).contactConsentAt, when);
+  assert.equal((await stored()).currentStep, undefined);
+  await save(u, 6, "edit", pending);
+  assert.equal((await stored()).contactConsentAt, undefined);
+  assert.equal((await read(u)).step, "home");
+});
+
+test("normalization preserves legal spelling, both units, ZIP+4 and canonical phone numbers", async () => {
+  const t = db(),
+    u = await start(t);
+  await save(u, 0, "next", {
+    ...data,
+    firstName: "  María   Jo ",
+    lastName: "O’Neill",
+    mailing: { ...address, state: "ca", unit: " Apt   8 ", zip: "908010221" },
+    physical: { ...address, unit: "Suite 5" },
+  });
+  const saved = await t.run((ctx) => ctx.db.query("students").unique());
+  assert.equal(saved.firstName, "María Jo");
+  assert.equal(saved.lastName, "O’Neill");
+  assert.deepEqual(saved.mailing, {
+    ...address,
+    unit: "Apt 8",
+    zip: "90801-0221",
+  });
+  assert.equal(saved.physical.unit, "Suite 5");
+  assert.equal(saved.phone, "+13105550101");
+  assert.equal((await read(u)).draft.phone, data.phone);
+  assert.equal((await read(u)).email, maya.email);
+  await assert.rejects(
+    save(u, 1, "next", { ...data, mailing: { ...address, state: "ZZ" } }),
+  );
+  await save(u, 1, "next", { ...data, phone: "+44 20 7946 0000" });
+  assert.equal(
+    (await t.run((ctx) => ctx.db.query("students").unique())).phone,
+    "+442079460000",
+  );
+});
+
+test("TEAS has no school and labeled supplemental files are private and independently replaceable", async () => {
+  const t = db(),
+    u = await start(t, maya, 3),
+    stranger = await start(t, other, 3);
+  await u.action(api.transcripts.upload, upload);
+  const add = (label) =>
+    u.action(api.transcripts.upload, {
+      ...upload,
+      target: { kind: "supplemental", label },
+    });
+  await add(" Reference  letter ");
+  await add("Hours");
+  await assert.rejects(add("REFERENCE LETTER"));
+  await assert.rejects(add("  "));
+  const rows = (await read(u)).documents;
+  assert.equal(rows.length, 3);
+  const ref = rows.find((r) => r.target.label === "Reference letter");
+  const slot = { target: ref.target, uploadedAt: ref.file.uploadedAt };
+  await assert.rejects(stranger.mutation(api.transcripts.remove, slot));
+  await u.action(api.transcripts.upload, {
+    ...upload,
+    ...slot,
+    name: "updated.pdf",
+  });
+  await assert.rejects(u.mutation(api.transcripts.remove, slot));
+  assert.deepEqual((await read(stranger)).documents, []);
+  assert.equal((await files(t)).length, 3);
+  await t.run(async (ctx) => {
+    const teas = await ctx.db.query("teasTranscripts").unique();
+    assert.ok(!("school" in teas));
+    assert.equal((await ctx.db.query("transcripts").collect()).length, 0);
+    const extras = await ctx.db.query("supplementalDocuments").collect();
+    assert.ok(extras.every((x) => x.studentId === teas.studentId));
+  });
 });

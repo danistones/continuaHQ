@@ -2,47 +2,159 @@ import { ConvexError, v } from "convex/values";
 import {
   mutation,
   query,
+  internalMutation,
+  env,
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server.js";
+import type { Doc } from "./_generated/dataModel";
+import { staffRole } from "./schema.ts";
 
-async function signedInToken(ctx: QueryCtx) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new ConvexError("Sign in to access your account.");
-  return identity.tokenIdentifier;
+export function millis(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value < 1e12
+      ? value * 1000
+      : value
+    : undefined;
 }
-
-function byToken(ctx: QueryCtx, tokenIdentifier: string) {
+async function identity(ctx: QueryCtx) {
+  const auth = await ctx.auth.getUserIdentity();
+  if (!auth) throw new ConvexError("Sign in to access your account.");
+  return {
+    tokenIdentifier: auth.tokenIdentifier,
+    clerkUserId: auth.subject,
+    email:
+      auth.emailVerified === true
+        ? auth.email?.trim().toLowerCase()
+        : undefined,
+    lastSignInAt: millis(auth.last_sign_in_at),
+    clerkUpdatedAt: millis(auth.clerk_updated_at),
+  };
+}
+export function byToken(ctx: QueryCtx, tokenIdentifier: string) {
   return ctx.db
     .query("users")
     .withIndex("by_token", (q) => q.eq("tokenIdentifier", tokenIdentifier))
     .unique();
 }
-
+type Claims = Awaited<ReturnType<typeof identity>>;
+function allowed(user: Doc<"users"> | null, claims: Claims) {
+  return (
+    !!claims.email &&
+    !!claims.clerkUserId &&
+    (!user ||
+      (user.status === "active" &&
+        user.role === "student" &&
+        user.clerkUserId === claims.clerkUserId))
+  );
+}
+async function lookup(ctx: QueryCtx) {
+  const claims = await identity(ctx);
+  const user = await byToken(ctx, claims.tokenIdentifier);
+  if (!allowed(user, claims))
+    throw new ConvexError("A verified, active student account is required.");
+  return { user, claims };
+}
 export async function currentUser(ctx: QueryCtx) {
-  return byToken(ctx, await signedInToken(ctx));
+  return (await lookup(ctx)).user;
 }
 
-// Resolve the owner from the verified session. Concurrent first visits perform
-// this lookup and insert in the same transaction as student creation.
+// Sync only server-verified Clerk claims. A previous token cannot roll back an email change.
+export function updates(user: Doc<"users">, claims: Claims) {
+  const patch: Partial<Claims> = {};
+  if ((claims.clerkUpdatedAt ?? 0) >= (user.clerkUpdatedAt ?? 0)) {
+    if (user.email !== claims.email) patch.email = claims.email;
+    if (claims.clerkUpdatedAt !== user.clerkUpdatedAt)
+      patch.clerkUpdatedAt = claims.clerkUpdatedAt;
+  }
+  if ((claims.lastSignInAt ?? 0) > (user.lastSignInAt ?? 0))
+    patch.lastSignInAt = claims.lastSignInAt;
+  return Object.keys(patch).length ? patch : null;
+}
+
+export const access = query({
+  args: {},
+  handler: async (ctx) => {
+    const claims = await identity(ctx);
+    const user = await byToken(ctx, claims.tokenIdentifier);
+    if (!allowed(user, claims)) return "blocked" as const;
+    return !user || updates(user, claims)
+      ? ("sync" as const)
+      : ("ready" as const);
+  },
+});
 export async function ensureUser(ctx: MutationCtx) {
-  const tokenIdentifier = await signedInToken(ctx);
-  const user = await byToken(ctx, tokenIdentifier);
-  if (user) return user._id;
-  return ctx.db.insert("users", { tokenIdentifier, createdAt: Date.now() });
+  const { user, claims } = await lookup(ctx);
+  const now = Date.now();
+  if (user) {
+    const patch = updates(user, claims);
+    if (patch) await ctx.db.patch(user._id, { ...patch, updatedAt: now });
+    return user._id;
+  }
+  return ctx.db.insert("users", {
+    ...claims,
+    role: "student",
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+  });
 }
-
 export const ensure = mutation({
   args: {},
   returns: v.id("users"),
   handler: ensureUser,
 });
-
 export const me = query({
   args: {},
   returns: v.union(v.null(), v.object({ createdAt: v.number() })),
   handler: async (ctx) => {
     const user = await currentUser(ctx);
     return user ? { createdAt: user.createdAt } : null;
+  },
+});
+
+// Operator-only. Provision a Clerk identity before assigning a role. Never match by email.
+export const assignStaff = internalMutation({
+  args: { clerkUserId: v.string(), programId: v.string(), role: staffRole },
+  handler: async (ctx, { clerkUserId, programId, role }) => {
+    const issuer = env.CLERK_JWT_ISSUER_DOMAIN;
+    const key = programId.trim();
+    if (
+      !issuer.startsWith("https://") ||
+      !/^user_[a-zA-Z0-9]+$/.test(clerkUserId) ||
+      !key ||
+      key.length > 160
+    )
+      throw new ConvexError("Check the Clerk user and program.");
+    const tokenIdentifier = issuer + "|" + clerkUserId;
+    const prior = await byToken(ctx, tokenIdentifier);
+    if (prior && (prior.role !== "staff" || prior.status !== "active"))
+      throw new ConvexError("Use a separate active staff identity.");
+    const now = Date.now();
+    const userId =
+      prior?._id ??
+      (await ctx.db.insert("users", {
+        tokenIdentifier,
+        clerkUserId,
+        role: "staff",
+        status: "active",
+        createdAt: now,
+        updatedAt: now,
+      }));
+    const membership = await ctx.db
+      .query("programMemberships")
+      .withIndex("by_program_user", (q) =>
+        q.eq("programId", key).eq("userId", userId),
+      )
+      .unique();
+    if (membership)
+      await ctx.db.patch(membership._id, { role, updatedAt: now });
+    else
+      await ctx.db.insert("programMemberships", {
+        userId,
+        programId: key,
+        role,
+        updatedAt: now,
+      });
   },
 });

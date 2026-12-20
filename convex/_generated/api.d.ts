@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as clerkSync from "../clerkSync.js";
+import type * as crons from "../crons.js";
 import type * as onboarding from "../onboarding.js";
 import type * as setup from "../setup.js";
 import type * as students from "../students.js";
@@ -21,6 +23,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  clerkSync: typeof clerkSync;
+  crons: typeof crons;
   onboarding: typeof onboarding;
   setup: typeof setup;
   students: typeof students;
