@@ -5,8 +5,11 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/demo", "destination": "/index.html" },
+    { "source": "/adn", "destination": "https://continua-agents.vercel.app/adn" },
     { "source": "/adn/:path*", "destination": "https://continua-agents.vercel.app/adn/:path*" },
+    { "source": "/v2", "destination": "https://continua-agents.vercel.app/v2" },
     { "source": "/v2/:path*", "destination": "https://continua-agents.vercel.app/v2/:path*" },
+    { "source": "/map", "destination": "https://continua-agents.vercel.app/map" },
     { "source": "/map/:path*", "destination": "https://continua-agents.vercel.app/map/:path*" },
     { "source": "/_next/:path*", "destination": "https://continua-agents.vercel.app/_next/:path*" },
     { "source": "/api/:path*", "destination": "https://continua-agents.vercel.app/api/:path*" },
