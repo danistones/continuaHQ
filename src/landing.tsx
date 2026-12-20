@@ -1,3 +1,4 @@
+import { authOrigin, liveStudent, localStudent } from "./authTarget";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   AvatarGroup,
@@ -109,8 +110,8 @@ function Navigation() {
               {label}
             </a>
           ))}
-          {import.meta.env.DEV && <a href="/sign-in">Sign in</a>}
-          {import.meta.env.DEV && <a href="/sign-up">Sign up</a>}
+          {(localStudent || liveStudent) && <a href={authOrigin + "/sign-in"}>Sign in</a>}
+          {(localStudent || liveStudent) && <a href={authOrigin + "/sign-up"}>Sign up</a>}
         </nav>
         <DemoButton compact />
         <IconButton

@@ -4,6 +4,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/sign-in", "destination": "/index.html" },
+    { "source": "/sign-in/:path*", "destination": "/index.html" },
+    { "source": "/sign-up", "destination": "/index.html" },
+    { "source": "/sign-up/:path*", "destination": "/index.html" },
+    { "source": "/student", "destination": "/index.html" },
     { "source": "/demo", "destination": "/index.html" },
     { "source": "/adn", "destination": "https://continua-agents.vercel.app/adn" },
     { "source": "/adn/:path*", "destination": "https://continua-agents.vercel.app/adn/:path*" },

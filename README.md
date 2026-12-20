@@ -1,6 +1,6 @@
 # ContinuaHQ
 
-Continua connects nursing applicants and college admissions teams. The [landing page](https://continuahq.app/) opens an [interactive demo](https://continuahq.app/demo) with fictional records. The student sign-in and sign-up pages connect Clerk development sessions to the ContinuaHQ development database on Convex Cloud. No student records or staff privileges carry over from the demo.
+Continua connects nursing applicants and college admissions teams. The [landing page](https://continuahq.app/) opens an [interactive demo](https://continuahq.app/demo) with fictional records. Production [sign-in](https://continua.sh/sign-in) and [registration](https://continua.sh/sign-up) use Clerk and Convex. Localhost uses separate development accounts and data. No student records or staff privileges carry over from the demo.
 
 ## Run locally
 
@@ -20,14 +20,14 @@ For later runs from the same checkout, use
 cd "$HOME/Developer/continuaHQ" && git pull --ff-only origin main && npm ci && npm run dev
 ```
 
-Keep Terminal open while testing. Stop the server with Ctrl+C. The default command runs Vite on this computer and connects to the [ContinuaHQ development deployment](https://dashboard.convex.dev/d/abundant-crocodile-963). A fresh clone needs no secret keys or Convex CLI login. The local homepage includes student links. The public homepage keeps its demo-only navigation.
+Keep Terminal open while testing. Stop the server with Ctrl+C. The default command runs Vite on this computer and connects to the [ContinuaHQ development deployment](https://dashboard.convex.dev/d/abundant-crocodile-963). A fresh clone needs no secret keys or Convex CLI login. The local homepage includes student links. The public homepage links to the demo and production sign-in.
 
 | URL | What to check |
 | --- | --- |
 | [localhost:3000](http://localhost:3000) | Homepage with student links |
 | [localhost:3000/sign-in](http://localhost:3000/sign-in) | Returning student sign-in |
 | [localhost:3000/sign-up](http://localhost:3000/sign-up) | New student registration |
-| [localhost:3000/student](http://localhost:3000/student) | Intentionally empty after authentication. Signed-out visitors go to sign-in. |
+| [localhost:3000/student](http://localhost:3000/student) | Private account confirmation after authentication. Signed-out visitors go to sign-in. |
 | [localhost:3000/local](http://localhost:3000/local) | Clerk and Convex hosts, record creation time and sign-out control |
 | [localhost:3000/demo](http://localhost:3000/demo) | Separate [demo and component gallery](DEMO.md) |
 
@@ -35,7 +35,7 @@ Use `npm run local` to start a separate database on this computer. Local records
 
 ### Verify the student flow
 
-1. Sign up with a unique fictional address such as `continua-test-01+clerk_test@example.com`. Use a unique test password and the Clerk development verification code `424242`. The app should land on an empty `/student` page.
+1. Sign up with a unique fictional address such as `continua-test-01+clerk_test@example.com`. Use a unique test password and the Clerk development verification code `424242`. The app should land on the `/student` account confirmation page.
 2. Open `/local`. Look for **Connected to Convex** and note the creation time. Sign out, then sign in with the same student. The creation time should stay the same after a refresh and a server restart.
 3. Test a second account. Each verified identity has one private account and one linked student. Returning students retain their existing data. The browser cannot supply an owner ID or a role.
 4. Compare the development hostname on `/local` to the Frontend API in the Clerk dashboard. Select **Development** on that application to see its users. The original test instance contains `continua-maya+clerk_test@example.com` and `continua-jules+clerk_test@example.com`. These shared fixtures use the development email code. If you switch instances, register your own test users.
@@ -74,11 +74,16 @@ If Git reports “not a git repository” or npm reports “Missing script: dev�
 
 ## Release
 
-Run `npm run check`, `npm test` and `npm run build`. Use `npm run preview` to inspect the compiled site at [localhost:4173](http://localhost:4173). The public build excludes student authentication, diagnostics and the blank destination. Build the Vercel project `continuahq` from the repository root and serve `dist`.
+Run `npm run check`, `npm test` and `npm run build`. Use `npm run preview` to inspect the compiled site at [localhost:4173](http://localhost:4173). The public build enables account routes on the two live domains with matching production settings. The /local diagnostic stays on localhost. Build the Vercel project `continuahq` from the repository root and serve `dist`.
 
 Keep the original `continua-agents` project online. The rewrites in `vercel.json` preserve the ADN directory, college pages, map, supporting API and Next.js assets. After a release, check the homepage, demo, `/adn`, and `/v2` on both [continua.sh](https://continua.sh) and [continuahq.app](https://continuahq.app). Check the apex domain assignment if either project changes.
 
+The canonical Clerk host is clerk.continua.sh. Both websites use https://continua.sh for authentication. Set VITE_CLERK_PUBLISHABLE_KEY and VITE_CONVEX_URL in Vercel Production. Set CLERK_JWT_ISSUER_DOMAIN to https://clerk.continua.sh on production Convex and enable Convex in the production Clerk dashboard. Never copy development users or test credentials into production. Verify both domain aliases after deploying, including the alias for continua.sh.
+
 ## Build order
+
+See the [student build plan](docs/student-plan.md) for scope and deferred work.
+
 
 1. Verify the public demo, localhost, sign-in and isolated persistent accounts.
 2. Start with student onboarding and profile, then manual course entry, transcripts and document review.

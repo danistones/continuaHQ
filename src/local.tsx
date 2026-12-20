@@ -1,11 +1,25 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { ClerkLoading, ClerkFailed, ClerkProvider, SignIn, SignUp, useAuth, useClerk } from "@clerk/react";
-import { ConvexReactClient, useConvexAuth, useMutation, useQuery } from "convex/react";
+import {
+  ClerkLoading,
+  ClerkFailed,
+  ClerkProvider,
+  SignIn,
+  SignUp,
+  useAuth,
+  useClerk,
+} from "@clerk/react";
+import {
+  ConvexReactClient,
+  useConvexAuth,
+  useMutation,
+  useQuery,
+} from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { api } from "../convex/_generated/api";
 import { Badge, Button, Retry, Skeleton } from "./ui";
 import "./app.css";
+import { liveStudent, localStudent } from "./authTarget";
 
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const url = import.meta.env.VITE_CONVEX_URL;
@@ -14,19 +28,34 @@ const page = location.pathname.split("/")[1];
 const studentPath = "/student";
 const signInPath = "/sign-in";
 const signUpPath = "/sign-up";
-const client = key?.startsWith("pk_test_") && url ? new ConvexReactClient(url) : null;
+const client =
+  (liveStudent || (localStudent && key?.startsWith("pk_test_"))) && url
+    ? new ConvexReactClient(url)
+    : null;
 
 function Failure() {
-  return <Retry retry={() => location.reload()}
-    detail={cloud
-      ? "Check your connection and the development deployment on Convex Cloud. Use /local to check your account."
-      : "Check your connection and make sure the local Convex server is running. Restart with npm run local if needed."} />;
+  return (
+    <Retry
+      retry={() => location.reload()}
+      detail={
+        liveStudent
+          ? "We couldn’t verify your connection to Continua. Refresh this page to try again."
+          : cloud
+            ? "Check your connection and the development deployment on Convex Cloud. Use /local to check your account."
+            : "Check your connection and make sure the local Convex server is running. Restart with npm run local if needed."
+      }
+    />
+  );
 }
 
 class Boundary extends Component<{ children: ReactNode }> {
   state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? <Failure /> : this.props.children; }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? <Failure /> : this.props.children;
+  }
 }
 
 function Waiting() {
@@ -39,7 +68,9 @@ function Waiting() {
 }
 
 function Redirect({ to }: { to: string }) {
-  useEffect(() => { location.replace(to); }, [to]);
+  useEffect(() => {
+    location.replace(to);
+  }, [to]);
   return <Waiting />;
 }
 
@@ -50,21 +81,58 @@ function Student() {
   useEffect(() => {
     if (student !== null) return;
     let active = true;
-    void ensure({}).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
+    void ensure({}).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [student, ensure]);
   if (failed) return <Failure />;
   if (!student) return <Waiting />;
 
-  // Keep the destination intentionally empty until the student routes are defined.
-  if (page === "student") return <main aria-label="Student" className="min-h-dvh bg-white" style={{ margin: 0 }} />;
+  if (page === "student") return <AccountReady />;
   return (
     <div role="status" className="space-y-2">
       <Badge tone="positive">Connected to Convex</Badge>
       <h1>Student account saved</h1>
       <p>Record created on {new Date(student.createdAt).toLocaleString()}</p>
-      <a className="underline" href={studentPath}>Open empty student page</a>
+      <a className="underline" href={studentPath}>
+        Open student account
+      </a>
     </div>
+  );
+}
+
+function AccountReady() {
+  const { signOut } = useClerk();
+  const [failed, setFailed] = useState(false);
+  return (
+    <main
+      aria-label="Student"
+      className="flex min-h-dvh flex-col justify-center items-center gap-5 p-5"
+      style={{ margin: 0 }}
+    >
+      <a href="/" className="flex gap-2 items-center text-xl font-semibold">
+        <img src="/mark.svg" alt="" width="28" height="28" />
+        Continua
+      </a>
+      <h1>Student account</h1>
+      <p className="text-fu-muted">
+        You’re signed in. Student setup is coming soon.
+      </p>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          void signOut({ redirectUrl: signInPath }).catch(() =>
+            setFailed(true),
+          );
+        }}
+      >
+        Sign out
+      </Button>
+      {failed && <p role="alert">Sign-out failed. Please try again.</p>}
+    </main>
   );
 }
 
@@ -76,14 +144,27 @@ function Status({ children }: { children: ReactNode }) {
     <section className="w-full max-w-md space-y-5 rounded-fu-lg border border-fu-line bg-fu-surface p-6">
       {children}
       {isSignedIn && (
-        <Button variant="secondary" onClick={() => {
-          setFailed(false);
-          void signOut({ redirectUrl: "/local" }).catch(() => setFailed(true));
-        }}>Sign out</Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setFailed(false);
+            void signOut({ redirectUrl: "/local" }).catch(() =>
+              setFailed(true),
+            );
+          }}
+        >
+          Sign out
+        </Button>
       )}
-      {failed && <p role="alert">Sign-out failed. Check your connection and try again.</p>}
+      {failed && (
+        <p role="alert">
+          Sign-out failed. Check your connection and try again.
+        </p>
+      )}
       <div className="space-y-2 break-words border-t border-fu-line pt-4 text-sm text-fu-muted">
-        <p>{cloud ? "Convex Cloud" : "Local Convex"} · {new URL(url).host}</p>
+        <p>
+          {cloud ? "Convex Cloud" : "Local Convex"} · {new URL(url).host}
+        </p>
         <p>Clerk development · {atob(key.slice(8)).replace(/\$$/, "")}</p>
       </div>
     </section>
@@ -101,7 +182,9 @@ function Routes() {
     return (
       <Status>
         <h1>Local testing</h1>
-        <p>Use a fictional account. The demo and student database are separate.</p>
+        <p>
+          Use a fictional account. The demo and student database are separate.
+        </p>
         <div className="flex gap-5 font-medium text-fu-accent-text">
           <a href={signInPath}>Sign in</a>
           <a href={signUpPath}>Sign up</a>
@@ -109,25 +192,44 @@ function Routes() {
       </Status>
     );
   }
-  if (page === "sign-in" || page === "sign-up") return <Redirect to={studentPath} />;
-  const content = isLoading ? <Waiting /> : isAuthenticated ? <Student /> : <Failure />;
-  return page === "local"
-    ? <Status><Boundary key={sessionId}>{content}</Boundary></Status>
-    : <Boundary key={sessionId}>{content}</Boundary>;
+  if (page === "sign-in" || page === "sign-up")
+    return <Redirect to={studentPath} />;
+  const content = isLoading ? (
+    <Waiting />
+  ) : isAuthenticated ? (
+    <Student />
+  ) : (
+    <Failure />
+  );
+  return page === "local" ? (
+    <Status>
+      <Boundary key={sessionId}>{content}</Boundary>
+    </Status>
+  ) : (
+    <Boundary key={sessionId}>{content}</Boundary>
+  );
 }
 
 function App() {
-  if (!client) return (
-    <section className="max-w-md space-y-3 p-6">
-      <h1>Start local sign-in</h1>
-      <p>Stop the demo server and run <code>npm run dev</code> from the project folder. Then refresh the page.</p>
-    </section>
-  );
+  if (!client)
+    return (
+      <section className="max-w-md space-y-3 p-6">
+        <h1>Start local sign-in</h1>
+        <p>
+          Stop the demo server and run <code>npm run dev</code> from the project
+          folder. Then refresh the page.
+        </p>
+      </section>
+    );
   return (
-    <ClerkProvider publishableKey={key}
-      signInUrl={signInPath} signUpUrl={signUpPath}
-      signInForceRedirectUrl={studentPath} signUpForceRedirectUrl={studentPath}
-      afterSignOutUrl={signInPath} telemetry={false}
+    <ClerkProvider
+      publishableKey={key}
+      signInUrl={signInPath}
+      signUpUrl={signUpPath}
+      signInForceRedirectUrl={studentPath}
+      signUpForceRedirectUrl={studentPath}
+      afterSignOutUrl={signInPath}
+      telemetry={false}
       appearance={{
         variables: {
           colorPrimary: "#5346d9",
@@ -140,11 +242,26 @@ function App() {
         },
       }}
       localization={{
-        signIn: { start: { title: "Sign in to Continua", titleCombined: "Sign in to Continua" } },
-        signUp: { start: { title: "Create a student account", titleCombined: "Create a student account" } },
-      }}>
-      <ClerkLoading><Waiting /></ClerkLoading>
-      <ClerkFailed><Failure /></ClerkFailed>
+        signIn: {
+          start: {
+            title: "Sign in to Continua",
+            titleCombined: "Sign in to Continua",
+          },
+        },
+        signUp: {
+          start: {
+            title: "Create a student account",
+            titleCombined: "Create a student account",
+          },
+        },
+      }}
+    >
+      <ClerkLoading>
+        <Waiting />
+      </ClerkLoading>
+      <ClerkFailed>
+        <Failure />
+      </ClerkFailed>
       <ConvexProviderWithClerk client={client} useAuth={useAuth}>
         <Routes />
       </ConvexProviderWithClerk>
@@ -152,17 +269,38 @@ function App() {
   );
 }
 
-const title = { "sign-in": "Sign in", "sign-up": "Sign up", student: "Student" }[page];
+const title = {
+  "sign-in": "Sign in",
+  "sign-up": "Sign up",
+  student: "Student",
+}[page];
 document.title = (title || "Local testing") + " | Continua";
-const app = <Boundary><App /></Boundary>;
+const app = (
+  <Boundary>
+    <App />
+  </Boundary>
+);
 createRoot(document.getElementById("root")!).render(
-  page === "student" ? app : (
-    <main style={{ margin: 0 }} className="flex min-h-dvh flex-col items-center justify-center gap-5 px-3 py-8">
-      <a href="/" className="flex items-center gap-2 text-xl font-semibold tracking-tight">
-        <img src="/mark.svg" width="29" height="29" alt="" />Continua
+  page === "student" ? (
+    app
+  ) : (
+    <main
+      style={{ margin: 0 }}
+      className="flex min-h-dvh flex-col items-center justify-center gap-5 px-3 py-8"
+    >
+      <a
+        href="/"
+        className="flex items-center gap-2 text-xl font-semibold tracking-tight"
+      >
+        <img src="/mark.svg" width="29" height="29" alt="" />
+        Continua
       </a>
       {app}
-      <p className="text-sm text-fu-muted">Development only · Use fictional data</p>
+      {localStudent && (
+        <p className="text-sm text-fu-muted">
+          Development only · Use fictional data
+        </p>
+      )}
     </main>
   ),
 );
