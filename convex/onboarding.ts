@@ -1,12 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
-import { ownAccount } from "./accounts.ts";
-import { byAccount } from "./students.ts";
+import { ownStudent } from "./students.ts";
 import { steps, draftValidator, blankAddress, validateDraft } from "./setup.ts";
 
 export async function currentStudent(ctx: QueryCtx) {
-  const { account } = await ownAccount(ctx);
-  const student = account && (await byAccount(ctx, account._id));
+  const student = await ownStudent(ctx);
   if (!student)
     throw new ConvexError("Sign in again to load your student account.");
   return student;
@@ -25,7 +23,7 @@ export const get = query({
         s.completedAt !== undefined
           ? ("home" as const)
           : (s.currentStep ?? "personal"),
-      revision: s.revision ?? 0,
+      revision: s.revision,
       draft: {
         givenName: s.givenName ?? "",
         familyName: s.familyName ?? "",
@@ -61,7 +59,7 @@ export const save = mutation({
   },
   handler: async (ctx, { revision, draft, intent }) => {
     const s = await currentStudent(ctx);
-    if ((s.revision ?? 0) !== revision)
+    if (s.revision !== revision)
       throw new ConvexError(
         "Your profile changed in another tab. Reload to see the saved version.",
       );

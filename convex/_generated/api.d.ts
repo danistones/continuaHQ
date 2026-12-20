@@ -13,6 +13,7 @@ import type * as onboarding from "../onboarding.js";
 import type * as setup from "../setup.js";
 import type * as students from "../students.js";
 import type * as transcripts from "../transcripts.js";
+import type * as users from "../users.js";
 
 import type {
   ApiFromModules,
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   setup: typeof setup;
   students: typeof students;
   transcripts: typeof transcripts;
+  users: typeof users;
 }>;
 
 /**

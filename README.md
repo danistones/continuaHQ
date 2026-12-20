@@ -8,7 +8,7 @@ Use Node 24 and Git. For the first run on a Mac, paste this block into Terminal 
 
 ```sh
 mkdir -p "$HOME/Developer" &&
-git clone --branch feature/student-onboarding https://github.com/danistones/continuaHQ.git "$HOME/Developer/continuaHQ" &&
+git clone --branch feature/student-schema https://github.com/danistones/continuaHQ.git "$HOME/Developer/continuaHQ" &&
 cd "$HOME/Developer/continuaHQ" &&
 npm ci &&
 npm run dev
@@ -18,9 +18,9 @@ For later runs from the same checkout, use
 
 ```sh
 cd "$HOME/Developer/continuaHQ" &&
-git fetch origin feature/student-onboarding:refs/remotes/origin/feature/student-onboarding &&
-git switch feature/student-onboarding &&
-git pull --ff-only origin feature/student-onboarding &&
+git fetch origin feature/student-schema:refs/remotes/origin/feature/student-schema &&
+git switch feature/student-schema &&
+git pull --ff-only origin feature/student-schema &&
 npm ci && npm run dev
 ```
 
@@ -43,7 +43,7 @@ Both `/sign-in` and `/sign-up` start with one email field. Clerk verifies the ad
 
 1. Open `/sign-up` with a unique fictional address such as `continua-test-01+clerk_test@example.com`. Enter `424242` when prompted. This code is for Clerk development test addresses only. After verification, expect `/student/onboarding/personal`.
 2. Open `/local`. Look for **Connected to Convex** and note the creation time. Sign out, then sign in with the same student. The creation time should stay the same after a refresh and a server restart.
-3. Test a second account. Each verified identity has one private account and one linked student. Returning students retain their existing data. The browser cannot supply an owner ID or a role.
+3. Test a second account. Each student login has one private user and one linked student profile. Returning students retain their existing data. The browser cannot supply an owner ID or a role.
 4. Compare the development hostname on `/local` to the Frontend API in the Clerk dashboard. Select **Development** on that application to see its users. The original test instance contains `continua-maya+clerk_test@example.com` and `continua-jules+clerk_test@example.com`. These shared fixtures use the development email code. If you switch instances, register your own test users.
 5. To use a different Clerk development app, enable its Convex integration and set `VITE_CLERK_PUBLISHABLE_KEY` in `.env.local`. Restart the server. In cloud mode, point `VITE_CONVEX_URL` at your own development deployment and ensure the issuer configured there matches. In local mode each issuer has a separate database.
 
@@ -59,7 +59,18 @@ Use fictional information and sample PDFs only. Production stays on the account 
 
 ### Student schema
 
-The Convex `accounts` table uniquely identifies each signed-in user by their verified token identifier. The `students` table links to that account through the `by_account` index. The existing version 1 rows gain optional profile fields, interest IDs, a revision, a current step and a completion time. The transcripts table links each attended school to its student and tracks TEAS separately. Only authenticated owners can write files. The client receives metadata without storage IDs or download links. The creation time comes from Convex. The `students.ensure` mutation creates missing records atomically and `students.me` returns only the current student's ID, schema version and creation time.
+Clerk verifies the email address. On the first authenticated visit to the student app, `students.ensure` creates or reuses a Convex user and student in one transaction. Returning students keep their existing profile, progress and document links.
+
+| Table | Purpose | Ownership |
+| --- | --- | --- |
+| `users` | One app identity per verified Clerk login, with its original creation time | The server resolves the signed-in token identifier using `by_token`. Email and sign-in codes stay in Clerk. |
+| `students` | Version 2 profile, personal details, school and pathway interests, current step, completion time and revision | `userId` links to `users` using `by_user`. A user can exist before a student profile is created. |
+| `transcripts` | Attended schools and their PDFs, plus a separate TEAS entry | `studentId` links to the same profile throughout migration. Only the owner can manage files. |
+| `accounts` | Read-only source for upgrading older deployments | Previously linked version 1 students by `accountId`. The app creates no new rows here. |
+
+`users.me` returns only the current user's creation time. `students.me` returns only the current student's ID, schema version and creation time. The app never uses an email address or a browser-supplied owner ID to look up a profile. Onboarding exposes document metadata without storage IDs or public links.
+
+See [student migration and verification](docs/student-plan.md#student-ownership) before deploying over an older database. Use this branch or a descendant when pushing to the development backend. The previous schema cannot read version 2 students.
 
 Add new fields as optional first. For required changes, support both versions while migrating existing records. For a self-hosted database, restart `npm run local` after changes. For cloud development, deploy schema changes using the development deployment selector and Convex CLI. The frontend launcher never publishes functions or modifies production settings.
 

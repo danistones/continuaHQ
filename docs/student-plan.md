@@ -4,8 +4,25 @@
 
 - Sign-up and sign-in use one email field followed by a one-time code in both environments. Passwords and Google are disabled in Clerk.
 - Production sign-in uses Clerk on continua.sh and the ContinuaHQ production Convex deployment. An authenticated student gets a private account record and a sign-out control. The public demo stays separate.
-- Test the onboarding workflow on `feature/student-onboarding` on localhost before releasing it. Start with personal details, multiple schools of interest, Generic ADN and LVN to RN, and optional transcripts for attended schools and TEAS. Save and resume a draft, then show a basic profile.
+- Test the onboarding workflow on `feature/student-schema` on localhost before releasing it. Start with personal details, multiple schools of interest, Generic ADN and LVN to RN, and optional transcripts for attended schools and TEAS. Save and resume a draft, then show a basic profile.
 - Schools of interest and schools attended are independent. Choosing a school is private. Completing setup does not submit an application or share files with a school.
+
+## Student ownership
+
+The development schema follows `users` → `students` → `transcripts`. Clerk owns authentication. Convex identifies the current user by their verified token identifier, which includes the issuer. Email changes cannot transfer a student's data. New student profiles start at `personal` with revision 0. Saving a draft increments the revision, and a completed profile opens at `/student/home`.
+
+Keep names, contact details and interests on the student profile. Keep attended schools separate from schools of interest. Future verified staff memberships can reference a user without creating a student or accepting roles from the browser.
+
+### Upgrading a version 1 deployment
+
+1. Confirm the deployment, check for duplicate identities and orphaned students or transcripts, and record counts. Address any conflicts before proceeding. Deploy the compatible schema first.
+2. The first authenticated student visit upgrades that user's legacy record automatically. For a full backfill, run the internal `accounts:migrate` mutation with `{"cursor":null}` on the confirmed deployment. Pass each returned `nextCursor` as `cursor` until it returns null. A batch handles up to 50 old accounts and stops on conflicting profiles. Users without a student stay users.
+3. Compare IDs, user links, registration dates, revisions, completion status and document references. Verify that each student has a valid `userId` and schema version 2. Repeat the backfill and expect zero new users and zero changed links.
+4. Keep the old `accounts` rows read-only during the transition. Restoring a version 1 backend would require reverting the ownership links first. Only retire the legacy schema and rows once all target deployments are migrated and the rollback plan is settled.
+
+### Next student work
+
+Review personal details, school interests, pathways, documents and the student profile in that order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep the production onboarding release separate from local review.
 
 ## Deferred work
 

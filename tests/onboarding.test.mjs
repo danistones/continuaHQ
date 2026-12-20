@@ -29,7 +29,7 @@ const db = () =>
     schema,
     Object.fromEntries(
       [
-        "accounts",
+        "users",
         "students",
         "onboarding",
         "transcripts",
@@ -95,6 +95,8 @@ test("stale tabs, invalid data and untrusted fields cannot advance or overwrite 
     { physical: { ...address, zip: "" } },
     { phone: "fake" },
     { accountId: "attacker" },
+    { userId: "attacker" },
+    { schemaVersion: 1 },
     { completedAt: 10 },
   ]) {
     await assert.rejects(save(u, 0, "next", { ...data, ...change }));

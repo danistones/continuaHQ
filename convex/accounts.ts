@@ -1,35 +1,32 @@
-import { ConvexError, v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { v } from "convex/values";
+import { internalMutation } from "./_generated/server.js";
+import { provisionUser } from "./users.ts";
 
-export async function ownAccount(ctx: QueryCtx) {
-  const user = await ctx.auth.getUserIdentity();
-  if (!user) throw new ConvexError("Sign in to access your account.");
-  const identity = user.tokenIdentifier;
-  const account = await ctx.db
-    .query("accounts")
-    .withIndex("by_identity", q => q.eq("identity", identity))
-    .unique();
-  return { identity, account };
-}
-
-// The indexed lookup and insert share a transaction. Concurrent first visits
-// resolve to one account. The browser supplies no identity or permissions.
-export async function ensureAccount(ctx: MutationCtx) {
-  const { identity, account } = await ownAccount(ctx);
-  return account?._id ?? await ctx.db.insert("accounts", { identity });
-}
-
-export const ensure = mutation({
-  args: {},
-  returns: v.id("accounts"),
-  handler: ensureAccount,
-});
-
-export const me = query({
-  args: {},
-  returns: v.union(v.null(), v.object({ createdAt: v.number() })),
-  handler: async ctx => {
-    const { account } = await ownAccount(ctx);
-    return account ? { createdAt: account._creationTime } : null;
+// One bounded, restartable page per call. Never expose identities to clients or logs.
+export const migrate = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()) },
+  returns: v.object({
+    scanned: v.number(),
+    created: v.number(),
+    linked: v.number(),
+    nextCursor: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, { cursor }) => {
+    const result = await ctx.db
+      .query("accounts")
+      .paginate({ cursor, numItems: 50 });
+    let created = 0;
+    let linked = 0;
+    for (const account of result.page) {
+      const change = await provisionUser(ctx, account.identity);
+      if (change.created) created++;
+      if (change.linked) linked++;
+    }
+    return {
+      scanned: result.page.length,
+      created,
+      linked,
+      nextCursor: result.isDone ? null : result.continueCursor,
+    };
   },
 });
