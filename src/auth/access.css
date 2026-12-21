@@ -34,17 +34,22 @@ main.access-frame {
 }
 /* Keep both landscape layers mounted while switching between the two forms. */
 .access-frame::before,
-.access-frame::after {
+.access-frame::after,
+.access-frame .coastal-motion {
   content: "";
   position: absolute;
   inset: auto 0 0;
   height: min(41.66vw, 88svh);
-  z-index: -1;
+  z-index: -2;
   pointer-events: none;
   background: center bottom / cover no-repeat;
   mask-image: linear-gradient(transparent, #000 38%);
   opacity: 0;
   transition: opacity 240ms ease;
+}
+.access-frame .coastal-motion {
+  z-index: -1;
+  opacity: 1;
 }
 .access-frame::before {
   background-image: url(/clinical-path.webp);
@@ -69,6 +74,16 @@ main.access-frame {
   gap: 1rem;
   font-size: 0.82rem;
   color: var(--fu-muted);
+}
+.access-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.access-tools button {
+  flex-shrink: 0;
+  color: var(--fu-muted);
+  border-color: var(--fu-line);
 }
 .access-top a {
   display: inline-flex;
@@ -198,7 +213,8 @@ a.access-brand {
     padding-bottom: max(9rem, 25svh);
   }
   .access-frame::before,
-  .access-frame::after {
+  .access-frame::after,
+  .access-frame .coastal-motion {
     height: min(66vw, 38svh);
     background-size: auto 100%;
     background-position: right bottom;
