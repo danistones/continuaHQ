@@ -1,3 +1,4 @@
+import { hostPortal, primary } from "./portalRoutes";
 export const localStudent =
   import.meta.env.DEV &&
   ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
@@ -11,10 +12,13 @@ export const liveStudent =
   import.meta.env.VITE_CONVEX_URL ===
     "https://kindred-shark-107.convex.cloud" &&
   [
+    "student.continua.sh",
+    "staff.continua.sh",
     "continua.sh",
     "www.continua.sh",
     "continuahq.app",
     "www.continuahq.app",
   ].includes(location.hostname);
 
-export const authOrigin = liveStudent ? "https://continua.sh" : "";
+export const authOrigin = liveStudent ? primary : "";
+export const portal = liveStudent ? hostPortal(location.origin) : undefined;

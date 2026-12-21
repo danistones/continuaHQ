@@ -9,3 +9,4 @@ dist/
 .clerk/
 *.log
 .DS_Store
+.email-preview/

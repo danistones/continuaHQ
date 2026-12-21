@@ -202,7 +202,7 @@ export function AccessForm({
             </div>
           ) : (
             <>
-              {registering ? "Already have an account?" : "New to Continua?"}{" "}
+              {registering ? "Already have an account?" : "New student?"}{" "}
               {switchLink}
             </>
           )

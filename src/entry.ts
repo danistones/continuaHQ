@@ -1,6 +1,6 @@
-import { authOrigin, localStudent, liveStudent } from "./authTarget";
+import { authOrigin, portal, localStudent, liveStudent } from "./authTarget";
 
-const privateRoute = /^\/(student|sign-in|sign-up)(\/|$)/.test(
+const privateRoute = /^\/(student|staff|sign-in|sign-up)(\/|$)/.test(
   location.pathname,
 );
 // Start the current illustration before the route's JS and CSS arrive.
@@ -9,21 +9,21 @@ const artwork = {
   "sign-up": "/study-terrace.webp",
   "": "/quad.webp",
 }[location.pathname.split("/")[1]];
-if (artwork && !location.hash.startsWith("#/")) {
+if (!portal && artwork && !location.hash.startsWith("#/")) {
   const preload = document.createElement("link");
   preload.rel = "preload";
   preload.as = "image";
   preload.href = artwork;
   document.head.append(preload);
 }
-if (
+if (portal && !/^\/(sign-in|sign-up)(\/|$)/.test(location.pathname)) {
+  void import("./local");
+} else if (
   (localStudent && /^\/local\/?$/.test(location.pathname)) ||
   ((localStudent || liveStudent) && privateRoute)
 ) {
   if (liveStudent && location.origin !== authOrigin) {
-    location.replace(
-      authOrigin + location.pathname + location.search + location.hash,
-    );
+    location.replace(authOrigin + location.pathname + location.hash);
   } else {
     void import("./local");
   }

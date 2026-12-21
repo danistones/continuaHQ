@@ -14,11 +14,14 @@ Both databases use [schema version 3](../convex/schema.ts). Production remains s
 | Table | Fields and rules |
 | --- | --- |
 | `users` | `tokenIdentifier` (issuer and subject), `clerkUserId`, verified `email`, `role` (student or staff), `status` (active, suspended or pending_deletion), `createdAt`, `updatedAt`, `lastSignInAt`, `clerkUpdatedAt`. A provisioned account can await its first verified email or sign-in. |
+| `institutions` | Unique code, name and active status for a college. |
+| `programs` | Institution ID, code unique within the college, name and active status. |
 | `programMemberships` | `userId`, `programId`, `role`, `updatedAt`. Roles are `program_director`, `program_coordinator` or `counselor`. |
 | `students` | `userId`, `schemaVersion`, `firstName`, `lastName`, `preferredFirstName`, `dateOfBirth`, `phone`, `mailing`, `physical`, `contactConsent`, `contactConsentAt`, `schools`, `pathways`, `currentStep`, `revision`, `completedAt`. |
 | `transcripts` | `studentId`, `school`, optional `file`. Each attended school can be saved before the PDF arrives. |
 | `teasTranscripts` | `studentId`, `file`. One current exam PDF per student. |
 | `supplementalDocuments` | `studentId`, `label`, `file`. Multiple PDFs with distinct titles. |
+| `studentEmails` | One welcome, a five-minute checklist and one consent-based reminder after 48 hours of inactivity. Finishing setup cancels pending follow-ups. See [student email](student-email.md). |
 
 Convex supplies each row's ID and creation time. Each file stores `storageId`, `name`, `size` and `uploadedAt`. The server derives ownership from the authenticated session. School interests and attendance are independent.
 
@@ -30,7 +33,7 @@ Public registration always creates an active student with a linked profile. The 
 
 For a confirmed older public signup that predates the tag, an operator may run the internal `clerkSync:recoverSignups` action with that account's `legacySignupId`. This requires a signed-in, verified Clerk user and checks the existing Convex account. Never use this for staff. The future master admin dashboard will handle manual staff creation, program membership and role assignment.
 
-Manual staff provisioning is separate. Authorized operators can provision a **separate** staff identity in Clerk and run the internal Convex mutation `users:assignStaff` with its `clerkUserId`, a stable `programId` string and one of the three staff roles. Assign that identity before first student sign-in. Repeat for another program or update an existing membership for the same program. The mutation rejects existing students. Staff members cannot access the student workflow. Staff pages, program IDs backed by a program table and permissions for specific actions are future work.
+Manual staff provisioning is separate. Authorized operators can provision a **separate** staff identity in Clerk and run the internal Convex mutation `users:assignStaff` with its `clerkUserId`, a registered Convex `programId` and one of the three staff roles. Assign that identity before first student sign-in. Repeat for another program or update an existing membership for the same program. The mutation rejects existing students. Staff members cannot access the student workflow. The [staff portal](portal-access.md) shows only assigned programs and roles. Applicant review and role-specific business actions remain future work.
 
 ### Onboarding rules
 
@@ -58,7 +61,9 @@ This section applies to older databases that still have version 1 data. Never de
 
 Student access uses custom Clerk email and verification forms with Axon blue styling and shared Ingot controls. The synthetic gallery has separate sign-in, sign-up and code states. See [interface decisions and acceptance checks](interface.md) for the interactive preview and the controls selected for each student step.
 
-Review the personal information step first, including contact permission, name spelling, phone formatting and address units. Then refine school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep testing on localhost before each release.
+The updated landing page is live. The three [student emails](student-email.md) have been reviewed. The first two are one-time account messages. Only the reminder requires contact permission. Use verified addresses for delivery. The sender is outbound only until a monitored inbox is configured.
+
+Next refine the personal information step, including contact permission, name spelling, phone formatting and address units. Continue with school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep testing on localhost before each release.
 
 ## Deferred work
 

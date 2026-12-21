@@ -4,8 +4,20 @@ import { convexTest } from "convex-test";
 import schema from "../convex/schema.ts";
 import { api, internal } from "../convex/_generated/api.js";
 
+async function program(db, code) {
+  const institutionId = await db.mutation(internal.portals.addInstitution, {
+    code: "test",
+    name: "Test College",
+  });
+  return db.mutation(internal.portals.addProgram, {
+    institutionId,
+    code,
+    name: code,
+  });
+}
 function database() {
   return convexTest(schema, {
+    "../convex/portals.ts": () => import("../convex/portals.ts"),
     "../convex/clerkSync.ts": () => import("../convex/clerkSync.ts"),
     "../convex/students.ts": () => import("../convex/students.ts"),
     "../convex/users.ts": () => import("../convex/users.ts"),
@@ -142,7 +154,10 @@ test("ownership follows the verified identity even if emails change or match", a
 
 test("accounts are retired and files are separated by purpose", () => {
   assert.deepEqual(Object.keys(schema.tables).sort(), [
+    "institutions",
     "programMemberships",
+    "programs",
+    "studentEmails",
     "students",
     "supplementalDocuments",
     "teasTranscripts",
@@ -236,9 +251,11 @@ test("operators assign staff per program and background sync cannot enroll staff
   const staff = t.withIdentity({ ...maya, subject });
   const assign = (programId, role, clerkUserId = subject) =>
     t.mutation(internal.users.assignStaff, { clerkUserId, programId, role });
-  await assign("A", "program_director");
-  await assign("A", "program_coordinator");
-  await assign("B", "counselor");
+  const a = await program(t, "A"),
+    b = await program(t, "B");
+  await assign(a, "program_director");
+  await assign(a, "program_coordinator");
+  await assign(b, "counselor");
   assert.equal(await staff.query(api.users.access, {}), "blocked");
   await assert.rejects(staff.mutation(api.students.ensure, {}));
   await assert.rejects(staff.query(api.onboarding.get, {}));
@@ -269,8 +286,8 @@ test("operators assign staff per program and background sync cannot enroll staff
     assert.deepEqual(
       memberships.map((m) => [m.programId, m.role]),
       [
-        ["A", "program_coordinator"],
-        ["B", "counselor"],
+        [a, "program_coordinator"],
+        [b, "counselor"],
       ],
     );
     assert.ok(memberships.every((m) => m.userId === accounts[0]._id));
@@ -279,7 +296,7 @@ test("operators assign staff per program and background sync cannot enroll staff
   await t
     .withIdentity({ ...maya, subject: "user_StudentDemo" })
     .mutation(api.students.ensure, {});
-  await assert.rejects(assign("A", "counselor", "user_StudentDemo"));
+  await assert.rejects(assign(a, "counselor", "user_StudentDemo"));
 });
 
 test("background sync requires matched deployments, issuers and keys and uses verified primary emails only", async (testContext) => {
@@ -424,14 +441,20 @@ test("verified public signup recovery is atomic, repeatable and leaves manual st
   ];
   await db.mutation(internal.users.assignStaff, {
     clerkUserId: "user_Staff",
-    programId: "A",
+    programId: await program(db, "A"),
     role: "counselor",
   });
-  const suspended = await asUser("user_Suspended").mutation(
-    api.users.ensure,
-    {},
+  const suspended = await db.run((ctx) =>
+    ctx.db.insert("users", {
+      clerkUserId: "user_Suspended",
+      tokenIdentifier: issuer + "|user_Suspended",
+      email: maya.email,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      role: "student",
+      status: "suspended",
+    }),
   );
-  await db.run((ctx) => ctx.db.patch(suspended, { status: "suspended" }));
   globalThis.fetch = async (url) => {
     assert.equal(new URL(url).origin, "https://api.clerk.com");
     return Response.json([

@@ -17,7 +17,7 @@ export function millis(value: unknown) {
       : value
     : undefined;
 }
-async function identity(ctx: QueryCtx) {
+export async function identity(ctx: QueryCtx) {
   const auth = await ctx.auth.getUserIdentity();
   if (!auth) throw new ConvexError("Sign in to access your account.");
   return {
@@ -108,8 +108,19 @@ export async function saveStudentIdentity(
     updatedAt: now,
   });
 }
+// Hosted deployments validate a public signup against Clerk before first
+// insertion. A manual, unassigned identity cannot enroll by opening a URL.
+export function requiresRegistration() {
+  return (
+    env.CONVEX_CLOUD_URL === "https://abundant-crocodile-963.convex.cloud" ||
+    env.CONVEX_CLOUD_URL === "https://kindred-shark-107.convex.cloud"
+  );
+}
 export async function ensureUser(ctx: MutationCtx) {
-  return saveStudentIdentity(ctx, await identity(ctx));
+  const claims = await identity(ctx);
+  if (requiresRegistration() && !(await byToken(ctx, claims.tokenIdentifier)))
+    throw new ConvexError("Complete student registration first.");
+  return saveStudentIdentity(ctx, claims);
 }
 export const ensure = mutation({
   args: {},
@@ -127,15 +138,19 @@ export const me = query({
 
 // Operator-only. Provision a Clerk identity before assigning a role. Never match by email.
 export const assignStaff = internalMutation({
-  args: { clerkUserId: v.string(), programId: v.string(), role: staffRole },
+  args: {
+    clerkUserId: v.string(),
+    programId: v.id("programs"),
+    role: staffRole,
+  },
   handler: async (ctx, { clerkUserId, programId, role }) => {
     const issuer = env.CLERK_JWT_ISSUER_DOMAIN;
-    const key = programId.trim();
+    const program = await ctx.db.get(programId);
     if (
       !issuer.startsWith("https://") ||
       !/^user_[a-zA-Z0-9]+$/.test(clerkUserId) ||
-      !key ||
-      key.length > 160
+      !program?.active ||
+      !(await ctx.db.get(program.institutionId))?.active
     )
       throw new ConvexError("Check the Clerk user and program.");
     const tokenIdentifier = issuer + "|" + clerkUserId;
@@ -156,7 +171,7 @@ export const assignStaff = internalMutation({
     const membership = await ctx.db
       .query("programMemberships")
       .withIndex("by_program_user", (q) =>
-        q.eq("programId", key).eq("userId", userId),
+        q.eq("programId", programId).eq("userId", userId),
       )
       .unique();
     if (membership)
@@ -164,7 +179,7 @@ export const assignStaff = internalMutation({
     else
       await ctx.db.insert("programMemberships", {
         userId,
-        programId: key,
+        programId,
         role,
         updatedAt: now,
       });

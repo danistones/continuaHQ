@@ -59,11 +59,14 @@ Use fictional information and sample PDFs only.
 
 ### Student schema
 
-Clerk verifies the email address. On the first authenticated visit to the student app, `students.ensure` creates or reuses a Convex user and student in one transaction. Returning students keep their existing profile, progress and document links.
+Clerk verifies the email address. On the first hosted visit, Convex verifies the public signup with Clerk and creates the user and profile together. Staff and unassigned identities cannot enroll by following a student URL. See [portal access](docs/portal-access.md). Returning students keep their existing profile, progress and document links.
 
 | Table | Purpose | Ownership |
 | --- | --- | --- |
 | `users` | Clerk ID, verified primary email, role, account status, registration, update and sign-in times | The server looks up the issuer and subject together. An email change keeps the same user. |
+| `institutions` | College name, code and active status | Each college is a tenant. |
+| `programs` | Program name, code and active status | Owned by one institution. |
+| `studentEmails` | [Onboarding email sequence](docs/student-email.md), delivery state and scheduled time | Internal jobs for one student. |
 | `programMemberships` | Program director, program coordinator or counselor for one program | Operators assign one role per staff user and program. |
 | `students` | Version 3 profile, contact permission, addresses, interests and onboarding progress | One student per `userId`. Each write checks ownership and the current revision. |
 | `transcripts` | A school attended and an optional PDF | Linked by `studentId` and school. |
@@ -118,7 +121,7 @@ If Git reports “not a git repository” or npm reports “Missing script: dev�
 
 ## Release
 
-Run `npm run check`, `npm test` and `npm run build`. Use `npm run preview` to inspect the compiled site at [localhost:4173](http://localhost:4173). The public build enables account routes on the two live domains with matching production settings. The /local diagnostic stays on localhost. Build the Vercel project `continuahq` from the repository root and serve `dist`.
+Run `npm run check`, `npm test` and `npm run build`. Use `npm run preview` to inspect the compiled site at [localhost:4173](http://localhost:4173). The public build enables account routes on the landing and portal domains with matching production settings. The /local diagnostic stays on localhost. Build the Vercel project `continuahq` from the repository root and serve `dist`.
 
 Keep the original `continua-agents` project online. The rewrites in `vercel.json` preserve the ADN directory, college pages, map, supporting API and Next.js assets. After a release, check the homepage, demo, `/adn`, and `/v2` on both [continua.sh](https://continua.sh) and [continuahq.app](https://continuahq.app). Check the apex domain assignment if either project changes.
 

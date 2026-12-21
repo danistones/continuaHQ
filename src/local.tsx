@@ -22,6 +22,7 @@ import {
   ConvexProviderWithAuth,
   useConvexAuth,
   useMutation,
+  useAction,
   useQuery,
 } from "convex/react";
 import { api } from "../convex/_generated/api";
@@ -31,13 +32,15 @@ import { AccessForm } from "./auth/AccessForm";
 import { AccessFrame } from "./auth/AccessFrame";
 import { clerkEmail } from "./auth/clerkEmail";
 import type { Intent } from "./auth/emailCode";
-import { liveStudent, localStudent } from "./authTarget";
+import { destination } from "./portalRoutes";
+import { StaffPortal } from "./StaffPortal";
+import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
 import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
 
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const url = import.meta.env.VITE_CONVEX_URL;
 const cloud = url?.endsWith(".convex.cloud");
-const currentPage = () => location.pathname.split("/")[1];
+const currentPage = () => portal ?? location.pathname.split("/")[1];
 function subscribePage(update: () => void) {
   window.addEventListener("popstate", update);
   window.addEventListener("continua:navigate", update);
@@ -50,7 +53,7 @@ function navigate(to: string, replace = false) {
   const dest = new URL(to, location.href);
   if (
     dest.origin !== location.origin ||
-    !/^\/(sign-in|sign-up|student|local)(\/|$)/.test(dest.pathname)
+    !/^\/(sign-in|sign-up|student|staff|local)(\/|$)/.test(dest.pathname)
   ) {
     if (replace) location.replace(dest.href);
     else location.assign(dest.href);
@@ -64,8 +67,8 @@ function navigate(to: string, replace = false) {
 const pushRoute = (to: string) => navigate(to);
 const replaceRoute = (to: string) => navigate(to, true);
 const studentPath = "/student";
-const signInPath = "/sign-in";
-const signUpPath = "/sign-up";
+const signInPath = authOrigin + "/sign-in";
+const signUpPath = authOrigin + "/sign-up";
 const client =
   (liveStudent || (localStudent && key?.startsWith("pk_test_"))) && url
     ? new ConvexReactClient(url)
@@ -233,12 +236,76 @@ function Status({ children }: { children: ReactNode }) {
   );
 }
 
+function PortalRoute({ page }: { page: string }) {
+  const identity = useQuery(api.portals.session);
+  const { signOut } = useClerk();
+  const activate = useAction(api.clerkSync.activateSignup);
+  const [activation, setActivation] = useState<
+    "waiting" | "blocked" | "failed"
+  >("waiting");
+  const kind = identity?.kind;
+  useEffect(() => {
+    if (kind !== "unlinked") return;
+    let current = true;
+    void activate({})
+      .then((ok) => {
+        if (current && !ok) setActivation("blocked");
+      })
+      .catch(() => {
+        if (current) setActivation("failed");
+      });
+    return () => {
+      current = false;
+    };
+  }, [kind, activate]);
+  if (!identity || (identity.kind === "unlinked" && activation === "waiting"))
+    return <Waiting />;
+  if (identity.kind === "unlinked" && activation === "failed")
+    return <Failure />;
+  if (identity.kind === "staff" || identity.kind === "student") {
+    const target = destination(
+      identity.kind,
+      page,
+      location.origin,
+      liveStudent,
+      location.pathname,
+      location.hash,
+    );
+    if (target) return <Redirect to={target} />;
+    return identity.kind === "staff" ? (
+      <StaffPortal workspaces={identity.workspaces} />
+    ) : (
+      <Student page={page} />
+    );
+  }
+  return (
+    <section className="mx-auto max-w-md space-y-4 p-6">
+      <h1>
+        {identity.kind === "verification_required"
+          ? "We couldn’t confirm your email"
+          : "Access isn’t available"}
+      </h1>
+      <p>
+        {identity.kind === "verification_required"
+          ? "Sign out and sign in again with a verified email."
+          : identity.kind === "blocked"
+            ? "Contact your account administrator for help."
+            : "Ask your administrator to confirm your program assignment."}
+      </p>
+      <Button onClick={() => void signOut({ redirectUrl: signInPath })}>
+        Sign out
+      </Button>
+    </section>
+  );
+}
+
 function Routes({ page }: { page: string }) {
   const { isLoaded, isSignedIn, sessionId } = useAuth();
   const { isAuthenticated, isLoading } = useConvexAuth();
   if (!isLoaded) return <Waiting />;
   if (!isSignedIn) {
-    if (page === "student") return <Redirect to={signInPath} />;
+    if (page === "student" || page === "staff")
+      return <Redirect to={signInPath} />;
     return (
       <Status>
         <h1>Local testing</h1>
@@ -255,7 +322,7 @@ function Routes({ page }: { page: string }) {
   const content = isLoading ? (
     <Waiting />
   ) : isAuthenticated ? (
-    <Student page={page} />
+    <PortalRoute page={page} />
   ) : (
     <Failure />
   );
@@ -308,6 +375,7 @@ function Pages() {
       "sign-in": "Sign in",
       "sign-up": "Sign up",
       student: "Student",
+      staff: "Staff",
     }[page];
     document.title = (title || "Local testing") + " | Continua";
   }, [page]);
@@ -327,7 +395,7 @@ function Pages() {
       </ClerkLoading>
     </>
   );
-  if (page === "student") return content;
+  if (page === "student" || page === "staff") return content;
   return (
     <main
       style={{ margin: 0 }}

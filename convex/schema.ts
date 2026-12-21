@@ -41,13 +41,43 @@ export const studentFields = {
 };
 
 export default defineSchema({
+  studentEmails: defineTable({
+    studentId: v.id("students"),
+    kind: v.union(
+      v.literal("welcome"),
+      v.literal("checklist"),
+      v.literal("reminder"),
+    ),
+    channel: v.union(v.literal("preview"), v.literal("live")),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("previewed"),
+      v.literal("accepted"),
+      v.literal("skipped"),
+      v.literal("failed"),
+    ),
+    dueAt: v.number(),
+    attempts: v.number(),
+    step: v.optional(step),
+  }).index("by_student_kind", ["studentId", "kind"]),
   users: defineTable(userFields)
     .index("by_token", ["tokenIdentifier"])
     .index("by_clerk", ["clerkUserId"])
     .index("by_email", ["email"]),
+  institutions: defineTable({
+    name: v.string(),
+    code: v.string(),
+    active: v.boolean(),
+  }).index("by_code", ["code"]),
+  programs: defineTable({
+    institutionId: v.id("institutions"),
+    name: v.string(),
+    code: v.string(),
+    active: v.boolean(),
+  }).index("by_institution_code", ["institutionId", "code"]),
   programMemberships: defineTable({
     userId: v.id("users"),
-    programId: v.string(),
+    programId: v.id("programs"),
     role: staffRole,
     updatedAt: v.number(),
   })
