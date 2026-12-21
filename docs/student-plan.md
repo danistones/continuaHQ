@@ -63,7 +63,17 @@ Student access uses custom Clerk email and verification forms with Axon blue sty
 
 The updated landing page is live. The three [student emails](student-email.md) have been reviewed. The first two are one-time account messages. Only the reminder requires contact permission. Use verified addresses for delivery. The sender is outbound only until a monitored inbox is configured.
 
-Next refine the personal information step, including contact permission, name spelling, phone formatting and address units. Continue with school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep testing on localhost before each release.
+Personal details and the school picker use the same Axon palette as sign-in. Explicit contact consent is required to advance from personal details. Students can browse or search, save multiple ADN interests and edit the list from their profile.
+
+Next collect official program pages for each ADN campus, starting with Long Beach City College. Review the sources, program identifiers, pathways and application windows before importing into Convex. Keep dates out of the picker until verified. Follow with pathway selection, document management and the student profile. For each step, check partial saves, resume, validation, editing after completion and isolation between students. Keep testing on localhost before each release.
+
+### California school directory
+
+The [BRN NCLEX-RN pass rates](https://www.rn.ca.gov/education/passrates.shtml) table for 2021/22 through 2025/26 supplied the school names on December 20, 2026. Of 100 ADN rows, four were marked closed. The [shared directory](../convex/adnSchools.ts) contains the 96 remaining entries and preserves separately listed campuses. This source omits new programs without first-time testers. It does not establish which programs are accepting applications.
+
+The browser and Convex validator use the same IDs. Review changes against the BRN table, keep IDs stable across name changes and handle retired choices explicitly. The six former sample IDs are omitted when reading a draft and disappear on its next save. No fictional selection is mapped to a real school. School interests remain independent of transcript records.
+
+For release, publish the Convex update and the matching frontend together. A client with the previous directory must reload to see the new choices.
 
 ## Deferred work
 
@@ -78,7 +88,7 @@ Build student tools first, then colleges and program pages, then student applica
 
 ## Local onboarding review
 
-Localhost and production have four information steps, a saved review and a basic profile. The pilot catalog contains six fictional schools. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. Students can add up to 40 attended schools, one PDF per school, one TEAS PDF and up to 40 titled supporting PDFs. The limit is 5 MiB per file. Replacing a file deletes the previous copy. Document history, previews and extraction are deferred.
+Localhost and production have four information steps, a saved review and a basic profile. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. Students can add up to 40 attended schools, one PDF per school, one TEAS PDF and up to 40 titled supporting PDFs. The limit is 5 MiB per file. Replacing a file deletes the previous copy. Document history, previews and extraction are deferred.
 
 Clerk authenticates the session. Convex stores the student, progress, interest IDs, attended schools and uploaded files. The server resolves ownership on every request. Sign out saves the latest onboarding edits before ending the session. A returning student without saved progress starts at personal information. A finished student can edit their profile without starting onboarding again.
 

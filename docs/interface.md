@@ -20,7 +20,9 @@ Use [BrandMark](../src/BrandMark.tsx) beside the Continua wordmark. Only the dot
 
 Use [Clerk's custom email code flow](https://clerk.com/docs/guides/development/custom-flows/authentication/email-sms-otp) for both pages. Render the sign-up challenge container before creating a registration attempt. Keep codes in memory, verify through Clerk, finalize the session and hand off to `/student` for Convex to resolve the saved route. Omit template passwords, social providers, SSO and unrelated dashboard content.
 
-Other candidates reviewed through [Ingot UI](https://ingotui.com/mcp) are ready for comparison in the gallery. No Pro source has been added to this repository. Check distribution terms before publishing licensed files.
+The [Loopo Search field](https://ingotui.com/components/search-field) provides the school input. Base UI handles the searchable dropdown. The [Spendix Queue list](https://ingotui.com/components/spendix-queue-list-3632222) supplies the selected-row layout. Each row has an Ingot school icon, its BRN name and one Remove action. Keep the list hidden when empty and leave unverified program details out.
+
+Other candidates reviewed through [Ingot UI](https://ingotui.com/mcp) are ready for comparison in the gallery.
 
 | Candidate | How to adapt it |
 | --- | --- |
@@ -34,12 +36,12 @@ Other candidates reviewed through [Ingot UI](https://ingotui.com/mcp) are ready 
 | --- | --- | --- |
 | Sign in, register and verify | FormSurface, FormIntro, Input, FormAction, Button, Icon | One field per step. Edit email, paste a code, resend, recover from an error. |
 | Personal information | Input, Select, Checkbox, FormAction | Keep original name spelling, link validation to each field, handle optional address units and require explicit contact consent to advance. |
-| Schools of interest | SearchField, Checkbox, Badge, EmptyState | Filter without losing selections. Keep interests separate from attendance. |
+| Schools of interest | SearchField, Combobox, Spendix Queue list, Badge, Button | Search or browse multiple ADN schools. Enable Continue after a selection. Offer Skip while the list is empty. |
 | Pathways | Checkbox, Icon, Badge | Allow multiple selections. Show when a choice has been deferred. |
 | Documents | FileUpload and FileTypePdfBulk icons, Button, Dialog, Toast, EmptyState | Label the native file picker. Show per-file progress and errors. Confirm replacement. Keep TEAS independent of schools. |
 | Review and student profile | Panel, Badge, Button, Dialog | Summarize saved data, link to the relevant editor and show incomplete sections. Only Finish setup completes onboarding. |
 
-The first row is implemented in this branch. The other rows guide the next iterations. Use the [Axon review queue](https://ingotui.com/systems/axon) and permissions views as candidates for staff work later.
+Use the [Axon review queue](https://ingotui.com/systems/axon) and permissions views as candidates for staff work later.
 
 ## Applying the Intelligent UI article
 
@@ -51,6 +53,11 @@ The first row is implemented in this branch. The other rows guide the next itera
 4. **Keep service access narrow.** The form can only send, resend and verify. The real adapter uses Clerk. The gallery uses an isolated simulation. Convex validates identity, roles and ownership. A preview can never create an account. Authentication does not need model-generated code or a runtime for executing it.
 5. **Fit the interaction to the device.** Use native form submission, a numeric keyboard for verification, one keyboard focus target per input and visible errors. Keep decorative artwork separate from the controls. Honor reduced motion.
 6. **Check states, sizes and cost.** Exercise the gallery, then test the real integration in development. Compare the production-mode bundle and check that the preview loads on demand. Add a new primitive only after identifying a specific gap in Ingot.
+
+## Acceptance checks for schools
+
+- Use the [isolated picker](http://localhost:3000/#/student/gallery/schools) to browse, search for LBCC or Los Angeles City, add multiple schools and remove the last one. Try a long campus name at 320px. Verify Enter selects a highlighted result, an unmatched search stays on the same step and Escape and Tab close the list.
+- In onboarding, confirm Skip and disabled Continue are visible before selection. Choose a school and continue, return, then remove it. Check autosave, reload, review and the completed profile. Cancelling profile edits must leave saved interests untouched.
 
 ## Acceptance checks for student access
 

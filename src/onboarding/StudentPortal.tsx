@@ -5,8 +5,8 @@ import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
+import { selectedSchools } from "../../convex/adnSchools";
 import {
-  schools,
   pathways,
   steps,
   validateDraft,
@@ -14,7 +14,8 @@ import {
   type Step,
 } from "../../convex/setup";
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
-import { Personal, Interests } from "./Fields";
+import { Personal, Pathways } from "./Fields";
+import { SchoolPicker } from "./SchoolPicker";
 import { Documents } from "./Documents";
 import { portal, authOrigin } from "../authTarget";
 import "./student.css";
@@ -131,14 +132,12 @@ function Summary({
       <div className="setup-pair">
         <Panel title="Schools of interest" action={edit("schools")}>
           {d.schools.length ? (
-            schools
-              .filter((s) => d.schools.includes(s.id))
-              .map((s) => (
-                <div className="flex items-center gap-3 mt-3" key={s.id}>
-                  <Tile icon="BuildingBankBulk" />
-                  {s.name}
-                </div>
-              ))
+            selectedSchools(d.schools).map((s) => (
+              <div className="flex items-center gap-3 mt-3" key={s.id}>
+                <Tile icon="BuildingBankBulk" />
+                {s.name}
+              </div>
+            ))
           ) : (
             <small>No schools selected yet.</small>
           )}
@@ -261,7 +260,11 @@ function Review({ profile }: { profile: Profile }) {
         </div>
         <div>
           <dt>Schools of interest</dt>
-          <dd>{selected(schools, d.schools)}</dd>
+          <dd>
+            {selectedSchools(d.schools)
+              .map((s) => s.name)
+              .join(", ") || "Add later"}
+          </dd>
         </div>
         <div>
           <dt>Pathways of interest</dt>
@@ -397,9 +400,10 @@ function Editor({
     });
   }
   const files = profile.documents.some((r) => r.file);
+  const skipSchools = !editing && step === "schools" && !data.schools.length;
   const canSkip =
     (step === "documents" && !files) ||
-    ((step === "schools" || step === "pathways") && !data[step].length);
+    (step === "pathways" && !data.pathways.length);
   const forward = editing
     ? "edit"
     : step === "review"
@@ -453,7 +457,7 @@ function Editor({
             onSubmit={(e) => {
               e.preventDefault();
               if (editing && step === "documents") home();
-              else submit(forward);
+              else if (!skipSchools) submit(forward);
             }}
           >
             <fieldset disabled={busy}>
@@ -469,8 +473,13 @@ function Editor({
                 />
               ) : step === "documents" ? (
                 <Documents rows={profile.documents} run={run} />
+              ) : step === "schools" ? (
+                <SchoolPicker
+                  selected={data.schools}
+                  onChange={(schools) => change({ schools })}
+                />
               ) : (
-                <Interests kind={step} data={data} change={change} />
+                <Pathways data={data} change={change} />
               )}
               {error && (
                 <div className="setup-error" role="alert">
@@ -518,13 +527,24 @@ function Editor({
                     Back
                   </Button>
                 )}
+                {skipSchools && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="ml-auto"
+                    onClick={() => submit("skip")}
+                  >
+                    Skip
+                  </Button>
+                )}
                 <Button
                   type="submit"
                   disabled={
-                    !editing && step === "personal" && !data.contactConsent
+                    skipSchools ||
+                    (!editing && step === "personal" && !data.contactConsent)
                   }
                   variant="accent"
-                  className="ml-auto"
+                  className={skipSchools ? undefined : "ml-auto"}
                   trailing={
                     !editing &&
                     step !== "review" && <Icon name="chevron-right" size={16} />
@@ -551,8 +571,8 @@ function Header({
 }) {
   return (
     <header className="setup-header">
-      <div className="flex items-center gap-2 font-semibold text-xl tracking-tight text-fu-accent-text">
-        <BrandMark size={26} violet />
+      <div className="flex items-center gap-2 font-semibold text-xl tracking-tight text-fu-ink">
+        <BrandMark size={26} />
         Continua
       </div>
       <div className="setup-session">

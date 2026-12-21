@@ -32,7 +32,7 @@ const data = {
   dateOfBirth: "2001-01-03",
   mailing: address,
   physical: null,
-  schools: ["pacific-grove", "bayview"],
+  schools: ["long-beach-city-college", "la-city-college"],
   pathways: ["adn", "lvn-rn"],
 };
 const db = () =>
@@ -362,4 +362,55 @@ test("skip never finishes setup and review survives sign-out before explicit com
   await save(again, 6, "finish", empty);
   assert.equal(typeof (await stored()).completedAt, "number");
   assert.equal((await read(again)).step, "home");
+});
+
+test("ADN interests autosave, resume, remove and edit independently from attendance", async () => {
+  const t = db(),
+    u = await start(t);
+  await save(u, 0, "next", { ...data, schools: [] });
+  for (const invalid of [
+    ["pacific-grove"],
+    ["cni-college"],
+    ["ucla"],
+    [data.schools[0], data.schools[0]],
+  ]) {
+    await assert.rejects(
+      save(u, 1, "draft", { ...data, schools: invalid }),
+      /school/,
+    );
+  }
+  await save(u, 1, "draft", data);
+  const resumed = await read(await start(t));
+  assert.equal(resumed.step, "schools");
+  assert.deepEqual(resumed.draft.schools, data.schools);
+  assert.deepEqual((await read(await start(t, other))).draft.schools, []);
+  const one = { ...data, schools: data.schools.slice(1) };
+  await save(u, 2, "next", one);
+  assert.equal((await read(u)).step, "pathways");
+  assert.deepEqual((await read(u)).draft.schools, one.schools);
+  await save(u, 3, "next", one);
+  await u.mutation(api.transcripts.addSchool, { school: "Sample College" });
+  await save(u, 4, "next", one);
+  await save(u, 5, "finish", one);
+  await save(u, 6, "edit", { ...data, schools: [] });
+  const profile = await read(u);
+  assert.equal(profile.step, "home");
+  assert.deepEqual(profile.draft.schools, []);
+  assert.equal(profile.documents[0].target.school, "Sample College");
+});
+
+test("a returning student can replace fictional interests without guessing a real school", async () => {
+  const t = db(),
+    u = await start(t, maya, 1);
+  await t.run(async (ctx) => {
+    const s = await ctx.db.query("students").unique();
+    await ctx.db.patch(s._id, {
+      schools: ["bayview", "canyon-hills", data.schools[0]],
+    });
+  });
+  const { draft } = await read(u);
+  assert.deepEqual(draft.schools, [data.schools[0]]);
+  await save(u, 1, "next", draft);
+  assert.equal((await read(u)).step, "pathways");
+  assert.deepEqual((await read(u)).draft.schools, [data.schools[0]]);
 });

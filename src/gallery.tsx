@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SchoolPicker } from "./onboarding/SchoolPicker";
 import { AccessPreview } from "./auth/AccessPreview";
 import { iconNames } from "./ingot/icons";
 import { seed, type Applicant, type Status } from "./data/model";
@@ -75,6 +76,12 @@ const components: [string, string[], number, string][] = [
     ["Default", "Filtered", "Empty", "Loading", "Error"],
     0,
     "Hover a segment or its legend to inspect the count.",
+  ],
+  [
+    "Schools of interest",
+    ["Empty", "Selected"],
+    1,
+    "Search California ADN schools, add schools to your list and remove them.",
   ],
   [
     "Student access",
@@ -217,6 +224,13 @@ const components: [string, string[], number, string][] = [
     "No full-page retry component was available in Loopo. The retry panel combines EmptyState and Button. Input provides native validation styling.",
   ],
 ];
+function SchoolPreview({ mode }: { mode: string }) {
+  const [ids, setIds] = useState<string[]>(
+    mode === "Selected" ? ["long-beach-city-college", "la-city-college"] : [],
+  );
+  return <SchoolPicker selected={ids} onChange={setIds} />;
+}
+
 function StateDemo({
   name,
   mode,
@@ -323,6 +337,8 @@ function StateDemo({
       return (
         <IntakeChart records={db.records.slice(mode === "Filtered" ? 3 : 0)} />
       );
+    case "Schools of interest":
+      return <SchoolPreview mode={mode} />;
     case "Student access":
       return <AccessPreview mode={mode} />;
     case "Button":
@@ -579,9 +595,15 @@ function StateDemo({
       );
   }
 }
-export function Gallery({ access }: { access: boolean }) {
-  const [index, change] = useState(
-      access ? components.findIndex(([name]) => name === "Student access") : 0,
+export function Gallery({ section }: { section?: string }) {
+  const initial =
+    section === "schools"
+      ? "Schools of interest"
+      : section === "access"
+        ? "Student access"
+        : components[0][0];
+  const [index, change] = useState(() =>
+      components.findIndex(([name]) => name === initial),
     ),
     [mode, set] = useState(0),
     [q, search] = useState(""),
@@ -680,9 +702,16 @@ export function Gallery({ access }: { access: boolean }) {
               >
                 Ingot UI Loopo source
               </a>{" "}
-              with Geist, themed tokens and Ingot Icons. Adapted controls add
-              admissions data or behavior. Composed examples combine these
-              controls.
+              with Geist, shared colors and Ingot Icons. Schools of interest
+              combines the Loopo search field with an adapted{" "}
+              <a
+                href="https://ingotui.com/components/spendix-queue-list-3632222"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Spendix queue list
+              </a>{" "}
+              from Ingot UI.
             </p>
             <p className="hint">
               Loopo includes hover, press, menu, switch, tab and dialog

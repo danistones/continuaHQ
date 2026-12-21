@@ -44,6 +44,35 @@
   background: var(--fu-page);
   -webkit-font-smoothing: antialiased;
 }
+/* Shared Axon tokens for student access, onboarding and profile. */
+.access-frame,
+.access-form,
+.student-setup,
+.school-picker,
+.school-options,
+body:has(.student-setup) .modal {
+  --fu-ink: #15171c;
+  --fu-body: #384152;
+  --fu-muted: #596578;
+  --fu-faint: #687588;
+  --fu-line: #e1e6ed;
+  --fu-line-strong: #8695a7;
+  --fu-hover: #edf6ff;
+  --fu-sunken: #f9fbfe;
+  --fu-accent: #1477cb;
+  --fu-accent-text: #0765b9;
+  --fu-accent-soft: #e9f5ff;
+  --fu-primary-grad: linear-gradient(180deg, #4eb0ff, #1377ce 12%, #0966bd 90%);
+  --fu-shadow-button:
+    inset 0 0 0 1px #0059b64d, inset 0 2px 1px #ffffff40, 0 2px 3px #143c6021,
+    0 5px 10px -4px #0564b933;
+  --fu-accent-grad: var(--fu-primary-grad);
+  --fu-selected: var(--fu-accent-soft);
+  --fu-tint-1: #cfe9ff;
+  --fu-radius-md: 10px;
+  --fu-radius-xl: 20px;
+  color: var(--fu-ink);
+}
 body {
   margin: 0;
   line-height: 1.5;
@@ -59,7 +88,7 @@ button:disabled,
 }
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid #554bdf;
+  outline: 2px solid var(--fu-accent);
   outline-offset: 3px;
 }
 button svg,
@@ -217,7 +246,7 @@ aside {
 .eyebrow {
   font-size: 0.75rem;
   letter-spacing: 0.075em;
-  color: #707b90;
+  color: var(--fu-muted);
   font-weight: 570;
   padding: 0 13px 8px;
   text-transform: uppercase;
@@ -801,6 +830,10 @@ footer button {
 }
 .retry svg {
   color: var(--fu-negative);
+}
+.gallery .panel a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .gallery {
   display: grid;

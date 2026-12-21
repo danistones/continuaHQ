@@ -1,0 +1,131 @@
+import { useRef, useState } from "react";
+import { Combobox } from "@base-ui/react/combobox";
+import { schools, selectedSchools, type School } from "../../convex/adnSchools";
+import { Badge, Button, Icon, SearchField, Tile } from "../ui";
+import { matchesSchool } from "./schoolSearch";
+import "./schools.css";
+
+type Props = {
+  selected: string[];
+  onChange: (ids: string[]) => void;
+};
+
+export function SchoolPicker({ selected, onChange }: Props) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const available = schools.filter((school) => !selected.includes(school.id));
+  const chosen = selectedSchools(selected);
+  return (
+    <div className="school-picker">
+      <p className="school-intro">
+        Choose from {schools.length} California schools with an ADN program. You
+        can select more than one.
+      </p>
+      <Combobox.Root<School>
+        open={open}
+        onOpenChange={setOpen}
+        items={available}
+        itemToStringLabel={(school) => school.name}
+        filter={matchesSchool}
+        openOnInputClick
+        autoHighlight
+        value={null}
+        inputValue={query}
+        onInputValueChange={(value, details) =>
+          setQuery(details.reason === "item-press" ? "" : value)
+        }
+        onValueChange={(school) => {
+          if (school && !selected.includes(school.id))
+            onChange([...selected, school.id]);
+        }}
+      >
+        <Combobox.InputGroup
+          className="school-search"
+          onKeyDown={(event) => {
+            if (event.key === "Tab") setOpen(false);
+            // An unmatched search must never advance the onboarding form.
+            if (event.target === input.current && event.key === "Enter")
+              event.preventDefault();
+          }}
+        >
+          <Combobox.Input
+            ref={input}
+            render={<SearchField shortcut="" placeholder="Search schools" />}
+            aria-label="Search schools"
+          />
+          {query && (
+            <Combobox.Clear keepMounted aria-label="Clear search">
+              <Icon name="x" size={17} />
+            </Combobox.Clear>
+          )}
+          <Combobox.Trigger aria-label="Browse schools">
+            <Icon name="chevron-down" size={20} />
+          </Combobox.Trigger>
+        </Combobox.InputGroup>
+        {/* Keep the anchored list nonmodal. The standard popup hides the form
+            from assistive technology while its buttons are still tabbable. */}
+        {open && (
+          <Combobox.Portal>
+            <Combobox.Positioner className="school-options" sideOffset={6}>
+              <div className="school-popup">
+                <Combobox.Empty className="school-empty">
+                  {!available.length
+                    ? "All schools are selected."
+                    : chosen.some((school) => matchesSchool(school, query))
+                      ? "Already on your list."
+                      : "No matching schools. Try a different name."}
+                </Combobox.Empty>
+                <Combobox.List aria-label="California ADN schools">
+                  {(school: School) => (
+                    <Combobox.Item key={school.id} value={school}>
+                      {school.name}
+                      <Icon name="plus" size={18} />
+                    </Combobox.Item>
+                  )}
+                </Combobox.List>
+              </div>
+            </Combobox.Positioner>
+          </Combobox.Portal>
+        )}
+      </Combobox.Root>
+      <div role="status" className="sr-only" aria-atomic="true">
+        {chosen.length} {chosen.length === 1 ? "school" : "schools"} selected
+      </div>
+      {chosen.length > 0 && (
+        <section className="school-selections" aria-label="Selected schools">
+          <h2>
+            Selected schools <Badge tone="accent">{chosen.length}</Badge>
+          </h2>
+          {/* Ingot UI Spendix Queue list (3632222). Keep the tile, title and
+              one action. Leave out the detail rows until we have program data. */}
+          <ul data-slot="queue-list" className="flex flex-col gap-2.5">
+            {chosen.map((school) => (
+              <li
+                key={school.id}
+                className="flex items-center gap-3 rounded-[10px] bg-fu-surface p-[15px] ring-1 ring-inset ring-fu-line"
+              >
+                <Tile icon="BuildingBankBulk" />
+                <span className="min-w-0 flex-1 text-sm font-medium leading-[18px]">
+                  {school.name}
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label={"Remove " + school.name}
+                  onClick={() => {
+                    onChange(selected.filter((id) => id !== school.id));
+                    input.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

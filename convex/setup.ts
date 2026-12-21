@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { schools } from "./adnSchools.ts";
 
 export const steps = [
   "personal",
@@ -45,15 +46,6 @@ export const blankAddress = () => ({
   state: "",
   zip: "",
 });
-// Temporary catalog IDs keep these fictional interests independent of admissions policies.
-export const schools = [
-  { id: "pacific-grove", name: "Pacific Grove College" },
-  { id: "canyon-hills", name: "Canyon Hills College" },
-  { id: "juniper-valley", name: "Juniper Valley College" },
-  { id: "bayview", name: "Bayview College" },
-  { id: "mesa-verde", name: "Mesa Verde College" },
-  { id: "redwood-coast", name: "Redwood Coast College" },
-];
 export const pathways = [
   {
     id: "adn",

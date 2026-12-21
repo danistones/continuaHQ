@@ -33,6 +33,7 @@ Keep Terminal open while testing. Stop the server with Ctrl+C. The default comma
 | [localhost:3000/sign-up](http://localhost:3000/sign-up) | New student registration |
 | [localhost:3000/student](http://localhost:3000/student) | Open saved setup or the basic profile. Signed-out visitors go to sign-in. |
 | [localhost:3000/local](http://localhost:3000/local) | Clerk and Convex hosts, record creation time and sign-out control |
+| [School picker](http://localhost:3000/#/student/gallery/schools) | Try California ADN search and selection without signing in or saving records |
 | [localhost:3000/demo](http://localhost:3000/demo) | Separate [demo and component gallery](DEMO.md) |
 
 Use `npm run local` to start a separate database on this computer. Local records stay on this computer. Use `npm run demo` to start Vite without the launcher. All demo uploads, role changes and admissions decisions are simulations. Use fictional data throughout.

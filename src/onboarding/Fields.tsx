@@ -5,7 +5,6 @@ import {
   cleanText,
   displayPhone,
   formatZip,
-  schools,
   pathways,
   type Draft,
 } from "../../convex/setup";
@@ -150,36 +149,33 @@ export function Personal({
           checked={data.contactConsent}
           onCheckedChange={(contactConsent) => change({ contactConsent })}
         />
-        <small>
-          {editing
-            ? "You can withdraw permission by unchecking this box and saving your changes."
-            : "You can save a draft now. Check this box to continue."}
-        </small>
+        {editing && (
+          <small>
+            You can withdraw permission by unchecking this box and saving your
+            changes.
+          </small>
+        )}
       </div>
     </>
   );
 }
 
-export function Interests({
-  kind,
+export function Pathways({
   data,
   change,
 }: {
-  kind: "schools" | "pathways";
   data: Draft;
   change: (update: Partial<Draft>) => void;
 }) {
-  const list = kind === "schools" ? schools : pathways;
-  const selected = data[kind];
+  const selected = data.pathways;
   return (
     <>
       <p className="setup-hint">
-        {kind === "schools"
-          ? "Choose any schools you’re considering. These sample schools are for testing only."
-          : "Select one or both pathways. You can match them to individual schools later."}
+        Select one or both pathways. You can match them to individual schools
+        later.
       </p>
-      <div className={kind === "schools" ? "setup-pair" : "setup-list"}>
-        {list.map((item) => {
+      <div className="setup-list">
+        {pathways.map((item) => {
           const checked = selected.includes(item.id);
           return (
             <button
@@ -189,26 +185,16 @@ export function Interests({
               aria-pressed={checked}
               onClick={() =>
                 change({
-                  [kind]: checked
+                  pathways: checked
                     ? selected.filter((id) => id !== item.id)
                     : [...selected, item.id],
                 })
               }
             >
-              <Tile
-                icon={
-                  kind === "schools"
-                    ? "BuildingBankBulk"
-                    : item.id === "adn"
-                      ? "BookBulk"
-                      : "Stack2"
-                }
-              />
+              <Tile icon={item.id === "adn" ? "BookBulk" : "Stack2"} />
               <span className="grow">
                 <strong>{item.name}</strong>
-                {"description" in item && (
-                  <small>{String(item.description)}</small>
-                )}
+                <small>{item.description}</small>
               </span>
               <span className="setup-check">
                 {checked && <Icon name="check" size={15} />}

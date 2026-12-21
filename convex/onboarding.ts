@@ -1,3 +1,4 @@
+import { currentSchoolIds } from "./adnSchools.ts";
 import { recordProgress } from "./emailQueue.ts";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
@@ -56,7 +57,7 @@ export const get = query({
         contactConsent: s.contactConsent,
         mailing: s.mailing ?? blankAddress(),
         physical: s.physical ?? null,
-        schools: s.schools ?? [],
+        schools: currentSchoolIds(s.schools ?? []),
         pathways: s.pathways ?? [],
       },
       documents: [

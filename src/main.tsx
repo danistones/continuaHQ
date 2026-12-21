@@ -438,7 +438,7 @@ function Workspace({ route }: { route: string }) {
             {page === "guide" ? (
               <Guide reset={() => setReset(true)} />
             ) : page === "gallery" ? (
-              <Gallery access={id === "access"} />
+              <Gallery key={id} section={id} />
             ) : role === "student" ? (
               <Student page={page} />
             ) : role === "school" ? (
