@@ -59,7 +59,7 @@ This section applies to older databases that still have version 1 data. Never de
 
 Student access uses custom Clerk email and verification forms with Axon blue styling and shared Ingot controls. The synthetic gallery has separate sign-in, sign-up and code states. See [interface decisions and acceptance checks](interface.md) for the interactive preview and the controls selected for each student step.
 
-The updated landing page is live. Review the three revised [student emails](student-email.md) in development. The first two are one-time account messages. Only the reminder requires contact permission. Get approval for the revised sequence before sending a new inbox test. Keep production delivery off until the sending domain, replies, timing and production assets are verified.
+The updated landing page is live. The three [student emails](student-email.md) have been reviewed. The first two are one-time account messages. Only the reminder requires contact permission. Use verified addresses for delivery. The sender is outbound only until a monitored inbox is configured.
 
 Next refine the personal information step, including contact permission, name spelling, phone formatting and address units. Continue with school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep testing on localhost before each release.
 

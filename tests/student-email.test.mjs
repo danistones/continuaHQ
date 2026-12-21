@@ -316,7 +316,7 @@ test("private smoke test sends only the three fixed samples to the configured ac
   assert.notEqual(m.sent[0].key, m.sent[1].key);
   for (const { body } of m.sent) {
     assert.deepEqual(body.to, [previewEnv.STUDENT_EMAIL_TEST_TO]);
-    assert.equal(body.from, "Continua <onboarding@resend.dev>");
+    assert.equal(body.from, "Continua <onboarding@mail.continua.sh>");
     assert.match(body.subject, /^\[TEST\] /);
     assert.match(body.html, /href="http:\/\/localhost:3000\/student"/);
     assert.doesNotMatch(

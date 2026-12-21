@@ -56,7 +56,7 @@ export const testSequence = internalAction({
         .replace("https://continua.sh/email/continua.png", "cid:continua-mark")
         .replace("https://continua.sh/email/campus.jpg", "cid:continua-campus");
       const body = {
-        from: "Continua <onboarding@resend.dev>",
+        from: "Continua <onboarding@mail.continua.sh>",
         to: [to],
         subject: "[TEST] " + message.subject,
         html,
@@ -83,7 +83,7 @@ export const testSequence = internalAction({
           headers: {
             Authorization: "Bearer " + key,
             "Content-Type": "application/json",
-            "Idempotency-Key": "continua-development/" + sendRun + "/" + kind,
+            "Idempotency-Key": "continua-verified-samples/" + sendRun + "/" + kind,
           },
           body: JSON.stringify(body),
         });
