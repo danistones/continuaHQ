@@ -1,3 +1,4 @@
+import { BrandMark } from "./BrandMark";
 import { authOrigin, liveStudent, localStudent } from "./authTarget";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -61,7 +62,7 @@ function DemoButton({ compact = false }: { compact?: boolean }) {
 function Brand() {
   return (
     <a className="mk-brand" href="#top" aria-label="Continua home">
-      <img src="/access-mark.svg" alt="" width={36} height={36} />
+      <BrandMark size={36} />
       Continua
     </a>
   );

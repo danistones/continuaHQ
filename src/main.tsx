@@ -1,3 +1,4 @@
+import { BrandMark } from "./BrandMark";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
@@ -304,7 +305,7 @@ function Workspace({ route }: { route: string }) {
         setDrawer(false);
       }}
     >
-      <img src="/mark.svg" alt="" />
+      <BrandMark size={35} violet />
       Continua
     </button>
   );

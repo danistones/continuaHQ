@@ -1,3 +1,4 @@
+import { BrandMark } from "../BrandMark";
 import { useEffect, useRef, useState } from "react";
 import { useClerk } from "@clerk/react";
 import { useMutation, useQuery } from "convex/react";
@@ -551,7 +552,7 @@ function Header({
   return (
     <header className="setup-header">
       <div className="flex items-center gap-2 font-semibold text-xl tracking-tight text-fu-accent-text">
-        <img src="/mark.svg" width="26" height="26" alt="" />
+        <BrandMark size={26} violet />
         Continua
       </div>
       <div className="setup-session">

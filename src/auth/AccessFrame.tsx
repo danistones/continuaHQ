@@ -1,3 +1,4 @@
+import { BrandMark } from "../BrandMark";
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon, IconButton } from "../ui";
 import type { Intent } from "./emailCode";
@@ -48,7 +49,7 @@ export function AccessFrame({
       </div>
       <div className="access-stack">
         <a className="access-brand" href="/" aria-label="Continua home">
-          <img src="/access-mark.svg" width="38" height="38" alt="" />
+          <BrandMark size={38} />
           Continua
         </a>
         {children}

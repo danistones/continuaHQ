@@ -1,3 +1,4 @@
+import { BrandMark } from "./BrandMark";
 import {
   Component,
   useSyncExternalStore,
@@ -405,7 +406,7 @@ function Pages() {
         href="/"
         className="flex items-center gap-2 text-xl font-semibold tracking-tight"
       >
-        <img src="/mark.svg" width="29" height="29" alt="" />
+        <BrandMark size={29} violet />
         Continua
       </a>
       <div className="auth-slot">{content}</div>

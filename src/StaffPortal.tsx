@@ -1,3 +1,4 @@
+import { BrandMark } from "./BrandMark";
 import { useState } from "react";
 import { useClerk } from "@clerk/react";
 import type { FunctionReturnType } from "convex/server";
@@ -28,7 +29,7 @@ export function StaffPortal({ workspaces }: { workspaces: Workspace[] }) {
     <main className="student-setup" aria-label="Staff">
       <header className="setup-header">
         <div className="flex items-center gap-2 text-xl tracking-tight font-semibold">
-          <img width="28" height="28" alt="" src="/access-mark.svg" />
+          <BrandMark size={28} />
           Continua <Badge tone="accent">Staff</Badge>
         </div>
         <Button
