@@ -16,7 +16,7 @@ The [Axon sign-in](https://ingotui.com/components/axon-sign-in-page-80954819) an
 
 Limit background motion to the waves in the bay on sign-in and the steam rising from the coffee on sign-up. Keep the cup, the surroundings and the forms stationary. Align each detail with the painting’s crop at each breakpoint. Respect Reduce Motion on first load and when the system setting changes. Check that the pause button works from the keyboard and that switching between forms preserves the motion setting and the typed email.
 
-Use [BrandMark](../src/BrandMark.tsx) beside the Continua wordmark. Only the dot moves. It springs into the gap beside the C, jumps and settles back once. Keep the curves and wordmark still, leave the gap clear at mobile sizes and skip the animation when reduced motion is enabled. Use the static assets for favicons, small message icons and email.
+Use [BrandMark](../src/BrandMark.tsx) beside the Continua wordmark. Only the dot moves. It hops into the gap beside the C, follows the upper curve, retraces the arc and settles back once. Keep the curves and wordmark still, leave the gap clear at mobile sizes and skip the animation when reduced motion is enabled. Use the static assets for favicons, small message icons and email.
 
 Use [Clerk's custom email code flow](https://clerk.com/docs/guides/development/custom-flows/authentication/email-sms-otp) for both pages. Render the sign-up challenge container before creating a registration attempt. Keep codes in memory, verify through Clerk, finalize the session and hand off to `/student` for Convex to resolve the saved route. Omit template passwords, social providers, SSO and unrelated dashboard content.
 
