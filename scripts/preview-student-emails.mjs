@@ -17,7 +17,7 @@ const example = (source) =>
     .replace(/{{#if requested_(at|from)}}|{{\/if}}/g, "")
     .replace("{{requested_at}}", "December 20, 2026 at 10:00 AM PST")
     .replace("{{requested_from}}", "192.0.2.8, Los Angeles, United States")
-    .replace("{{> copyright}}", "Copyright © 2026 ContinuaHQ – All rights reserved");
+    .replace("{{> copyright}}", "Copyright © 2026 Continua – All rights reserved");
 const emails = Object.fromEntries(
   ["welcome", "checklist", ...steps].map((id) => [
     id,
