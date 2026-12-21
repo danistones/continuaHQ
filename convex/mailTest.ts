@@ -55,10 +55,11 @@ export const testSequence = internalAction({
       const html = local(message.html)
         .replace("https://continua.sh/email/continua.png", "cid:continua-mark")
         .replace("https://continua.sh/email/campus.jpg", "cid:continua-campus");
+      // Keep previews distinct even in clients that ignore bracketed prefixes.
       const body = {
-        from: "Continua <onboarding@mail.continua.sh>",
+        from: "Continua Preview <preview@mail.continua.sh>",
         to: [to],
-        subject: "[TEST] " + message.subject,
+        subject: "Preview only — " + message.subject,
         html,
         text: local(message.text),
         attachments: [

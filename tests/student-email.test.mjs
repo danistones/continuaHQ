@@ -340,8 +340,8 @@ test("private smoke test sends only the three fixed samples to the configured ac
   assert.notEqual(m.sent[0].key, m.sent[1].key);
   for (const { body } of m.sent) {
     assert.deepEqual(body.to, [previewEnv.STUDENT_EMAIL_TEST_TO]);
-    assert.equal(body.from, "Continua <onboarding@mail.continua.sh>");
-    assert.match(body.subject, /^\[TEST\] /);
+    assert.equal(body.from, "Continua Preview <preview@mail.continua.sh>");
+    assert.match(body.subject, /^Preview only — /);
     assert.match(body.html, /href="http:\/\/localhost:3000\/student"/);
     assert.doesNotMatch(
       body.html + body.text,
@@ -441,6 +441,29 @@ test("completed setup cancels both pending follow-ups even before minute five", 
   await m.advance(100);
   assert.equal(m.sent.length, 1);
 });
+test("live messages keep production branding and separate subjects from earlier inbox tests", async (t) => {
+  const m = setup(t, "live", {
+    STUDENT_EMAIL_FROM: "onboarding@mail.continua.sh",
+  });
+  const id = await m.create();
+  await m.db.run((ctx) => ctx.db.patch(id, { contactConsent: true }));
+  for (const delay of [10, 5 * minute, 48 * hour]) {
+    await m.advance(delay);
+    await m.advance(10);
+  }
+  const previous = [
+    "[TEST] Welcome to Continua",
+    "[TEST] Your Continua setup checklist",
+    "[TEST] Pick up where you left off",
+  ];
+  assert.equal(m.sent.length, 3);
+  m.sent.forEach(({ body }, i) => {
+    assert.equal(body.from, "Continua <onboarding@mail.continua.sh>");
+    assert.doesNotMatch(body.subject, /test|preview|localhost/i);
+    assert.notEqual(body.subject, previous[i].replace(/^\[TEST\] /, ""));
+    assert.match(body.html, /href="https:\/\/continua.sh\/student"/);
+  });
+});
 test("a verified student receives one checklist even without reminder consent", async (t) => {
   const m = setup(t, "live", {
     STUDENT_EMAIL_FROM: "onboarding@mail.continua.sh",
@@ -455,7 +478,10 @@ test("a verified student receives one checklist even without reminder consent", 
   await m.advance(10);
   assert.deepEqual(
     m.sent.map((x) => x.body.subject),
-    ["Welcome to Continua", "Your Continua setup checklist"],
+    [
+      "Welcome to Continua — your account is ready",
+      "Your Continua profile checklist",
+    ],
   );
   assert.equal(m.sent[1].body.from, "Continua <onboarding@mail.continua.sh>");
   assert.notEqual(m.sent[0].key, m.sent[1].key);
@@ -482,7 +508,11 @@ test("the checklist waits for a retrying welcome and then sends once", async (t)
   await m.advance(10);
   await m.advance(4 * minute);
   assert.equal((await m.jobs())[1].attempts, 0);
-  assert.ok(m.sent.every((s) => s.body.subject === "Welcome to Continua"));
+  assert.ok(
+    m.sent.every(
+      (s) => s.body.subject === "Welcome to Continua — your account is ready",
+    ),
+  );
   m.response(200);
   await m.advance(minute);
   await m.advance(10);

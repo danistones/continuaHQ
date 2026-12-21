@@ -62,7 +62,7 @@ export function renderStudentEmail(
     reason,
   } = {
     welcome: {
-      subject: "Welcome to Continua",
+      subject: "Welcome to Continua — your account is ready",
       heading: "Welcome to Continua",
       preview:
         "A home for your nursing school plans, even before you’re ready to apply.",
@@ -92,7 +92,7 @@ export function renderStudentEmail(
         "You received this welcome because you created a Continua student account.",
     },
     checklist: {
-      subject: "Your Continua setup checklist",
+      subject: "Your Continua profile checklist",
       heading: "Your setup checklist",
       preview:
         "Five steps to organize your nursing school plans. You can add files later.",
@@ -111,7 +111,7 @@ export function renderStudentEmail(
         "This is the one-time setup checklist for your new Continua student account.",
     },
     reminder: {
-      subject: "Pick up where you left off",
+      subject: "Pick up where you left off in Continua",
       heading: "Pick up where you left off",
       preview: "Your profile is saved. Here’s what you can do next.",
       intro:
