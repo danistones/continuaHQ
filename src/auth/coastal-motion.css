@@ -1,109 +1,22 @@
-/* The viewBox follows the same crop as the paintings, including at phone widths. */
 .coastal-motion {
   overflow: hidden;
 }
-.coastal-motion svg {
+/* Match the painting's bottom alignment and the right-hand crop on phones. */
+.coastal-scene {
   position: absolute;
   right: 0;
   bottom: 0;
   width: 100%;
-  height: 100%;
-  max-width: none;
+  aspect-ratio: 1942 / 809;
+}
+.coastal-scene canvas {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
 }
 @media (max-width: 650px) {
-  .coastal-motion svg {
+  .coastal-scene {
     width: auto;
-    aspect-ratio: 1942 / 809;
-  }
-}
-.bay-light {
-  animation: bay-glint ease-in-out infinite;
-}
-@keyframes bay-glint {
-  0%,
-  61%,
-  100% {
-    opacity: 0;
-    transform: translate(-5px, -1px) scaleX(0.4);
-  }
-  16% {
-    opacity: 0.86;
-    transform: translate(-2px, 0) scaleX(0.98);
-  }
-  28% {
-    opacity: 0.32;
-    transform: translate(1px, 1px) scaleX(0.8);
-  }
-  38% {
-    opacity: 0.68;
-    transform: translate(2px, 2px) scaleX(1.12);
-  }
-  57% {
-    opacity: 0;
-    transform: translate(6px, 3px) scaleX(0.45);
-  }
-}
-.coffee-steam {
-  stroke: #819cc0;
-  stroke-width: 8px;
-  filter: blur(3px);
-}
-.coffee-steam path {
-  stroke-dasharray: 55 210;
-  animation: coffee-curl 5.8s linear -1.7s infinite;
-}
-.coffee-steam path + path {
-  stroke: #96aed0;
-  stroke-width: 10px;
-  animation-delay: -4.6s;
-  animation-duration: 6.5s;
-}
-@keyframes coffee-curl {
-  0% {
-    stroke-dashoffset: 55;
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.26;
-  }
-  47% {
-    opacity: 0.17;
-  }
-  88%,
-  100% {
-    stroke-dashoffset: -148;
-    opacity: 0;
-  }
-}
-.jacaranda-petal {
-  animation: jacaranda-drift 14s linear -3.3s infinite;
-}
-@keyframes jacaranda-drift {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0) rotate(0deg);
-  }
-  9% {
-    opacity: 0.66;
-    transform: translate(24px, 29px) rotate(75deg);
-  }
-  18% {
-    transform: translate(48px, 64px) rotate(155deg) scaleY(0.65);
-  }
-  27% {
-    opacity: 0.58;
-    transform: translate(36px, 113px) rotate(235deg);
-  }
-  37% {
-    transform: translate(53px, 145px) rotate(310deg) scaleY(0.55);
-  }
-  48% {
-    opacity: 0.42;
-    transform: translate(90px, 186px) rotate(425deg);
-  }
-  61%,
-  100% {
-    opacity: 0;
-    transform: translate(105px, 265px) rotate(550deg);
+    height: 100%;
   }
 }
