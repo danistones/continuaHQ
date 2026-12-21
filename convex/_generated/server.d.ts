@@ -32,6 +32,9 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly CLERK_JWT_ISSUER_DOMAIN: string;
   readonly CLERK_SECRET_KEY: string | undefined;
+  readonly RESEND_API_KEY: string | undefined;
+  readonly STUDENT_EMAIL_FROM: string | undefined;
+  readonly STUDENT_EMAIL_MODE: string | undefined;
 };
 
 /**

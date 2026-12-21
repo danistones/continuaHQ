@@ -1,0 +1,257 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { convexTest } from "convex-test";
+import schema from "../convex/schema.ts";
+import { api, internal } from "../convex/_generated/api.js";
+import { renderStudentEmail } from "../convex/emailTemplates.ts";
+import { steps } from "../convex/setup.ts";
+import { recordProgress } from "../convex/emailQueue.ts";
+const hour = 3600000;
+const issuer = "https://clerk.continua.sh";
+const student = {
+  email: "student@example.test",
+  emailVerified: true,
+  subject: "user_Synthetic",
+  issuer,
+};
+const config = {
+  STUDENT_EMAIL_MODE: "preview",
+  CLERK_JWT_ISSUER_DOMAIN: issuer,
+  CONVEX_CLOUD_URL: "https://kindred-shark-107.convex.cloud",
+  RESEND_API_KEY: "stub",
+  STUDENT_EMAIL_FROM: "hello@continua.sh",
+  CLERK_SECRET_KEY: "sk_live_" + "stub",
+};
+function setup(t, mode = "preview", override = {}) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1800000000000 });
+  const vars = { ...config, STUDENT_EMAIL_MODE: mode, ...override };
+  const old = { ...process.env };
+  Object.assign(process.env, vars);
+  t.after(() => {
+    for (const k of Object.keys(vars)) {
+      if (old[k] === undefined) delete process.env[k];
+      else process.env[k] = old[k];
+    }
+  });
+  const db = convexTest(
+    schema,
+    Object.fromEntries(
+      [
+        "users",
+        "students",
+        "clerkSync",
+        "onboarding",
+        "transcripts",
+        "mail",
+        "_generated/server.js",
+      ]
+        .map((n) => (n.endsWith("js") ? n : n + ".ts"))
+        .map((n) => ["../convex/" + n, () => import("../convex/" + n)]),
+    ),
+  );
+  const sent = [];
+  let primary = student.email;
+  let status = 200;
+  const previousFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = previousFetch;
+  });
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith("https://api.clerk.com/"))
+      return Response.json([
+        {
+          id: student.subject,
+          primary_email_address_id: "one",
+          email_addresses: [
+            {
+              id: "one",
+              verification: { status: "verified" },
+              email_address: primary,
+            },
+          ],
+        },
+      ]);
+    assert.equal(url, "https://api.resend.com/emails");
+    sent.push({
+      body: JSON.parse(opts.body),
+      key: opts.headers["Idempotency-Key"],
+    });
+    return new Response("{}", { status });
+  };
+  const auth = db.withIdentity(student);
+  const jobs = () => db.run((ctx) => ctx.db.query("studentEmails").collect());
+  const advance = async (ms) => {
+    t.mock.timers.tick(ms);
+    await db.finishInProgressScheduledFunctions();
+  };
+  return {
+    db,
+    auth,
+    jobs,
+    sent,
+    advance,
+    create: () => auth.mutation(api.students.ensure, {}),
+    changeEmail: (v) => (primary = v),
+    response: (v) => (status = v),
+  };
+}
+test("welcome and reminder render accessible HTML and text with a single account link", () => {
+  const first = renderStudentEmail("welcome");
+  for (const term of [
+    "addresses",
+    "schools",
+    "Generic ADN",
+    "LVN to RN",
+    "TEAS",
+    "later",
+    "doesn’t submit",
+  ])
+    assert.ok(first.text.includes(term));
+  const versions = new Set();
+  for (const step of steps) {
+    const mail = renderStudentEmail("reminder", step);
+    versions.add(mail.text);
+    assert.match(mail.text, /https:\/\/continua.sh\/student/);
+    assert.equal((mail.html.match(/<a href=/g) || []).length, 1);
+    assert.ok(!mail.text.includes("undefined"));
+  }
+  assert.equal(versions.size, steps.length);
+});
+test("no jobs by default, even when a key exists", async (t) => {
+  const m = setup(t, "");
+  await m.create();
+  assert.deepEqual(await m.jobs(), []);
+});
+test("a live flag on development cannot enable delivery", async (t) => {
+  const m = setup(t, "live", {
+    CONVEX_CLOUD_URL: "https://example.convex.cloud",
+  });
+  await m.create();
+  assert.deepEqual(await m.jobs(), []);
+});
+test("verified profile and signup recovery converge on one preview, no outbound email", async (t) => {
+  const m = setup(t);
+  const record = {
+    clerkUserId: student.subject,
+    email: student.email,
+    created: Date.now() - 400,
+    updated: Date.now(),
+    signedIn: Date.now(),
+  };
+  await m.db.mutation(internal.clerkSync.provisionMissing, {
+    records: [record, record],
+  });
+  await m.create();
+  await m.create();
+  await m.advance(20);
+  const jobs = await m.jobs();
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[0].status, "previewed");
+  assert.ok(!JSON.stringify(jobs).includes(student.email));
+  await m.advance(48 * hour);
+  assert.equal((await m.jobs())[1].status, "skipped");
+  assert.equal(m.sent.length, 0);
+});
+test("staff and unverified users cannot queue student emails", async (t) => {
+  const m = setup(t);
+  await assert.rejects(
+    m.db
+      .withIdentity({ ...student, emailVerified: false })
+      .mutation(api.students.ensure, {}),
+  );
+  await m.db.mutation(internal.users.assignStaff, {
+    clerkUserId: student.subject,
+    role: "counselor",
+    programId: "test",
+  });
+  await assert.rejects(m.create());
+  assert.equal((await m.jobs()).length, 0);
+});
+test("one reminder follows the latest saved step and waits for 48 hours without changes", async (t) => {
+  const m = setup(t);
+  const id = await m.create();
+  await m.advance(20 * hour);
+  await m.db.run(async (ctx) => {
+    await ctx.db.patch(id, { currentStep: "documents", contactConsent: true });
+    await recordProgress(ctx, id);
+  });
+  await m.advance(9 * hour);
+  await m.auth.mutation(api.transcripts.addSchool, {
+    school: "Example College",
+  });
+  await m.advance(40 * hour);
+  assert.equal((await m.jobs())[1].status, "pending");
+  await m.advance(9 * hour);
+  const reminder = (await m.jobs())[1];
+  assert.equal(reminder.status, "previewed");
+  assert.equal(reminder.step, "documents");
+  assert.equal(m.sent.length, 0);
+});
+for (const [label, stage] of [
+  ["finished", { completedAt: 1, contactConsent: true }],
+  ["permission withdrawn", { contactConsent: false }],
+  ["suspended", {}],
+]) {
+  test("reminder suppressed when " + label, async (t) => {
+    const m = setup(t);
+    const id = await m.create();
+    await m.advance(1000);
+    await m.db.run(async (ctx) => {
+      await ctx.db.patch(id, { contactConsent: true, ...stage });
+      if (label === "suspended")
+        await ctx.db.patch((await ctx.db.get(id)).userId, {
+          status: "suspended",
+        });
+    });
+    await m.advance(49 * hour);
+    assert.equal((await m.jobs())[1].status, "skipped");
+    assert.equal(m.sent.length, 0);
+  });
+}
+test("a changed Clerk address blocks the provider call", async (t) => {
+  const m = setup(t, "live");
+  m.changeEmail("changed@example.test");
+  await m.create();
+  await m.advance(20);
+  await m.advance(20);
+  assert.equal(m.sent.length, 0);
+  assert.equal((await m.jobs())[0].status, "skipped");
+});
+test("provider retries reuse a single key, acceptance ends retries", async (t) => {
+  const m = setup(t, "live");
+  m.response(429);
+  await m.create();
+  await m.advance(10);
+  await m.advance(10);
+  assert.equal(m.sent.length, 1);
+  m.response(200);
+  await m.advance(61000);
+  await m.advance(10);
+  assert.equal(m.sent.length, 2);
+  assert.equal(m.sent[0].key, m.sent[1].key);
+  assert.deepEqual(m.sent[0].body, m.sent[1].body);
+  assert.deepEqual(m.sent[0].body.to, [student.email]);
+  assert.equal((await m.jobs())[0].status, "accepted");
+  await m.advance(30 * 60000);
+  assert.equal(m.sent.length, 2);
+});
+test("preview jobs cannot become real deliveries when the mode changes", async (t) => {
+  const m = setup(t);
+  await m.create();
+  process.env.STUDENT_EMAIL_MODE = "live";
+  await m.advance(100);
+  await m.advance(100);
+  assert.equal((await m.jobs())[0].status, "skipped");
+  assert.equal(m.sent.length, 0);
+});
+test("a permanent provider error does not trigger retries", async (t) => {
+  const m = setup(t, "live");
+  m.response(403);
+  await m.create();
+  await m.advance(10);
+  await m.advance(10);
+  await m.advance(61000);
+  await m.advance(10);
+  assert.equal(m.sent.length, 1);
+  assert.equal((await m.jobs())[0].status, "failed");
+});

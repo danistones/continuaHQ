@@ -1,3 +1,4 @@
+import { recordProgress } from "./emailQueue.ts";
 import { ConvexError, v, type Infer } from "convex/values";
 import {
   action,
@@ -71,6 +72,7 @@ export const addSchool = mutation({
     if (rows.length >= 40)
       throw new ConvexError("Your list already has 40 schools.");
     await ctx.db.insert("transcripts", { school, studentId });
+    await recordProgress(ctx, studentId);
   },
 });
 
@@ -122,6 +124,7 @@ export const attach = internalMutation({
         );
       await ctx.db.insert("supplementalDocuments", { studentId, label, file });
     } else throw new ConvexError("Add a school first.");
+    await recordProgress(ctx, studentId);
   },
 });
 export const upload = action({
@@ -163,11 +166,12 @@ export const upload = action({
 export const remove = mutation({
   args: slot,
   handler: async (ctx, { target, uploadedAt }) => {
-    const { row } = await find(ctx, target, uploadedAt);
+    const { studentId, row } = await find(ctx, target, uploadedAt);
     if (!row) throw new ConvexError("Document not found.");
     if (row.file) await ctx.storage.delete(row.file.storageId);
     if (row.file && "school" in row)
       await ctx.db.patch(row._id, { file: undefined });
     else await ctx.db.delete(row._id);
+    await recordProgress(ctx, studentId);
   },
 });

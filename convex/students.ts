@@ -1,3 +1,4 @@
+import { enroll } from "./emailQueue.ts";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import {
@@ -24,13 +25,15 @@ export async function ownStudent(ctx: QueryCtx) {
 export async function ensureProfile(ctx: MutationCtx, userId: Id<"users">) {
   const student = await byUser(ctx, userId);
   if (student) return student._id;
-  return ctx.db.insert("students", {
+  const id = await ctx.db.insert("students", {
     userId,
     schemaVersion: 3,
     contactConsent: false,
     currentStep: "personal",
     revision: 0,
   });
+  await enroll(ctx, id, userId);
+  return id;
 }
 export const ensure = mutation({
   args: {},
