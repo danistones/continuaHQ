@@ -2,12 +2,12 @@
 // student records, and cannot make a real signup send an email.
 import { v } from "convex/values";
 import { env, internalAction } from "./_generated/server.js";
-import { renderStudentEmail } from "./emailTemplates.ts";
+import { messageKinds, renderStudentEmail } from "./emailTemplates.ts";
 
 const development = "https://abundant-crocodile-963.convex.cloud";
 const devIssuer = "https://known-platypus-9562.clerk.accounts.dev";
 
-export const testPair = internalAction({
+export const testSequence = internalAction({
   args: {
     logo: v.string(),
     campus: v.string(),
@@ -45,7 +45,7 @@ export const testPair = internalAction({
         "Set RESEND_API_KEY and STUDENT_EMAIL_TEST_TO on Convex development.",
       );
     const accepted: string[] = [];
-    for (const kind of ["welcome", "reminder"] as const) {
+    for (const kind of messageKinds) {
       const message = renderStudentEmail(kind, "documents");
       const local = (s: string) =>
         s.replaceAll(

@@ -43,7 +43,11 @@ export const studentFields = {
 export default defineSchema({
   studentEmails: defineTable({
     studentId: v.id("students"),
-    kind: v.union(v.literal("welcome"), v.literal("reminder")),
+    kind: v.union(
+      v.literal("welcome"),
+      v.literal("checklist"),
+      v.literal("reminder"),
+    ),
     channel: v.union(v.literal("preview"), v.literal("live")),
     status: v.union(
       v.literal("pending"),

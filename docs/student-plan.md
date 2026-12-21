@@ -19,7 +19,7 @@ Both databases use [schema version 3](../convex/schema.ts). Production remains s
 | `transcripts` | `studentId`, `school`, optional `file`. Each attended school can be saved before the PDF arrives. |
 | `teasTranscripts` | `studentId`, `file`. One current exam PDF per student. |
 | `supplementalDocuments` | `studentId`, `label`, `file`. Multiple PDFs with distinct titles. |
-| `studentEmails` (development only) | One internal welcome job and one conditional reminder per new student in preview mode. See [student email](student-email.md). |
+| `studentEmails` (development only) | One welcome, a five-minute checklist and one consent-based reminder after 48 hours of inactivity. Finishing setup cancels pending follow-ups. See [student email](student-email.md). |
 
 Convex supplies each row's ID and creation time. Each file stores `storageId`, `name`, `size` and `uploadedAt`. The server derives ownership from the authenticated session. School interests and attendance are independent.
 
@@ -59,7 +59,7 @@ This section applies to older databases that still have version 1 data. Never de
 
 Student access uses custom Clerk email and verification forms with Axon blue styling and shared Ingot controls. The synthetic gallery has separate sign-in, sign-up and code states. See [interface decisions and acceptance checks](interface.md) for the interactive preview and the controls selected for each student step.
 
-The updated landing page is live. Both [student emails](student-email.md) are approved for development testing. Check the two samples in an inbox. Keep production delivery off until the sending domain, replies, timing and production assets are verified.
+The updated landing page is live. Review the three revised [student emails](student-email.md) in development. The first two are one-time account messages. Only the reminder requires contact permission. Get approval for the revised sequence before sending a new inbox test. Keep production delivery off until the sending domain, replies, timing and production assets are verified.
 
 Next refine the personal information step, including contact permission, name spelling, phone formatting and address units. Continue with school interests, pathways, document management and the student profile in order. For each step, check partial saves, resume, validation, editing after completion, and isolation between students. Keep testing on localhost before each release.
 

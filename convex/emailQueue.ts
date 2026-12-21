@@ -1,9 +1,11 @@
 import { internal } from "./_generated/api.js";
 import type { Id } from "./_generated/dataModel";
 import { env, type MutationCtx } from "./_generated/server.js";
+import { messageKinds } from "./emailTemplates.ts";
 
 const hour = 3600000;
 const delay = 48 * hour;
+const offsets = { welcome: 0, checklist: 5 * 60000, reminder: delay };
 const production = "https://kindred-shark-107.convex.cloud";
 export function mailMode() {
   if (env.STUDENT_EMAIL_MODE === "preview") return "preview";
@@ -37,8 +39,11 @@ export async function enroll(
     Date.now() - user.createdAt > 24 * hour
   )
     return;
-  for (const kind of ["welcome", "reminder"] as const) {
-    const dueAt = Date.now() + (kind === "welcome" ? 0 : delay);
+  // Space recovered signups from the first welcome, too. An older Clerk
+  // creation timestamp would otherwise release both messages at once.
+  const enrolledAt = Date.now();
+  for (const kind of messageKinds) {
+    const dueAt = enrolledAt + offsets[kind];
     const id = await ctx.db.insert("studentEmails", {
       studentId,
       kind,
@@ -58,6 +63,17 @@ export async function recordProgress(
   studentId: Id<"students">,
   finished = false,
 ) {
+  // Ordinary changes leave the five-minute checklist on its original clock.
+  if (finished) {
+    const checklist = await ctx.db
+      .query("studentEmails")
+      .withIndex("by_student_kind", (q) =>
+        q.eq("studentId", studentId).eq("kind", "checklist"),
+      )
+      .unique();
+    if (checklist?.status === "pending")
+      await ctx.db.patch(checklist._id, { status: "skipped" });
+  }
   const job = await ctx.db
     .query("studentEmails")
     .withIndex("by_student_kind", (q) =>

@@ -97,8 +97,16 @@ function setup(t, mode = "preview", override = {}) {
     response: (v) => (status = v),
   };
 }
-test("welcome and reminder render accessible HTML and text with a single account link", () => {
-  const first = renderStudentEmail("welcome");
+test("all three messages render accessible HTML and text with a single account link", () => {
+  const welcome = renderStudentEmail("welcome");
+  assert.match(welcome.text, /Before you apply/);
+  assert.match(welcome.text, /nursing school/);
+  assert.doesNotMatch(welcome.text, /checklist|1\./i);
+  const first = renderStudentEmail("checklist");
+  for (const email of [welcome, first]) {
+    assert.equal((email.html.match(/<a href=/g) || []).length, 1);
+    assert.ok(email.text.includes("https://continua.sh/student"));
+  }
   for (const term of [
     "addresses",
     "schools",
@@ -113,6 +121,9 @@ test("welcome and reminder render accessible HTML and text with a single account
   for (const step of steps) {
     const mail = renderStudentEmail("reminder", step);
     versions.add(mail.text);
+    const reward = mail.text.split("What you’ll get\n")[1].split("\n")[0];
+    assert.ok(first.text.includes(reward));
+    assert.ok(mail.html.includes(reward));
     assert.match(mail.text, /https:\/\/continua.sh\/student/);
     assert.equal((mail.html.match(/<a href=/g) || []).length, 1);
     assert.ok(!mail.text.includes("undefined"));
@@ -131,7 +142,7 @@ test("a live flag on development cannot enable delivery", async (t) => {
   await m.create();
   assert.deepEqual(await m.jobs(), []);
 });
-test("verified profile and signup recovery converge on one preview, no outbound email", async (t) => {
+test("verified profile and signup recovery converge on one sequence, no outbound email", async (t) => {
   const m = setup(t);
   const record = {
     clerkUserId: student.subject,
@@ -147,11 +158,14 @@ test("verified profile and signup recovery converge on one preview, no outbound 
   await m.create();
   await m.advance(20);
   const jobs = await m.jobs();
-  assert.equal(jobs.length, 2);
+  assert.deepEqual(
+    jobs.map((j) => j.kind),
+    ["welcome", "checklist", "reminder"],
+  );
   assert.equal(jobs[0].status, "previewed");
   assert.ok(!JSON.stringify(jobs).includes(student.email));
   await m.advance(48 * hour);
-  assert.equal((await m.jobs())[1].status, "skipped");
+  assert.equal((await m.jobs())[2].status, "skipped");
   assert.equal(m.sent.length, 0);
 });
 test("staff and unverified users cannot queue student emails", async (t) => {
@@ -182,9 +196,9 @@ test("one reminder follows the latest saved step and waits for 48 hours without 
     school: "Example College",
   });
   await m.advance(40 * hour);
-  assert.equal((await m.jobs())[1].status, "pending");
+  assert.equal((await m.jobs())[2].status, "pending");
   await m.advance(9 * hour);
-  const reminder = (await m.jobs())[1];
+  const reminder = (await m.jobs())[2];
   assert.equal(reminder.status, "previewed");
   assert.equal(reminder.step, "documents");
   assert.equal(m.sent.length, 0);
@@ -206,7 +220,7 @@ for (const [label, stage] of [
         });
     });
     await m.advance(49 * hour);
-    assert.equal((await m.jobs())[1].status, "skipped");
+    assert.equal((await m.jobs())[2].status, "skipped");
     assert.equal(m.sent.length, 0);
   });
 }
@@ -277,7 +291,7 @@ const assets = {
 const testRun = { ...assets, sendRun: "local-qa" };
 test("test email readiness and signups make no network calls when the dev key is set", async (t) => {
   const m = setup(t, "preview", previewEnv);
-  const status = await m.db.action(internal.mailTest.testPair, assets);
+  const status = await m.db.action(internal.mailTest.testSequence, assets);
   assert.deepEqual(status, {
     mode: "preview",
     hasKey: true,
@@ -291,12 +305,13 @@ test("test email readiness and signups make no network calls when the dev key is
   assert.equal((await m.jobs())[0].status, "previewed");
   assert.equal(m.sent.length, 0);
 });
-test("private smoke test sends only the two fixed samples to the configured account", async (t) => {
+test("private smoke test sends only the three fixed samples to the configured account", async (t) => {
   const m = setup(t, "preview", previewEnv);
-  assert.deepEqual(await m.db.action(internal.mailTest.testPair, testRun), {
-    accepted: ["welcome", "reminder"],
+  assert.deepEqual(await m.db.action(internal.mailTest.testSequence, testRun), {
+    accepted: ["welcome", "checklist", "reminder"],
   });
-  assert.equal(m.sent.length, 2);
+  assert.equal(m.sent.length, 3);
+  assert.equal(new Set(m.sent.map((s) => s.key)).size, 3);
   assert.equal((await m.jobs()).length, 0);
   assert.notEqual(m.sent[0].key, m.sent[1].key);
   for (const { body } of m.sent) {
@@ -312,20 +327,21 @@ test("private smoke test sends only the two fixed samples to the configured acco
     for (const part of body.attachments)
       assert.ok(body.html.includes("cid:" + part.content_id));
   }
-  assert.ok(m.sent[1].body.text.includes("Transcripts and test scores"));
+  assert.match(m.sent[1].body.subject, /checklist/i);
+  assert.match(m.sent[2].body.text, /transcripts and test scores/i);
   m.response(403);
-  const retry = await m.db.action(internal.mailTest.testPair, testRun);
+  const retry = await m.db.action(internal.mailTest.testSequence, testRun);
   assert.deepEqual(retry, { accepted: [], stoppedAt: "welcome", status: 403 });
-  assert.equal(m.sent.length, 3);
-  assert.equal(m.sent[2].key, m.sent[0].key);
+  assert.equal(m.sent.length, 4);
+  assert.equal(m.sent[3].key, m.sent[0].key);
 });
-test("production rejects the test pair even when set to preview", async (t) => {
+test("production rejects the test sequence even when set to preview", async (t) => {
   const m = setup(t, "preview", {
     ...previewEnv,
     CONVEX_CLOUD_URL: config.CONVEX_CLOUD_URL,
   });
   await assert.rejects(
-    m.db.action(internal.mailTest.testPair, testRun),
+    m.db.action(internal.mailTest.testSequence, testRun),
     /Only available/,
   );
   assert.equal(m.sent.length, 0);
@@ -333,7 +349,7 @@ test("production rejects the test pair even when set to preview", async (t) => {
 test("only preview mode accepts operator tests", async (t) => {
   const m = setup(t, "live", previewEnv);
   await assert.rejects(
-    m.db.action(internal.mailTest.testPair, testRun),
+    m.db.action(internal.mailTest.testSequence, testRun),
     /Only available/,
   );
   assert.equal(m.sent.length, 0);
@@ -344,14 +360,127 @@ test("a caller cannot supply an email address or a list of recipients", async (t
     STUDENT_EMAIL_TEST_TO: "a@example.test,b@example.test",
   });
   await assert.rejects(
-    m.db.action(internal.mailTest.testPair, {
+    m.db.action(internal.mailTest.testSequence, {
       ...testRun,
       to: "customer@example.test",
     }),
   );
   await assert.rejects(
-    m.db.action(internal.mailTest.testPair, testRun),
+    m.db.action(internal.mailTest.testSequence, testRun),
     /STUDENT_EMAIL_TEST_TO/,
   );
   assert.equal(m.sent.length, 0);
+});
+
+const minute = 60_000;
+test("the one-time checklist keeps its signup deadline across saves without contact permission", async (t) => {
+  const m = setup(t);
+  const id = await m.create();
+  const at = Date.now();
+  await m.advance(10);
+  await m.advance(4 * minute);
+  await m.db.run((ctx) => recordProgress(ctx, id));
+  await m.create();
+  await m.advance(minute - 11);
+  const jobs = await m.jobs();
+  assert.equal(jobs.length, 3);
+  assert.equal(jobs[1].status, "pending");
+  assert.equal(jobs[1].dueAt, at + 5 * minute);
+  await m.advance(1);
+  assert.equal((await m.jobs())[1].status, "previewed");
+  await m.advance(49 * hour);
+  assert.deepEqual(
+    (await m.jobs()).map((j) => j.status),
+    ["previewed", "previewed", "skipped"],
+  );
+  assert.equal(m.sent.length, 0);
+});
+test("completed setup cancels both pending follow-ups even before minute five", async (t) => {
+  const m = setup(t, "live");
+  const id = await m.create();
+  await m.advance(20);
+  await m.advance(20);
+  await m.db.run(async (ctx) => {
+    await ctx.db.patch(id, {
+      completedAt: Date.now(),
+      currentStep: undefined,
+      contactConsent: true,
+    });
+    await recordProgress(ctx, id, true);
+  });
+  assert.deepEqual(
+    (await m.jobs()).map((j) => j.status),
+    ["accepted", "skipped", "skipped"],
+  );
+  await m.advance(5 * minute);
+  await m.advance(48 * hour);
+  await m.advance(100);
+  assert.equal(m.sent.length, 1);
+});
+test("a verified student receives one checklist even without reminder consent", async (t) => {
+  const m = setup(t, "live", {
+    STUDENT_EMAIL_FROM: "onboarding@mail.continua.sh",
+  });
+  await m.create();
+  await m.advance(10);
+  await m.advance(10);
+  await m.advance(5 * minute);
+  await m.advance(10);
+  await m.create();
+  await m.advance(48 * hour);
+  await m.advance(10);
+  assert.deepEqual(
+    m.sent.map((x) => x.body.subject),
+    ["Welcome to Continua", "Your Continua setup checklist"],
+  );
+  assert.equal(m.sent[1].body.from, "Continua <onboarding@mail.continua.sh>");
+  assert.notEqual(m.sent[0].key, m.sent[1].key);
+});
+test("a late completion suppresses a checklist already reserved for delivery", async (t) => {
+  const m = setup(t, "live");
+  const id = await m.create();
+  await m.advance(10);
+  await m.advance(10);
+  await m.advance(5 * minute);
+  assert.equal((await m.jobs())[1].attempts, 1);
+  await m.db.run((ctx) => ctx.db.patch(id, { completedAt: Date.now() }));
+  await m.advance(10);
+  assert.equal((await m.jobs())[1].status, "skipped");
+  assert.equal(m.sent.length, 1);
+});
+test("the checklist waits for a retrying welcome and then sends once", async (t) => {
+  const m = setup(t, "live");
+  m.response(429);
+  await m.create();
+  await m.advance(10);
+  await m.advance(10);
+  await m.advance(minute);
+  await m.advance(10);
+  await m.advance(4 * minute);
+  assert.equal((await m.jobs())[1].attempts, 0);
+  assert.ok(m.sent.every((s) => s.body.subject === "Welcome to Continua"));
+  m.response(200);
+  await m.advance(minute);
+  await m.advance(10);
+  await m.advance(minute);
+  await m.advance(10);
+  assert.equal((await m.jobs())[0].status, "accepted");
+  assert.equal((await m.jobs())[1].status, "accepted");
+  assert.equal(
+    m.sent.filter((s) => s.body.subject.includes("checklist")).length,
+    1,
+  );
+});
+test("the checklist is suppressed if the active account changes before delivery", async (t) => {
+  const m = setup(t, "live");
+  const id = await m.create();
+  await m.advance(10);
+  await m.advance(10);
+  await m.db.run(async (ctx) =>
+    ctx.db.patch((await ctx.db.get(id)).userId, { status: "suspended" }),
+  );
+  await m.advance(5 * minute);
+  await m.advance(10);
+  assert.equal((await m.jobs())[1].status, "skipped");
+  assert.equal(m.sent.length, 1);
 });

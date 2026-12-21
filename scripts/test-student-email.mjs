@@ -33,7 +33,7 @@ try {
       "run",
       "--deployment",
       deployment,
-      "mailTest:testPair",
+      "mailTest:testSequence",
       JSON.stringify(args),
     ],
     {

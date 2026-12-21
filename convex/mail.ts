@@ -19,11 +19,8 @@ type Job = Doc<"studentEmails">;
 async function recipient(ctx: QueryCtx, job: Job) {
   const student = await ctx.db.get(job.studentId);
   if (!student || job.channel !== mailMode()) return null;
-  if (
-    job.kind === "reminder" &&
-    (student.completedAt !== undefined || !student.contactConsent)
-  )
-    return null;
+  if (job.kind !== "welcome" && student.completedAt !== undefined) return null;
+  if (job.kind === "reminder" && !student.contactConsent) return null;
   const user = await ctx.db.get(student.userId);
   if (
     !user?.email ||
@@ -56,6 +53,20 @@ export const reserve = internalMutation({
     if (!target || Date.now() - job.dueAt > expiry) {
       await ctx.db.patch(job._id, { status: "skipped" });
       return;
+    }
+    // If the welcome is retrying, keep the checklist behind it. A terminal
+    // failure doesn't block the student's account instructions.
+    if (job.kind === "checklist" && job.attempts === 0) {
+      const welcome = await ctx.db
+        .query("studentEmails")
+        .withIndex("by_student_kind", (q) =>
+          q.eq("studentId", job.studentId).eq("kind", "welcome"),
+        )
+        .unique();
+      if (welcome?.status === "pending") {
+        await ctx.scheduler.runAfter(60000, internal.mail.reserve, args);
+        return;
+      }
     }
     if (job.channel === "preview") {
       await ctx.db.patch(job._id, { status: "previewed", step: target.step });

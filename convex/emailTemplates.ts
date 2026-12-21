@@ -1,65 +1,139 @@
-import type { Step } from "./setup.ts";
+import { steps, type Step } from "./setup.ts";
 
-export type StudentMessage = "welcome" | "reminder";
+export const messageKinds = ["welcome", "checklist", "reminder"] as const;
+export type StudentMessage = (typeof messageKinds)[number];
 
-// Personal values, document names and school choices stay behind sign-in.
-// All copy below is static and the account route resolves current progress.
+// Keep personal values, file names and specific choices behind sign-in.
 const setup = {
-  personal: [
-    "Your personal information",
-    "Add your legal name, contact details and addresses.",
-  ],
-  schools: [
-    "Schools of interest",
-    "Choose the schools you’re considering. Your list stays private.",
-  ],
-  pathways: ["Nursing pathways", "Select Generic ADN, LVN to RN, or both."],
-  documents: [
-    "Transcripts and test scores",
-    "Upload a transcript from each school you attended and your TEAS report. You can add files later.",
-  ],
-  review: [
-    "Review your profile",
-    "Check your details and choose Finish setup. You can still edit your profile afterward.",
-  ],
+  personal: {
+    title: "Add your personal information",
+    task: "Enter your legal name, contact details and addresses.",
+    benefit: "You can update them in one place without starting over.",
+    cta: "Add my details",
+  },
+  schools: {
+    title: "Choose schools of interest",
+    task: "Save any nursing schools you’re considering.",
+    benefit: "You’ll have a private shortlist you can revisit anytime.",
+    cta: "Choose my schools",
+  },
+  pathways: {
+    title: "Choose a nursing pathway",
+    task: "Select Generic ADN, LVN to RN or both.",
+    benefit:
+      "You’ll see the routes you’re considering alongside your saved schools.",
+    cta: "Choose my pathways",
+  },
+  documents: {
+    title: "Gather transcripts and test scores",
+    task: "List the schools you attended. Add a transcript for each and your TEAS report when you have them.",
+    benefit: "You’ll see which transcripts are still missing.",
+    cta: "Organize my documents",
+  },
+  review: {
+    title: "Review your profile",
+    task: "Check your entries and select Finish setup.",
+    benefit:
+      "Next time you sign in, you’ll go straight to your editable profile.",
+    cta: "Review my profile",
+  },
 } as const;
 
 const site = "https://continua.sh";
 const destination = site + "/student";
+const privacy =
+  "Your choices stay private. Finishing setup doesn’t submit an application or send your files to a school.";
 
 export function renderStudentEmail(
   kind: StudentMessage,
   step: Step = "personal",
 ) {
-  const welcome = kind === "welcome";
-  const subject = welcome
-    ? "Welcome to Continua"
-    : "Continue setting up your Continua profile";
-  const heading = welcome ? subject : "Pick up where you left off";
-  const intro = welcome
-    ? "Your student account is ready. Start with your personal information. You can add schools, pathways and files later."
-    : "We saved your progress. When you’re ready, you can go straight back to your next step.";
-  const cta = welcome ? "Set up my profile" : "Continue setup";
-  const section = welcome ? "Your setup checklist" : "Your next step";
-  const items = welcome
-    ? [setup.personal, setup.schools, setup.pathways, setup.documents]
-    : [setup[step]];
-  const note = welcome
-    ? "You can pause and come back anytime. Finishing setup doesn’t submit an application or share your files with a school."
-    : "This is your only setup reminder. You can change your contact permission in your personal information.";
-  const reason = welcome
-    ? "You received this email because you created a Continua student account."
-    : "You received this email because you agreed to be contacted about your student account.";
-  const preview = welcome
-    ? "Your checklist for schools, pathways and documents."
-    : "Your progress is saved. Come back when you’re ready.";
+  const current = setup[step];
+  const numbered = kind === "checklist";
+  const {
+    subject,
+    heading,
+    preview,
+    intro,
+    section,
+    items,
+    cta,
+    note,
+    reason,
+  } = {
+    welcome: {
+      subject: "Welcome to Continua",
+      heading: "Welcome to Continua",
+      preview:
+        "A home for your nursing school plans, even before you’re ready to apply.",
+      intro:
+        "Your student account is ready. Still taking prerequisites or waiting for a transcript? You can start organizing your nursing school plans today.",
+      section: "Before you apply",
+      items: [
+        {
+          title: "Keep your options open",
+          detail:
+            "Save a private shortlist of schools and nursing pathways. Change your mind as often as you need.",
+        },
+        {
+          title: "See what you’ve collected",
+          detail:
+            "Keep your TEAS report with your transcripts. If you attended three colleges, you can see at a glance which transcript is missing.",
+        },
+        {
+          title: "Start small",
+          detail:
+            "Add your contact details today. Continua saves your progress so you can pick up at the same step when you have a few more minutes.",
+        },
+      ],
+      cta: "Start my profile",
+      note: privacy,
+      reason:
+        "You received this welcome because you created a Continua student account.",
+    },
+    checklist: {
+      subject: "Your Continua setup checklist",
+      heading: "Your setup checklist",
+      preview:
+        "Five steps to organize your nursing school plans. You can add files later.",
+      intro:
+        "Use this list to build your student profile. Already started? Open Continua to return to your saved step.",
+      section: "What you’ll get at each step",
+      items: steps.map((key) => ({
+        title: setup[key].title,
+        detail: setup[key].task + " " + setup[key].benefit,
+      })),
+      cta: "Continue setup",
+      note:
+        "You can skip schools, pathways and uploads for now and add them later. " +
+        privacy,
+      reason:
+        "This is the one-time setup checklist for your new Continua student account.",
+    },
+    reminder: {
+      subject: "Pick up where you left off",
+      heading: "Pick up where you left off",
+      preview: "Your profile is saved. Here’s what you can do next.",
+      intro:
+        "We saved your place. When you’re ready, you can go straight back to this step.",
+      section: "Your next step",
+      items: [
+        { title: current.title, detail: current.task },
+        { title: "What you’ll get", detail: current.benefit },
+      ],
+      cta: current.cta,
+      note: "This is your only setup reminder. You can change your contact permission in your personal information.",
+      reason:
+        "You received this email because you agreed to be contacted about your student account.",
+    },
+  }[kind];
   const text = [
     heading,
     intro,
     section,
     ...items.map(
-      ([title, detail], i) =>
-        (welcome ? i + 1 + ". " : "") + title + "\n" + detail,
+      ({ title, detail }, i) =>
+        (numbered ? i + 1 + ". " : "") + title + "\n" + detail,
     ),
     cta + "\n" + destination,
     note,
@@ -67,8 +141,8 @@ export function renderStudentEmail(
   ].join("\n\n");
   const rows = items
     .map(
-      ([title, detail], i) => `<tr>
-    ${welcome ? `<td width="40" valign="top" style="padding:10px 0"><div style="width:26px;text-align:center;border-radius:50%;line-height:26px;font-size:13px;font-weight:700;color:#0765b9;background-color:#e7f4ff">${i + 1}</div></td>` : ""}
+      ({ title, detail }, i) => `<tr>
+    ${numbered ? `<td width="40" valign="top" style="padding:10px 0"><div style="width:26px;text-align:center;border-radius:50%;line-height:26px;font-size:13px;font-weight:700;color:#0765b9;background-color:#e7f4ff">${i + 1}</div></td>` : ""}
     <td valign="top" style="padding:10px 0;color:#182433;font-size:16px;line-height:23px"><strong>${title}</strong>
     <div style="margin-top:2px;color:#485869;font-size:15px;line-height:22px">${detail}</div></td>
   </tr>`,
@@ -90,7 +164,7 @@ export function renderStudentEmail(
 <h1 style="margin:30px 0 10px;font-size:34px;line-height:40px;letter-spacing:-1.3px;color:#152131">${heading}</h1>
 <p style="font-size:16px;line-height:25px;margin:0 0 22px;color:#405064">${intro}</p>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #e1e9f2">
-<tr><td colspan="${welcome ? 2 : 1}" style="padding:20px 0 4px;color:#0867af;font-size:12px;letter-spacing:1.2px;font-weight:700;text-transform:uppercase">${section}</td></tr>
+<tr><td colspan="${numbered ? 2 : 1}" style="padding:20px 0 4px;color:#0867af;font-size:12px;letter-spacing:1.2px;font-weight:700;text-transform:uppercase">${section}</td></tr>
 ${rows}</table>
 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-top:14px"><tr><td bgcolor="#0968bf" style="border-radius:9px;mso-padding-alt:14px 22px"><a href="${destination}" style="display:inline-block;padding:14px 22px;font-size:16px;line-height:20px;color:#ffffff;text-decoration:none;font-weight:600">${cta}</a></td></tr></table>
 <p style="margin:18px 0 22px;font-size:14px;line-height:21px;color:#556579">${note}</p>
