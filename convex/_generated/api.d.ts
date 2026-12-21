@@ -11,6 +11,7 @@
 import type * as clerkSync from "../clerkSync.js";
 import type * as crons from "../crons.js";
 import type * as onboarding from "../onboarding.js";
+import type * as portals from "../portals.js";
 import type * as setup from "../setup.js";
 import type * as students from "../students.js";
 import type * as transcripts from "../transcripts.js";
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   clerkSync: typeof clerkSync;
   crons: typeof crons;
   onboarding: typeof onboarding;
+  portals: typeof portals;
   setup: typeof setup;
   students: typeof students;
   transcripts: typeof transcripts;

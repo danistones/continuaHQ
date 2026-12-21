@@ -45,9 +45,20 @@ export default defineSchema({
     .index("by_token", ["tokenIdentifier"])
     .index("by_clerk", ["clerkUserId"])
     .index("by_email", ["email"]),
+  institutions: defineTable({
+    name: v.string(),
+    code: v.string(),
+    active: v.boolean(),
+  }).index("by_code", ["code"]),
+  programs: defineTable({
+    institutionId: v.id("institutions"),
+    name: v.string(),
+    code: v.string(),
+    active: v.boolean(),
+  }).index("by_institution_code", ["institutionId", "code"]),
   programMemberships: defineTable({
     userId: v.id("users"),
-    programId: v.string(),
+    programId: v.id("programs"),
     role: staffRole,
     updatedAt: v.number(),
   })

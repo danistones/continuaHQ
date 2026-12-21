@@ -15,6 +15,7 @@ import {
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Interests } from "./Fields";
 import { Documents } from "./Documents";
+import { portal, authOrigin } from "../authTarget";
 import "./student.css";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
@@ -33,18 +34,19 @@ const short = {
   documents: "Files",
   review: "Review",
 };
+const prefix = portal === "student" ? "" : "/student";
 const routes = {
-  home: "/student/home",
-  personal: "/student/profile",
-  schools: "/student/interests#schools",
-  pathways: "/student/interests#pathways",
-  documents: "/student/documents",
-  review: "/student/onboarding/review",
+  home: prefix + "/home",
+  personal: prefix + "/profile",
+  schools: prefix + "/interests#schools",
+  pathways: prefix + "/interests#pathways",
+  documents: prefix + "/documents",
+  review: prefix + "/onboarding/review",
 };
 const path = () => location.pathname.replace(/\/$/, "") + location.hash;
 function currentView(profile: Profile) {
   if (profile.step !== "home") return profile.step;
-  if (path() === "/student/interests") return "schools";
+  if (path() === prefix + "/interests") return "schools";
   return steps.find((s) => s !== "review" && routes[s] === path()) ?? "home";
 }
 function message(error: unknown) {
@@ -384,7 +386,7 @@ function Editor({
       if (intent === "exit") {
         leaving.current = true;
         try {
-          await signOut({ redirectUrl: "/sign-in" });
+          await signOut({ redirectUrl: authOrigin + "/sign-in" });
         } catch {
           leaving.current = false;
           throw new ConvexError("Couldn’t sign out. Please try again.");
@@ -591,7 +593,7 @@ export function StudentPortal() {
     profile && view
       ? profile.step === "home"
         ? routes[view]
-        : "/student/onboarding/" + view
+        : prefix + "/onboarding/" + view
       : null;
   useEffect(() => {
     function sync() {
@@ -618,7 +620,7 @@ export function StudentPortal() {
         <>
           <Header
             exit={() =>
-              void signOut({ redirectUrl: "/sign-in" }).catch(() =>
+              void signOut({ redirectUrl: authOrigin + "/sign-in" }).catch(() =>
                 setSignOutError(true),
               )
             }

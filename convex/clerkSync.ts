@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import {
   env,
+  action,
   internalQuery,
   internalMutation,
   internalAction,
@@ -253,5 +254,45 @@ export const recoverSignups = internalAction({
         offset: offset + limit,
       });
     return { checked: users.length, created };
+  },
+});
+
+// An unlinked login is eligible only for student registration. Manual staff
+// must already have a server-side identity and never use this path.
+export const activateSignup = action({
+  args: {},
+  handler: async (ctx): Promise<boolean> => {
+    const auth = await ctx.auth.getUserIdentity(),
+      key = clerkKey();
+    if (
+      !key ||
+      !auth?.subject ||
+      auth.emailVerified !== true ||
+      !auth.email ||
+      auth.issuer !== env.CLERK_JWT_ISSUER_DOMAIN
+    )
+      return false;
+    const url = new URL("https://api.clerk.com/v1/users");
+    url.searchParams.set("user_id", auth.subject);
+    const user = (await clerkUsers(key, url)).find(
+      (u) => u.id === auth.subject,
+    );
+    if (
+      !user ||
+      user.private_metadata?.role ||
+      user.public_metadata?.role ||
+      user.unsafe_metadata?.registrationSource !== "continua-student"
+    )
+      return false;
+    const record = verifiedRecord(user);
+    if (
+      !record ||
+      record.email.trim().toLowerCase() !== auth.email.trim().toLowerCase()
+    )
+      return false;
+    await ctx.runMutation(internal.clerkSync.provisionMissing, {
+      records: [{ ...record, created: user.created_at }],
+    });
+    return true;
   },
 });

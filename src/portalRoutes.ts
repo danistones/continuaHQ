@@ -1,0 +1,36 @@
+export type Portal = "student" | "staff";
+export const primary = "https://continua.sh";
+export const portals = {
+  student: "https://student.continua.sh",
+  staff: "https://staff.continua.sh",
+} as const;
+export function hostPortal(origin: string): Portal | undefined {
+  if (origin === portals.student) return "student";
+  if (origin === portals.staff) return "staff";
+}
+// All destinations are fixed. Never accept redirect URLs supplied by a caller.
+export function destination(
+  kind: Portal,
+  page: string,
+  origin: string,
+  live: boolean,
+  path: string,
+  hash: string,
+) {
+  if (!live) return page === kind || page === "local" ? null : "/" + kind;
+  if (hostPortal(origin) === kind) return null;
+  if (kind === "student" && page === "student") {
+    const route = path.replace(/^\/student\/?/, "/");
+    if (
+      /^\/(home|profile|documents|interests|onboarding\/(personal|schools|pathways|documents|review))$/.test(
+        route,
+      )
+    )
+      return (
+        portals.student +
+        route +
+        (/^#(schools|pathways)$/.test(hash) ? hash : "")
+      );
+  }
+  return portals[kind] + "/";
+}
