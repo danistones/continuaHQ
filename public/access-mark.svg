@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="grad" x2=".8" y2="1"><stop stop-color="#4eb0ff"/><stop offset="1" stop-color="#0976d1"/></linearGradient></defs><g stroke="url(#grad)" stroke-width="5" fill="none" stroke-linecap="round"><path d="M32 8.45A16.5 16.5 0 1 0 32 31.55"/><path d="M27.2 13.8A9.45 9.45 0 1 0 27.2 26.2"/></g><circle cx="32.5" cy="20" r="3.3" fill="#1b8ce8"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      circle { transform-origin: 32.5px 20px; animation: settle 1.75s cubic-bezier(.4,0,.25,1) 120ms 1; }
+      @keyframes settle {
+        0%, 100% { transform: translateX(0) scale(1); }
+        38% { transform: translateX(-2px) scale(.90); }
+        72% { transform: translateX(.5px) scale(1.06); }
+      }
+    }
+  </style>
+  <defs><linearGradient id="grad" x2=".8" y2="1"><stop stop-color="#4eb0ff"/><stop offset="1" stop-color="#0976d1"/></linearGradient></defs>
+  <g stroke="url(#grad)" stroke-width="5" fill="none" stroke-linecap="round"><path d="M32 8.45A16.5 16.5 0 1 0 32 31.55"/><path d="M27.2 13.8A9.45 9.45 0 1 0 27.2 26.2"/></g>
+  <circle cx="32.5" cy="20" r="3.3" fill="#1b8ce8"/>
+</svg>
