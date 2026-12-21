@@ -8,6 +8,7 @@
     "demo": "vite --host 127.0.0.1 --port 3000 --strictPort",
     "backend": "convex dev",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "email:test": "node scripts/test-student-email.mjs",
     "build": "vite build",
     "check": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"

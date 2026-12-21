@@ -1,3 +1,4 @@
+import { recordProgress } from "./emailQueue.ts";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { ownStudent } from "./students.ts";
@@ -132,6 +133,7 @@ export const save = mutation({
       currentStep: completedAt === undefined ? next : undefined,
       completedAt,
     });
+    if (!finished) await recordProgress(ctx, s._id, completedAt !== undefined);
     return revision + 1;
   },
 });

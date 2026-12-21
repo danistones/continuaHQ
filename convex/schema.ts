@@ -41,6 +41,21 @@ export const studentFields = {
 };
 
 export default defineSchema({
+  studentEmails: defineTable({
+    studentId: v.id("students"),
+    kind: v.union(v.literal("welcome"), v.literal("reminder")),
+    channel: v.union(v.literal("preview"), v.literal("live")),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("previewed"),
+      v.literal("accepted"),
+      v.literal("skipped"),
+      v.literal("failed"),
+    ),
+    dueAt: v.number(),
+    attempts: v.number(),
+    step: v.optional(step),
+  }).index("by_student_kind", ["studentId", "kind"]),
   users: defineTable(userFields)
     .index("by_token", ["tokenIdentifier"])
     .index("by_clerk", ["clerkUserId"])

@@ -118,6 +118,17 @@ function verifiedRecord(user: ClerkUser) {
     signedIn: user.last_sign_in_at,
   };
 }
+// Confirm the current primary address before any external account email.
+export async function verifiedStudentAddress(id: string) {
+  const key = clerkKey();
+  if (!key) return null;
+  const url = new URL("https://api.clerk.com/v1/users");
+  url.searchParams.set("user_id", id);
+  const user = (await clerkUsers(key, url)).find((u) => u.id === id);
+  if (!user || user.private_metadata?.role || user.public_metadata?.role)
+    return null;
+  return verifiedRecord(user)?.email.trim().toLowerCase() ?? null;
+}
 export const refresh = internalAction({
   args: { cursor: v.optional(v.string()) },
   handler: async (
