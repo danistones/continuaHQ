@@ -1,5 +1,11 @@
 # Student email
 
+## Account verification
+
+Clerk delivers the same verification email for signup and sign-in. The [template](../emails/verification-code.mjs) exports the subject, delivery HTML and dashboard markup. The code remains one selectable text value, independent of image loading. The three onboarding emails and their delivery controls are separate.
+
+Run `npm run email:preview` for an offline gallery with a sample code. For a release, preview the subject and body with Clerk, then apply the template only to `email/verification_code` in development. Compare the stored template with the source and check the rendered code and request details. Repeat with the tested version in production. Keep Clerk delivery enabled. A Git or Vercel deployment alone does not change the Clerk template.
+
 ## Review in development
 
 Clerk owns email verification. Convex creates three internal jobs when a verified registration first gets a student profile. Normal signup and recovery share the same insertion. Repeated sign-ins, role assignments, profile edits and existing students do not start a new sequence. Profiles linked to users created more than a day ago are excluded from recovery mail.

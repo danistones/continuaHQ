@@ -3,6 +3,7 @@
 ## Release boundaries
 
 - Sign-up and sign-in use one email field followed by a one-time code in both environments. Passwords and Google are disabled in Clerk.
+- Clerk delivers the shared [verification email](../emails/verification-code.mjs). The offline email gallery uses a fictional sample code. The Convex onboarding sequence starts after verification.
 - Production sign-in uses Clerk on continua.sh and the ContinuaHQ production Convex deployment. Authenticated students can resume onboarding or open their profile. The public demo stays separate.
 - Use a feature branch and test on localhost before releasing to main. Start with personal details, multiple schools of interest, Generic ADN and LVN to RN, and optional transcripts for attended schools and TEAS. Save and resume a draft, then show a basic profile.
 - Schools of interest and schools attended are independent. Choosing a school is private. Completing setup does not submit an application or share files with a school.

@@ -1,5 +1,6 @@
 import { steps } from "../convex/setup.ts";
 import { renderStudentEmail } from "../convex/emailTemplates.ts";
+import { verificationEmail } from "../emails/verification-code.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const data = (path, mime) =>
   "data:" + mime + ";base64," + readFileSync(path).toString("base64");
@@ -9,6 +10,14 @@ const font = data(
 );
 const mark = data("public/email/continua.png", "image/png");
 const art = data("public/email/campus.jpg", "image/jpeg");
+// Stand-in values only. Never request a real code for this offline gallery.
+const example = (source) =>
+  source
+    .replaceAll("{{otp_code}}", "038261")
+    .replace(/{{#if requested_(at|from)}}|{{\/if}}/g, "")
+    .replace("{{requested_at}}", "December 20, 2026 at 10:00 AM PST")
+    .replace("{{requested_from}}", "192.0.2.8, Los Angeles, United States")
+    .replace("{{> copyright}}", "Copyright © 2026 ContinuaHQ – All rights reserved");
 const emails = Object.fromEntries(
   ["welcome", "checklist", ...steps].map((id) => [
     id,
@@ -17,6 +26,10 @@ const emails = Object.fromEntries(
       : renderStudentEmail("reminder", id),
   ]),
 );
+emails.verification = {
+  subject: example(verificationEmail.subject),
+  html: example(verificationEmail.body),
+};
 const html = `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -256,7 +269,7 @@ const html = `<!DOCTYPE html>
           font-size: 23px;
         }
         nav {
-          grid-template-columns: 1fr 1fr 1.18fr;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 6px;
           margin: 16px 0;
         }
@@ -336,10 +349,15 @@ const html = `<!DOCTYPE html>
     </header>
     <main class="wrap">
       <aside>
-        <h1>Student onboarding</h1>
-        <p>The sign-in code arrives separately from Clerk.</p>
+        <h1>Account emails</h1>
+        <p>Clerk verifies your email. The three onboarding messages are for new students.</p>
         <nav aria-label="Choose an email">
-          <button aria-pressed="true" id="welcome">
+          <button aria-pressed="true" id="verification">
+            <span>#</span>
+            <b>Verification code</b>
+            <small>During sign-in or signup. This sample code can’t be used to sign in.</small>
+          </button>
+          <button aria-pressed="false" id="welcome">
             <span>1</span>
             <b>Welcome</b>
             <small>Right after signup. Why start planning before you apply?</small>
@@ -366,7 +384,7 @@ const html = `<!DOCTYPE html>
             <option value="review">Review</option>
           </select>
         </div>
-        <p class="detail">Try a button inside an email to see where it leads.</p>
+        <p class="detail" id="hint">Try a button inside an email to see where it leads.</p>
         <p class="detail" id="explain" role="status" hidden>
           After sign-in, Continua opens the student’s latest saved step, or their profile if
           setup is complete. This preview stays offline.
@@ -401,11 +419,15 @@ const html = `<!DOCTYPE html>
       }
       function update() {
         byId("explain").hidden = true;
-        const msg = messages[selected === 2 ? byId("step").value : options[selected].id];
-        byId("pick").hidden = selected !== 2;
+        const id = options[selected].id;
+        const msg = messages[id === "reminder" ? byId("step").value : id];
+        byId("pick").hidden = id !== "reminder";
+        byId("hint").hidden = id === "verification";
+        modes[2].hidden = !msg.text;
+        if (!msg.text && mode === 2) mode = 0;
         byId("timing").textContent = options[selected].querySelector("small").textContent;
         byId("subject").textContent = msg.subject;
-        plain.textContent = msg.text;
+        plain.textContent = msg.text ?? "";
         plain.hidden = mode !== 2;
         frame.hidden = mode === 2;
         frame.className = mode === 1 ? "mobile" : "";
