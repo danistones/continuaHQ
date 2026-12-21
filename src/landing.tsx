@@ -14,7 +14,6 @@ import {
   Switch,
   Tabs,
   go,
-  color,
   options,
 } from "./ui";
 import {
@@ -62,9 +61,19 @@ function DemoButton({ compact = false }: { compact?: boolean }) {
 function Brand() {
   return (
     <a className="mk-brand" href="#top" aria-label="Continua home">
-      <img src="/mark.svg" alt="" width={36} height={36} />
+      <img src="/access-mark.svg" alt="" width={36} height={36} />
       Continua
     </a>
+  );
+}
+
+function StudentLinks() {
+  if (!localStudent && !liveStudent) return null;
+  return (
+    <>
+      <a href={authOrigin + "/sign-in"}>Sign in</a>
+      <a href={authOrigin + "/sign-up"}>Sign up</a>
+    </>
   );
 }
 
@@ -110,10 +119,14 @@ function Navigation() {
               {label}
             </a>
           ))}
-          {(localStudent || liveStudent) && <a href={authOrigin + "/sign-in"}>Sign in</a>}
-          {(localStudent || liveStudent) && <a href={authOrigin + "/sign-up"}>Sign up</a>}
+          <div className="mk-mobile-access">
+            <StudentLinks />
+          </div>
         </nav>
-        <DemoButton compact />
+        <div className="mk-actions">
+          <StudentLinks />
+          <DemoButton compact />
+        </div>
         <IconButton
           icon={expanded ? "x" : "ListBulk"}
           label={expanded ? "Close menu" : "Open menu"}
@@ -141,7 +154,7 @@ function Conversation({ examples }: { examples: Example[] }) {
       <div className="mk-exchange" aria-live="polite">
         <p className="mk-prompt">{prompt}</p>
         <p className="mk-answer">
-          <img src="/mark.svg" width={22} height={22} alt="Continua" />
+          <img src="/access-mark.svg" width={22} height={22} alt="Continua" />
           {reply}
         </p>
       </div>
@@ -333,7 +346,7 @@ function StudentSample({ db, act }: SampleProps) {
         max={total}
         value={n}
         pills={total}
-        color={color}
+        color="#1477cb"
       />
       <div className="mk-list">
         {courses.slice(0, total).map((c, i) => (
@@ -429,7 +442,9 @@ function Preview() {
     >
       <div className="mk-window">
         <div className="mk-data">
-          <Icon name="layers" size={17} /> Sample data
+          <Badge tone="neutral">
+            <Icon name="layers" size={15} /> Sample data
+          </Badge>
         </div>
         <Tabs
           ariaLabel="Preview a workspace"

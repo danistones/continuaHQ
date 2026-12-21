@@ -6,16 +6,29 @@
   src: url("@fontsource-variable/newsreader/files/newsreader-latin-standard-italic.woff2")
     format("woff2");
 }
+/* Keep portaled lists and review dialogs in the page palette. */
+body:has(.marketing),
 .marketing {
-  --fu-ink: #171e38;
-  --fu-muted: #606b81;
-  --fu-body: #3c4761;
-  --fu-accent: #5447da;
-  --fu-accent-text: #5042ce;
-  --fu-primary-grad: linear-gradient(180deg, #6054ed, #5041d5);
+  /* Same Axon blues and Geist typography as student access. */
+  --fu-ink: #142033;
+  --fu-body: #36475d;
+  --fu-muted: #526378;
+  --fu-faint: #66758b;
+  --fu-line: #dfe7f0;
+  --fu-line-strong: #cbd7e4;
+  --fu-hover: #edf6ff;
+  --fu-sunken: #f7faff;
+  --fu-accent: #0c6ec3;
+  --fu-accent-text: #075fae;
+  --fu-accent-soft: #e8f4ff;
+  --fu-selected: #eaf5ff;
+  --fu-tint-1: #d9edff;
+  --fu-primary-grad: linear-gradient(180deg, #4eb0ff, #1377ce 12%, #0966bd 90%);
   --fu-shadow-button:
-    0 2px 4px #38368514, 0 1px 2px #37358812, inset 0 -1px 1px #211e8933,
-    inset 0 1px 1px #ffffff30;
+    inset 0 0 0 1px #0059b64d, inset 0 2px 1px #ffffff40, 0 2px 3px #143c6021,
+    0 5px 10px -4px #0564b933;
+}
+.marketing {
   --mk-width: 1200px;
   color: var(--fu-ink);
   background: white;
@@ -27,9 +40,9 @@
 .marketing :is(h1, h2) em {
   font-family: Newsreader, Georgia, serif;
   color: var(--fu-accent);
-  font-weight: 430;
-  letter-spacing: -0.052em;
-  font-size: 1.09em;
+  font-weight: 465;
+  letter-spacing: -0.037em;
+  font-size: 1.055em;
   font-optical-sizing: auto;
   font-style: italic;
 }
@@ -54,7 +67,7 @@
   width: 100%;
   display: block;
   margin: 0;
-  border-bottom: 1px solid #e5e7f277;
+  border-bottom: 1px solid #e4edf5;
 }
 .mk-nav-inner,
 .mk-footer {
@@ -66,7 +79,8 @@
   gap: 24px;
 }
 .mk-nav-inner {
-  height: 78px;
+  height: 76px;
+  grid-template-columns: auto 1fr auto;
 }
 .mk-nav-inner nav,
 .mk-footer nav {
@@ -74,7 +88,39 @@
   align-items: center;
   gap: clamp(24px, 2.75vw, 44px);
 }
-.mk-nav-inner .mk-action,
+.mk-nav-inner nav {
+  justify-self: center;
+}
+.mk-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mk-mobile-access {
+  display: none;
+}
+.mk-actions a {
+  color: var(--fu-body);
+  font-weight: 500;
+  font-size: 0.94rem;
+  letter-spacing: -0.014em;
+  padding: 9px 8px;
+}
+.mk-actions a:hover {
+  color: var(--fu-accent-text);
+}
+.mk-actions a + a {
+  padding: 8px 16px;
+  border-radius: 9px;
+  border: 1px solid var(--fu-line-strong);
+  box-shadow: 0 1px 2px #163c5c0a;
+}
+.mk-actions a + a:hover {
+  background: var(--fu-hover);
+}
+.marketing button.mk-action:hover {
+  filter: brightness(0.95);
+}
 .mk-footer > span {
   justify-self: end;
 }
@@ -114,7 +160,7 @@
 .mk-hero {
   position: relative;
   isolation: isolate;
-  background: linear-gradient(0deg, #fff 0%, #f7f8ff 40%, #f3f5ff 95%);
+  background: linear-gradient(0deg, #fff 0%, #f2f8ff 40%, #ecf6ff 95%);
 }
 .mk-art {
   position: absolute;
@@ -122,6 +168,7 @@
   inset: 0 0 auto;
   height: clamp(545px, 43.8vw, 780px);
   background: url("/quad.webp") center / 100% 100% no-repeat;
+  filter: hue-rotate(-13deg);
 }
 .mk-pitch {
   display: flex;
@@ -134,8 +181,8 @@
 .mk-pitch h1 {
   font-size: clamp(4.1rem, 6.18vw, 6.7rem);
   line-height: 1.025;
-  font-weight: 590;
-  letter-spacing: -0.061em;
+  font-weight: 575;
+  letter-spacing: -0.056em;
 }
 .mk-pitch h1 em {
   display: inline-block;
@@ -147,7 +194,7 @@
   letter-spacing: -0.018em;
   line-height: 1.52;
   max-width: 31em;
-  color: #424f69;
+  color: #3a5067;
   text-wrap: balance;
   margin: 15px auto 29px;
 }
@@ -160,7 +207,7 @@
   padding: 9px;
   border-radius: 26px;
   box-shadow:
-    0 23px 66px -16px #232b691e,
+    0 23px 66px -16px #103d741c,
     0 2px 9px #22264a0d;
   backdrop-filter: blur(10px);
   scroll-margin-top: 40px;
@@ -174,30 +221,49 @@
     0 1px 4px #171a4910,
     0 0 0 1px #1e225012;
 }
+/* Axon segmented tabs with the keyboard behavior of our Ingot Tabs. */
 .mk-window [role="tablist"] {
-  height: 64px;
-  gap: 30px;
-  padding: 0 30px;
-  background: #ffffff;
+  width: fit-content;
+  height: 40px;
+  margin: 15px 24px;
+  gap: 2px;
+  padding: 3px;
+  background: #f0f3f7;
+  border: 0;
+  border-radius: 10px;
+  isolation: isolate;
 }
 .mk-window [role="tab"] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 7px;
+  padding-inline: 14px;
+  font-size: 0.915rem;
+  letter-spacing: -0.012em;
   height: 100%;
-  font-size: 0.96rem;
-  letter-spacing: -0.016em;
-  padding-inline: 2px;
-  outline-offset: -3px;
+  border-radius: 7px;
 }
 .mk-window [role="tab"][aria-selected="true"] {
+  color: var(--fu-ink);
+  font-weight: 555;
+}
+.mk-window [role="tab"][aria-selected="true"] svg {
   color: var(--fu-accent-text);
-  font-weight: 595;
 }
 .mk-window [role="tablist"] > span {
-  background: var(--fu-accent);
+  top: 3px;
+  bottom: auto;
+  height: calc(100% - 6px);
+  border-radius: 7px;
+  background: #fff;
+  box-shadow:
+    0 1.4px 1px #102a4212,
+    0 0 1px #19395440;
+  z-index: -1;
 }
 .mk-window [role="tabpanel"] {
+  border-top: 1px solid var(--fu-line);
   padding: 0;
 }
 .mk-data,
@@ -211,12 +277,19 @@
 .mk-data {
   position: absolute;
   right: 29px;
-  top: 21px;
+  top: 23px;
   color: var(--fu-muted);
   font-size: 0.855rem;
   font-weight: 455;
   line-height: 21px;
   z-index: 1;
+}
+.mk-data > span {
+  gap: 6px;
+  color: var(--fu-muted);
+  background: var(--fu-sunken);
+  font-size: 0.795rem;
+  font-weight: 470;
 }
 .mk-split {
   display: grid;
@@ -275,7 +348,7 @@
 .mk-record:hover,
 .mk-record:focus-visible {
   color: var(--fu-accent);
-  background: #f9f9ff;
+  background: #f5faff;
 }
 .mk-record .grow > strong {
   font-size: 0.97rem;
@@ -284,8 +357,8 @@
   font-size: 0.83rem;
 }
 .mk-person.p4 {
-  --fu-tint-1: #e3e5ff;
-  color: #4c49cd;
+  --fu-tint-1: #dcefff;
+  color: #0b5ea5;
 }
 .mk-person.p6 {
   --fu-tint-1: #ffead8;
@@ -311,7 +384,7 @@
   white-space: nowrap;
 }
 .mk-record .chev {
-  color: #8c93a6;
+  color: #63788d;
 }
 .mk-setting {
   justify-content: space-between;
@@ -332,7 +405,7 @@
   margin-top: 16px;
 }
 .mk-ask {
-  background: linear-gradient(135deg, #f8f8ff, #f4f4ff);
+  background: linear-gradient(135deg, #f6fbff, #eff7ff);
   padding: 28px;
   border-left: 1px solid var(--fu-line);
   display: flex;
@@ -348,7 +421,7 @@
 .mk-ask-title span {
   font-size: 0.78rem;
   font-weight: 480;
-  color: #69718b;
+  color: #53647a;
   margin-left: auto;
 }
 .mk-exchange {
@@ -359,11 +432,11 @@
   margin: 25px 0;
 }
 .mk-prompt {
-  background: #e8e6ff;
+  background: #ddecff;
   border-radius: 15px 15px 4px 15px;
   padding: 10px 15px;
   align-self: flex-end;
-  color: #322f6b;
+  color: #193d63;
   font-size: 0.92rem;
   letter-spacing: -0.012em;
 }
@@ -397,11 +470,11 @@
   padding: 6px 13px;
   line-height: 1.4;
   text-align: left;
-  border-color: #d8d7f2;
+  border-color: #c9dced;
   font-weight: 470;
 }
 .mk-questions button:hover {
-  background: #ebebff;
+  background: #e6f3ff;
 }
 .mk-story,
 .mk-faq {
@@ -447,7 +520,7 @@
   font-size: 1.09rem;
   letter-spacing: -0.011em;
   line-height: 1.66;
-  color: #54617a;
+  color: #4a5c71;
 }
 .mk-copy p + p {
   margin-top: 14px;
@@ -481,7 +554,7 @@
   border-top: 1px solid var(--fu-line);
 }
 .mk-file svg {
-  color: #d15353;
+  color: #ad3e3e;
 }
 .mk-file span:first-of-type {
   margin-right: auto;
@@ -511,7 +584,7 @@
   height: 169px;
   margin: -26px -26px 22px;
   border-radius: 18px 18px 0 0;
-  background: #e3eaff url(/campus.svg) center 54% / cover no-repeat;
+  background: #e2f1ff url(/campus.svg) center 54% / cover no-repeat;
 }
 .mk-student-box h3 {
   margin-top: 13px;
@@ -564,7 +637,7 @@
 }
 .mk-last {
   text-align: center;
-  background: #f2f3ff;
+  background: #eff7ff;
   padding: 95px 20px;
 }
 .mk-last p {
@@ -594,7 +667,7 @@
   .mk-art {
     height: 790px;
     background-size: auto 100%;
-    background-color: #f0f2ff;
+    background-color: #eaf4ff;
   }
   .mk-pitch {
     padding-top: 130px;
@@ -631,7 +704,7 @@
     padding: 22px;
   }
   .mk-window [role="tablist"] {
-    padding-inline: 22px;
+    margin-inline: 18px;
   }
   .mk-data {
     right: 22px;
@@ -719,12 +792,27 @@
     font-size: 1rem;
   }
 }
+@media (min-width: 801px) and (max-width: 980px) {
+  .mk-actions {
+    gap: 5px;
+  }
+  .mk-actions a,
+  .mk-actions a + a,
+  .marketing .mk-action.compact {
+    padding-inline: 9px;
+    font-size: 0.875rem;
+  }
+  .mk-nav-inner nav {
+    gap: 12px;
+  }
+}
 @media (max-width: 800px) {
   .mk-nav-inner {
     height: 67px;
     grid-template-columns: 1fr auto auto;
     gap: 9px;
   }
+  .mk-actions a,
   .mk-nav-inner nav {
     display: none;
   }
@@ -733,6 +821,12 @@
     width: 37px;
     height: 37px;
     border-radius: 8px;
+  }
+  .mk-mobile-access {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    border-top: 1px solid var(--fu-line);
   }
   .mk-nav-inner nav.visible-links {
     display: flex;
@@ -765,11 +859,10 @@
     gap: 6px;
   }
   .mk-window [role="tablist"] {
-    gap: 23px;
-    height: 57px;
+    margin: 12px 16px;
   }
   .mk-data {
-    top: 18px;
+    top: 20px;
   }
   .mk-record .chev {
     display: none;
@@ -796,7 +889,7 @@
 }
 @media (max-width: 740px) {
   .mk-hero {
-    background: linear-gradient(#eef2ff 0, #f0f3ff 390px, #fff 700px);
+    background: linear-gradient(#eaf5ff 0, #eef7ff 390px, #fff 700px);
   }
   .mk-pitch {
     padding: 56px 8px 96px;
@@ -875,13 +968,12 @@
     font-size: clamp(2.15rem, 8vw, 2.8rem);
   }
   .mk-window [role="tablist"] {
-    justify-content: space-around;
-    gap: 6px;
-    padding-inline: 10px;
+    margin: 10px;
+    width: calc(100% - 20px);
   }
   .mk-data {
     position: static;
-    background: #f9faff;
+    background: #f7fbff;
     display: flex;
     justify-content: center;
     font-size: 0.79rem;
@@ -891,6 +983,8 @@
   }
   .mk-window [role="tab"] {
     gap: 6px;
+    flex: 1 1 auto;
+    padding-inline: 4px;
     font-size: 0.895rem;
   }
 }
@@ -915,7 +1009,7 @@
     letter-spacing: -0.062em;
   }
   .mk-pitch h1 em {
-    font-size: 1.12em;
+    font-size: 1.04em;
   }
   .marketing .mk-action:not(.compact) {
     height: 47px;
@@ -964,7 +1058,7 @@
     font-size: 0.785rem;
   }
   .mk-window [role="tablist"] {
-    height: 50px;
+    height: 40px;
   }
   .mk-window [role="tab"] {
     font-size: 0.86rem;

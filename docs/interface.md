@@ -56,3 +56,9 @@ The first row is implemented in this branch. The other rows guide the next itera
 - Check 320, 390, 768 and desktop widths. Try keyboard-only navigation, paste, change email, re-send, invalid and expired codes, service errors, slow requests and reduced motion. Inspect the accessibility tree for names and error associations.
 - Use [local sign-up](http://localhost:3000/sign-up) for a real Clerk **development** test. Follow the [development instructions](../README.md) for test addresses. Check exactly one active student user, one linked profile and no staff membership. A reload or returning sign-in must reuse those records. Confirm progress, sign-out and signed-out deep links.
 - Keep production changes separate from a design review. The landing page, demo, legacy routes, Clerk configuration and Convex schema stay independent of this branch.
+
+### Landing page review
+
+The marketing page keeps the campus illustration, Geist for navigation and controls, and a more open Newsreader italic for headline emphasis. Its blues follow student access. The [Axon tabs](https://ingotui.com/components/axon-tabs-73237429) inform the segmented treatment in the interactive preview. The existing Ingot Tabs retain their keyboard navigation, panels and focus behavior. The sample label uses Badge. Student account links sit together in the header on wide screens and move into the menu on phones.
+
+Check the demo switcher, queue filters, review dialog, scripted questions, correction sequence, FAQ, mobile menu, and both student links before release. The public demo continues to use fictional records. The landing palette extends to its open dialogs and dropdowns and leaves the student workspace unchanged.
