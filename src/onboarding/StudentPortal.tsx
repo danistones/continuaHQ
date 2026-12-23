@@ -371,12 +371,21 @@ function Editor({
   }
   const missing =
     !editing && (step === "documents" || step === "review")
-      ? missingEvidence(data, profile.documents, profile.requests)
+      ? missingEvidence(
+          data,
+          profile.documents,
+          profile.requests,
+          profile.coverage,
+        )
       : [];
+  const permissionNeeded =
+    !profile.draft.documentConsent &&
+    (editing ? step === "documents" : step !== "personal-information");
   const emptyChoice =
     !editing &&
     ((step === "colleges" && !data.schools.length) ||
       (step === "pathways" && pathwayGap(data.schools, data.pathways)) ||
+      permissionNeeded ||
       missing.length > 0);
   const forward = editing ? "edit" : step === "review" ? "finish" : "next";
   const action = {
@@ -428,7 +437,32 @@ function Editor({
           >
             <fieldset disabled={busy}>
               <h1>{titles[step]}</h1>
-              {step === "review" ? (
+              {permissionNeeded ? (
+                <section className="setup-part">
+                  <h2>Document permission needed</h2>
+                  <p>
+                    Review how your files are processed in Personal information.
+                    Your saved records will stay in place.
+                  </p>
+                  <Button
+                    variant="accent"
+                    type="button"
+                    onClick={() =>
+                      editing
+                        ? location.assign(routes["personal-information"])
+                        : void run(() =>
+                            write(
+                              latest.current,
+                              "back",
+                              "personal-information",
+                            ),
+                          )
+                    }
+                  >
+                    Review document permission
+                  </Button>
+                </section>
+              ) : step === "review" ? (
                 <Review
                   profile={profile}
                   open={(s) => void run(() => write(latest.current, "back", s))}
@@ -482,39 +516,23 @@ function Editor({
                   )}
                 </div>
               )}
-              {missing.length > 0 && (
-                <section
-                  className="upload-tasks"
-                  aria-label="Remaining documents"
-                >
-                  <div role="status">
-                    <Icon name="AlertTriangleBulk" size={18} />
-                    <strong>
-                      {missing.length === 1
-                        ? "1 item left"
-                        : missing.length + " items left"}
-                    </strong>
-                  </div>
-                  <ul>
-                    {missing.map(({ target, message }) => (
-                      <li key={target + message}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            step === "review"
-                              ? submit("back")
-                              : focusEvidence(target)
-                          }
-                        >
-                          <Icon name="FileUpload" size={17} />
-                          <span>{message}</span>
-                          <Icon name="chevron-right" size={18} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+              {!permissionNeeded &&
+                missing.length > 0 &&
+                (step === "review" || profile.coverage) && (
+                  <button
+                    className="next-document"
+                    type="button"
+                    onClick={() =>
+                      step === "review"
+                        ? submit("back")
+                        : focusEvidence(missing[0].target)
+                    }
+                  >
+                    <Icon name="FileUpload" size={17} />
+                    {missing[0].message}
+                    <Icon name="chevron-right" size={18} />
+                  </button>
+                )}
               <div className="setup-footer">
                 {editing ? (
                   <Button type="button" variant="ghost" onClick={home}>
@@ -538,7 +556,7 @@ function Editor({
                     emptyChoice ||
                     (!editing &&
                       step === "personal-information" &&
-                      !data.contactConsent)
+                      (!data.contactConsent || !data.documentConsent))
                   }
                   variant="accent"
                   className="ml-auto"

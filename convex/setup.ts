@@ -42,6 +42,7 @@ export const address = v.object({
 });
 export const personalFields = {
   contactConsent: v.boolean(),
+  documentConsent: v.optional(v.boolean()),
   firstName: v.string(),
   lastName: v.string(),
   preferredFirstName: v.string(),
@@ -179,5 +180,7 @@ export function validateDraft(
   }
   if (requireConsent && !data.contactConsent)
     return "Confirm that Continua may contact you by email or phone to continue.";
+  if (requireConsent && !data.documentConsent)
+    return "Please accept the document processing terms in Personal information.";
   return null;
 }

@@ -1,7 +1,7 @@
 import { guideTables } from "./guideSchema.ts";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { request, requirementLink } from "./intake.ts";
+import { coverage, request, requirementLink } from "./intake.ts";
 import { reading } from "./readings.ts";
 import { draftValidator, step } from "./setup.ts";
 
@@ -48,6 +48,13 @@ export const studentFields = {
   completedAt: v.optional(v.number()),
   contactConsent: v.boolean(),
   contactConsentAt: v.optional(v.number()),
+  documentConsentAt: v.optional(v.number()),
+  transcriptCoverage: v.optional(coverage),
+  // Short-lived server result only. A name discrepancy never stores the PDF
+  // or replaces a valid file before the owner resolves it.
+  pendingName: v.optional(
+    v.object({ key: v.string(), expires: v.number(), reading }),
+  ),
 };
 
 export default defineSchema({
@@ -107,6 +114,7 @@ export default defineSchema({
     studentId: v.id("students"),
     school: v.string(),
     collegeId: v.optional(v.string()),
+    awardExpected: v.optional(v.boolean()),
     file: v.optional(documentFile),
   }).index("by_student_school", ["studentId", "school"]),
   teasTranscripts: defineTable({

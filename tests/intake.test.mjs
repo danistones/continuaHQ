@@ -161,3 +161,37 @@ test("all eight bonus subjects appear in the guide and keep unofficial listings 
     "unknown",
   );
 });
+
+test("an approved external course shares the transcript cap and never creates GPA units", () => {
+  const record = interpret(
+    [[...lines, "TEST 10 Pharmacology 3.00 3.00 A 12.00"].join("\n")],
+    "school",
+    false,
+  );
+  const run = (externalCourses) =>
+    estimate(
+      path,
+      [
+        { reading: record, uploadedAt: 10 },
+        {
+          reading: { method: "text", clues: [], pages: 1 },
+          uploadedAt: 11,
+          externalCourses,
+        },
+      ],
+      [],
+    );
+  const result = run(["Pharmacology", "Medical Spanish"]);
+  assert.equal(
+    result.find((x) => x.title === "Supplemental courses")?.points,
+    4,
+  );
+  assert.equal(
+    run(supplemental).find((x) => x.title === "Supplemental courses")?.points,
+    10,
+  );
+  assert.deepEqual(
+    result.filter((x) => x.title.includes("GPA")),
+    run([]).filter((x) => x.title.includes("GPA")),
+  );
+});

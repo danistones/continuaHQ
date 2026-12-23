@@ -4,20 +4,36 @@ import { generic } from "../../convex/intake";
 export function confirmedRecords(
   profile: FunctionReturnType<typeof api.onboarding.get>,
 ) {
+  const answers = profile.draft.responses?.find((r) => r.program === generic);
   const files = profile.documents.flatMap((row) => {
     const { target, file } = row;
-    return file?.confirmedAt && file.reading
+    return file?.checkedKind && file.reading
       ? [
           {
             reading: file.reading,
+            // Only include an external match for the selected source and exact current PDF.
+            externalCourses:
+              target.kind === "supplemental"
+                ? profile.checks.flatMap((c) =>
+                    c.program === generic &&
+                    c.status === "found" &&
+                    c.document === file.name &&
+                    c.uploadedAt === file.uploadedAt &&
+                    answers?.sources?.some(
+                      (s) => s.choice === c.key && s.via === "external",
+                    )
+                      ? [c.title]
+                      : [],
+                  )
+                : [],
             requirement: "requirement" in row ? row.requirement : undefined,
+            uploadedAt: file.uploadedAt,
             confirmedAt: file.confirmedAt,
             label: target.kind === "supplemental" ? target.label : undefined,
           },
         ]
       : [];
   });
-  const choices =
-    profile.draft.responses?.find((r) => r.program === generic)?.choices ?? [];
+  const choices = answers?.choices ?? [];
   return { files, choices };
 }

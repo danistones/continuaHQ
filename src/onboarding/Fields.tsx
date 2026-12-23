@@ -150,6 +150,18 @@ export function Personal({
           checked={data.contactConsent}
           onCheckedChange={(contactConsent) => change({ contactConsent })}
         />
+        <h2 className="mt-4">Document processing{!editing && " (required)"}</h2>
+        <Checkbox
+          label="I authorize Continua to store my documents and send each new PDF to Reducto to read and check my records."
+          checked={!!data.documentConsent}
+          onCheckedChange={(documentConsent) => change({ documentConsent })}
+        />
+        <small>
+          Upload only your own files. Reducto receives the entire PDF, including
+          personal details, and may retain a copy even if a check fails or you
+          delete it here. Continua can’t delete that copy through Reducto’s API.
+          You can stop future uploads in your profile.
+        </small>
         {editing && (
           <small>
             You can withdraw permission by unchecking this box and saving your
@@ -186,6 +198,7 @@ export function Pathways({
               return (
                 <button
                   key={item.id}
+                  disabled={item.unavailable}
                   type="button"
                   className="setup-option"
                   aria-pressed={checked}
@@ -203,9 +216,11 @@ export function Pathways({
                   <span className="grow">
                     <strong>{item.name}</strong>
                     <small>
-                      {item.method === "unconfirmed"
-                        ? "ADN listed · program details pending"
-                        : item.description}
+                      {item.unavailable
+                        ? "Unavailable"
+                        : item.method === "unconfirmed"
+                          ? "ADN listed · program details pending"
+                          : item.description}
                     </small>
                   </span>
                   <span className="setup-check">

@@ -39,6 +39,10 @@ const guidance = v.object({
       title: text,
       text,
       status: v.union(v.literal("pending"), v.literal("confirmed")),
+      // Only a published, confirmed rule can grant external course credit.
+      completion: v.optional(
+        v.object({ provider: text, course: text, aliases: v.optional(texts) }),
+      ),
       match: v.optional(
         v.object({
           campus: text,

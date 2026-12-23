@@ -76,25 +76,30 @@ export function checkIssuer(name: string, pages: string[], reading: Reading) {
       ?.split(/\n/)
       .map((s) => s.trim())
       .filter(Boolean)
-      .slice(0, 12) ?? [];
+      .slice(0, 20) ?? [];
   const stop = first.findIndex((s) =>
-    /transfer credit|other colleges|course\s+college\s+title|beginning of credit record/i.test(
+    /transfer credit|other (?:institutions|colleges)|previous institutions|course\s+college\s+title|beginning of credit record/i.test(
       s,
     ),
   );
   const header = stop === -1 ? first : first.slice(0, stop);
   // Strip only common heading labels. Avoid substring matches such as
   // "Los Angeles College" inside "East Los Angeles College".
+  const strip = (s: string) =>
+    s
+      .replace(/^[#*_\s]+|[*_]+$/g, "")
+      .replace(/\s+page\s+\d+.*$/i, "")
+      .replace(
+        /(?:office of (?:the )?(?:registrar|admissions (?:and|&) records)|registrar's office|(?:unofficial |official |academic |student )*transcript(?: of records)?(?: for)?|(?:issuing institution|institution name|college name|institution)\s*:)/gi,
+        "",
+      )
+      .replace(/\s+\d+\s+.*$/, "")
+      .trim();
   const headerMatch = header.some(
-    (s) =>
-      key(
-        s
-          .replace(/\s+page\s+\d+.*$/i, "")
-          .replace(
-            /(?:unofficial |official |academic )?transcript(?: of records)?/gi,
-            "",
-          ),
-      ) === key(name),
+    (s, i) =>
+      key(strip(s)) === key(name) ||
+      (i + 1 < header.length &&
+        key(strip(s + " " + header[i + 1])) === key(name)),
   );
   if (!issuer && !headerMatch)
     throw new ConvexError(
@@ -106,14 +111,37 @@ export function checkIssuer(name: string, pages: string[], reading: Reading) {
         issuer +
         ". Select the correct college before uploading.",
     );
-  if (
-    issuer &&
-    reading.record?.kind !== "district" &&
-    !header.some((s) => key(s).startsWith(key(issuer)))
-  )
+  if (issuer && reading.record?.kind !== "district" && !headerMatch)
     throw new ConvexError(
       "The transcript heading doesn’t match the issuing college. Check the file.",
     );
   reading.issuer = issuer ?? name;
   return reading;
+}
+
+// Compare only the document holder. Signatures, instructors and addresses
+// are never used as alternate names.
+export function nameMatches(
+  person: { firstName?: string; lastName?: string },
+  holder: string,
+) {
+  const tokens = (s: string) =>
+    s
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/['’.-]/g, "")
+      .trim()
+      .split(/\s+/);
+  const [surname, given] = holder.split(",").map((x) => x.trim());
+  const n = tokens(given ? given + " " + surname : holder);
+  const first = tokens(person.firstName ?? ""),
+    last = tokens(person.lastName ?? "");
+  return (
+    !!first[0] &&
+    !!last[0] &&
+    n.length >= first.length + last.length &&
+    first.every((x, i) => n[i] === x) &&
+    last.every((x, i) => n[n.length - last.length + i] === x)
+  );
 }

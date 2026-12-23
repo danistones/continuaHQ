@@ -122,7 +122,7 @@ test("differentiate unrelated, linked and unverifiable evidence", () => {
       target: { kind: "supplemental", label: "Extra" },
       file: { reading: interpret([text], "supplemental", false) },
     });
-  assert.equal(state("income", "Foster youth verification by court"), "wrong");
+  assert.equal(state("income", "Foster youth verification by court"), "review");
   assert.equal(state("income", "FAFSA Submission Summary"), "matched");
   assert.equal(state("income", "Personal letter"), "review");
   assert.equal(state("science-anatomy", "Course equivalency"), "review");
@@ -206,4 +206,162 @@ test("invalid dates and program history following an award block do not establis
   );
   assert.equal(r.record.awards, undefined);
   assert.equal(r.record.checkAwardPage, 1);
+});
+
+test("names read in multiple formats and every program on a transcript stay separate from posted awards", async () => {
+  const { nameMatches } = await import("../convex/documentIdentity.ts");
+  const { documentHolder } = await import("../src/onboarding/documentFacts.ts");
+  const legal = { firstName: "Zoë", lastName: "O’Neil" };
+  for (const line of [
+    "Name: O'Neil,Zoe M",
+    "Student Name: Zoe O’Neil   Student ID: 345",
+    "Transcript for Zoe O'Neil",
+    "This certifies that Zoe O’Neil has completed the course",
+  ]) {
+    const holder = documentHolder([line]);
+    assert.ok(holder);
+    assert.ok(nameMatches(legal, holder));
+  }
+  assert.ok(!nameMatches(legal, "Zoe Other"));
+  assert.equal(
+    documentHolder(["Instructor name: Instructor Person"]),
+    undefined,
+  );
+  const pages = [
+    "Long Beach City College\nUnofficial Transcript\nAcademic Program History\n01/12/2021: Associate in Science-Nursing Program\nConcentration\n04/15/2023: Bachelor of Business Administration\nDegrees Awarded\nDegree: Associate in Science\nConfer Date: 05/12/2024\nPlan: Accounting\nDegree: Bachelor of Science\nConfer Date: 06/23/2025\nPlan: Health Sciences\nCertificates Awarded\nCertificate: Certificate of Achievement - IGETC\nDate: 05/12/2024",
+  ];
+  const r = interpret(pages, "school", false);
+  assert.equal(r.history.length, 2);
+  assert.match(r.history[0].title, /Nursing Program Concentration/);
+  assert.deepEqual(
+    r.record.awards.map((a) => a.field),
+    ["other", "healthcare", "other"],
+  );
+  const { degreeShown, evidenceChecks } = await import("../convex/evidence.ts");
+  const docs = [
+    {
+      collegeId: "123456",
+      target: { kind: "school", school: "Long Beach City College" },
+      file: {
+        name: "test.pdf",
+        uploadedAt: 10,
+        checkedKind: "school",
+        reading: r,
+      },
+    },
+  ];
+  assert.equal(degreeShown(docs), true);
+  const draft = {
+    schools: [lbccId],
+    pathways: [generic],
+    responses: [{ program: generic, choices: ["degree", "certificate"] }],
+  };
+  const results = evidenceChecks(draft, docs);
+  assert.equal(results[0].status, "found");
+  assert.match(results[0].detail, /Health Sciences/);
+  assert.equal(results[1].status, "award_other");
+  r.record.awards = [];
+  assert.equal(degreeShown(docs), false);
+  assert.notEqual(evidenceChecks(draft, docs)[0].status, "found");
+});
+test("immediate local checks use the same transcript and provider rules as the server", async () => {
+  const { evidenceChecks, confirmedProviders } =
+    await import("../convex/evidence.ts");
+  const draft = {
+    schools: [lbccId],
+    pathways: [generic],
+    responses: [
+      {
+        program: generic,
+        choices: ["course-0", "course-3", "degree"],
+        sources: [
+          { choice: "course-0", via: "external" },
+          { choice: "course-3", via: "college", collegeId: "123456" },
+        ],
+      },
+    ],
+  };
+  const first = unfamiliar(
+    "Example University",
+    "Degree: Bachelor of Science in Nursing",
+  );
+  const provider = "Example Extension";
+  const reading = interpret(
+    [
+      "Certificate of Completion\nProvider: Example Extension\nCourse: Foundations of Care",
+    ],
+    "supplemental",
+    false,
+  );
+  const docs = [
+    {
+      collegeId: "123456",
+      target: { kind: "school", school: "Example University" },
+      file: {
+        name: "example.pdf",
+        uploadedAt: 10,
+        checkedKind: "school",
+        reading: first,
+      },
+    },
+    {
+      target: { kind: "supplemental", label: "My training" },
+      requirement: { program: generic, key: "course-0" },
+      file: {
+        name: "extra.pdf",
+        uploadedAt: 11,
+        checkedKind: "supplemental",
+        reading,
+      },
+    },
+  ];
+  const match = [
+    { collegeId: "123456", index: 0, title: "Developmental psychology" },
+  ];
+  const statuses = (status, issuer = provider) =>
+    evidenceChecks(
+      draft,
+      docs,
+      undefined,
+      undefined,
+      "healthcare",
+      match,
+      confirmedProviders({
+        notes: [
+          {
+            status,
+            completion: {
+              provider: issuer,
+              course: "Introduction to nursing",
+              aliases: ["Foundations of Care"],
+            },
+          },
+        ],
+      }),
+    ).map((r) => r.status);
+  assert.deepEqual(statuses("pending"), ["review", "found", "found"]);
+  assert.deepEqual(statuses("confirmed", "Elsewhere"), [
+    "review",
+    "found",
+    "found",
+  ]);
+  assert.deepEqual(statuses("confirmed"), ["found", "found", "found"]);
+  draft.responses[0].sources[1].collegeId = "123457";
+  assert.equal(statuses("confirmed")[1], "missing");
+});
+test("conferral sections with single-digit dates and degree subtitles keep a healthcare award", () => {
+  const r = interpret(
+    [
+      "Long Beach City College\nUnofficial Transcript\nDegrees Conferred\nDegree: Associate in Science-Nursing: Associate Degree (RN)\nDate Conferred: 5/4/2023\nCertificates Awarded\nCertificate: Medical Assisting\nDate Issued: 9/5/2023",
+    ],
+    "school",
+    false,
+  );
+  assert.deepEqual(
+    r.record.awards.map((a) => [a.level, a.field, a.date]),
+    [
+      ["AS", "healthcare", "2023-05-04"],
+      ["certificate", "healthcare", "2023-09-05"],
+    ],
+  );
 });

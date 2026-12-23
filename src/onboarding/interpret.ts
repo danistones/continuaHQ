@@ -1,3 +1,4 @@
+import { documentHolder, programHistory } from "./documentFacts.ts";
 import { supplemental } from "../../convex/intake.ts";
 import {
   parseLayout,
@@ -34,6 +35,11 @@ export function interpret(
     pages: pages.length,
     clues: [],
   };
+  const holder = documentHolder(pages);
+  if (holder) result.holder = holder;
+  if (slot === "school") {
+    result.history = programHistory(pages);
+  }
   if (slot !== "supplemental" || pages.some((p) => scheduleHeader.test(p))) {
     try {
       const a = parseLayout(pages.join("\f"), [], undefined, true);
@@ -57,6 +63,23 @@ export function interpret(
           text,
         )
       ) {
+        const provider = content
+          .match(
+            /^\s*(?:provider|issued by|institution):\s*([^\n]{2,100})$/im,
+          )?.[1]
+          ?.trim()
+          .replace(/\s+/g, " ");
+        const title = content
+          .match(
+            /^\s*(?:course(?: title)?|training|program title):\s*([^\n]{2,120})$/im,
+          )?.[1]
+          ?.trim()
+          .replace(/\s+/g, " ");
+        result.completion ??= {
+          ...(title ? { title } : {}),
+          page,
+          ...(provider ? { provider } : {}),
+        };
         for (const course of supplemental) {
           const pattern =
             course === "Introduction to nursing"
@@ -103,11 +126,26 @@ export function interpret(
       )
         found("certificate");
       if (
-        /\b(?:high school|secondary school) (?:diploma|transcript|official transcript|graduation)|\b(?:GED|HiSET)\b|general educational development/i.test(
+        !/\b(?:sample|template|not awarded|not a diploma|no diploma|did not (?:pass|graduate)|not (?:yet )?graduated|request (?:for|form)|diploma request|transcript request|pending|practice test|application for|preparation course)\b/i.test(
           text,
-        ) ||
-        (/\bhigh school\b/i.test(text) &&
-          /\b(?:graduated|diploma|transcript)\b/i.test(text))
+        ) &&
+        ((/\b(?:high school|secondary school) (?:(?:official|unofficial|academic) )?transcript\b/i.test(
+          text,
+        ) &&
+          /\b(?:grade|cumulative|graduat\w*|credit\w*|GPA|course|diploma)\b/i.test(
+            text,
+          )) ||
+          (/\b(?:high school|secondary school)\b/i.test(text) &&
+            /\b(?:diploma|graduated|graduation)\b/i.test(text) &&
+            /\b(?:certif\w*|awarded|presented|granted|graduated|completed|conferred|issued)\b/i.test(
+              text,
+            )) ||
+          (/\b(?:GED|HiSET|high school equivalency|general educational development)\b/i.test(
+            text,
+          ) &&
+            /\b(?:passed|diploma|certificate|awarded|conferred|issued)\b/i.test(
+              text,
+            )))
       )
         found("school");
       if (/fluen(?:cy|t)/i.test(text) && /health\s?care|clinical/i.test(text))
@@ -127,7 +165,11 @@ export function interpret(
             /\b(?:completed|total(?: of)?|documented)\s*:?\s*(\d{1,4})\s+(?:volunteer\s+)?(?:hrs|hours)\b/gi,
           ),
         ];
+        const tagged = text.match(
+          /\b(?:total (?:volunteer |service )?hours|volunteer hours)\s*:\s*(\d{1,4})\b/i,
+        );
         if (totals.length === 1) found("hours", Number(totals[0][1]));
+        else if (!totals.length && tagged) found("hours", Number(tagged[1]));
       }
     }
   }

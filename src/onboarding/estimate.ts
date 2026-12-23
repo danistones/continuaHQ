@@ -10,6 +10,8 @@ type Source = {
   label?: string;
   reading: Reading;
   confirmedAt?: number;
+  uploadedAt?: number;
+  externalCourses?: string[];
 };
 const options = offerings([lbccId])
   .find((p) => p.id === generic)!
@@ -22,7 +24,7 @@ export function compareSaved(
   catalog?: Catalog,
   notes?: CaseNotes,
 ) {
-  const confirmed = files.filter((f) => f.confirmedAt);
+  const confirmed = files.filter((f) => f.uploadedAt || f.confirmedAt);
   const docs: SourceDoc[] = [];
   for (const { reading } of confirmed) {
     const a = reading.record;
@@ -55,7 +57,12 @@ export function compareSaved(
   }
   const result = evaluate(
     path,
-    { docs, expected: ["teas"], notes },
+    {
+      docs,
+      expected: ["teas"],
+      notes,
+      externalCourses: confirmed.flatMap((f) => f.externalCourses ?? []),
+    },
     [],
     [],
     catalog,
@@ -63,7 +70,7 @@ export function compareSaved(
   for (const factor of result.results) {
     const { row, points } = factor;
     if (points !== null) continue;
-    // A student's confirmation can support a planning estimate. Issuer,
+    // A matched document can support a planning estimate. Issuer,
     // recency, address and eligibility determinations remain with admissions.
     const f = row.value;
     let credit: number | null = null;
@@ -80,7 +87,7 @@ export function compareSaved(
       factor.points = credit;
       factor.summary = "Document matched · eligibility pending";
       factor.why =
-        "You confirmed this document. Admissions will verify eligibility.";
+        "Supporting evidence found. Admissions will verify eligibility.";
       factor.provisional = true;
       delete factor.question;
       result.scored++;

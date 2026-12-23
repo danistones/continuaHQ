@@ -5,7 +5,8 @@ import { selectedSchools } from "./adnSchools.ts";
 // when the college's requirements have been reviewed.
 export const lbccId = "long-beach-city-college";
 export const generic = lbccId + ":adn";
-export const scheduleLabel = "In-progress classes";
+export const coverage = v.union(v.literal("complete"), v.literal("partial"));
+export type Coverage = Infer<typeof coverage>;
 export const schoolProof = "High school transcript, diploma or GED";
 export const requirementLink = v.object({
   program: v.string(),
@@ -39,6 +40,7 @@ export type Plan = {
   teas: boolean;
   required: string[];
   degreeWaiver?: boolean;
+  unavailable?: boolean;
   questions: Group[];
 };
 export const supplemental = [
@@ -169,6 +171,7 @@ export function offerings(ids: string[]): Plan[] {
         ...base,
         id: s.id + ":lvn-rn",
         name: "LVN to RN",
+        unavailable: true,
         description: "Bridge for licensed vocational nurses",
         method: "gpa",
         required: [schoolProof],
@@ -177,12 +180,18 @@ export function offerings(ids: string[]): Plan[] {
   });
 }
 export function selectedPlans(d: { schools: string[]; pathways: string[] }) {
-  return offerings(d.schools).filter((p) => d.pathways.includes(p.id));
+  return offerings(d.schools).filter(
+    (p) => !p.unavailable && d.pathways.includes(p.id),
+  );
 }
 // Pre-v2 choices were global. Only map to supported combinations.
 export function qualify(schools: string[], ids: string[]) {
   return offerings(schools)
-    .filter((p) => ids.includes(p.id) || ids.includes(p.id.split(":")[1]))
+    .filter(
+      (p) =>
+        !p.unavailable &&
+        (ids.includes(p.id) || ids.includes(p.id.split(":")[1])),
+    )
     .map((p) => p.id);
 }
 export function validResponses(plans: Plan[], responses: Response[]) {

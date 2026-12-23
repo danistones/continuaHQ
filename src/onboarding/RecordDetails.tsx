@@ -1,3 +1,5 @@
+import { healthcareStudy } from "../../program-review/transcript.mjs";
+import { nameMatches } from "../../convex/documentIdentity";
 import { confirmedRecords } from "./confirmed";
 import { selectedSchools } from "../../convex/adnSchools";
 import { lazy, Suspense } from "react";
@@ -6,7 +8,7 @@ import type { api } from "../../convex/_generated/api";
 import { generic, selectedPlans } from "../../convex/intake";
 import type { Reading } from "../../convex/readings";
 import { proofLabels } from "./interpret";
-import { Button, Badge, Tile, type IconName } from "../ui";
+import { Button, Dialog, Icon, Badge, Tile, type IconName } from "../ui";
 
 const Points = lazy(() => import("./Points"));
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
@@ -14,20 +16,6 @@ type FileInfo = NonNullable<Profile["documents"][number]["file"]>;
 export function details(r: Reading) {
   const a = r.record;
   return [
-    ...(a?.courses ?? []).map((c) => [
-      c.code + (c.title ? " · " + c.title : ""),
-      c.term +
-        " · " +
-        c.units +
-        " units · " +
-        (a?.kind === "schedule" ? "In progress" : (c.grade ?? "No grade")) +
-        " · p. " +
-        c.page,
-    ]),
-    ...(a?.awards ?? []).map((c) => [
-      c.title,
-      "Awarded " + c.date + " · p. " + c.page,
-    ]),
     ...(a?.exams ?? []).map((c) => [
       "TEAS · " + c.score + "%",
       c.date + " · p. " + c.page,
@@ -52,61 +40,279 @@ export function details(r: Reading) {
     ]),
   ];
 }
-export function ReadingCheck({
-  file,
-  confirm,
+export function Credentials({
+  reading,
+  showHistory = true,
 }: {
-  file: FileInfo;
-  confirm: () => void;
+  reading: Reading;
+  showHistory?: boolean;
 }) {
-  if (!file.checkedKind)
-    return (
-      <small>Replace this earlier upload to run the new file check.</small>
-    );
-  const r = file.reading;
-  if (!r)
-    return <small>Replace this earlier upload to read its contents.</small>;
-  const lines = details(r);
-  if (!lines.length)
-    return (
-      <small role="status">
-        Saved for review. No reliable details found. Try a clearer PDF.
-      </small>
-    );
+  const awards = reading.record?.awards ?? [];
+  const history = reading.history ?? [];
+  const study = history.filter((entry) => healthcareStudy.test(entry.title));
+  const other = history.filter((entry) => !healthcareStudy.test(entry.title));
   return (
-    <details className="intake-reading">
-      <summary>
-        {file.confirmedAt ? "Checked" : "Check details"} · {lines.length}{" "}
-        {lines.length === 1 ? "item" : "items"}
-        {r.method === "reducto"
-          ? " · Reducto"
-          : r.method === "ocr"
-            ? " · Scan"
-            : ""}
-      </summary>
-      <small>
-        Compare these details with the PDF. Some entries may be missing. Replace
-        the file if anything is incorrect.
-      </small>
-      <div
-        className="intake-results"
-        role="region"
-        aria-label={"Extracted details for " + file.name}
-        tabIndex={0}
-      >
+    <div className="record-facts">
+      {awards.map((a, i) => (
+        <div key={i}>
+          <strong>{a.title}</strong>
+          <small>
+            {a.level === "certificate" ? "Certificate" : "Degree"} · {a.date} ·
+            p. {a.page}
+            {a.field === "healthcare" ? " · Healthcare" : ""}
+          </small>
+        </div>
+      ))}
+      {reading.record?.checkAwardPage && (
+        <small>
+          Unclear award information on page {reading.record.checkAwardPage}.
+          School review needed.
+        </small>
+      )}
+      {showHistory && reading.history === undefined && (
+        <small>
+          This earlier upload has no saved program history. Replace the PDF to
+          read that section.
+        </small>
+      )}
+      {showHistory && !!study.length && (
+        <div className="health-study">
+          <strong>Healthcare study · Program history</strong>
+          {study.map((e, i) => (
+            <p key={i}>
+              {e.title}
+              <small>
+                {e.date && e.date + " · "}p. {e.page}
+              </small>
+            </p>
+          ))}
+          <small>
+            Program history shows a field of study. Credential points require a
+            posted award.
+          </small>
+        </div>
+      )}
+      {showHistory && !!other.length && (
+        <details>
+          <summary>
+            {study.length
+              ? "Other program history"
+              : "Academic program history"}{" "}
+            ({other.length})
+          </summary>
+          {other.map((entry, i) => (
+            <div key={i}>
+              {entry.title}
+              <small>
+                {entry.date && entry.date + " · "}p. {entry.page}
+              </small>
+            </div>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+function termOrder(term: string) {
+  const seasons = ["winter", "spring", "summer", "fall"];
+  return (
+    Number(term.match(/\d{4}/)?.[0] ?? 0) * 10 +
+    seasons.findIndex((s) => term.toLowerCase().includes(s))
+  );
+}
+export function ReadingCheck({ file }: { file: FileInfo }) {
+  const r = file.reading;
+  if (!file.checkedKind || !r)
+    return <small>Replace this earlier upload to check its contents.</small>;
+  const lines = details(r);
+  const courses = [...(r.record?.courses ?? [])].sort(
+    (a, b) => termOrder(b.term) - termOrder(a.term),
+  );
+  return (
+    <Dialog
+      className="transcript-view"
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          aria-label={"More information about " + file.name}
+        >
+          More information
+        </Button>
+      }
+      title="Document details"
+      description={file.name}
+    >
+      <div className="record-facts">
+        {r.holder && (
+          <div>
+            {r.holder}
+            {r.alternateName && " · Alternate name reported"}
+          </div>
+        )}
+        {r.completion && (
+          <div>
+            Certificate of completion
+            {r.completion.provider && " · " + r.completion.provider}
+            <small>
+              p. {r.completion.page} · Eligibility follows the program’s
+              requirements
+            </small>
+          </div>
+        )}
         {lines.map(([label, value], i) => (
           <div key={i}>
             {label}
             <small>{value}</small>
           </div>
         ))}
+        {file.checkedKind === "school" && (
+          <>
+            <h3>Awards</h3>
+            {!r.record?.awards?.length && (
+              <p>No posted degree or certificate identified.</p>
+            )}
+            <Credentials reading={r} />
+          </>
+        )}
+        {!!courses.length && (
+          <div
+            className="record-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Course details"
+          >
+            <table
+              aria-label="Courses by term"
+              className="w-full text-left text-sm"
+            >
+              <thead>
+                <tr>
+                  {["Term", "Course", "Title", "Grade", "Units", "Page"].map(
+                    (s) => (
+                      <th scope="col" key={s}>
+                        {s}
+                      </th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {courses.map((c, i) => (
+                  <tr key={i}>
+                    <td>{c.term}</td>
+                    <td>{c.code}</td>
+                    <td>{c.title || "—"}</td>
+                    <td>
+                      {c.grade ??
+                        (r.record?.kind === "schedule"
+                          ? "In progress"
+                          : "No grade")}
+                    </td>
+                    <td>{c.units}</td>
+                    <td>{c.page}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!courses.length && file.checkedKind === "school" && (
+          <small>
+            Course rows could not be read. This transcript needs review.
+          </small>
+        )}
+        {!lines.length && !r.record && !r.completion && (
+          <small>Saved for school review.</small>
+        )}
       </div>
-      <Button variant="secondary" size="sm" type="button" onClick={confirm}>
-        {file.confirmedAt ? "Undo confirmation" : "Confirm details"}
-      </Button>
-    </details>
+    </Dialog>
   );
 }
+
+export function StudentNotes({ profile }: { profile: Profile }) {
+  const notes = profile.documents.map((row) => {
+    const { target, file } = row;
+    const read = file?.reading;
+    const title =
+      target.kind === "school"
+        ? target.school
+        : target.kind === "teas"
+          ? "ATI TEAS"
+          : target.label;
+    return (
+      <section key={target.kind + title}>
+        <h3>{title}</h3>
+        {!file?.checkedKind && <p>Transcript outstanding</p>}
+        {"awardExpected" in row && row.awardExpected !== undefined && (
+          <p>
+            {row.awardExpected ? "Award expected" : "No award expected"}
+            {file?.checkedKind &&
+              (read?.record?.awards?.length
+                ? " · Award listed"
+                : " · No posted award identified")}
+          </p>
+        )}
+        {read && (
+          <>
+            {read.holder ? (
+              (read.alternateName ||
+                !nameMatches(profile.draft, read.holder)) && (
+                <p>
+                  {read.alternateName
+                    ? "Alternate name reported"
+                    : "Name differs from profile"}{" "}
+                  · {read.holder} · Needs review
+                </p>
+              )
+            ) : (
+              <small>Document holder could not be checked.</small>
+            )}
+            {target.kind === "school" && <Credentials reading={read} />}
+            {target.kind !== "school" &&
+              details(read).map(([label, value], i) => (
+                <p key={i}>
+                  {label} · {value}
+                </p>
+              ))}
+            {read.completion && (
+              <p>
+                Course completion ·{" "}
+                {read.completion.provider ?? "Provider unclear"}
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    );
+  });
+  return (
+    <Dialog
+      className="student-notes"
+      title="Record notes"
+      description="Based on your current files and answers."
+      trigger={
+        <Button
+          aria-label="Record notes"
+          className="notes-trigger"
+          variant="secondary"
+          type="button"
+          size="sm"
+          leading={<Icon name="BookBulk" size={17} />}
+        >
+          Notes
+        </Button>
+      }
+    >
+      <div className="record-facts">
+        {notes.length ? notes : <p>Add a college to start your record.</p>}
+      </div>
+      <Findings profile={profile} />
+    </Dialog>
+  );
+}
+
 export function Estimate({ profile }: { profile: Profile }) {
   if (!profile.draft.pathways.includes(generic)) return null;
   const { files, choices } = confirmedRecords(profile);
@@ -127,7 +333,9 @@ export function Review({
   const d = profile.draft;
   const plans = selectedPlans(d);
   const files = profile.documents.flatMap((r) => (r.file ? [r.file] : []));
-  const pending = files.filter((f) => !f.confirmedAt).length;
+  const pending = profile.documents.flatMap((r) =>
+    r.target.kind === "school" && !r.file?.checkedKind ? [r.target.school] : [],
+  );
   const row = (
     step: Edit,
     title: string,
@@ -207,10 +415,13 @@ export function Review({
               " " +
               (files.length === 1 ? "PDF" : "PDFs") +
               " saved"}
-            {pending ? " · " + pending + " to check" : ""}
+            {pending.length > 0 && (
+              <small>Outstanding transcripts · {pending.join(", ")}</small>
+            )}
           </>,
         )}
       </div>
+      <StudentNotes profile={profile} />
       <Findings profile={profile} />
       <Estimate profile={profile} />
     </>
@@ -250,7 +461,6 @@ export function Findings({ profile }: { profile: Profile }) {
             {c.document && (
               <small>
                 {c.document} · p. {c.page}
-                {!c.confirmed && " · Check details"}
               </small>
             )}
           </span>

@@ -1,6 +1,7 @@
 import type { SourceDoc } from "./record";
 import type { Catalog } from "./transfer";
 import type { Articulation } from "./articulation";
+export const healthcareStudy: RegExp;
 export const scheduleHeader: RegExp;
 export function parseLayout(
   text: string,

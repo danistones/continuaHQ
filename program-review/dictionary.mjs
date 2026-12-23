@@ -11,19 +11,32 @@ const address = {
 const file = {
   checkedKind:
     "Document category checked on the server before storing the original PDF.",
+  "reading.holder": "Name printed on the document, when labeled.",
+  "reading.alternateName":
+    "Student acknowledged a different name for this version.",
+  "reading.history":
+    "Declared academic programs, independent of posted awards.",
+  "reading.history[].title": "Program or concentration as printed.",
+  "reading.history[].date": "Effective date printed in program history.",
+  "reading.history[].page": "Source page for the declaration.",
+  "reading.completion": "Possible external course completion for review.",
+  "reading.completion.title":
+    "Course title explicitly labeled on the certificate.",
+  "reading.completion.page": "Page with the certificate.",
+  "reading.completion.provider": "Provider as identified on the certificate.",
   "reading.certificates":
     "Possible course certificates. External training needs program review.",
   "reading.certificates[].course": "Subject named by a completion certificate.",
   "reading.certificates[].page": "Certificate page in the uploaded PDF.",
   confirmedAt:
-    "When the student accepted this file’s extracted fields. Cleared on replacement or undo.",
+    "Legacy acknowledgment time. Current uploads are checked automatically.",
   reading:
-    "Provisional observations from the PDF reader. Students can confirm the extracted details.",
+    "Current PDF observations for evidence checks and provisional estimates.",
   "reading.issuer":
     "Issuing institution verified against the PDF, separate from the selected college.",
   "reading.consent": "Approval to process this file version with Reducto.",
   "reading.consent.version": "Consent disclosure version.",
-  "reading.consent.at": "Server receipt time in milliseconds.",
+  "reading.consent.at": "Server time of the permission grant in milliseconds.",
   "reading.method":
     "Reducto for new uploads. Older files retain their original reader.",
   "reading.pages": "Number of PDF pages processed. Zero if reading failed.",
@@ -183,6 +196,13 @@ const catalog = {
       "guidance.notes[].title": "Short label.",
       "guidance.notes[].text": "Advising guidance.",
       "guidance.notes[].status": "College confirmation state.",
+      "guidance.notes[].completion":
+        "Structured certificate rule for this program.",
+      "guidance.notes[].completion.provider":
+        "Expected issuer as printed on the certificate.",
+      "guidance.notes[].completion.course": "Supplemental rubric course title.",
+      "guidance.notes[].completion.aliases":
+        "Approved alternative titles for this provider and course.",
       "guidance.notes[].match": "Optional direct match.",
       "guidance.notes[].match.campus": "Sending college.",
       "guidance.notes[].match.code": "Sending course.",
@@ -386,6 +406,22 @@ const catalog = {
       currentStep: "Step to resume during onboarding.",
       completedAt: "When the student finished setup.",
       contactConsent: "Explicit permission to make contact by email or phone.",
+      documentConsent:
+        "Permission for storage and Reducto processing of new uploads.",
+      documentConsentAt:
+        "Server time when the current document permission began.",
+      transcriptCoverage:
+        "Student indicated all transcripts are present or identified missing colleges.",
+      pendingName:
+        "Temporary reading held for up to ten minutes during a name check.",
+      "pendingName.key":
+        "Binds confirmation to the PDF, owner profile, destination and current version.",
+      "pendingName.expires": "Time after which the name check is invalid.",
+      ...Object.fromEntries(
+        Object.entries(file)
+          .filter(([k]) => k.startsWith("reading"))
+          .map(([k, v]) => ["pendingName." + k, v]),
+      ),
       contactConsentAt: "Time consent was recorded.",
       firstName: "Legal given name.",
       lastName: "Legal surname.",
@@ -414,6 +450,7 @@ const catalog = {
         "IPEDS UnitID. Older free-text rows require a directory match.",
       school:
         "Name of the institution attended, independent of saved interests.",
+      awardExpected: "Student expects an award on this college transcript.",
       file: "Optional PDF metadata for the current transcript.",
     },
   ],

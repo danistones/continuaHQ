@@ -1,7 +1,13 @@
 import { matchesIssuer } from "./documentIdentity.ts";
 import { college, type Catalog } from "../program-review/transfer.ts";
 import type { Doc } from "./_generated/dataModel";
-import { evidenceChecks, missingEvidence, requirements } from "./evidence.ts";
+import {
+  supplementaryIndex,
+  confirmedProviders,
+  evidenceChecks,
+  missingEvidence,
+  requirements,
+} from "./evidence.ts";
 import {
   qualify,
   selectedPlans,
@@ -68,7 +74,8 @@ async function documentsFor(ctx: QueryCtx, s: Doc<"students">, version = true) {
     };
   }
   return [
-    ...transcripts.map(({ school, file, collegeId }) => ({
+    ...transcripts.map(({ school, file, collegeId, awardExpected }) => ({
+      awardExpected,
       collegeId,
       target: { kind: "school" as const, school },
       file: file
@@ -155,8 +162,10 @@ export const get = query({
     let catalog: Catalog | undefined;
     if (
       guide &&
-      selection.responses.some((r) =>
-        r.choices.some((c) => c.startsWith("course-")),
+      version &&
+      documents.some(
+        (d) =>
+          d.target.kind === "school" && d.file?.reading?.record?.courses.length,
       )
     ) {
       const names = new Set([
@@ -199,8 +208,14 @@ export const get = query({
     const requests = version
       ? (s.documentRequests ?? []).filter((r) => paths.includes(r.program))
       : [];
+    const courseIndex = supplementaryIndex(documents, guide?.guidance, catalog);
+    const providers = confirmedProviders(guide?.guidance);
     return {
       requests,
+      providers,
+      courseIndex,
+      awardScope: guide?.awardScope,
+      coverage: s.transcriptCoverage,
       email: user?.email,
       step:
         s.completedAt !== undefined
@@ -220,6 +235,7 @@ export const get = query({
         dateOfBirth: s.dateOfBirth ?? "",
         phone: displayPhone(s.phone ?? ""),
         contactConsent: s.contactConsent,
+        documentConsent: !!s.documentConsent && !!s.documentConsentAt,
         mailing: s.mailing ?? blankAddress(),
         physical: s.physical ?? null,
         schools,
@@ -242,6 +258,8 @@ export const get = query({
         guide?.guidance,
         catalog,
         guide?.awardScope,
+        courseIndex,
+        providers,
       ),
     };
   },
@@ -280,8 +298,17 @@ export const save = mutation({
     const current = canonicalStep(s.currentStep);
     if (s.responses !== undefined && draft.responses === undefined)
       throw new ConvexError("Reload to use the updated setup.");
-    if (revisit && (finished || current !== "review" || intent !== "back"))
+    if (
+      revisit &&
+      (finished ||
+        (current !== "review" && revisit !== "personal-information") ||
+        intent !== "back")
+    )
       throw new ConvexError("Review your setup first.");
+    if (draft.pathways.some((id) => id === "lvn-rn" || id.endsWith(":lvn-rn")))
+      throw new ConvexError(
+        "LVN to RN is unavailable. Choose a different pathway.",
+      );
     const advancing = intent === "next";
     if (
       (intent === "finish" && current !== "review") ||
@@ -308,6 +335,7 @@ export const save = mutation({
         { ...draft, pathways: qualify(draft.schools, draft.pathways) },
         rows,
         s.documentRequests ?? [],
+        s.transcriptCoverage,
       );
       if (missing.length) throw new ConvexError(missing[0].message);
     }
@@ -322,6 +350,10 @@ export const save = mutation({
     await ctx.db.patch(s._id, {
       ...normalizeDraft(draft),
       documentsDeferred: undefined,
+      documentConsentAt: draft.documentConsent
+        ? (s.documentConsentAt ?? Date.now())
+        : undefined,
+      ...(!draft.documentConsent ? { pendingName: undefined } : {}),
       contactConsentAt: draft.contactConsent
         ? (s.contactConsentAt ?? Date.now())
         : undefined,

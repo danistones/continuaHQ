@@ -53,6 +53,8 @@ function totals(doc, page, units, points, gpa) {
     throw Error("Transcript totals do not reconcile.");
   doc.total = { units: +units, points: +points, page };
 }
+export const healthcareStudy =
+  /\b(Nursing|Allied Health|Health Sciences?|Healthcare|Occupational Therapy|Radiography|BSN|MSN|CNA|EMT|Respiratory (?:Care|Therapy)|Radiologic Technology|Dental Hygiene|Medical Assisting|Medical Assistant|Paramedic|Phlebotomy|Emergency Medical Technician|Physical Therapist Assistant|Licensed Vocational Nurse)\b/i;
 const make = (kind) => ({ kind, courses: [] });
 function award(doc, page, raw, date, cert = false) {
   const fullDate = date.length === 7 ? date + "-01" : date;
@@ -66,7 +68,7 @@ function award(doc, page, raw, date, cert = false) {
   }
   const title = raw.trim().replace(/\s+/g, " ");
   if (
-    !/^[A-Za-z][A-Za-z .,&()'/-]{2,125}$/.test(title) ||
+    !/^\p{L}[\p{L}\p{M} .,:&()'’/–-]{2,149}$/u.test(title) ||
     /\b(expected|pending|anticipated|candidate|progress|pre[- ]?(?:nursing|health)|prerequisites?|preparation|not awarded|intent)\b/i.test(
       title,
     )
@@ -83,16 +85,13 @@ function award(doc, page, raw, date, cert = false) {
         : /^(?:Master of Science|M\.?S\.?N?\.?(?:\s|,|-|$))/i.test(title)
           ? "MS"
           : "other";
-  const field =
-    /\b(Nursing|Allied Health|Health Sciences?|Healthcare|Occupational Therapy|Radiography|BSN|MSN|CNA|EMT|Respiratory (?:Care|Therapy)|Radiologic Technology|Dental Hygiene|Medical Assisting|Medical Assistant|Paramedic|Phlebotomy|Emergency Medical Technician|Physical Therapist Assistant|Licensed Vocational Nurse)\b/i.test(
-      title,
-    )
-      ? "healthcare"
-      : /\b(Mathematics|IGETC|Business Administration|Accounting|Computer Science|English Literature|Fine Arts|Economics|Engineering)\b/i.test(
-            title,
-          )
-        ? "other"
-        : "unknown";
+  const field = healthcareStudy.test(title)
+    ? "healthcare"
+    : /\b(Mathematics|IGETC|Business Administration|Accounting|Computer Science|English Literature|Fine Arts|Economics|Engineering)\b/i.test(
+          title,
+        )
+      ? "other"
+      : "unknown";
   (doc.awards ??= []).push({ level, title, field, date, page });
 }
 // Narrow, explicit award lines only. Do not infer credentials from a major,
@@ -305,14 +304,18 @@ function lbcc(pages, full) {
     const left = columns[0].join("\n");
     const degrees =
       left
-        .split("Degrees Awarded")[1]
+        .split(/Degrees? (?:Awarded|Conferred)/i)[1]
         ?.split(
-          /Certificates Awarded|Academic Program History|Beginning of Undergraduate/,
+          /Certificates? (?:Awarded|Conferred)|Academic Program History|Beginning of Undergraduate/i,
         )[0] ?? "";
-    for (const part of degrees.split(/^\s*Degree:\s*/m).slice(1)) {
-      const conf = part.match(/^\s*Confer Date:\s*(\d{2})\/(\d{2})\/(\d{4})/m);
+    for (const part of degrees.split(/^\s*Degree:\s*/im).slice(1)) {
+      const conf = part.match(
+        /^\s*(?:Confer Date|Date Conferred|Date Awarded):\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\b/im,
+      );
       const degree = part.split("\n")[0].trim();
-      const field = part.match(/(?:Plan|Major):[ \t]*([^\r\n]+)/)?.[1].trim();
+      const field = part
+        .match(/^\s*(?:Plan|Major):[ \t]*([^\r\n]+)/im)?.[1]
+        .trim();
       const plan =
         !field || degree.includes(field)
           ? degree
@@ -320,21 +323,33 @@ function lbcc(pages, full) {
             ? field
             : degree + ", " + field;
       if (conf)
-        award(doc, i + 1, plan, conf[3] + "-" + conf[1] + "-" + conf[2]);
+        award(
+          doc,
+          i + 1,
+          plan,
+          conf[3] +
+            "-" +
+            conf[1].padStart(2, "0") +
+            "-" +
+            conf[2].padStart(2, "0"),
+        );
       else doc.checkAwardPage = i + 1;
     }
     const certs =
       left
-        .split("Certificates Awarded")[1]
+        .split(/Certificates? (?:Awarded|Conferred)/i)[1]
         ?.split(/Academic Program History|Beginning of Undergraduate/)[0] ?? "";
     for (const m of certs.matchAll(
-      /^\s*Certificat(?:e|ion):[ \t]*([^\n]+)\s+(?:Date|Date Awarded|Date Issued):\s*(\d{2})\/(?:(\d{2})\/)?(\d{4})/gm,
+      /^\s*Certificat(?:e|ion):[ \t]*([^\n]+)\s+(?:Date|Date Awarded|Date Issued|Confer Date):\s*(\d{1,2})\/(?:(\d{1,2})\/)?(\d{4})\b/gim,
     )) {
       award(
         doc,
         i + 1,
         m[1],
-        m[4] + "-" + m[2] + (m[3] ? "-" + m[3] : ""),
+        m[4] +
+          "-" +
+          m[2].padStart(2, "0") +
+          (m[3] ? "-" + m[3].padStart(2, "0") : ""),
         true,
       );
     }
@@ -487,6 +502,14 @@ function collegeRecord(pages) {
     .map((l) =>
       l
         .trim()
+        .replace(
+          /^(?:institution|college name|issuing institution)\s*:\s*|^#+\s*/i,
+          "",
+        )
+        .replace(
+          /^(?:unofficial |official |academic )*transcript\s+[-–:]\s+/i,
+          "",
+        )
         .replace(/(?:unofficial |official |academic )*transcript.*$/i, "")
         .trim(),
     )
@@ -612,13 +635,16 @@ function teas(pages) {
 }
 export function parseLayout(text, rules = [], catalog, full = false) {
   const pages = text.split("\f");
+  const heading = pages[0].split(
+    /transfer credit|other colleges|previous institutions/i,
+  )[0];
   if (
-    /University of California, Los Angeles/i.test(text) &&
+    /University of California, Los Angeles/i.test(heading) &&
     /Quarter 20\d\d/.test(text)
   )
     return university(pages, full);
   if (
-    /Long Beach City College/.test(text) &&
+    /Long Beach City College/.test(heading) &&
     /Unofficial Transcript/.test(text)
   )
     return lbcc(pages, full);

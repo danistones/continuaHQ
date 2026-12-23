@@ -8,19 +8,19 @@ import {
   selectedPlans,
   courseProof,
   schoolProof,
-  scheduleLabel,
   type Response,
   type RequirementLink,
 } from "../../convex/intake";
 import { CollegeSearch } from "./SchoolPicker";
 import { ConvexError } from "convex/values";
 import {
+  evidenceChecks,
   hasCertificate,
   degreeShown,
   proofFor,
   proofStatus,
 } from "../../convex/evidence";
-import { ReadingCheck } from "./RecordDetails";
+import { ReadingCheck, Credentials, StudentNotes } from "./RecordDetails";
 import {
   Dialog,
   Icon,
@@ -70,7 +70,7 @@ function FileRow({
   const [error, setError] = useState("");
   const upload = useAction(api.transcripts.upload);
   const [progress, setProgress] = useState("");
-  const verify = useMutation(api.transcripts.confirm);
+  const cancelName = useMutation(api.transcripts.cancelName);
   const remove = useMutation(api.transcripts.remove);
   const input = useRef<HTMLInputElement>(null);
   const [confirm, setConfirm] = useState(false);
@@ -92,30 +92,41 @@ function FileRow({
     : error || status === "wrong" || (file && !file.checkedKind)
       ? "issue"
       : !file
-        ? target.kind === "supplemental" && title === scheduleLabel
-          ? "optional"
-          : "needed"
+        ? "needed"
         : status === "review"
           ? "review"
           : "saved";
   const slot = { target, uploadedAt: file?.uploadedAt ?? null };
-  const [pending, setPending] = useState<File | null>(null);
-  function submit() {
-    const pdf = pending;
-    if (!pdf) return;
+  const [pending, setPending] = useState<{
+    pdf: File;
+    holder: string;
+    key: string;
+  } | null>(null);
+  function cancel() {
+    if (!pending) return;
+    const { key } = pending;
+    setPending(null);
+    run(async () => {
+      await cancelName({ key });
+    });
+  }
+  function submit(pdf: File, alternateKey?: string) {
     setPending(null);
     run(async () => {
       setError("");
       try {
-        setProgress("Reading with Reducto…");
-        await upload({
-          consent: "reducto-v1",
+        setProgress(
+          alternateKey ? "Saving your file…" : "Reading and checking your PDF…",
+        );
+        const mismatch = await upload({
+          alternateKey,
           requirement,
           ...slot,
           name: pdf.name,
           bytes: await pdf.arrayBuffer(),
         });
-        added?.();
+        if (mismatch) setPending({ pdf, ...mismatch });
+        else added?.();
       } catch (e) {
         setError(
           e instanceof ConvexError && typeof e.data === "string"
@@ -155,26 +166,29 @@ function FileRow({
       <Dialog
         open={!!pending}
         onOpenChange={(open) => {
-          if (!open) setPending(null);
+          if (!open) cancel();
         }}
-        title="Send this PDF to Reducto?"
-        description="Reducto will read the entire PDF, including personal details. It may keep a copy even if the check fails or you delete the file here. Continua can’t delete that copy through Reducto’s API."
+        title="Is this your name?"
+        description="The name on this PDF differs from your legal name. Only continue if this is your own document under a previous or preferred name."
         footer={
           <>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setPending(null)}
-            >
+            <Button type="button" variant="secondary" onClick={cancel}>
               Cancel
             </Button>
-            <Button type="button" variant="accent" onClick={submit}>
-              Allow and upload
+            <Button
+              type="button"
+              variant="accent"
+              onClick={() => pending && submit(pending.pdf, pending.key)}
+            >
+              Yes, this is my name
             </Button>
           </>
         }
       >
-        <div className="text-sm [overflow-wrap:anywhere]">{pending?.name}</div>
+        <strong>{pending?.holder}</strong>
+        <p className="mt-2 text-sm">
+          This name will be flagged for review. Your legal name stays the same.
+        </p>
       </Dialog>
       <input
         ref={input}
@@ -194,7 +208,7 @@ function FileRow({
             setError("Choose a PDF up to 5 MB.");
             return;
           }
-          setPending(pdf);
+          submit(pdf);
         }}
       />
       <div className="flex flex-wrap gap-2">
@@ -227,7 +241,7 @@ function FileRow({
             <Button
               type="button"
               size="sm"
-              variant={file || state === "optional" ? "secondary" : "accent"}
+              variant={file ? "secondary" : "accent"}
               aria-label={
                 (file ? "Replace PDF for " : "Upload PDF for ") + title
               }
@@ -270,26 +284,37 @@ function FileRow({
       )}
       {progress ? (
         <small className="basis-full" role="status">
-          {progress}
+          <span className="reading-progress">
+            <Icon name="Loader" size={18} />
+            {progress}
+          </span>
         </small>
       ) : (
-        file && (
-          <ReadingCheck
-            file={file}
-            confirm={() =>
-              run(async () => {
-                await verify({ ...slot, accepted: !file.confirmedAt });
-              })
-            }
-          />
-        )
+        file && <ReadingCheck file={file} />
+      )}
+      {file?.reading?.alternateName && (
+        <small>Alternate name reported · School review</small>
+      )}
+      {file?.reading?.completion && (
+        <small>
+          Certificate of completion
+          {file.reading.completion.provider
+            ? " · " + file.reading.completion.provider
+            : ""}{" "}
+        </small>
+      )}
+      {file?.reading?.clues.map(
+        (c) =>
+          c.hours !== undefined && (
+            <small key={c.page}>{c.hours} volunteer hours identified</small>
+          ),
       )}
     </div>
   );
 }
 
-function focusTranscripts(event: React.MouseEvent<HTMLAnchorElement>) {
-  event.preventDefault();
+function focusTranscripts(event?: React.MouseEvent<HTMLAnchorElement>) {
+  event?.preventDefault();
   document.querySelector<HTMLInputElement>("#transcripts input")?.focus();
 }
 type Source = NonNullable<Response["sources"]>[number];
@@ -297,7 +322,9 @@ function Directory({
   rows,
   run,
   legacy,
+  onAdded,
 }: {
+  onAdded?: () => void;
   rows: (Rows[number] & { collegeId?: string })[];
   run: Run;
   legacy?: string;
@@ -322,6 +349,7 @@ function Directory({
         onSelect={(s) =>
           run(async () => {
             await add({ collegeId: s.id, legacySchool: legacy });
+            onAdded?.();
           })
         }
       />
@@ -383,8 +411,12 @@ export function Documents({
   change: (d: Partial<Draft>) => void;
 }) {
   const { requests } = profile;
+  const saveCoverage = useMutation(api.transcripts.setCoverage);
+  const award = useMutation(api.transcripts.setAwardExpected);
+  const [adding, setAdding] = useState(false);
   const rows: (Rows[number] & {
     collegeId?: string;
+    awardExpected?: boolean;
     requirement?: RequirementLink;
   })[] = profile.documents;
   const [label, setLabel] = useState("");
@@ -392,6 +424,29 @@ export function Documents({
   const link = useMutation(api.transcripts.link);
   const plans = selectedPlans(data);
   const answers = data.responses ?? [];
+  const checks = evidenceChecks(
+    data,
+    rows,
+    undefined,
+    undefined,
+    profile.awardScope,
+    profile.courseIndex,
+    profile.providers,
+  );
+  const schools = rows.filter((r) => r.target.kind === "school");
+  const outstanding = schools.filter((r) => r.file?.checkedKind !== "school");
+  const hasTranscript = schools.length > outstanding.length;
+  const covered = !!(
+    profile.coverage &&
+    hasTranscript &&
+    (profile.coverage === "partial") === !!outstanding.length
+  );
+  function answer(answer: "complete" | "partial") {
+    run(async () => {
+      await saveCoverage({ answer });
+      setAdding(false);
+    });
+  }
   const colleges = rows.flatMap((r) =>
     r.target.kind === "school" && r.collegeId
       ? [{ value: r.collegeId, label: r.target.school }]
@@ -409,7 +464,19 @@ export function Documents({
       row?.target.kind === "supplemental" && row.target.label !== label
         ? row.target.label
         : undefined;
-    const status = row?.file ? proofStatus(plans, row, label) : undefined;
+    const status = row?.file
+      ? row.file.reading?.completion
+        ? checks.some(
+            (c) =>
+              c.key.startsWith("course-") &&
+              c.status === "found" &&
+              c.document === row.file?.name &&
+              c.uploadedAt === row.file?.uploadedAt,
+          )
+          ? "matched"
+          : "review"
+        : proofStatus(plans, row, label)
+      : undefined;
 
     if (shared || linked)
       return (
@@ -458,7 +525,18 @@ export function Documents({
   const assigned = [...new Set(requests.map((r) => r.label))].filter(
     (l) => !required.has(l),
   );
-  const baseProofs = [...required].map(proof);
+  const baseProofs = [...required].filter((l) => l !== schoolProof).map(proof);
+  const teasReady =
+    covered &&
+    (!plans.some((p) => p.teas) || teas?.file?.checkedKind === "teas");
+  const schoolRow = proofFor(plans, rows, schoolProof);
+  const schoolRequired = required.has(schoolProof);
+  const schoolReady =
+    teasReady &&
+    (!schoolRequired ||
+      (!!schoolRow?.file &&
+        proofStatus(plans, schoolRow, schoolProof) === "matched"));
+  const schoolFile = schoolRequired || schoolRow ? proof(schoolProof) : null;
   const requestsUI = assigned.map(proof);
   const shown = plans
     .filter((p) => p.questions.length > 0)
@@ -478,9 +556,7 @@ export function Documents({
         const option = p.questions
           .flatMap((g) => g.options)
           .find((o) => o.id === id)!;
-        const result = profile.checks.find(
-          (c) => c.key === id && c.program === p.id,
-        );
+        const result = checks.find((c) => c.key === id && c.program === p.id);
         const src = sources.find((s) => s.choice === id);
         const setSource = (s?: Source) =>
           update(choices, [
@@ -566,26 +642,17 @@ export function Documents({
                 {src?.via === "external" && (
                   <>
                     {proof(courseProof(id))}
-                    <small>
-                      The program must confirm whether this certificate earns
-                      credit.
-                    </small>
+                    {result?.status !== "found" && (
+                      <small>External coursework needs program approval.</small>
+                    )}
                   </>
                 )}
               </>
             ) : onRecord ? (
-              <small>Credential found on your confirmed transcript.</small>
+              <small>Healthcare certification found on your transcript.</small>
             ) : option.proof ? (
               proof(option.proof)
-            ) : id === "degree" ? (
-              <small>
-                We’ll check the awards on your{" "}
-                <a href="#transcripts" onClick={focusTranscripts}>
-                  college transcripts
-                </a>
-                .
-              </small>
-            ) : (
+            ) : id === "degree" ? null : (
               <small>The program checks your home ZIP code.</small>
             )}
             {result &&
@@ -626,7 +693,7 @@ export function Documents({
                                 (id === "degree" ? "degree" : "certificate") +
                                 " identified. Check the awards section on your transcripts."
                               : "Not found in the linked document"
-                            : "Needs review"}
+                            : "Saved for school review"}
                 </small>
               )}
           </div>
@@ -652,6 +719,24 @@ export function Documents({
                     {count > 0 && <Badge tone="accent">{count} selected</Badge>}
                   </summary>
                   <small>{g.note}</small>
+                  {g.options.some((o) => o.id === "degree") && (
+                    <div className="all-awards">
+                      <strong>Transcript awards</strong>
+                      {schools.map(
+                        (r) =>
+                          r.target.kind === "school" &&
+                          r.file?.reading && (
+                            <div key={r.target.school}>
+                              <small>{r.target.school}</small>
+                              {!r.file.reading.record?.awards?.length && (
+                                <p>No posted award identified.</p>
+                              )}
+                              <Credentials reading={r.file.reading} />
+                            </div>
+                          ),
+                      )}
+                    </div>
+                  )}
                   <div className="intake-options">
                     {g.options.map((o) => (
                       <div key={o.id}>
@@ -682,11 +767,7 @@ export function Documents({
       );
     });
   const title = cleanText(label);
-  const schedule = rows.find(
-    (r) => r.target.kind === "supplemental" && r.target.label === scheduleLabel,
-  );
   const duplicate =
-    title.toLowerCase() === scheduleLabel.toLowerCase() ||
     displayed.has(title) ||
     rows.some(
       (r) =>
@@ -695,167 +776,315 @@ export function Documents({
     );
   const others = rows.filter(
     (r) =>
-      r !== schedule &&
       r.target.kind === "supplemental" &&
       (!displayed.has(r.target.label) ||
         proofFor(plans, rows, r.target.label) !== r),
   );
+  const locked = (title: string) => (
+    <section className="setup-part locked-step" aria-disabled="true">
+      <h2>
+        <Icon name="LockBulk" size={17} />
+        {title}
+      </h2>
+    </section>
+  );
   return (
     <>
+      <StudentNotes profile={{ ...profile, checks }} />
       <p className="setup-hint">
-        Use fictional PDFs for this pilot. Reducto reads each file with your
-        permission. Up to 5 MB and 40 pages per PDF.
+        Use fictional PDFs for this pilot. Reducto checks each upload
+        automatically. Up to 5 MB and 40 pages per PDF.
       </p>
       <section className="setup-part" id="transcripts">
-        <h2>College transcripts</h2>
+        <h2>
+          College transcripts{" "}
+          {covered && (
+            <Badge tone={outstanding.length ? "warning" : "positive"}>
+              {outstanding.length ? "More expected" : "Complete"}
+            </Badge>
+          )}
+        </h2>
         <small>
-          Select every college you attended, including those outside your
-          application list.
+          Include every college you attended, even if you’re applying elsewhere.
         </small>
-        <Directory rows={rows} run={run} />
-        {rows.map(
+        <Directory rows={rows} run={run} onAdded={() => setAdding(false)} />
+        {schools.map(
           (r) =>
             r.target.kind === "school" && (
-              <div key={r.target.school}>
+              <div key={r.target.school} className="college-upload">
+                {r.collegeId && (
+                  <div className="award-claim">
+                    <Checkbox
+                      label={
+                        "I expect a degree or certificate on my " +
+                        r.target.school +
+                        " transcript"
+                      }
+                      checked={!!r.awardExpected}
+                      onCheckedChange={(expected) =>
+                        run(async () => {
+                          await award({
+                            target: r.target,
+                            uploadedAt: r.file?.uploadedAt ?? null,
+                            expected,
+                          });
+                        })
+                      }
+                    />
+                  </div>
+                )}
                 <FileRow row={r} run={run} />
+                {r.file?.reading && (
+                  <div role="status" className="award-feedback">
+                    {r.file.reading.record?.awards?.length ? (
+                      <Credentials
+                        reading={r.file.reading}
+                        showHistory={false}
+                      />
+                    ) : r.awardExpected ? (
+                      <small className="finding" data-state="review">
+                        <Icon name="AlertTriangleBulk" size={16} />
+                        Transcript saved. We couldn’t identify the award you
+                        expected. Check More information.
+                      </small>
+                    ) : null}
+                  </div>
+                )}
                 {!r.collegeId && (
-                  <>
-                    <small>
-                      Select the matching college from the directory.
-                    </small>
-                    <Directory rows={rows} run={run} legacy={r.target.school} />
-                  </>
+                  <Directory rows={rows} run={run} legacy={r.target.school} />
                 )}
               </div>
             ),
         )}
-      </section>
-      <section className="setup-part">
-        <h2>
-          Class schedule <Badge tone="neutral">Optional</Badge>
-        </h2>
-        <small>
-          Upload a schedule for classes still in progress. They appear as
-          planned until a transcript shows a final grade.
-        </small>
-        <FileRow
-          row={
-            schedule ?? {
-              target: { kind: "supplemental", label: scheduleLabel },
-              file: null,
-            }
-          }
-          run={run}
-        />
-      </section>
-      <section className="setup-part">
-        <h2>Program documents</h2>
-        {!plans.some((p) => p.teas) && (
-          <small>TEAS is optional for this setup.</small>
+        {hasTranscript && (
+          <div className="coverage-prompt" data-evidence="coverage">
+            {covered ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {outstanding.length
+                    ? "Still needed · " +
+                      outstanding
+                        .map((r) =>
+                          r.target.kind === "school" ? r.target.school : "",
+                        )
+                        .join(", ")
+                    : "All colleges included"}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => focusTranscripts()}
+                >
+                  Add another college
+                </Button>
+              </div>
+            ) : (
+              <>
+                <strong>
+                  Have you uploaded transcripts from every college you attended?
+                </strong>
+                {!outstanding.length && !adding ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="accent"
+                      onClick={() => answer("complete")}
+                    >
+                      Yes, all included
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setAdding(true);
+                        focusTranscripts();
+                      }}
+                    >
+                      No, add missing colleges
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <small>
+                      Use the search above to list each missing college. You can
+                      upload its transcript later.
+                    </small>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {!!outstanding.length && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="accent"
+                          disabled={!!schools.find((r) => !r.collegeId)}
+                          onClick={() => answer("partial")}
+                        >
+                          Continue with {outstanding.length} outstanding
+                        </Button>
+                      )}
+                      {adding && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setAdding(false)}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
         )}
-        {
+      </section>
+      {covered ? (
+        <section className="setup-part reveal-doc">
+          <h2>
+            TEAS exam{" "}
+            {teas?.file?.checkedKind === "teas" && (
+              <Badge tone="positive">Received</Badge>
+            )}
+          </h2>
+          {!plans.some((p) => p.teas) && (
+            <small>Optional for your pathways</small>
+          )}
           <FileRow
             row={teas ?? { target: { kind: "teas" }, file: null }}
             run={run}
           />
-        }
-        {alwaysRequiresSchoolProof.length ? (
-          <small className="completion-rule">
-            Proof of high school completion is required for{" "}
-            {alwaysRequiresSchoolProof.map((p) => p.name).join(", ")}.
-          </small>
-        ) : (
-          plans.some((p) => p.degreeWaiver) && (
-            <small className="completion-rule">
-              {degree && !required.has(schoolProof)
-                ? "Your confirmed college degree covers high school completion."
-                : "Provide proof of high school completion unless a confirmed transcript shows an associate degree or higher."}
-            </small>
-          )
-        )}
-        {baseProofs}
-        {plans.some((p) => p.method === "unconfirmed") && (
-          <small>Some program requirements are still under review.</small>
-        )}
-      </section>
-      {!!assigned.length && (
-        <section className="setup-part">
-          <h2>Requested by your counselor</h2>
-          {requestsUI}
         </section>
+      ) : (
+        locked("TEAS exam")
       )}
-      {shown}
-      <details className="setup-part intake-more">
-        <summary>
-          Other documents{others.length ? " (" + others.length + ")" : ""}
-        </summary>
-        <small>
-          Attach additional evidence to a requirement or save it as a general
-          document.
-        </small>
-        {others.map(
-          (r) =>
-            r.target.kind === "supplemental" && (
-              <div key={r.target.label} className="extra-proof">
-                <FileRow
-                  run={run}
-                  row={r}
-                  status={proofStatus(plans, r)}
-                  requirement={r.requirement}
-                />
-                <RequirementField
-                  profile={profile}
-                  label={r.target.label}
-                  link={r.requirement}
-                  onChange={(requirement) =>
-                    run(async () => {
-                      await link({
-                        target: r.target,
-                        uploadedAt: r.file!.uploadedAt,
-                        requirement,
-                      });
-                    })
-                  }
-                />
-              </div>
-            ),
-        )}
-        <Input
-          className="mt-3"
-          label="Document title"
-          placeholder="e.g. Course equivalency approval"
-          maxLength={160}
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.preventDefault();
-          }}
-        />
-        <RequirementField
-          profile={profile}
-          link={related}
-          label="new document"
-          onChange={setRelated}
-        />
-        {title &&
-          (duplicate ? (
-            <small>Use the existing upload or choose a distinct title.</small>
-          ) : (
-            <FileRow
-              run={run}
-              key={title}
-              added={() => {
-                setLabel("");
-                setRelated(undefined);
-              }}
-              requirement={related}
-              row={{
-                target: { kind: "supplemental", label: title },
-                file: null,
+      {(schoolRequired || plans.some((p) => p.degreeWaiver) || schoolRow) &&
+        (teasReady ? (
+          <section className="setup-part reveal-doc">
+            <h2>
+              High school completion{" "}
+              {!schoolRequired && <Badge tone="positive">Optional</Badge>}
+            </h2>
+            <small>
+              {!schoolRequired
+                ? "Your posted college degree covers this requirement."
+                : alwaysRequiresSchoolProof.length
+                  ? "Required for " +
+                    alwaysRequiresSchoolProof.map((p) => p.name).join(", ") +
+                    "."
+                  : "Upload a high school transcript, diploma or GED unless a transcript shows an associate degree or higher."}
+            </small>
+            {schoolFile ?? (
+              <details className="mt-2">
+                <summary>Add optional proof</summary>
+                {proof(schoolProof)}
+              </details>
+            )}
+          </section>
+        ) : (
+          locked("High school completion")
+        ))}
+      {!schoolReady ? (
+        <>
+          {locked("Supplemental documents")}
+          {locked("Other documents")}
+        </>
+      ) : (
+        <div className="reveal-doc">
+          {!!baseProofs.length && (
+            <section className="setup-part">
+              <h2>Program documents</h2>
+              {baseProofs}
+            </section>
+          )}
+          {plans.some((p) => p.method === "unconfirmed") && (
+            <small>Some program requirements are still under review.</small>
+          )}
+          {!!assigned.length && (
+            <section className="setup-part">
+              <h2>Requested by your counselor</h2>
+              {requestsUI}
+            </section>
+          )}
+          {shown}
+          <details className="setup-part intake-more">
+            <summary>
+              Other documents{others.length ? " (" + others.length + ")" : ""}
+            </summary>
+            <small>
+              Attach additional evidence to a requirement or save it as a
+              general document.
+            </small>
+            {others.map(
+              (r) =>
+                r.target.kind === "supplemental" && (
+                  <div key={r.target.label} className="extra-proof">
+                    <FileRow
+                      run={run}
+                      row={r}
+                      status={proofStatus(plans, r)}
+                      requirement={r.requirement}
+                    />
+                    <RequirementField
+                      profile={profile}
+                      label={r.target.label}
+                      link={r.requirement}
+                      onChange={(requirement) =>
+                        run(async () => {
+                          await link({
+                            target: r.target,
+                            uploadedAt: r.file!.uploadedAt,
+                            requirement,
+                          });
+                        })
+                      }
+                    />
+                  </div>
+                ),
+            )}
+            <Input
+              className="mt-3"
+              label="Document title"
+              placeholder="e.g. Course equivalency approval"
+              maxLength={160}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
               }}
             />
-          ))}
-      </details>
+            <RequirementField
+              profile={profile}
+              link={related}
+              label="new document"
+              onChange={setRelated}
+            />
+            {title &&
+              (duplicate ? (
+                <small>
+                  Use the existing upload or choose a distinct title.
+                </small>
+              ) : (
+                <FileRow
+                  run={run}
+                  key={title}
+                  added={() => {
+                    setLabel("");
+                    setRelated(undefined);
+                  }}
+                  requirement={related}
+                  row={{
+                    target: { kind: "supplemental", label: title },
+                    file: null,
+                  }}
+                />
+              ))}
+          </details>
+        </div>
+      )}
     </>
   );
 }

@@ -1,4 +1,5 @@
-import { scheduleLabel } from "./intake.ts";
+import { nameMatches, matchesIssuer } from "./documentIdentity.ts";
+import { coverage, schoolProof } from "./intake.ts";
 import { documentName } from "./documentIdentity.ts";
 import { reading, validateReading, type Reading } from "./readings.ts";
 import { recordProgress } from "./emailQueue.ts";
@@ -86,6 +87,7 @@ export const addSchool = mutation({
       )
     )
       throw new ConvexError("That school is already on your list.");
+    await ctx.db.patch(studentId, { transcriptCoverage: undefined });
     if (legacy) {
       await ctx.db.patch(legacy._id, { school, collegeId });
       await recordProgress(ctx, studentId);
@@ -98,6 +100,97 @@ export const addSchool = mutation({
   },
 });
 
+export const setCoverage = mutation({
+  args: { answer: coverage },
+  handler: async (ctx, { answer }) => {
+    const studentId = await owner(ctx);
+    const rows = await ctx.db
+      .query("transcripts")
+      .withIndex("by_student_school", (q) => q.eq("studentId", studentId))
+      .collect();
+    const verified = rows.filter(
+      (r) =>
+        r.collegeId &&
+        r.file?.checkedKind === "school" &&
+        r.file.reading &&
+        matchesIssuer(r.school, r.file.reading),
+    );
+    if (!verified.length || rows.some((r) => !r.collegeId))
+      throw new ConvexError(
+        "Choose a directory college and upload at least one matching transcript.",
+      );
+    if ((answer === "complete") !== (verified.length === rows.length))
+      throw new ConvexError("Check the list of outstanding transcripts.");
+    await ctx.db.patch(studentId, { transcriptCoverage: answer });
+    await recordProgress(ctx, studentId);
+  },
+});
+export const setAwardExpected = mutation({
+  args: { ...slot, expected: v.boolean() },
+  handler: async (ctx, { target, uploadedAt, expected }) => {
+    const { row } = await find(ctx, target, uploadedAt);
+    if (!row || !("school" in row))
+      throw new ConvexError("Choose a transcript.");
+    await ctx.db.patch(row._id, { awardExpected: expected });
+  },
+});
+function checkProof(
+  target: Infer<typeof slot.target>,
+  requirement: { key: string } | undefined,
+  read?: Reading,
+) {
+  if (
+    target.kind === "supplemental" &&
+    (cleanText(target.label) === schoolProof ||
+      requirement?.key === "proof:" + schoolProof ||
+      requirement?.key === "request:" + schoolProof) &&
+    !read?.clues.some((c) => c.kind === "school")
+  )
+    throw new ConvexError(
+      "Choose a high school transcript, diploma or proof of passing a high school equivalency exam.",
+    );
+}
+const accountGrant = async (ctx: QueryCtx) => {
+  const s = await currentStudent(ctx);
+  if (!s.documentConsent || !s.documentConsentAt)
+    throw new ConvexError(
+      "Allow document processing in Personal information before uploading.",
+    );
+  return {
+    at: s.documentConsentAt,
+    firstName: s.firstName,
+    lastName: s.lastName,
+  };
+};
+export const holdName = internalMutation({
+  args: { ...slot, key: v.string(), reading },
+  handler: async (ctx, { target, uploadedAt, key, reading }) => {
+    const { studentId } = await find(ctx, target, uploadedAt);
+    if ((await accountGrant(ctx)).at !== reading.consent?.at)
+      throw new ConvexError("Your permission changed. Please try again.");
+    const expires = Date.now() + 600000;
+    await ctx.db.patch(studentId, { pendingName: { key, expires, reading } });
+    await ctx.scheduler.runAfter(600000, internal.transcripts.expireName, {
+      studentId,
+      key,
+    });
+  },
+});
+export const expireName = internalMutation({
+  args: { studentId: v.id("students"), key: v.string() },
+  handler: async (ctx, { studentId, key }) => {
+    if ((await ctx.db.get(studentId))?.pendingName?.key === key)
+      await ctx.db.patch(studentId, { pendingName: undefined });
+  },
+});
+export const cancelName = mutation({
+  args: { key: v.string() },
+  handler: async (ctx, { key }) => {
+    const s = await currentStudent(ctx);
+    if (s.pendingName?.key === key)
+      await ctx.db.patch(s._id, { pendingName: undefined });
+  },
+});
 // Check access before accepting bytes and again in the committing transaction.
 export const authorizeUpload = internalQuery({
   args: slot,
@@ -108,7 +201,12 @@ export const authorizeUpload = internalQuery({
       (!row || !("collegeId" in row) || !row.collegeId)
     )
       throw new ConvexError("Select a college from the directory.");
-    return documentName(await currentStudent(ctx), target);
+    const grant = await accountGrant(ctx);
+    return {
+      grant,
+      name: documentName(grant, target),
+      pending: (await currentStudent(ctx)).pendingName,
+    };
   },
 });
 export const attach = internalMutation({
@@ -118,12 +216,41 @@ export const attach = internalMutation({
     reading,
     name: v.string(),
     storageId: v.id("_storage"),
+    key: v.string(),
+    grantIdentity: v.string(),
   },
   handler: async (
     ctx,
-    { target, uploadedAt, name, storageId, reading, requirement },
+    {
+      target,
+      uploadedAt,
+      name,
+      storageId,
+      reading,
+      requirement,
+      key,
+      grantIdentity,
+    },
   ) => {
     const { studentId, row } = await find(ctx, target, uploadedAt);
+    const fresh = await accountGrant(ctx);
+    if (
+      JSON.stringify([fresh.at, fresh.firstName, fresh.lastName]) !==
+        grantIdentity ||
+      fresh.at !== reading.consent?.at
+    )
+      throw new ConvexError("Your profile changed. Try again.");
+    if (reading.alternateName) {
+      const pending = (await currentStudent(ctx)).pendingName;
+      if (pending?.key !== key || pending.expires < Date.now())
+        throw new ConvexError(
+          "This name check expired. Upload the document again.",
+        );
+      await ctx.db.patch(studentId, { pendingName: undefined });
+    }
+    checkProof(target, requirement, reading);
+    if (target.kind === "school" && row?.file?.checkedKind !== "school")
+      await ctx.db.patch(studentId, { transcriptCoverage: undefined });
     if (requirement) {
       if (target.kind !== "supplemental")
         throw new ConvexError("Only supporting files can be linked.");
@@ -184,12 +311,13 @@ export const upload = action({
     name: v.string(),
     bytes: v.bytes(),
     consent: v.optional(v.literal("reducto-v1")),
+    alternateKey: v.optional(v.string()),
   },
-  returns: v.null(),
+  returns: v.union(v.null(), v.object({ holder: v.string(), key: v.string() })),
   handler: async (
     ctx,
-    { target, name, bytes, uploadedAt, requirement, consent },
-  ): Promise<null> => {
+    { target, name, bytes, uploadedAt, requirement, alternateKey },
+  ): Promise<null | { holder: string; key: string }> => {
     if (!(await ctx.auth.getUserIdentity()))
       throw new ConvexError("Sign in to upload a document.");
     if (
@@ -201,37 +329,74 @@ export const upload = action({
       /[\\/\u0000-\u001f]/.test(name)
     )
       throw new ConvexError("Choose a PDF up to 5 MB with a valid filename.");
-    const canonicalName: string = await ctx.runQuery(
-      internal.transcripts.authorizeUpload,
-      {
-        target,
-        uploadedAt,
-      },
+    const {
+      grant,
+      name: canonicalName,
+      pending,
+    } = await ctx.runQuery(internal.transcripts.authorizeUpload, {
+      target,
+      uploadedAt,
+    });
+    const grantIdentity = JSON.stringify([
+      grant.at,
+      grant.firstName,
+      grant.lastName,
+    ]);
+    // Bind the challenge to the exact bytes, destination, version and legal name.
+    const digest = async (value: ArrayBuffer) =>
+      Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", value)),
+        (b) => b.toString(16).padStart(2, "0"),
+      ).join("");
+    const fingerprint = await digest(
+      new TextEncoder().encode(
+        JSON.stringify([
+          await digest(bytes),
+          target,
+          uploadedAt,
+          requirement,
+          grantIdentity,
+        ]),
+      ).buffer,
     );
-    if (!consent)
-      throw new ConvexError(
-        "Allow Reducto to read this PDF before uploading. Refresh the page if needed.",
-      );
-    const reading: Reading = await ctx.runAction(
-      internal.documentReader.inspect,
-      {
+    const key = alternateKey ?? fingerprint + "." + crypto.randomUUID();
+    let reading: Reading;
+    if (alternateKey !== undefined) {
+      if (
+        !pending ||
+        pending.key !== key ||
+        !key.startsWith(fingerprint + ".") ||
+        pending.expires < Date.now()
+      )
+        throw new ConvexError(
+          "This name check expired or the file changed. Upload it again.",
+        );
+      reading = { ...pending.reading, alternateName: true };
+    } else {
+      reading = await ctx.runAction(internal.documentReader.inspect, {
         bytes,
-        consent: { version: consent, at: Date.now() },
+        consent: { version: "account-v2", at: grant.at },
         slot: target.kind,
         school: target.kind === "school" ? target.school : undefined,
-      },
-    );
+      });
+    }
     validateReading(reading, target.kind);
     if (reading.method !== "reducto")
       throw new ConvexError("Reducto could not verify this file.");
+    checkProof(target, requirement, reading);
     if (
-      target.kind === "supplemental" &&
-      target.label === scheduleLabel &&
-      reading.record?.kind !== "schedule"
-    )
-      throw new ConvexError(
-        "Choose a class schedule showing course codes, terms, units and in-progress status.",
-      );
+      !alternateKey &&
+      reading.holder &&
+      !nameMatches(grant, reading.holder)
+    ) {
+      await ctx.runMutation(internal.transcripts.holdName, {
+        target,
+        uploadedAt,
+        key,
+        reading,
+      });
+      return { holder: reading.holder, key };
+    }
     const storageId = await ctx.storage.store(
       new Blob([bytes], { type: "application/pdf" }),
     );
@@ -240,6 +405,8 @@ export const upload = action({
         target,
         uploadedAt,
         name: canonicalName,
+        key,
+        grantIdentity,
         requirement,
         reading,
         storageId,
@@ -257,6 +424,8 @@ export const remove = mutation({
     const { studentId, row } = await find(ctx, target, uploadedAt);
     if (!row) throw new ConvexError("Document not found.");
     if (row.file) await ctx.storage.delete(row.file.storageId);
+    if ("school" in row)
+      await ctx.db.patch(studentId, { transcriptCoverage: undefined });
     if (row.file && "school" in row)
       await ctx.db.patch(row._id, { file: undefined });
     else await ctx.db.delete(row._id);
@@ -288,6 +457,7 @@ export const link = mutation({
     if (!row || !("label" in row))
       throw new ConvexError("Select a supplemental document.");
     if (requirement) await validLink(ctx, requirement.program, requirement.key);
+    checkProof(target, requirement, row.file.reading);
     await ctx.db.patch(row._id, { requirement });
     await recordProgress(ctx, row.studentId);
   },

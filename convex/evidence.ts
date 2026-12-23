@@ -4,6 +4,7 @@ import {
   evidence,
   schoolProof,
   selectedPlans,
+  type Coverage,
   type Response,
   type Request,
   type Plan,
@@ -41,7 +42,7 @@ export function degreeShown(rows: Document[]) {
   return rows.some(
     (r) =>
       r.target.kind === "school" &&
-      r.file?.confirmedAt &&
+      (r.file?.checkedKind === "school" || r.file?.confirmedAt) &&
       r.file.reading?.record?.awards?.some(
         (a) =>
           postedByToday(a.date) &&
@@ -57,7 +58,7 @@ export function hasCertificate(rows: Document[]) {
   return rows.some(
     (r) =>
       r.target.kind === "school" &&
-      r.file?.confirmedAt &&
+      (r.file?.checkedKind === "school" || r.file?.confirmedAt) &&
       r.file.reading?.record?.awards?.some(
         (a) =>
           postedByToday(a.date) &&
@@ -87,11 +88,40 @@ function rule(plans: Plan[], link: RequirementLink) {
   if (link.key.startsWith("proof:") && p.required.includes(link.key.slice(6)))
     return { label: link.key.slice(6) };
 }
+export function confirmedProviders(guidance?: Guidance) {
+  return (
+    guidance?.notes.flatMap((n) =>
+      n.status === "confirmed" && n.completion ? [n.completion] : [],
+    ) ?? []
+  );
+}
+export function acceptedCertificate(
+  r: Reading,
+  course: string,
+  rules: ReturnType<typeof confirmedProviders>,
+) {
+  const c = r.completion;
+  if (!c?.provider || r.alternateName) return false;
+  const norm = (s: string) =>
+    s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+  const provider = norm(c.provider);
+  return rules.some(
+    (rule) =>
+      norm(rule.provider) === provider &&
+      rule.course === course &&
+      (c.title
+        ? [course, ...(rule.aliases ?? [])].some(
+            (v) => norm(v) === norm(c.title!),
+          )
+        : r.certificates?.some(
+            (cert) => cert.course === course && cert.page === c.page,
+          )),
+  );
+}
 export function proofStatus(plans: Plan[], r: Document, label?: string) {
   const read = r.file?.reading;
   if (!read || read.method === "unreadable") return "review";
-  if (read.record?.kind === "schedule")
-    return label || r.requirement ? "wrong" : "matched";
+  if (read.record?.kind === "schedule") return "review";
   const linked = r.requirement && rule(plans, r.requirement);
   const target = label ?? linked?.label;
   if (!target) return "review";
@@ -105,15 +135,11 @@ export function proofStatus(plans: Plan[], r: Document, label?: string) {
   if (expected?.course)
     return read.certificates?.some((c) => c.course === expected.course)
       ? "matched"
-      : "wrong";
+      : "review";
   const kind = target === schoolProof ? "school" : expected?.kind;
   if (!kind) return "review";
   if (read.clues.some((c) => c.kind === kind)) return "matched";
-  return read.clues.length ||
-    read.certificates?.length ||
-    target === schoolProof
-    ? "wrong"
-    : "review";
+  return target === schoolProof ? "wrong" : "review";
 }
 export function proofFor<T extends Document>(
   plans: Plan[],
@@ -132,7 +158,7 @@ export function proofFor<T extends Document>(
         r.file &&
         r.requirement &&
         rule(plans, r.requirement)?.label === label &&
-        proofStatus(plans, r, label) === "matched",
+        (label !== schoolProof || proofStatus(plans, r, label) === "matched"),
     ) ?? direct
   );
 }
@@ -140,6 +166,7 @@ export function missingEvidence(
   data: DraftChoices,
   rows: Document[],
   requests: Request[],
+  coverage?: Coverage,
 ) {
   const plans = selectedPlans(data);
   const { labels, assigned, teas } = evidence(
@@ -153,6 +180,14 @@ export function missingEvidence(
   const add = (target: string, message: string) =>
     missing.push({ target, message });
   const colleges = rows.filter((r) => r.target.kind === "school");
+  const verified = colleges.filter(
+    (r) => r.collegeId && r.file?.checkedKind === "school",
+  ).length;
+  if (
+    verified &&
+    (!coverage || (coverage === "partial" && verified === colleges.length))
+  )
+    add("coverage", "Confirm which colleges you’ve included.");
   if (!colleges.length) add("transcripts", "Add a college and its transcript.");
   for (const r of colleges) {
     if (r.target.kind !== "school") continue;
@@ -161,7 +196,10 @@ export function missingEvidence(
         "transcripts",
         "Select a directory match for " + r.target.school + ".",
       );
-    else if (r.file?.checkedKind !== "school")
+    else if (
+      r.file?.checkedKind !== "school" &&
+      !(coverage === "partial" && verified)
+    )
       add(
         "school:" + r.target.school,
         "Upload a transcript for " + r.target.school + ".",
@@ -177,13 +215,11 @@ export function missingEvidence(
   for (const label of [...labels, ...assigned]) {
     const row = proofFor(plans, rows, label);
     if (!row?.file) add("proof:" + label, "Upload " + label + ".");
-    else if (proofStatus(plans, row, label) === "wrong")
-      add(
-        "proof:" + label,
-        label === schoolProof
-          ? "Check your high school proof. We couldn’t identify a diploma, transcript or GED."
-          : "Replace " + label + ". The file doesn’t match.",
-      );
+    else if (
+      label === schoolProof &&
+      proofStatus(plans, row, label) !== "matched"
+    )
+      add("proof:" + label, "Upload a high school transcript, diploma or GED.");
   }
   for (const p of plans) {
     const answer = data.responses?.find((a) => a.program === p.id);
@@ -237,6 +273,25 @@ export function requirements(
   });
 }
 
+// Resolve catalog matches once per document version, independently of answers.
+// Only return the matching course positions to the browser.
+export function supplementaryIndex(
+  rows: Document[],
+  guidance?: Guidance,
+  catalog?: Catalog,
+) {
+  return rows.flatMap((r) =>
+    r.target.kind === "school" && guidance && r.collegeId
+      ? (r.file?.reading?.record?.courses ?? []).flatMap((c, index) => {
+          const match = supplementalMatch(c, guidance, catalog);
+          return match
+            ? [{ collegeId: r.collegeId, index, title: match.title }]
+            : [];
+        })
+      : [],
+  );
+}
+
 // Run on the current observations every time an answer, file version or
 // confirmation changes. Persist the facts and references, never a stale verdict.
 export function evidenceChecks(
@@ -245,6 +300,8 @@ export function evidenceChecks(
   guidance?: Guidance,
   catalog?: Catalog,
   awardScope: "healthcare" | "anyField" = "healthcare",
+  courseIndex?: ReturnType<typeof supplementaryIndex>,
+  providers = confirmedProviders(guidance),
 ) {
   const plans = selectedPlans(data);
   return plans.flatMap((p) => {
@@ -305,17 +362,23 @@ export function evidenceChecks(
               review = true;
               continue;
             }
+            if (r.target.kind === "supplemental") review = true;
             let page: number | undefined;
             let detail: string | undefined;
             if (isCourse) {
-              if (source?.via === "external")
-                page = read.certificates?.find(
-                  (c) => c.course === o.label,
-                )?.page;
-              else
-                for (const c of read.record?.courses ?? []) {
-                  const match =
-                    guidance && supplementalMatch(c, guidance, catalog);
+              if (source?.via === "external") {
+                if (!acceptedCertificate(read, o.label, providers)) continue;
+                page = read.completion?.page;
+                detail = read.completion?.provider + " · " + o.label;
+              } else
+                for (const [index, c] of (
+                  read.record?.courses ?? []
+                ).entries()) {
+                  const match = courseIndex
+                    ? courseIndex.find(
+                        (x) => x.collegeId === r.collegeId && x.index === index,
+                      )
+                    : guidance && supplementalMatch(c, guidance, catalog);
                   if (match?.title !== o.label) continue;
                   if (!c.grade) {
                     pending = { page: c.page, file: f };
@@ -371,7 +434,13 @@ export function evidenceChecks(
                 confirmed: !!f.confirmedAt,
               };
           }
-          if (awardInfo)
+          if (
+            awardInfo &&
+            !(
+              o.id === "certificate" &&
+              candidates.some((r) => r.target.kind === "supplemental")
+            )
+          )
             return {
               ...base,
               status: awardInfo.status,

@@ -34,7 +34,7 @@ function Results({ guide, files, choices, open }: Props & { guide: Guide }) {
   } catch {
     return (
       <Panel title="Check your records">
-        <p>We couldn’t reconcile your confirmed records.</p>
+        <p>We couldn’t reconcile your uploaded records.</p>
         <Button onClick={open}>Review documents</Button>
       </Panel>
     );
@@ -46,7 +46,7 @@ function Results({ guide, files, choices, open }: Props & { guide: Guide }) {
           <h2>Your comparison</h2>
           <small>
             {result
-              ? "Based on the records you confirmed."
+              ? "Based on your uploaded records."
               : "Multiple reports cover the same institution. Check for duplicates."}
           </small>
         </div>
@@ -104,7 +104,7 @@ export default function SavedComparison(props: Props) {
       }
       comparison={(guide) => (
         <Results
-          key={props.files.map((f) => f.confirmedAt).join("-")}
+          key={props.files.map((f) => f.uploadedAt).join("-")}
           guide={guide}
           {...props}
         />

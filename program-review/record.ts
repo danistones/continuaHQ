@@ -64,6 +64,7 @@ export type AcademicRecord = {
   expected: FileKind[];
   attended?: string[];
   notes?: CaseNotes;
+  externalCourses?: string[];
 };
 export function campuses(doc: SourceDoc) {
   return doc.campuses ?? [...new Set(doc.courses.map((c) => c.campus))];
@@ -927,8 +928,8 @@ export function evaluate(
         );
         const indexes = [
           ...new Set(
-            completed
-              .map((a) => f.bands.findIndex((b) => b.label === label(a)))
+            [...completed.map(label), ...(record.externalCourses ?? [])]
+              .map((name) => f.bands.findIndex((b) => b.label === name))
               .filter((i) => i >= 0),
           ),
         ];
@@ -968,7 +969,9 @@ export function evaluate(
               " points. " +
               (reportedCourses.length || pending.length
                 ? "Your course match is used for planning. Only a posted grade of C or better contributes to this estimate."
-                : "Outside coursework needs confirmation.") +
+                : record.externalCourses?.length
+                  ? "Approved certificate matches are included."
+                  : "Outside coursework needs confirmation.") +
               note,
             [
               ...breakdown,

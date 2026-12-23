@@ -83,7 +83,7 @@ async function read(bytes: ArrayBuffer, count: number) {
 export const inspect = internalAction({
   args: {
     bytes: v.bytes(),
-    consent: v.object({ version: v.literal("reducto-v1"), at: v.number() }),
+    consent: v.object({ version: v.literal("account-v2"), at: v.number() }),
     school: v.optional(v.string()),
     slot: v.union(
       v.literal("school"),

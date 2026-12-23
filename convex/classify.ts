@@ -35,7 +35,7 @@ export function classify(pages: string[], reading: Reading, slot: string) {
       text,
     );
   const transcript =
-    academic ||
+    (academic && !highSchool) ||
     (!highSchool &&
       hasTitle &&
       ((hasCourse &&

@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import { ConvexError } from "convex/values";
 
 // Student-provided observations, never an official admissions decision.
-// No raw OCR text or identifiers. Each observation belongs to this file version.
+// Keep structured facts and a holder name when labeled, never raw OCR or ID numbers.
 const page = v.number(),
   optionalPage = v.optional(page);
 const academic = v.object({
@@ -59,7 +59,10 @@ const academic = v.object({
 });
 export const reading = v.object({
   consent: v.optional(
-    v.object({ version: v.literal("reducto-v1"), at: v.number() }),
+    v.object({
+      version: v.union(v.literal("reducto-v1"), v.literal("account-v2")),
+      at: v.number(),
+    }),
   ),
   method: v.union(
     v.literal("reducto"),
@@ -69,6 +72,20 @@ export const reading = v.object({
   ),
   pages: v.number(),
   issuer: v.optional(v.string()),
+  holder: v.optional(v.string()),
+  alternateName: v.optional(v.boolean()),
+  history: v.optional(
+    v.array(
+      v.object({ title: v.string(), page, date: v.optional(v.string()) }),
+    ),
+  ),
+  completion: v.optional(
+    v.object({
+      page,
+      provider: v.optional(v.string()),
+      title: v.optional(v.string()),
+    }),
+  ),
   // Course certificates are distinct from an awarded healthcare credential.
   certificates: v.optional(v.array(v.object({ course: v.string(), page }))),
   record: v.optional(academic),

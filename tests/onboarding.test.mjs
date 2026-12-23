@@ -77,6 +77,7 @@ const address = {
 };
 const data = {
   contactConsent: true,
+  documentConsent: true,
   firstName: "Maya",
   lastName: "Example",
   preferredFirstName: "May",
@@ -85,7 +86,7 @@ const data = {
   mailing: address,
   physical: null,
   schools: ["long-beach-city-college", "la-city-college"],
-  pathways: ["adn", "lvn-rn"],
+  pathways: ["adn"],
 };
 const db = () =>
   convexTest(
@@ -184,6 +185,7 @@ const proof = (label, bytes = extraPDF) => ({
 async function completeFiles(u) {
   await u.mutation(api.transcripts.addSchool, { collegeId });
   await u.action(api.transcripts.upload, transcript);
+  await u.mutation(api.transcripts.setCoverage, { answer: "complete" });
   await u.action(api.transcripts.upload, upload);
   await u.action(
     api.transcripts.upload,
@@ -533,6 +535,7 @@ test("ADN interests autosave, resume, remove and edit independently from attenda
   await save(u, 3, "next", one);
   await u.mutation(api.transcripts.addSchool, { collegeId });
   await u.action(api.transcripts.upload, transcript);
+  await u.mutation(api.transcripts.setCoverage, { answer: "complete" });
   await save(u, 4, "next", one);
   await save(u, 5, "finish", one);
   await save(u, 6, "edit", { ...data, schools: [] });
@@ -568,11 +571,7 @@ test("college-specific resume, course sources, mandatory evidence, direct review
   await save(u, 0);
   const old = await modern(u);
   assert.equal(old.step, "colleges");
-  assert.deepEqual(old.draft.pathways, [
-    program,
-    data.schools[0] + ":lvn-rn",
-    data.schools[1] + ":adn",
-  ]);
+  assert.deepEqual(old.draft.pathways, [program, data.schools[1] + ":adn"]);
   const draft = {
     ...old.draft,
     schools: [data.schools[0]],
@@ -687,7 +686,7 @@ test("a confirmed reading stays private and is cleared when the student replaces
   {
     const { method, consent, ...record } = (await current()).reading;
     assert.equal(method, "reducto");
-    assert.equal(consent.version, "reducto-v1");
+    assert.equal(consent.version, "account-v2");
     assert.ok(consent.at > 0);
     assert.deepEqual({ ...record, method: "text" }, reading);
   }
@@ -708,7 +707,7 @@ test("a confirmed reading stays private and is cleared when the student replaces
   {
     const { method, consent, ...record } = (await current()).reading;
     assert.equal(method, "reducto");
-    assert.equal(consent.version, "reducto-v1");
+    assert.equal(consent.version, "account-v2");
     assert.ok(consent.at > 0);
     assert.deepEqual({ ...record, method: "text" }, reading);
   }
@@ -868,7 +867,7 @@ test("courses use their chosen transcript or certificate, attachments stay scope
   await u.action(api.transcripts.upload, cert);
   assert.deepEqual(
     (await modern(u)).checks.map((c) => c.status),
-    ["found", "found"],
+    ["found", "review"],
   );
   const otherDoc = proof("Award letter");
   const requirement = { program, key: "course-1" };
@@ -901,8 +900,7 @@ test("courses use their chosen transcript or certificate, attachments stay scope
     bytes: pdf("Certificate of completion for Medical Math"),
     uploadedAt: prior.file.uploadedAt,
   });
-  assert.equal((await modern(u)).checks[1].status, "not_found");
-  await assert.rejects(save(u, 4, "next", draft), /Replace Medical Spanish/);
+  assert.equal((await modern(u)).checks[1].status, "review");
   await u.action(api.transcripts.upload, {
     ...cert,
     uploadedAt: (await modern(u)).documents.find(
@@ -1006,7 +1004,10 @@ test("one linked FAFSA fulfills the upload for both choices, and a different rec
     requirement,
   });
   const before = await modern(u);
-  await assert.rejects(save(u, 4, "next", draft), /FAFSA/);
+  assert.deepEqual(
+    before.checks.map((c) => c.status),
+    ["review", "review"],
+  );
   const row = before.documents.find((r) => r.target.label === label);
   await u.action(api.transcripts.upload, {
     ...proof(label, pdf("FAFSA Submission Summary")),
@@ -1026,21 +1027,26 @@ test("consent precedes every transfer and a Reducto outage cannot overwrite an e
   const t = db(),
     u = await start(t, maya, 3);
   const before = sent;
-  const { consent, ...oldClient } = upload;
+  const { consent, ...withoutPrompt } = upload;
+  const revoke = { ...data, documentConsent: false };
+  await save(u, 3, "draft", revoke);
   await assert.rejects(
-    u.action(api.transcripts.upload, oldClient),
-    /Allow Reducto/,
+    u.action(api.transcripts.upload, upload),
+    /Allow document/,
   );
   assert.equal(sent, before);
-  await u.action(api.transcripts.upload, upload);
+  await save(u, 4, "draft", data);
+  await u.action(api.transcripts.upload, withoutPrompt);
   const original = (await modern(u)).documents[0].file;
   assert.equal(original.reading.method, "reducto");
-  const replacement = { ...oldClient, uploadedAt: original.uploadedAt };
+  const replacement = { ...withoutPrompt, uploadedAt: original.uploadedAt };
+  await save(u, 5, "draft", revoke);
   await assert.rejects(
     u.action(api.transcripts.upload, replacement),
-    /Allow Reducto/,
+    /Allow document/,
   );
   assert.equal(sent, before + 1);
+  await save(u, 6, "draft", data);
   failRead = true;
   try {
     await assert.rejects(
@@ -1070,10 +1076,7 @@ test("portal menu links don't turn schedules into transcripts or completed cours
     u.action(api.transcripts.upload, { ...transcript, bytes: data }),
     /college transcript/,
   );
-  await assert.rejects(
-    u.action(api.transcripts.upload, proof("In-progress classes")),
-    /class schedule/,
-  );
+
   for (const label of ["In-progress classes", "My fall enrollment"]) {
     await u.action(api.transcripts.upload, proof(label, data));
     const row = (await modern(u)).documents.find(
@@ -1094,4 +1097,130 @@ test("portal menu links don't turn schedules into transcripts or completed cours
       accepted: true,
     });
   }
+});
+
+test("at least one verified transcript and a precise list of pending colleges persist through review", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  const cover = (answer) => u.mutation(api.transcripts.setCoverage, { answer });
+  await assert.rejects(cover("complete"), /matching transcript/);
+  await completeFiles(u);
+  await assert.rejects(cover("partial"), /outstanding/);
+  await u.mutation(api.transcripts.addSchool, { collegeId: "113856" });
+  assert.equal((await modern(u)).coverage, undefined);
+  await assert.rejects(cover("complete"), /outstanding/);
+  await assert.rejects(save(u, 3), /Confirm/);
+  const row = (await modern(u)).documents.find((r) => r.collegeId === "113856");
+  await u.mutation(api.transcripts.setAwardExpected, {
+    target: row.target,
+    uploadedAt: null,
+    expected: true,
+  });
+  await cover("partial");
+  await save(u, 3);
+  const p = await modern(await start(t));
+  assert.equal(p.coverage, "partial");
+  assert.equal(
+    p.documents.find((r) => r.collegeId === "113856").awardExpected,
+    true,
+  );
+  await save(u, 4, "back");
+  await u.mutation(api.transcripts.remove, {
+    target: row.target,
+    uploadedAt: null,
+  });
+  assert.equal((await modern(u)).coverage, undefined);
+});
+test("a name discrepancy pauses replacement, requires the exact same file and uses one reading", async (testContext) => {
+  testContext.mock.timers.enable({ apis: ["setTimeout"] });
+  const t = db(),
+    u = await start(t, maya, 3);
+  await completeFiles(u);
+  const current = async () =>
+    (await modern(u)).documents.find((r) => r.collegeId === collegeId).file;
+  const saved = await current();
+  const replacement = {
+    ...transcript,
+    uploadedAt: saved.uploadedAt,
+    bytes: pdf(
+      school,
+      "Unofficial Transcript",
+      "Student Name: Former, Maya",
+      "2026 Spring",
+      "READ 84 Analytical Reading 3.00 3.00 A 12.00",
+    ),
+  };
+  const before = sent;
+  const first = await u.action(api.transcripts.upload, replacement);
+  assert.equal(first.holder, "Former, Maya");
+  assert.deepEqual(await current(), saved);
+  assert.equal((await files(t)).length, 3);
+  await u.mutation(api.transcripts.cancelName, { key: first.key });
+  await assert.rejects(
+    u.action(api.transcripts.upload, {
+      ...replacement,
+      alternateKey: first.key,
+    }),
+    /expired/,
+  );
+  const second = await u.action(api.transcripts.upload, replacement);
+  await assert.rejects(
+    u.action(api.transcripts.upload, {
+      ...replacement,
+      alternateKey: second.key,
+      bytes: schoolPDF,
+    }),
+    /expired/,
+  );
+  await u.action(api.transcripts.upload, {
+    ...replacement,
+    alternateKey: second.key,
+  });
+  assert.equal(sent, before + 2);
+  assert.equal((await current()).reading.alternateName, true);
+  assert.equal((await files(t)).length, 3);
+  assert.ok(
+    !(await t.run((ctx) => ctx.db.query("students").unique())).pendingName,
+  );
+});
+test("school proof is mandatory before storage and relinking, while unrelated supporting material is retained for review", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  const label = "High school transcript, diploma or GED";
+  for (const line of [
+    "GED practice test",
+    "Request for a high school diploma",
+    "High School Transcript Request",
+    "Diploma",
+    "Volunteer letter",
+  ]) {
+    await assert.rejects(
+      u.action(api.transcripts.upload, proof(label, pdf(line))),
+      /high school/,
+    );
+  }
+  assert.equal((await files(t)).length, 0);
+  await u.action(
+    api.transcripts.upload,
+    proof(
+      "Extension coursework",
+      pdf(
+        "Certificate of Completion",
+        "Issued by: Private Extension",
+        "Applied Care",
+      ),
+    ),
+  );
+  const p = await modern(u),
+    doc = p.documents[0];
+  assert.equal(doc.file.reading.completion.provider, "Private Extension");
+  await assert.rejects(
+    u.mutation(api.transcripts.link, {
+      target: doc.target,
+      uploadedAt: doc.file.uploadedAt,
+      requirement: { program: p.draft.pathways[0], key: "proof:" + label },
+    }),
+    /high school/,
+  );
+  assert.equal((await files(t)).length, 1);
 });

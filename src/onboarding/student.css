@@ -417,7 +417,6 @@ html:has(.student-setup, .auth-frame) {
 }
 .intake-review-row + .intake-review-row,
 .intake-factor,
-.intake-results div + div,
 .intake-groups details + details {
   border-top: 1px solid var(--fu-line);
 }
@@ -468,22 +467,8 @@ html:has(.student-setup, .auth-frame) {
 .intake-options [role="checkbox"] {
   flex: none;
 }
-.intake-results {
-  max-height: 220px;
-  overflow-y: auto;
-  margin-block: 10px;
-}
-.intake-results div {
-  font-size: 0.85rem;
-  padding-block: 6px;
-}
-.intake-reading,
 .setup-file > small {
   flex-basis: 100%;
-}
-.intake-reading {
-  border-top: 1px solid var(--fu-line);
-  padding-top: 6px;
 }
 .intake-points {
   border-radius: 12px;
@@ -579,14 +564,6 @@ html:has(.student-setup, .auth-frame) {
   overflow-wrap: anywhere;
 }
 
-.student-setup .completion-rule {
-  display: block;
-  margin: 16px 0 4px;
-}
-.intake-results:focus-visible {
-  outline: 2px solid var(--fu-accent);
-  outline-offset: 3px;
-}
 .intake-factor > span:first-child {
   flex: 1;
 }
@@ -594,9 +571,6 @@ html:has(.student-setup, .auth-frame) {
 .student-setup .setup-file {
   border-color: var(--fu-line);
   border-inline-start: 3px solid var(--fu-warning);
-}
-.student-setup .setup-file[data-state="optional"] {
-  border-inline-start-color: var(--fu-line);
 }
 .student-setup .setup-file[data-state="saved"] {
   border-inline-start-color: var(--fu-positive);
@@ -608,8 +582,6 @@ html:has(.student-setup, .auth-frame) {
   border-inline-start-color: var(--fu-accent);
 }
 .file-title,
-.upload-tasks > div,
-.upload-tasks button,
 .shared-proof,
 .student-setup .finding {
   display: flex;
@@ -621,33 +593,11 @@ html:has(.student-setup, .auth-frame) {
   gap: 4px 8px;
 }
 .student-setup .setup-file .grow,
-.upload-tasks span,
 .shared-proof span,
 .student-setup .finding {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.upload-tasks {
-  margin-top: 20px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--fu-warning) 48%, var(--fu-line));
-  border-radius: var(--fu-radius-md);
-  font-size: 0.875rem;
-}
-.upload-tasks > div {
-  background: var(--fu-warning-soft);
-  color: var(--fu-warning-text);
-  padding: 10px 14px;
-}
-.upload-tasks ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.upload-tasks li + li {
-  border-top: 1px solid var(--fu-line);
-}
-.upload-tasks button,
 .shared-proof {
   width: 100%;
   text-align: left;
@@ -655,18 +605,12 @@ html:has(.student-setup, .auth-frame) {
   color: var(--fu-body);
   cursor: pointer;
 }
-.upload-tasks button span,
 .shared-proof span {
   flex: 1;
 }
-.upload-tasks button svg {
-  color: var(--fu-accent-text);
-}
-.upload-tasks button:hover,
 .shared-proof:hover {
   background: var(--fu-hover);
 }
-.upload-tasks button:focus-visible,
 .shared-proof:focus-visible {
   outline: 2px solid var(--fu-accent);
   outline-offset: -3px;
@@ -695,4 +639,167 @@ html:has(.student-setup, .auth-frame) {
 .student-setup .setup-file:focus-within {
   outline: 2px solid var(--fu-accent);
   outline-offset: 2px;
+}
+
+.setup-option:disabled {
+  cursor: not-allowed;
+  background: var(--fu-sunken);
+  border-color: var(--fu-line);
+  color: var(--fu-muted);
+}
+.student-setup .locked-step h2,
+.reading-progress,
+.next-document {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.student-setup .locked-step h2 {
+  font-size: 0.95rem;
+  color: var(--fu-muted);
+  margin: 0;
+}
+.college-upload,
+.coverage-prompt,
+.all-awards {
+  margin-top: 16px;
+}
+.award-claim {
+  padding: 4px 0;
+  font-size: 0.875rem;
+}
+.award-feedback {
+  color: var(--fu-muted);
+  font-size: 0.85rem;
+}
+.coverage-prompt,
+.all-awards {
+  background: var(--fu-sunken);
+  border: 1px solid var(--fu-line);
+  border-radius: var(--fu-radius-md);
+  padding: 14px;
+  font-size: 0.9rem;
+}
+.coverage-prompt small,
+.all-awards > div {
+  display: block;
+  margin-top: 8px;
+}
+.student-setup .next-document {
+  color: var(--fu-accent-text);
+  text-align: left;
+  margin-top: 20px;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+.next-document:hover {
+  text-decoration: underline;
+}
+.student-setup .notes-trigger {
+  position: fixed;
+  bottom: 20px;
+  right: 24px;
+  z-index: 8;
+  box-shadow: var(--fu-shadow-card);
+  border-radius: 999px;
+}
+.modal.transcript-view {
+  width: min(820px, calc(100vw - 32px));
+}
+.modal.transcript-view,
+.modal.student-notes {
+  max-height: 85dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.record-facts {
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.record-facts > div,
+.record-facts > section,
+.record-facts > details,
+.record-facts details > div {
+  padding: 8px 0;
+}
+.record-facts > section + section,
+.record-facts > div + div {
+  border-top: 1px solid var(--fu-line);
+}
+.record-facts h3,
+.record-facts summary {
+  font-weight: 600;
+  color: var(--fu-ink);
+}
+.record-facts small {
+  display: block;
+  color: var(--fu-muted);
+  font-size: 0.825rem;
+}
+.record-facts summary {
+  cursor: pointer;
+  color: var(--fu-accent-text);
+}
+.record-scroll {
+  overflow: auto;
+  max-height: 47dvh;
+  outline-offset: 2px;
+}
+.record-scroll th,
+.record-scroll td {
+  border-bottom: 1px solid var(--fu-line);
+  padding: 9px;
+  vertical-align: top;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.record-scroll td:nth-child(3) {
+  min-width: 145px;
+  white-space: normal;
+}
+.record-scroll th {
+  background: var(--fu-sunken);
+  color: var(--fu-muted);
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+}
+.reading-progress {
+  color: var(--fu-accent-text);
+}
+@media (max-width: 1100px) {
+  .student-setup .notes-trigger {
+    position: static;
+    float: right;
+    margin-left: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading-progress svg {
+    animation: reading-spin 1s linear infinite;
+  }
+  .reveal-doc,
+  .coverage-prompt {
+    animation: document-appear 0.22s ease-out;
+  }
+}
+@keyframes reading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes document-appear {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+.health-study {
+  padding-left: 12px !important;
+  border-left: 3px solid var(--fu-accent);
+  margin-block: 10px;
+}
+.health-study p {
+  margin: 5px 0;
 }

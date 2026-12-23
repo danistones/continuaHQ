@@ -68,8 +68,8 @@ export default function Points({
         </div>
       ))}
       <small>
-        Based on details you confirmed. The college checks eligibility and
-        decides the final score.
+        Based on your uploads. The college checks eligibility and decides the
+        final score.
       </small>
     </details>
   );
