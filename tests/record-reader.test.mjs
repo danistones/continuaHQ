@@ -127,3 +127,83 @@ test("differentiate unrelated, linked and unverifiable evidence", () => {
   assert.equal(state("income", "Personal letter"), "review");
   assert.equal(state("science-anatomy", "Course equivalency"), "review");
 });
+
+import { evidenceChecks } from "../convex/evidence.ts";
+import { classify } from "../convex/classify.ts";
+const unfamiliar = (school, award, extra = "") => {
+  const pages = [
+    school +
+      "\nOfficial Academic Transcript\nAutumn studies\nSpring 2024\nSubject & No. Course Title Grade Credits\nHIST 45 Social History B 3.50\nECON 210 Economics A 3.00\n" +
+      (award
+        ? "Degrees Awarded\n" + award + "\nConferred: June 15, 2024\n"
+        : "") +
+      extra,
+  ];
+  return checkIssuer(
+    school,
+    pages,
+    classify(pages, interpret(pages, "school", false), "school"),
+  );
+};
+test("an unfamiliar issuer with reversed grade and credit columns retains attempts, without guessing an award from program history", () => {
+  const r = unfamiliar(
+    "Bayview University",
+    null,
+    "Academic Program History\nAssociate of Science in Nursing\nAwarded: June 15, 2024",
+  );
+  assert.equal(r.issuer, "Bayview University");
+  assert.equal(r.record.kind, "college");
+  assert.equal(r.record.awards, undefined);
+  assert.deepEqual(
+    r.record.courses.map((c) => [c.term, c.code, c.units, c.grade]),
+    [
+      ["Spring 2024", "HIST 45", 3.5, "B"],
+      ["Spring 2024", "ECON 210", 3, "A"],
+    ],
+  );
+});
+test("reported awards, program-specific scope and evidence matches are distinct across colleges", () => {
+  const school = "Inland College",
+    other = "Shore University";
+  const rows = [
+    unfamiliar(
+      school,
+      "Bachelor of Science in Economics",
+      "Academic Program History\nBachelor of Science in Nursing",
+    ),
+    unfamiliar(other, "Associate of Science in Respiratory Care"),
+  ].map((reading, i) => ({
+    target: { kind: "school", school: reading.issuer },
+    file: { reading, name: "record-" + i + ".pdf", uploadedAt: i + 1 },
+  }));
+  const read = (docs, scope) =>
+    evidenceChecks(
+      {
+        schools: [lbccId],
+        pathways: [generic],
+        responses: [{ program: generic, choices: ["degree"] }],
+      },
+      docs,
+      undefined,
+      undefined,
+      scope,
+    )[0];
+  const first = read(rows.slice(0, 1), "healthcare");
+  assert.equal(first.status, "award_other");
+  assert.match(first.detail, /Economics/);
+  assert.equal(first.page, 1);
+  assert.equal(read(rows.slice(0, 1), "anyField").status, "found");
+  assert.equal(read(rows, "healthcare").document, "record-1.pdf");
+  rows[0].file.reading.record.awards[0].field = "unknown";
+  assert.equal(read(rows.slice(0, 1), "healthcare").status, "award_review");
+});
+
+test("invalid dates and program history following an award block do not establish a credential", () => {
+  const r = unfamiliar(
+    "Portland Example College",
+    null,
+    "Degrees Awarded\nBachelor of Science in Nursing\nAwarded: February 30, 2025\nAcademic Program History\nAssociate of Science in Nursing\nAwarded: June 15, 2025",
+  );
+  assert.equal(r.record.awards, undefined);
+  assert.equal(r.record.checkAwardPage, 1);
+});

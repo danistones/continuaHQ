@@ -595,6 +595,9 @@ html:has(.student-setup, .auth-frame) {
   border-color: var(--fu-line);
   border-inline-start: 3px solid var(--fu-warning);
 }
+.student-setup .setup-file[data-state="optional"] {
+  border-inline-start-color: var(--fu-line);
+}
 .student-setup .setup-file[data-state="saved"] {
   border-inline-start-color: var(--fu-positive);
 }

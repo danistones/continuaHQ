@@ -1,4 +1,56 @@
-import test from "node:test";
+import test, { after } from "node:test";
+import { localPages } from "../scripts/check-records.mjs";
+
+// Exercise the actual server action and SDK with a network-isolated fake
+// provider. Only synthetic documents generated below are used for this test.
+const originalFetch = globalThis.fetch;
+const originalKey = process.env.REDUCTO_API_KEY;
+process.env.REDUCTO_API_KEY = "test-only";
+const parsed = new Map();
+let sent = 0,
+  failRead = false;
+globalThis.fetch = async (url, init) => {
+  const { origin, pathname } = new URL(url);
+  assert.equal(origin, "https://platform.reducto.ai");
+  if (pathname === "/upload") {
+    const file = init.body.get("file");
+    assert.equal(file.name, "record.pdf");
+    const id = "test-" + ++sent;
+    parsed.set(id, await localPages(new Uint8Array(await file.arrayBuffer())));
+    return Response.json({ file_id: id });
+  }
+  if (pathname === "/parse") {
+    if (failRead)
+      return Response.json({ error: "Unavailable" }, { status: 503 });
+    const { input, settings } = JSON.parse(init.body);
+    assert.equal(settings.persist_results, false);
+    const pages = parsed.get(input);
+    return Response.json({
+      usage: { num_pages: pages.length },
+      result: {
+        type: "full",
+        chunks: [
+          {
+            blocks: pages.map((content, i) => ({
+              type: "Text",
+              content,
+              bbox: { page: i + 1 },
+            })),
+          },
+        ],
+      },
+    });
+  }
+  assert.equal(init.method, "DELETE");
+  parsed.delete(pathname.split("/").pop());
+  return Response.json({}, { status: 422 });
+};
+after(() => {
+  globalThis.fetch = originalFetch;
+  if (originalKey === undefined) delete process.env.REDUCTO_API_KEY;
+  else process.env.REDUCTO_API_KEY = originalKey;
+  assert.equal(parsed.size, 0);
+});
 import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema.ts";
@@ -113,6 +165,7 @@ const schoolPDF = pdf(
 );
 const extraPDF = pdf("A confidential supplemental document example");
 const upload = {
+  consent: "reducto-v1",
   target: { kind: "teas" },
   name: "sample.pdf",
   bytes: pdf("ATI TEAS Version 7 02/02/2026 91%"),
@@ -631,7 +684,13 @@ test("a confirmed reading stays private and is cleared when the student replaces
   assert.equal((await files(t)).length, 0);
   await u.action(api.transcripts.upload, upload);
   const current = async () => (await modern(u)).documents[0].file;
-  assert.deepEqual((await current()).reading, reading);
+  {
+    const { method, consent, ...record } = (await current()).reading;
+    assert.equal(method, "reducto");
+    assert.equal(consent.version, "reducto-v1");
+    assert.ok(consent.at > 0);
+    assert.deepEqual({ ...record, method: "text" }, reading);
+  }
   assert.equal((await current()).confirmedAt, undefined);
   const args = {
     target: upload.target,
@@ -646,7 +705,13 @@ test("a confirmed reading stays private and is cleared when the student replaces
     uploadedAt: args.uploadedAt,
   });
   assert.equal((await current()).confirmedAt, undefined);
-  assert.deepEqual((await current()).reading, reading);
+  {
+    const { method, consent, ...record } = (await current()).reading;
+    assert.equal(method, "reducto");
+    assert.equal(consent.version, "reducto-v1");
+    assert.ok(consent.at > 0);
+    assert.deepEqual({ ...record, method: "text" }, reading);
+  }
   await assert.rejects(u.mutation(api.transcripts.confirm, args));
 });
 
@@ -955,4 +1020,78 @@ test("one linked FAFSA fulfills the upload for both choices, and a different rec
   );
   assert.equal(after.checks[0].document, after.checks[1].document);
   await save(u, 4, "next", draft);
+});
+
+test("consent precedes every transfer and a Reducto outage cannot overwrite an earlier reading", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  const before = sent;
+  const { consent, ...oldClient } = upload;
+  await assert.rejects(
+    u.action(api.transcripts.upload, oldClient),
+    /Allow Reducto/,
+  );
+  assert.equal(sent, before);
+  await u.action(api.transcripts.upload, upload);
+  const original = (await modern(u)).documents[0].file;
+  assert.equal(original.reading.method, "reducto");
+  const replacement = { ...oldClient, uploadedAt: original.uploadedAt };
+  await assert.rejects(
+    u.action(api.transcripts.upload, replacement),
+    /Allow Reducto/,
+  );
+  assert.equal(sent, before + 1);
+  failRead = true;
+  try {
+    await assert.rejects(
+      u.action(api.transcripts.upload, { ...replacement, consent }),
+      /Reducto couldn’t process/,
+    );
+  } finally {
+    failRead = false;
+  }
+  assert.equal((await files(t)).length, 1);
+  assert.deepEqual((await modern(u)).documents[0].file, original);
+});
+test("portal menu links don't turn schedules into transcripts or completed courses", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  const data = pdf(
+    "Example Community College",
+    "Course History",
+    "View Unofficial Transcript",
+    "Official Transcript Requests",
+    "Class Description Term Units Status",
+    "ENG 37 Literature 2026 Spring 3.00 In Prog",
+    "ART 11 Ceramics Fall 2026 4.00 In Progress",
+  );
+  await u.mutation(api.transcripts.addSchool, { collegeId });
+  await assert.rejects(
+    u.action(api.transcripts.upload, { ...transcript, bytes: data }),
+    /college transcript/,
+  );
+  await assert.rejects(
+    u.action(api.transcripts.upload, proof("In-progress classes")),
+    /class schedule/,
+  );
+  for (const label of ["In-progress classes", "My fall enrollment"]) {
+    await u.action(api.transcripts.upload, proof(label, data));
+    const row = (await modern(u)).documents.find(
+      (d) => d.target.label === label,
+    );
+    const { record } = row.file.reading;
+    assert.equal(record.kind, "schedule");
+    assert.deepEqual(
+      record.courses.map((c) => [c.code, c.title, c.term, c.units, c.grade]),
+      [
+        ["ENG 37", "Literature", "Spring 2026", 3, undefined],
+        ["ART 11", "Ceramics", "Fall 2026", 4, undefined],
+      ],
+    );
+    await u.mutation(api.transcripts.confirm, {
+      target: row.target,
+      uploadedAt: row.file.uploadedAt,
+      accepted: true,
+    });
+  }
 });

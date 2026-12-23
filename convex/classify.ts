@@ -18,10 +18,13 @@ export function classify(pages: string[], reading: Reading, slot: string) {
     );
   const academic =
     !!reading.record &&
-    ["lbcc", "district", "ucla"].includes(reading.record.kind);
+    ["lbcc", "district", "ucla", "college"].includes(reading.record.kind);
   const hasTitle =
     /\btranscript\b|beginning of credit record|university of california, los angeles/i.test(
-      text,
+      text.replace(
+        /\b(?:view (?:unofficial |official )?transcript|(?:official )?transcript requests?)\b/gi,
+        "",
+      ),
     );
   const hasCourse = /\b[A-Z]{2,} [A-Z]?\d{1,4}[A-Z]?\b/.test(text);
   const hasTerm = /\b(?:fall|spring|summer|winter|semester|quarter)\b/i.test(

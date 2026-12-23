@@ -126,6 +126,10 @@ test("only a confirmed college award waives high school evidence for the Generic
   };
   assert.equal(degreeShown([row]), false);
   row.file.confirmedAt = 1;
+  assert.equal(degreeShown([row]), false);
+  row.file.reading.record.awards[0].date = "2999-05-15";
+  assert.equal(degreeShown([row]), false);
+  row.file.reading.record.awards[0].date = "2024-05-15";
   assert.equal(degreeShown([row]), true);
   assert.equal(evidence([adn], [], [], false, true).labels.length, 0);
   assert.equal(evidence([adn, bridge], [], [], false, true).labels.length, 1);

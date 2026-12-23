@@ -1,5 +1,8 @@
 import { supplemental } from "../../convex/intake.ts";
-import { parseLayout } from "../../program-review/transcript.mjs";
+import {
+  parseLayout,
+  scheduleHeader,
+} from "../../program-review/transcript.mjs";
 import { validateReading, type Reading } from "../../convex/readings.ts";
 
 export const proofLabels = {
@@ -31,10 +34,11 @@ export function interpret(
     pages: pages.length,
     clues: [],
   };
-  if (slot !== "supplemental") {
+  if (slot !== "supplemental" || pages.some((p) => scheduleHeader.test(p))) {
     try {
       const a = parseLayout(pages.join("\f"), [], undefined, true);
       if (
+        (a.kind === "schedule") === (slot === "supplemental") &&
         (a.kind === "teas") === (slot === "teas") &&
         (a.courses.length || a.awards?.length || a.exams?.length || a.total)
       )

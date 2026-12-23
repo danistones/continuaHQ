@@ -20,7 +20,7 @@ export function details(r: Reading) {
         " · " +
         c.units +
         " units · " +
-        (c.grade ?? "No grade") +
+        (a?.kind === "schedule" ? "In progress" : (c.grade ?? "No grade")) +
         " · p. " +
         c.page,
     ]),
@@ -78,7 +78,11 @@ export function ReadingCheck({
       <summary>
         {file.confirmedAt ? "Checked" : "Check details"} · {lines.length}{" "}
         {lines.length === 1 ? "item" : "items"}
-        {r.method === "ocr" ? " · Scan" : ""}
+        {r.method === "reducto"
+          ? " · Reducto"
+          : r.method === "ocr"
+            ? " · Scan"
+            : ""}
       </summary>
       <small>
         Compare these details with the PDF. Some entries may be missing. Replace
@@ -215,12 +219,25 @@ export function Review({
 
 export function Findings({ profile }: { profile: Profile }) {
   if (!profile.checks.length) return null;
+  const counts = new Map<string, number>();
+  for (const { status } of profile.checks) {
+    const label =
+      status === "found"
+        ? "matched"
+        : status === "pending_grade"
+          ? "awaiting grade"
+          : status === "missing"
+            ? "missing"
+            : status === "award_other"
+              ? "outside criteria"
+              : "to review";
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
   return (
     <details className="intake-points">
       <summary>
         Evidence check ·{" "}
-        {profile.checks.filter((c) => c.status === "found").length} of{" "}
-        {profile.checks.length} found
+        {Array.from(counts, ([label, n]) => n + " " + label).join(" · ")}
       </summary>
       <small>
         Matches describe what the reader found. The college decides eligibility.
@@ -229,6 +246,7 @@ export function Findings({ profile }: { profile: Profile }) {
         <div className="intake-factor" key={c.program + c.key}>
           <span>
             {c.title}
+            {c.detail && <small>{c.detail}</small>}
             {c.document && (
               <small>
                 {c.document} · p. {c.page}
@@ -246,14 +264,18 @@ export function Findings({ profile }: { profile: Profile }) {
             }
           >
             {c.status === "found"
-              ? "Found"
-              : c.status === "pending_grade"
-                ? "Awaiting grade"
-                : c.status === "not_found"
-                  ? "Not found"
-                  : c.status === "review"
-                    ? "Review"
-                    : "Missing"}
+              ? "Matched"
+              : c.status === "award_other"
+                ? "Outside criteria"
+                : c.status === "award_review"
+                  ? "Award to review"
+                  : c.status === "pending_grade"
+                    ? "Awaiting grade"
+                    : c.status === "not_found"
+                      ? "Not found"
+                      : c.status === "review"
+                        ? "Review"
+                        : "Missing"}
           </Badge>
         </div>
       ))}

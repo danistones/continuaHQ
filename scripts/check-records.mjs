@@ -4,31 +4,9 @@ import { createServer } from "node:http";
 import { assemble } from "../program-review/textLayout.mjs";
 import { parseLayout } from "../program-review/transcript.mjs";
 
-export function reductoPages(chunks) {
-  const pages = [];
-  for (const { blocks } of chunks)
-    for (const block of blocks) {
-      if (block.type === "Figure") continue;
-      const n = block.bbox?.page;
-      if (!Number.isInteger(n) || n < 1 || n > 40)
-        throw Error("Missing page reference");
-      const text = block.content
-        .replace(/<br\s*\/?>/gi, " ")
-        .replace(/<[^>]*>/g, "")
-        .replaceAll("&amp;", "&")
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => !/^[|: -]+$/.test(line))
-        .map((line) =>
-          (line.startsWith("|") ? line.replaceAll("|", " ") : line)
-            .replace(/\s+/g, " ")
-            .trim(),
-        )
-        .join("\n");
-      pages[n - 1] = (pages[n - 1] ?? "") + text + "\n";
-    }
-  return pages;
-}
+import { reductoPages } from "../program-review/reducto.mjs";
+export { reductoPages };
+
 export async function localPages(buffer) {
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = getDocument({

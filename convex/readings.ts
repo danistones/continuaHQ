@@ -7,6 +7,7 @@ const page = v.number(),
   optionalPage = v.optional(page);
 const academic = v.object({
   kind: v.union(
+    v.literal("college"),
     v.literal("lbcc"),
     v.literal("district"),
     v.literal("ucla"),
@@ -57,7 +58,15 @@ const academic = v.object({
   ),
 });
 export const reading = v.object({
-  method: v.union(v.literal("text"), v.literal("ocr"), v.literal("unreadable")),
+  consent: v.optional(
+    v.object({ version: v.literal("reducto-v1"), at: v.number() }),
+  ),
+  method: v.union(
+    v.literal("reducto"),
+    v.literal("text"),
+    v.literal("ocr"),
+    v.literal("unreadable"),
+  ),
   pages: v.number(),
   issuer: v.optional(v.string()),
   // Course certificates are distinct from an awarded healthcare credential.
@@ -98,7 +107,15 @@ export function validateReading(r: Reading, slot: string) {
       (slot !== "supplemental" || r.certificates.length > 8)) ||
     (r.method === "unreadable" ? a || r.clues.length || r.pages : !r.pages) ||
     (a &&
-      (slot === "supplemental" ||
+      ((a.kind === "schedule") !== (slot === "supplemental") ||
+        (a.kind === "schedule" &&
+          (!a.courses.length ||
+            a.total ||
+            a.awards ||
+            a.exams ||
+            r.clues.length ||
+            r.certificates ||
+            a.courses.some((c) => c.grade || !c.units))) ||
         (a.kind === "teas") !== (slot === "teas") ||
         a.courses.length > 300)) ||
     (slot !== "supplemental" && r.clues.length)
@@ -123,7 +140,13 @@ export function validateReading(r: Reading, slot: string) {
         check(value);
       }
   };
-  check(r);
+  const { consent, ...observations } = r;
+  if (
+    (r.method === "reducto") !== !!consent ||
+    (consent && (!Number.isSafeInteger(consent.at) || consent.at <= 0))
+  )
+    invalid();
+  check(observations);
   if (
     JSON.stringify(r).length > 60000 ||
     a?.courses.some(

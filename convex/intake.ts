@@ -5,6 +5,7 @@ import { selectedSchools } from "./adnSchools.ts";
 // when the college's requirements have been reviewed.
 export const lbccId = "long-beach-city-college";
 export const generic = lbccId + ":adn";
+export const scheduleLabel = "In-progress classes";
 export const schoolProof = "High school transcript, diploma or GED";
 export const requirementLink = v.object({
   program: v.string(),

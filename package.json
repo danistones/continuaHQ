@@ -24,13 +24,11 @@
     "@fontsource-variable/geist": "^5.2.0",
     "@fontsource-variable/newsreader": "^5.2.0",
     "@napi-rs/canvas": "1.2.1",
-    "@tesseract.js-data/eng": "^1.0.0",
     "convex": "1.52.0",
     "pdfjs-dist": "6.5.438",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "tesseract.js": "^7.0.0",
-    "tesseract.js-core": "^7.0.0"
+    "reductoai": "^0.22.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.17",
@@ -38,7 +36,6 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "convex-test": "0.0.76",
-    "reductoai": "^0.22.0",
     "tailwindcss": "^4.1.17",
     "typescript": "~5.9.3",
     "vite": "^7.3.0"

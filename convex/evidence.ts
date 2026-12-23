@@ -34,6 +34,9 @@ type Document = {
   file: FileInfo | null;
 };
 
+const postedByToday = (date: string) =>
+  date <= new Date().toISOString().slice(0, 10);
+
 export function degreeShown(rows: Document[]) {
   return rows.some(
     (r) =>
@@ -41,6 +44,7 @@ export function degreeShown(rows: Document[]) {
       r.file?.confirmedAt &&
       r.file.reading?.record?.awards?.some(
         (a) =>
+          postedByToday(a.date) &&
           a.level !== "certificate" &&
           (["AS", "BS", "MS"].includes(a.level) ||
             /^(?:associate|bachelor|master|doctor)\b|^(?:A\.?A\.?|B\.?A\.?|M\.?A\.?|Ph\.?D\.?)(?:\s|,|$)/i.test(
@@ -55,7 +59,10 @@ export function hasCertificate(rows: Document[]) {
       r.target.kind === "school" &&
       r.file?.confirmedAt &&
       r.file.reading?.record?.awards?.some(
-        (a) => a.field === "healthcare" && a.level === "certificate",
+        (a) =>
+          postedByToday(a.date) &&
+          a.field === "healthcare" &&
+          a.level === "certificate",
       ),
   );
 }
@@ -83,6 +90,8 @@ function rule(plans: Plan[], link: RequirementLink) {
 export function proofStatus(plans: Plan[], r: Document, label?: string) {
   const read = r.file?.reading;
   if (!read || read.method === "unreadable") return "review";
+  if (read.record?.kind === "schedule")
+    return label || r.requirement ? "wrong" : "matched";
   const linked = r.requirement && rule(plans, r.requirement);
   const target = label ?? linked?.label;
   if (!target) return "review";
@@ -235,6 +244,7 @@ export function evidenceChecks(
   rows: Document[],
   guidance?: Guidance,
   catalog?: Catalog,
+  awardScope: "healthcare" | "anyField" = "healthcare",
 ) {
   const plans = selectedPlans(data);
   return plans.flatMap((p) => {
@@ -268,7 +278,20 @@ export function evidenceChecks(
               );
             return o.id === "degree" || o.id === "certificate";
           });
-          const base = { program: p.id, key: o.id, title: o.label };
+          const base = {
+            program: p.id,
+            key: o.id,
+            title: o.label,
+            detail: undefined as string | undefined,
+          };
+          let awardInfo:
+            | {
+                status: "award_review" | "award_other";
+                detail: string;
+                page: number;
+                file: FileInfo;
+              }
+            | undefined;
           let review = o.id === "location";
           let pending: { page: number; file: FileInfo } | undefined;
           for (const r of candidates) {
@@ -283,6 +306,7 @@ export function evidenceChecks(
               continue;
             }
             let page: number | undefined;
+            let detail: string | undefined;
             if (isCourse) {
               if (source?.via === "external")
                 page = read.certificates?.find(
@@ -305,13 +329,33 @@ export function evidenceChecks(
                   break;
                 }
             } else if (r.target.kind === "school") {
-              page = read.record?.awards?.find(
-                (a) =>
-                  a.field === "healthcare" &&
-                  (o.id === "certificate"
-                    ? a.level === "certificate"
-                    : ["AS", "BS", "MS"].includes(a.level)),
-              )?.page;
+              const cert = o.id === "certificate";
+              if (read.record?.checkAwardPage) review = true;
+              for (const a of read.record?.awards ?? []) {
+                if ((a.level === "certificate") !== cert) continue;
+                const level = cert || ["AS", "BS", "MS"].includes(a.level);
+                const posted = postedByToday(a.date);
+                if (
+                  level &&
+                  posted &&
+                  (awardScope === "anyField" || a.field === "healthcare")
+                ) {
+                  page = a.page;
+                  detail = a.title;
+                  break;
+                }
+                const status =
+                  !posted || !level || a.field === "unknown"
+                    ? "award_review"
+                    : "award_other";
+                if (!awardInfo || status === "award_review")
+                  awardInfo = {
+                    status,
+                    detail: a.title,
+                    page: a.page,
+                    file: f,
+                  };
+              }
             } else
               page = read.clues.find(
                 (c) => c.kind === (clue[o.id] ?? o.id),
@@ -320,12 +364,23 @@ export function evidenceChecks(
               return {
                 ...base,
                 status: "found",
+                detail,
                 document: f.name,
                 uploadedAt: f.uploadedAt,
                 page,
                 confirmed: !!f.confirmedAt,
               };
           }
+          if (awardInfo)
+            return {
+              ...base,
+              status: awardInfo.status,
+              detail: awardInfo.detail,
+              document: awardInfo.file.name,
+              uploadedAt: awardInfo.file.uploadedAt,
+              page: awardInfo.page,
+              confirmed: !!awardInfo.file.confirmedAt,
+            };
           if (pending)
             return {
               ...base,

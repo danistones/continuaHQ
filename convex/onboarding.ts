@@ -102,6 +102,13 @@ async function guideFor(ctx: QueryCtx, s: Doc<"students">) {
     .unique();
   if (row)
     return {
+      awardScope: row.pathway.entries.flatMap((e) =>
+        e.key === "points-degree" &&
+        e.value.kind === "factor" &&
+        e.value.awardScope
+          ? [e.value.awardScope]
+          : [],
+      )[0],
       guidance: row.guidance,
       school: row.school,
       catalogVersion: row.catalogVersion,
@@ -229,7 +236,13 @@ export const get = query({
       },
       documents,
       requirements: requirements(selection, requests, guide?.courses),
-      checks: evidenceChecks(selection, documents, guide?.guidance, catalog),
+      checks: evidenceChecks(
+        selection,
+        documents,
+        guide?.guidance,
+        catalog,
+        guide?.awardScope,
+      ),
     };
   },
 });

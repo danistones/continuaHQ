@@ -1,5 +1,5 @@
 {
   "node": {
-    "externalPackages": ["pdfjs-dist", "@napi-rs/canvas", "tesseract.js", "@tesseract.js-data/eng"]
+    "externalPackages": ["pdfjs-dist", "@napi-rs/canvas"]
   }
 }

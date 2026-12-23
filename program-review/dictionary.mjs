@@ -21,8 +21,11 @@ const file = {
     "Provisional observations from the PDF reader. Students can confirm the extracted details.",
   "reading.issuer":
     "Issuing institution verified against the PDF, separate from the selected college.",
+  "reading.consent": "Approval to process this file version with Reducto.",
+  "reading.consent.version": "Consent disclosure version.",
+  "reading.consent.at": "Server receipt time in milliseconds.",
   "reading.method":
-    "Embedded text, OCR used on at least one page, or unreadable.",
+    "Reducto for new uploads. Older files retain their original reader.",
   "reading.pages": "Number of PDF pages processed. Zero if reading failed.",
   "reading.clues": "Document hints for review without storing raw text.",
   "reading.clues[].kind":

@@ -8,6 +8,7 @@ import {
   selectedPlans,
   courseProof,
   schoolProof,
+  scheduleLabel,
   type Response,
   type RequirementLink,
 } from "../../convex/intake";
@@ -20,7 +21,16 @@ import {
   proofStatus,
 } from "../../convex/evidence";
 import { ReadingCheck } from "./RecordDetails";
-import { Icon, Button, Input, Tile, Checkbox, Badge, Select } from "../ui";
+import {
+  Dialog,
+  Icon,
+  Button,
+  Input,
+  Tile,
+  Checkbox,
+  Badge,
+  Select,
+} from "../ui";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
 type Rows = Profile["documents"];
@@ -82,11 +92,41 @@ function FileRow({
     : error || status === "wrong" || (file && !file.checkedKind)
       ? "issue"
       : !file
-        ? "needed"
+        ? target.kind === "supplemental" && title === scheduleLabel
+          ? "optional"
+          : "needed"
         : status === "review"
           ? "review"
           : "saved";
   const slot = { target, uploadedAt: file?.uploadedAt ?? null };
+  const [pending, setPending] = useState<File | null>(null);
+  function submit() {
+    const pdf = pending;
+    if (!pdf) return;
+    setPending(null);
+    run(async () => {
+      setError("");
+      try {
+        setProgress("Reading with Reducto…");
+        await upload({
+          consent: "reducto-v1",
+          requirement,
+          ...slot,
+          name: pdf.name,
+          bytes: await pdf.arrayBuffer(),
+        });
+        added?.();
+      } catch (e) {
+        setError(
+          e instanceof ConvexError && typeof e.data === "string"
+            ? e.data
+            : "Couldn’t save this PDF. Check your connection and retry.",
+        );
+      } finally {
+        setProgress("");
+      }
+    });
+  }
   return (
     <div className="setup-file" data-state={state} data-evidence={anchor}>
       <Tile icon={file ? "FileTypePdfBulk" : "FileUpload"} />
@@ -96,7 +136,11 @@ function FileRow({
           {state === "saved" && (
             <Badge tone="positive">
               <Icon name="CircleCheckBulk" size={14} />{" "}
-              {status === "matched" ? "File matched" : "Uploaded"}
+              {file?.reading?.record?.kind === "schedule"
+                ? file.reading.record.courses.length + " in progress"
+                : status === "matched"
+                  ? "File matched"
+                  : "Uploaded"}
             </Badge>
           )}
           {state === "review" && <Badge tone="warning">For review</Badge>}
@@ -108,6 +152,30 @@ function FileRow({
             : "PDF · Up to 5 MB"}
         </small>
       </div>
+      <Dialog
+        open={!!pending}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+        title="Send this PDF to Reducto?"
+        description="Reducto will read the entire PDF, including personal details. It may keep a copy even if the check fails or you delete the file here. Continua can’t delete that copy through Reducto’s API."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setPending(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="button" variant="accent" onClick={submit}>
+              Allow and upload
+            </Button>
+          </>
+        }
+      >
+        <div className="text-sm [overflow-wrap:anywhere]">{pending?.name}</div>
+      </Dialog>
       <input
         ref={input}
         hidden
@@ -118,35 +186,15 @@ function FileRow({
           const pdf = e.target.files?.[0];
           e.target.value = "";
           if (!pdf) return;
-          run(async () => {
-            setError("");
-            try {
-              if (
-                !pdf.size ||
-                pdf.size > maxBytes ||
-                !pdf.name.toLowerCase().endsWith(".pdf")
-              )
-                throw new RangeError("Choose a PDF up to 5 MB.");
-              setProgress("Checking PDF…");
-              await upload({
-                requirement,
-                ...slot,
-                name: pdf.name,
-                bytes: await pdf.arrayBuffer(),
-              });
-              added?.();
-            } catch (e) {
-              setError(
-                e instanceof ConvexError && typeof e.data === "string"
-                  ? e.data
-                  : e instanceof RangeError
-                    ? e.message
-                    : "Couldn’t save this PDF. Check your connection and retry.",
-              );
-            } finally {
-              setProgress("");
-            }
-          });
+          if (
+            !pdf.size ||
+            pdf.size > maxBytes ||
+            !pdf.name.toLowerCase().endsWith(".pdf")
+          ) {
+            setError("Choose a PDF up to 5 MB.");
+            return;
+          }
+          setPending(pdf);
         }}
       />
       <div className="flex flex-wrap gap-2">
@@ -179,7 +227,7 @@ function FileRow({
             <Button
               type="button"
               size="sm"
-              variant={file ? "secondary" : "accent"}
+              variant={file || state === "optional" ? "secondary" : "accent"}
               aria-label={
                 (file ? "Replace PDF for " : "Upload PDF for ") + title
               }
@@ -558,12 +606,27 @@ export function Documents({
                     size={16}
                   />
                   {result.status === "found"
-                    ? "Found · " + result.document + " · p. " + result.page
-                    : result.status === "pending_grade"
-                      ? "Course matched · Waiting for a final grade"
-                      : result.status === "not_found"
-                        ? "Not found in the linked document"
-                        : "Needs review"}
+                    ? "Found · " +
+                      (result.detail ?? result.document) +
+                      " · p. " +
+                      result.page
+                    : result.status === "award_other"
+                      ? "Award found · " +
+                        result.detail +
+                        ". This program requires a healthcare credential."
+                      : result.status === "award_review"
+                        ? "Award found · " +
+                          result.detail +
+                          ". Eligibility needs review."
+                        : result.status === "pending_grade"
+                          ? "Course matched · Waiting for a final grade"
+                          : result.status === "not_found"
+                            ? id === "degree" || id === "certificate"
+                              ? "No posted " +
+                                (id === "degree" ? "degree" : "certificate") +
+                                " identified. Check the awards section on your transcripts."
+                              : "Not found in the linked document"
+                            : "Needs review"}
                 </small>
               )}
           </div>
@@ -619,7 +682,11 @@ export function Documents({
       );
     });
   const title = cleanText(label);
+  const schedule = rows.find(
+    (r) => r.target.kind === "supplemental" && r.target.label === scheduleLabel,
+  );
   const duplicate =
+    title.toLowerCase() === scheduleLabel.toLowerCase() ||
     displayed.has(title) ||
     rows.some(
       (r) =>
@@ -628,6 +695,7 @@ export function Documents({
     );
   const others = rows.filter(
     (r) =>
+      r !== schedule &&
       r.target.kind === "supplemental" &&
       (!displayed.has(r.target.label) ||
         proofFor(plans, rows, r.target.label) !== r),
@@ -635,9 +703,8 @@ export function Documents({
   return (
     <>
       <p className="setup-hint">
-        Use fictional PDFs up to 5 MB for this pilot. Files save privately after
-        a content check. We name them using your last name, first initial and
-        document type.
+        Use fictional PDFs for this pilot. Reducto reads each file with your
+        permission. Up to 5 MB and 40 pages per PDF.
       </p>
       <section className="setup-part" id="transcripts">
         <h2>College transcripts</h2>
@@ -662,6 +729,24 @@ export function Documents({
               </div>
             ),
         )}
+      </section>
+      <section className="setup-part">
+        <h2>
+          Class schedule <Badge tone="neutral">Optional</Badge>
+        </h2>
+        <small>
+          Upload a schedule for classes still in progress. They appear as
+          planned until a transcript shows a final grade.
+        </small>
+        <FileRow
+          row={
+            schedule ?? {
+              target: { kind: "supplemental", label: scheduleLabel },
+              file: null,
+            }
+          }
+          run={run}
+        />
       </section>
       <section className="setup-part">
         <h2>Program documents</h2>

@@ -84,11 +84,13 @@ function award(doc, page, raw, date, cert = false) {
           ? "MS"
           : "other";
   const field =
-    /\b(Nursing|BSN|MSN|CNA|EMT|Respiratory (?:Care|Therapy)|Radiologic Technology|Dental Hygiene|Medical Assisting|Medical Assistant|Paramedic|Phlebotomy|Emergency Medical Technician|Physical Therapist Assistant|Licensed Vocational Nurse)\b/i.test(
+    /\b(Nursing|Allied Health|Health Sciences?|Healthcare|Occupational Therapy|Radiography|BSN|MSN|CNA|EMT|Respiratory (?:Care|Therapy)|Radiologic Technology|Dental Hygiene|Medical Assisting|Medical Assistant|Paramedic|Phlebotomy|Emergency Medical Technician|Physical Therapist Assistant|Licensed Vocational Nurse)\b/i.test(
       title,
     )
       ? "healthcare"
-      : /\b(Mathematics|IGETC|Business Administration)\b/i.test(title)
+      : /\b(Mathematics|IGETC|Business Administration|Accounting|Computer Science|English Literature|Fine Arts|Economics|Engineering)\b/i.test(
+            title,
+          )
         ? "other"
         : "unknown";
   (doc.awards ??= []).push({ level, title, field, date, page });
@@ -96,6 +98,9 @@ function award(doc, page, raw, date, cert = false) {
 // Narrow, explicit award lines only. Do not infer credentials from a major,
 // earned units, transfer summary, candidacy or expected graduation date.
 function postedAwards(doc, page, block) {
+  block = block.split(
+    /^\s*(?:Academic Program History|Program History|Majors? History|Academic Plans?|Intended Majors?|Transfer Credit)\b/im,
+  )[0];
   if (!block.trim()) return;
   if (/^\s*None Awarded\s*$/i.test(block)) {
     doc.noAwardPage = page;
@@ -104,7 +109,28 @@ function postedAwards(doc, page, block) {
   const lines = block
     .trim()
     .split(/\n/)
-    .map((line) => line.trim())
+    .map((line) =>
+      line
+        .trim()
+        .replace(
+          /^(Confer Date|Date Conferred|Award Date|Date Awarded|Conferred|Awarded|Issued|Date Issued):?\s+([A-Za-z]{3,9} \d{1,2},? \d{4}|\d{4}-\d{2}-\d{2})$/i,
+          (raw, key, value) => {
+            const d = new Date(value + " 00:00:00 UTC");
+            const day = value.includes("-")
+              ? value.split("-")[2]
+              : value.split(" ")[1].replace(",", "");
+            return Number.isNaN(d.getTime()) || d.getUTCDate() !== Number(day)
+              ? raw
+              : key +
+                  ": " +
+                  (d.getUTCMonth() + 1) +
+                  "/" +
+                  d.getUTCDate() +
+                  "/" +
+                  d.getUTCFullYear();
+          },
+        ),
+    )
     .filter(Boolean);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].match(
@@ -212,7 +238,7 @@ function university(pages, full) {
     // This format distinguishes an active major from a degree conferred.
     const block =
       page
-        .split(/Degrees \| Certificates Awarded/)[1]
+        .split(/Degrees (?:\| )?Certificates Awarded/)[1]
         ?.split(/Transfer Credit|Quarter \d{4}/)[0] ?? "";
     if (/^\s*None Awarded\b/i.test(block)) doc.noAwardPage = i + 1;
     else postedAwards(doc, i + 1, block);
@@ -280,7 +306,9 @@ function lbcc(pages, full) {
     const degrees =
       left
         .split("Degrees Awarded")[1]
-        ?.split(/Certificates Awarded|Beginning of Undergraduate/)[0] ?? "";
+        ?.split(
+          /Certificates Awarded|Academic Program History|Beginning of Undergraduate/,
+        )[0] ?? "";
     for (const part of degrees.split(/^\s*Degree:\s*/m).slice(1)) {
       const conf = part.match(/^\s*Confer Date:\s*(\d{2})\/(\d{2})\/(\d{4})/m);
       const degree = part.split("\n")[0].trim();
@@ -298,7 +326,7 @@ function lbcc(pages, full) {
     const certs =
       left
         .split("Certificates Awarded")[1]
-        ?.split("Beginning of Undergraduate")[0] ?? "";
+        ?.split(/Academic Program History|Beginning of Undergraduate/)[0] ?? "";
     for (const m of certs.matchAll(
       /^\s*Certificat(?:e|ion):[ \t]*([^\n]+)\s+(?:Date|Date Awarded|Date Issued):\s*(\d{2})\/(?:(\d{2})\/)?(\d{4})/gm,
     )) {
@@ -338,7 +366,7 @@ function district(pages, rules, catalog, full) {
     const credit = page.split("Beginning of Non Credit Record")[0];
     const blocks = credit
       .split(
-        /^\s*(?:Degrees(?: and Certificates)? Awarded|Degrees \| Certificates Awarded|Certificates Awarded|Certifications Awarded)\s*$/im,
+        /^\s*(?:Degrees(?: (?:and |\| )?Certificates)? Awarded|Certificates Awarded|Certifications Awarded)\s*$/im,
       )
       .slice(1);
     for (const part of blocks) {
@@ -379,26 +407,184 @@ function district(pages, rules, catalog, full) {
   doc.campuses = [...campuses];
   return doc;
 }
+// A report can also contain navigation links to an unofficial transcript.
+// Only rows in a class table with an explicit enrollment status count.
+export const scheduleHeader =
+  /\b(?:Class|Course)\s+(?:Description|Title)\s+Term\s+(?:Units|Credits)\s+Status\b/i;
 function schedule(pages) {
   const doc = make("schedule");
+  const header = pages[0].split(scheduleHeader)[0];
+  const institution = header
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => /^([\p{L}&.' -]{2,80}) (College|University)$/iu.test(l));
+  const campus = /\bLACCD\b|Los Angeles Community College District/i.test(
+    header,
+  )
+    ? "LACCD"
+    : (institution ?? "Schedule");
   for (const [i, page] of pages.entries()) {
-    const offset = page
-      .match(/^.*?\bClass\s+Description\s+Term\s+Units\s+Status/m)?.[0]
-      .lastIndexOf("Class");
-    if (offset === undefined) continue;
+    const heading = page.split("\n").find((line) => scheduleHeader.test(line));
+    if (!heading) continue;
+    const offset = heading.search(scheduleHeader);
     let group = [];
-    for (const line of page.split("\n")) {
+    for (const line of page
+      .slice(page.indexOf(heading) + heading.length)
+      .split("\n")) {
       const part = line.slice(offset).trim();
       if (/^[A-Z]{2,}\b/.test(part)) group = [part];
       else group.push(part);
-      if (!part.includes("In Prog")) continue;
-      const block = group.join(" ").replace(/\s+/g, " ");
+      if (!/\bIn Prog(?:ress)?\b/i.test(part)) continue;
+      const block = group.join(" ").replace(/\s+/g, " ").trim();
+      group = [];
+      const flat = block.match(
+        /^([A-Z][A-Z &]{1,20}?) ([A-Z]?\d{1,4}[A-Z]*) (.+?) (?:(20\d\d) (Spring|Summer|Fall|Winter)|(Spring|Summer|Fall|Winter) (20\d\d)) (\d+(?:\.\d+)?) In Prog(?:ress)?\b/i,
+      );
+      if (flat) {
+        const season = (flat[5] ?? flat[6]).toLowerCase();
+        row(
+          doc,
+          i + 1,
+          campus,
+          code(flat[1], flat[2]).toUpperCase(),
+          [null, flat[4] ?? flat[7], season[0].toUpperCase() + season.slice(1)],
+          flat[8],
+          undefined,
+          [],
+          flat[3],
+        );
+        continue;
+      }
+      // Some student portals wrap the course number and season to a second line.
       const m = block.match(
-        /^([A-Z]+) .*?\b(20\d\d).*?\s+(\d+\.\d+).*?\b(\d{3})\s+(Spring|Summer|Fall|Winter) In Prog/,
+        /^([A-Z]+) (.*?)\b(20\d\d) (.*?)(\d+\.\d+) (.*?)\b(\d{1,4}[A-Z]?) (Spring|Summer|Fall|Winter) In Prog/,
       );
       if (m)
-        row(doc, i + 1, "LACCD", code(m[1], m[4]), [null, m[2], m[5]], m[3]);
-      group = [];
+        row(
+          doc,
+          i + 1,
+          campus,
+          code(m[1], m[7]),
+          [null, m[3], m[8]],
+          m[5],
+          undefined,
+          [],
+          [m[2], m[4], m[6]].join(" ").replace(/\s+/g, " ").trim(),
+        );
+    }
+  }
+  return doc;
+}
+
+// Parse conventional transcript tables by their printed column labels. Avoid
+// using a student's name, selected college, or individual course list as hints.
+function collegeRecord(pages) {
+  const doc = make("college");
+  const school = pages[0]
+    .split(/transfer credit|other colleges/i)[0]
+    .split("\n")
+    .slice(0, 12)
+    .map((l) =>
+      l
+        .trim()
+        .replace(/(?:unofficial |official |academic )*transcript.*$/i, "")
+        .trim(),
+    )
+    .find((l) =>
+      /^(?=.{3,125}$)(?=.*\b(?:university|college|institute)\b)[\p{L},&.' -]+$/iu.test(
+        l,
+      ),
+    );
+  if (!school) throw Error("Missing college heading");
+  doc.campuses = [school];
+  if (/\bquarter (?:credits|units)\b/i.test(pages.join("\n")))
+    doc.unitSystem = "quarter";
+  let when, columns;
+  for (const [i, page] of pages.entries()) {
+    const lines = page.split("\n").map((l) => l.trim().replace(/\s+/g, " "));
+    for (const line of lines) {
+      const season = line.match(
+        /^(?:(Spring|Summer|Fall|Winter)(?: Quarter| Semester)? (20\d\d)|(20\d\d) (Spring|Summer|Fall|Winter))(?: Semester| Quarter)?$/i,
+      );
+      if (season) {
+        const name = (season[1] ?? season[4]).toLowerCase();
+        when = [
+          null,
+          season[2] ?? season[3],
+          name[0].toUpperCase() + name.slice(1),
+        ];
+        continue;
+      }
+      if (
+        /transfer credit|other institutions|degrees? awarded|program history|end of (?:academic )?record/i.test(
+          line,
+        )
+      ) {
+        columns = undefined;
+        when = undefined;
+        continue;
+      }
+      if (
+        /\b(?:course|subject|class)\b/i.test(line) &&
+        /\b(?:title|description)\b/i.test(line)
+      ) {
+        const tail = line
+          .split(/\b(?:title|description)\b/i)
+          .pop()
+          .toLowerCase()
+          .trim();
+        columns =
+          /^(?:units?|credits?|hours?|credit hours) (?:grade|grd)$/.test(tail)
+            ? "units"
+            : /^(?:grade|grd) (?:units?|credits?|hours?|credit hours)$/.test(
+                  tail,
+                )
+              ? "grade"
+              : undefined;
+        continue;
+      }
+      if (!when || !columns) continue;
+      const m = line.match(
+        /^([A-Z][A-Z &]{1,15}?)\s*([A-Z]?\d{1,4}[A-Z]*) (.+?) (\S+) (\S+)$/,
+      );
+      if (!m) continue;
+      const units = m[columns === "units" ? 4 : 5],
+        grade = m[columns === "units" ? 5 : 4];
+      if (
+        !/^\d+(?:\.\d+)?$/.test(units) ||
+        !/^(?:[ABCDF][+-]?|P|NP|I|IP|W|CR|NC)$/.test(grade)
+      )
+        continue;
+      row(
+        doc,
+        i + 1,
+        school,
+        code(m[1], m[2]),
+        when,
+        units,
+        grade === "IP" ? undefined : grade,
+        [],
+        m[3],
+      );
+    }
+    const cumulative = page.match(
+      /Cumulative GPA:?\s*([\d.]+)\s+GPA (?:Units|Hours|Credits):?\s*([\d.]+)\s+(?:Quality|Grade) Points:?\s*([\d.]+)/i,
+    );
+    if (cumulative)
+      totals(doc, i + 1, cumulative[2], cumulative[3], cumulative[1]);
+    for (const part of lines
+      .join("\n")
+      .split(
+        /^(?:Degrees?|Certificates?|Degrees? (?:and |\| )?Certificates?) (?:Awarded|Conferred)\s*$/im,
+      )
+      .slice(1)) {
+      postedAwards(
+        doc,
+        i + 1,
+        part.split(
+          /Academic Program History|Major History|Transfer Credit|Beginning of |^\s*(?:20\d\d )?(?:Spring|Winter|Fall|Summer)\b/im,
+        )[0],
+      );
     }
   }
   return doc;
@@ -441,9 +627,9 @@ export function parseLayout(text, rules = [], catalog, full = false) {
     /Course\s+College\s+Title/.test(text)
   )
     return district(pages, rules, catalog, full);
-  if (/Class\s+Description\s+Term\s+Units\s+Status/.test(text))
-    return schedule(pages);
+  if (scheduleHeader.test(text)) return schedule(pages);
   if (/ATI TEAS Version 7/.test(text)) return teas(pages);
+  if (full && /\btranscript\b/i.test(text)) return collegeRecord(pages);
   throw Error(
     "Unrecognized layout or scan. A human needs to check the document.",
   );

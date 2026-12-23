@@ -1,3 +1,4 @@
+import { scheduleLabel } from "./intake.ts";
 import { documentName } from "./documentIdentity.ts";
 import { reading, validateReading, type Reading } from "./readings.ts";
 import { recordProgress } from "./emailQueue.ts";
@@ -182,11 +183,12 @@ export const upload = action({
     requirement: v.optional(requirementLink),
     name: v.string(),
     bytes: v.bytes(),
+    consent: v.optional(v.literal("reducto-v1")),
   },
   returns: v.null(),
   handler: async (
     ctx,
-    { target, name, bytes, uploadedAt, requirement },
+    { target, name, bytes, uploadedAt, requirement, consent },
   ): Promise<null> => {
     if (!(await ctx.auth.getUserIdentity()))
       throw new ConvexError("Sign in to upload a document.");
@@ -206,15 +208,30 @@ export const upload = action({
         uploadedAt,
       },
     );
+    if (!consent)
+      throw new ConvexError(
+        "Allow Reducto to read this PDF before uploading. Refresh the page if needed.",
+      );
     const reading: Reading = await ctx.runAction(
       internal.documentReader.inspect,
       {
         bytes,
+        consent: { version: consent, at: Date.now() },
         slot: target.kind,
         school: target.kind === "school" ? target.school : undefined,
       },
     );
     validateReading(reading, target.kind);
+    if (reading.method !== "reducto")
+      throw new ConvexError("Reducto could not verify this file.");
+    if (
+      target.kind === "supplemental" &&
+      target.label === scheduleLabel &&
+      reading.record?.kind !== "schedule"
+    )
+      throw new ConvexError(
+        "Choose a class schedule showing course codes, terms, units and in-progress status.",
+      );
     const storageId = await ctx.storage.store(
       new Blob([bytes], { type: "application/pdf" }),
     );

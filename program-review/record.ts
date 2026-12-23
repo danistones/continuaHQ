@@ -22,7 +22,8 @@ import {
 } from "./transfer.ts";
 import { compareCourse } from "./comparison.ts";
 import { ofKind, scoreBand, tally, type Entry, type Path } from "./model.ts";
-export type FileKind = "ucla" | "lbcc" | "district" | "teas" | "schedule";
+export type FileKind =
+  `college:${string}` | "ucla" | "lbcc" | "district" | "teas" | "schedule";
 export type Course = {
   code: string;
   title?: string;
@@ -103,7 +104,9 @@ export type FactorResult = {
   provisional?: boolean;
 };
 const sourceLine = (key: FileKind, page: number) =>
-  fileLabel[key] + " · p. " + page;
+  (key.startsWith("college:") ? key.slice(8) + " transcript" : fileLabel[key]) +
+  " · p. " +
+  page;
 export const cite = (a: Found) => sourceLine(a.source, a.page);
 const valuePoint: Record<string, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 
@@ -491,7 +494,9 @@ function evidence(docs: SourceDoc[]) {
     for (const c of d.courses) {
       const matches = list.filter(
         (x) =>
-          x.source === "district" &&
+          (x.campus === c.campus ||
+            (x.source === "district" &&
+              ["LACCD", "Schedule"].includes(c.campus))) &&
           x.code === c.code &&
           x.term === c.term &&
           x.units === c.units,
@@ -518,7 +523,10 @@ export function evaluate(
     throw Error("Duplicate sources need reconciliation.");
   const absent = record.expected.filter((k) => !docs.some((d) => d.kind === k));
   const isTranscript = (k: FileKind) =>
-    k === "lbcc" || k === "district" || k === "ucla";
+    k === "lbcc" ||
+    k === "district" ||
+    k === "ucla" ||
+    k.startsWith("college:");
   const transcripts = docs.filter((d) => isTranscript(d.kind));
   const transferOrigins = transcripts.flatMap((d) =>
     (d.transfers ?? []).map((x) => ({ ...x, source: d.kind })),

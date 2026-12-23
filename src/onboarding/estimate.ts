@@ -23,9 +23,22 @@ export function compareSaved(
   notes?: CaseNotes,
 ) {
   const confirmed = files.filter((f) => f.confirmedAt);
-  const docs = confirmed.flatMap((f) =>
-    f.reading.record ? [f.reading.record as SourceDoc] : [],
-  );
+  const docs: SourceDoc[] = [];
+  for (const { reading } of confirmed) {
+    const a = reading.record;
+    if (!a) continue;
+    if (a.kind === "schedule") {
+      const schedule = docs.find((d) => d.kind === "schedule");
+      if (schedule) {
+        schedule.courses.push(...a.courses);
+        continue;
+      }
+      docs.push({ ...a, kind: "schedule", courses: [...a.courses] });
+    } else if (a.kind === "college") {
+      if (reading.issuer)
+        docs.push({ ...a, kind: `college:${reading.issuer}` });
+    } else docs.push({ ...a, kind: a.kind });
+  }
   if (new Set(docs.map((r) => r.kind)).size !== docs.length) return null;
   function evidence(id: string, kind = id) {
     if (!choices.includes(id)) return;
