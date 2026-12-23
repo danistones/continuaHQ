@@ -19,6 +19,8 @@ const file = {
     "When the student accepted this file’s extracted fields. Cleared on replacement or undo.",
   reading:
     "Provisional observations from the PDF reader. Students can confirm the extracted details.",
+  "reading.issuer":
+    "Issuing institution verified against the PDF, separate from the selected college.",
   "reading.method":
     "Embedded text, OCR used on at least one page, or unreadable.",
   "reading.pages": "Number of PDF pages processed. Zero if reading failed.",
@@ -67,7 +69,7 @@ const file = {
 
   storageId:
     "Private file reference in Convex storage. The file bytes live separately.",
-  name: "Original upload name shown in the document list.",
+  name: "Server-assigned filename using last name, first initial and document type. Older files retain their original name.",
   size: "File size in bytes for validation and display.",
   uploadedAt: "Upload time in milliseconds since the Unix epoch.",
 };

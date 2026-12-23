@@ -87,7 +87,7 @@
     {
       "title": "Developmental psychology",
       "descriptor": "PSY 180",
-      "note": "CDECE 47 is the LBCC catalog match. The program must separately map Human Development to the developmental psychology bonus. Count one passing attempt only.",
+      "note": "A shared C-ID and a passing grade count toward the planning estimate. The program confirms credit.",
       "requirement": "points-development",
       "description": "Lifespan psychology follows physical, social and cognitive development from infancy through aging. This course can earn bonus points.",
       "supplemental": true
@@ -210,10 +210,6 @@
       "code": "READ 84",
       "estimateCampus": "LBCC",
       "supplement": "READ 84"
-    },
-    {
-      "requirement": "points-development",
-      "code": "PSYCH 041"
     }
   ]
 }

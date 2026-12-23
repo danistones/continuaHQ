@@ -1,3 +1,4 @@
+import { documentName } from "./documentIdentity.ts";
 import { reading, validateReading, type Reading } from "./readings.ts";
 import { recordProgress } from "./emailQueue.ts";
 import { ConvexError, v, type Infer } from "convex/values";
@@ -101,7 +102,12 @@ export const authorizeUpload = internalQuery({
   args: slot,
   handler: async (ctx, { target, uploadedAt }) => {
     const { row } = await find(ctx, target, uploadedAt);
-    return row && "school" in row ? (row.collegeId ?? null) : null;
+    if (
+      target.kind === "school" &&
+      (!row || !("collegeId" in row) || !row.collegeId)
+    )
+      throw new ConvexError("Select a college from the directory.");
+    return documentName(await currentStudent(ctx), target);
   },
 });
 export const attach = internalMutation({
@@ -193,7 +199,7 @@ export const upload = action({
       /[\\/\u0000-\u001f]/.test(name)
     )
       throw new ConvexError("Choose a PDF up to 5 MB with a valid filename.");
-    const collegeId: string | null = await ctx.runQuery(
+    const canonicalName: string = await ctx.runQuery(
       internal.transcripts.authorizeUpload,
       {
         target,
@@ -202,19 +208,13 @@ export const upload = action({
     );
     const reading: Reading = await ctx.runAction(
       internal.documentReader.inspect,
-      { bytes, slot: target.kind },
+      {
+        bytes,
+        slot: target.kind,
+        school: target.kind === "school" ? target.school : undefined,
+      },
     );
     validateReading(reading, target.kind);
-    // For recognizable single-campus layouts, prevent a transcript from
-    // becoming evidence for the wrong college. District records span campuses.
-    if (
-      collegeId &&
-      ((reading.record?.kind === "lbcc" && collegeId !== "117645") ||
-        (reading.record?.kind === "ucla" && collegeId !== "110662"))
-    )
-      throw new ConvexError(
-        "This transcript is from another college. Check the selected college.",
-      );
     const storageId = await ctx.storage.store(
       new Blob([bytes], { type: "application/pdf" }),
     );
@@ -222,7 +222,7 @@ export const upload = action({
       await ctx.runMutation(internal.transcripts.attach, {
         target,
         uploadedAt,
-        name: cleanText(name),
+        name: canonicalName,
         requirement,
         reading,
         storageId,

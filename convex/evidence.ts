@@ -1,3 +1,4 @@
+import { supplementalMatch, type Catalog } from "../program-review/transfer.ts";
 import {
   courseProof,
   evidence,
@@ -5,6 +6,7 @@ import {
   selectedPlans,
   type Response,
   type Request,
+  type Plan,
   type RequirementLink,
 } from "./intake.ts";
 import type { Reading } from "./readings.ts";
@@ -58,6 +60,73 @@ export function hasCertificate(rows: Document[]) {
   );
 }
 
+// One piece of evidence can serve several answers. Reuse by requirement
+// and classified content, never by an arbitrary filename or a student's claim.
+const clue: Record<string, string> = {
+  income: "financial",
+  first: "financial",
+  calvet: "dependent",
+};
+function rule(plans: Plan[], link: RequirementLink) {
+  const p = plans.find((p) => p.id === link.program);
+  if (!p) return;
+  const o = p.questions
+    .flatMap((g) => g.options)
+    .find((o) => o.id === link.key);
+  if (o?.id.startsWith("course-"))
+    return { label: courseProof(o.id), course: o.label };
+  if (o?.proof) return { label: o.proof, kind: clue[o.id] ?? o.id };
+  if (link.key.startsWith("request:")) return { label: link.key.slice(8) };
+  if (link.key.startsWith("proof:") && p.required.includes(link.key.slice(6)))
+    return { label: link.key.slice(6) };
+}
+export function proofStatus(plans: Plan[], r: Document, label?: string) {
+  const read = r.file?.reading;
+  if (!read || read.method === "unreadable") return "review";
+  const linked = r.requirement && rule(plans, r.requirement);
+  const target = label ?? linked?.label;
+  if (!target) return "review";
+  const expected = plans
+    .flatMap((p) =>
+      p.questions.flatMap((g) =>
+        g.options.map((o) => rule([p], { program: p.id, key: o.id })),
+      ),
+    )
+    .find((v) => v?.label === target);
+  if (expected?.course)
+    return read.certificates?.some((c) => c.course === expected.course)
+      ? "matched"
+      : "wrong";
+  const kind = target === schoolProof ? "school" : expected?.kind;
+  if (!kind) return "review";
+  if (read.clues.some((c) => c.kind === kind)) return "matched";
+  return read.clues.length ||
+    read.certificates?.length ||
+    target === schoolProof
+    ? "wrong"
+    : "review";
+}
+export function proofFor<T extends Document>(
+  plans: Plan[],
+  rows: T[],
+  label: string,
+) {
+  const direct = rows.find(
+    (r) => r.target.kind === "supplemental" && r.target.label === label,
+  );
+  if (direct?.file && proofStatus(plans, direct, label) === "matched")
+    return direct;
+  return (
+    rows.find(
+      (r) =>
+        r.target.kind === "supplemental" &&
+        r.file &&
+        r.requirement &&
+        rule(plans, r.requirement)?.label === label &&
+        proofStatus(plans, r, label) === "matched",
+    ) ?? direct
+  );
+}
 export function missingEvidence(
   data: DraftChoices,
   rows: Document[],
@@ -71,15 +140,23 @@ export function missingEvidence(
     hasCertificate(rows),
     degreeShown(rows),
   );
-  const missing: string[] = [];
+  const missing: { message: string; target: string }[] = [];
+  const add = (target: string, message: string) =>
+    missing.push({ target, message });
   const colleges = rows.filter((r) => r.target.kind === "school");
-  if (!colleges.length) missing.push("Add a college and its transcript.");
+  if (!colleges.length) add("transcripts", "Add a college and its transcript.");
   for (const r of colleges) {
     if (r.target.kind !== "school") continue;
     if (!r.collegeId)
-      missing.push("Select a directory match for " + r.target.school + ".");
+      add(
+        "transcripts",
+        "Select a directory match for " + r.target.school + ".",
+      );
     else if (r.file?.checkedKind !== "school")
-      missing.push("Upload a transcript for " + r.target.school + ".");
+      add(
+        "school:" + r.target.school,
+        "Upload a transcript for " + r.target.school + ".",
+      );
   }
   if (
     teas &&
@@ -87,18 +164,16 @@ export function missingEvidence(
       (r) => r.target.kind === "teas" && r.file?.checkedKind === "teas",
     )
   )
-    missing.push("Upload your ATI TEAS score report.");
+    add("teas", "Upload your ATI TEAS score report.");
   for (const label of [...labels, ...assigned]) {
-    const file = rows.find(
-      (r) => r.target.kind === "supplemental" && r.target.label === label,
-    )?.file;
-    if (!file) missing.push("Upload " + label + ".");
-    else if (
-      label === schoolProof &&
-      !file.reading?.clues.some((c) => c.kind === "school")
-    )
-      missing.push(
-        "Check your high school proof. We couldn’t identify a diploma, transcript or GED.",
+    const row = proofFor(plans, rows, label);
+    if (!row?.file) add("proof:" + label, "Upload " + label + ".");
+    else if (proofStatus(plans, row, label) === "wrong")
+      add(
+        "proof:" + label,
+        label === schoolProof
+          ? "Check your high school proof. We couldn’t identify a diploma, transcript or GED."
+          : "Replace " + label + ". The file doesn’t match.",
       );
   }
   for (const p of plans) {
@@ -116,7 +191,10 @@ export function missingEvidence(
           (!source.collegeId ||
             !colleges.some((r) => r.collegeId === source.collegeId)))
       )
-        missing.push("Choose the source for " + option.label + ".");
+        add(
+          p.id + ":" + option.id,
+          "Choose the source for " + option.label + ".",
+        );
     }
   }
   return missing;
@@ -152,17 +230,14 @@ export function requirements(
 
 // Run on the current observations every time an answer, file version or
 // confirmation changes. Persist the facts and references, never a stale verdict.
-const clue: Record<string, string> = {
-  income: "financial",
-  first: "financial",
-  calvet: "dependent",
-};
 export function evidenceChecks(
   data: DraftChoices,
   rows: Document[],
   guidance?: Guidance,
+  catalog?: Catalog,
 ) {
-  return selectedPlans(data).flatMap((p) => {
+  const plans = selectedPlans(data);
+  return plans.flatMap((p) => {
     const answer = data.responses?.find((a) => a.program === p.id);
     return p.questions.flatMap((g) =>
       g.options
@@ -178,6 +253,9 @@ export function evidenceChecks(
               if (isCourse && source?.via !== "external") return false;
               return (
                 r.target.label === label ||
+                (!!label &&
+                  r.requirement &&
+                  rule(plans, r.requirement)?.label === label) ||
                 (r.requirement?.program === p.id && r.requirement.key === o.id)
               );
             }
@@ -192,6 +270,7 @@ export function evidenceChecks(
           });
           const base = { program: p.id, key: o.id, title: o.label };
           let review = o.id === "location";
+          let pending: { page: number; file: FileInfo } | undefined;
           for (const r of candidates) {
             const f = r.file!,
               read = f.reading;
@@ -211,19 +290,14 @@ export function evidenceChecks(
                 )?.page;
               else
                 for (const c of read.record?.courses ?? []) {
-                  const title = c.title?.trim().toLowerCase();
-                  const exact =
-                    title === o.label.toLowerCase() ||
-                    (o.label === "Introduction to nursing" &&
-                      /^intro to nursing( course)?$/.test(title ?? "")) ||
-                    guidance?.courseMappings?.some(
-                      (m) =>
-                        m.estimateCampus === c.campus &&
-                        m.code === c.code &&
-                        m.supplement === o.label,
-                    );
-                  if (!exact) continue;
-                  if (!c.grade || !/^[ABC]$/.test(c.grade) || c.units <= 0) {
+                  const match =
+                    guidance && supplementalMatch(c, guidance, catalog);
+                  if (match?.title !== o.label) continue;
+                  if (!c.grade) {
+                    pending = { page: c.page, file: f };
+                    continue;
+                  }
+                  if (!/^(?:[AB][+-]?|C\+?)$/.test(c.grade) || c.units <= 0) {
                     review = true;
                     continue;
                   }
@@ -252,6 +326,15 @@ export function evidenceChecks(
                 confirmed: !!f.confirmedAt,
               };
           }
+          if (pending)
+            return {
+              ...base,
+              status: "pending_grade",
+              document: pending.file.name,
+              uploadedAt: pending.file.uploadedAt,
+              page: pending.page,
+              confirmed: !!pending.file.confirmedAt,
+            };
           return {
             ...base,
             status: review

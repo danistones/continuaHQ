@@ -18,7 +18,6 @@ const known = new Set([
   "MICRO 020",
   "PHYSIOL 001",
   "BIOLOGY 033",
-  "PSYCH 041",
   "READ 84",
 ]);
 function row(doc, page, campus, course, when, units, grade, rules = [], title) {
@@ -29,7 +28,11 @@ function row(doc, page, campus, course, when, units, grade, rules = [], title) {
         (s) => s.trim().replace(/\s+/g, " ").toUpperCase() === course,
       ),
   );
-  if (!when || (!title && !known.has(course) && !listed)) return;
+  if (
+    !when ||
+    (!title && doc.kind !== "schedule" && !known.has(course) && !listed)
+  )
+    return;
   doc.courses.push({
     campus,
     code: course,
@@ -145,11 +148,40 @@ function postedAwards(doc, page, block) {
     );
   }
 }
-function university(pages) {
+function university(pages, full) {
   const doc = make("ucla");
   doc.campuses = ["UCLA"];
   doc.unitSystem = "quarter";
+  let when;
   for (const [i, page] of pages.entries()) {
+    // Only graded attempts. A dropped class still prints units but has no grade.
+    if (full)
+      for (const raw of page.split("\n")) {
+        const line = raw.trim().replace(/\s+/g, " ");
+        const season = line.match(
+          /^(Spring|Summer|Fall|Winter) (?:Quarter|Sessions) (20\d\d)$/i,
+        );
+        if (season) when = [null, season[2], season[1]];
+        if (/^(UNDERGRADUATE Totals|Memorandum)/i.test(line)) when = undefined;
+        const m = line.match(
+          /^(.+?) ([A-Z]{2,}) ([A-Z]?\d+[A-Z]*) (\d+\.\d+) \d+\.\d+ ([ABCDF][+-]?|P|NP|I)$/,
+        );
+        if (m && when)
+          row(
+            doc,
+            i + 1,
+            "UCLA",
+            code(m[2], m[3]),
+            when,
+            m[4],
+            m[5],
+            [],
+            m[1].replace(
+              / (Repeated: Excluded from GPA|Repeat of Course Previously Taken)$/i,
+              "",
+            ),
+          );
+      }
     const t = page.match(
       /UNDERGRADUATE Totals[\s\S]*?Graded Total\s+([\d.]+)[\s\S]*?Cumulative Total\s+[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)/i,
     );
@@ -200,14 +232,29 @@ function lbcc(pages, full) {
       : [lines];
     for (const column of columns) {
       let when;
-      for (const line of column) {
+      for (const [index, line] of column.entries()) {
         const l = line.trim().replace(/\s+/g, " ");
         if (/^20\d\d (Spring|Summer|Fall|Winter)$/.test(l))
           when = l.match(term);
         const m = l.match(
           /^([A-Z]+) ([A-Z]?\d+[A-Z]?) (.+?) (\d+\.\d+) \d+\.\d+ ([A-Z][+-]?) \d+\.\d+$/,
         );
-        if (m)
+        if (m) {
+          // LBCC wraps long titles under the description, aligned with its
+          // first character. Never join the adjacent column or a totals line.
+          const next =
+            column.slice(index + 1, index + 4).find((s) => s.trim()) ?? "";
+          const start = line.indexOf(
+            m[3].split(" ")[0],
+            line.indexOf(m[2]) + m[2].length,
+          );
+          const wrap =
+            start > 5 &&
+            Math.abs(next.search(/\S/) - start) <= 1 &&
+            /^[A-Za-z][\w &'+/-]{0,48}$/.test(next.trim());
+          const title = wrap
+            ? m[3] + " " + next.trim().replace(/\s+/g, " ")
+            : m[3];
           row(
             doc,
             i + 1,
@@ -217,8 +264,9 @@ function lbcc(pages, full) {
             m[4],
             m[5],
             [],
-            full ? m[3] : undefined,
+            full ? title : undefined,
           );
+        }
       }
     }
     const t = page.match(
@@ -305,7 +353,7 @@ function district(pages, rules, catalog, full) {
       const m = l
         .trim()
         .match(
-          /^([A-Z]+)\s+([A-Z]?\d+[A-Z]*)\s+(ELAC|LACC|LAHC|LAVC|LAPC|LAMC|WLAC|LASC|LATTC)\s+(.+?)\s+(\d+\.\d+)\s+\d+\.\d+\s+(?:([A-Z][+-]?)\s+)?[\d.]+(?:\s+.*)?$/,
+          /^([A-Z]+(?:\s*&[A-Z]+)?)\s+([A-Z]?\d+[A-Z]*)\s+(ELAC|LACC|LAHC|LAVC|LAPC|LAMC|WLAC|LASC|LATTC)\s+(.+?)\s+(\d+\.\d+)\s+\d+\.\d+\s+(?:([A-Z][+-]?)\s+)?[\d.]+(?:\s+.*)?$/,
         );
       if (m) {
         campuses.add(m[3]);
@@ -361,7 +409,7 @@ function teas(pages) {
   for (const [i, page] of pages.entries()) {
     const result = page.split(/Practice Assessment/i)[0];
     for (const m of result.matchAll(
-      /^\s*ATI TEAS Version 7\s+(\d{1,2})\/(\d{1,2})\/(20\d\d)\s+(\d+(?:\.\d+)?)%/gm,
+      /^\s*ATI TEAS Version 7\s+(\d{1,2})\/(\d{1,2})\/(20\d\d)\s+(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\s+)?(\d+(?:\.\d+)?)%/gm,
     )) {
       const date =
         m[3] + "-" + m[1].padStart(2, "0") + "-" + m[2].padStart(2, "0");
@@ -382,7 +430,7 @@ export function parseLayout(text, rules = [], catalog, full = false) {
     /University of California, Los Angeles/i.test(text) &&
     /Quarter 20\d\d/.test(text)
   )
-    return university(pages);
+    return university(pages, full);
   if (
     /Long Beach City College/.test(text) &&
     /Unofficial Transcript/.test(text)

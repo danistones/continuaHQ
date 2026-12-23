@@ -11,6 +11,7 @@ import { assemble } from "../program-review/textLayout.mjs";
 import { interpret } from "../src/onboarding/interpret.ts";
 import { reading } from "./readings.ts";
 import { classify } from "./classify.ts";
+import { checkIssuer } from "./documentIdentity.ts";
 import { maxBytes } from "./setup.ts";
 
 // Inspect the exact bytes that will be stored. Student-provided extractions,
@@ -72,6 +73,7 @@ async function read(bytes: ArrayBuffer) {
 export const inspect = internalAction({
   args: {
     bytes: v.bytes(),
+    school: v.optional(v.string()),
     slot: v.union(
       v.literal("school"),
       v.literal("teas"),
@@ -79,7 +81,7 @@ export const inspect = internalAction({
     ),
   },
   returns: reading,
-  handler: async (_ctx, { bytes, slot }) => {
+  handler: async (_ctx, { bytes, slot, school }) => {
     if (bytes.byteLength > maxBytes)
       throw new ConvexError("Choose a PDF up to 5 MB.");
     const { pages, ocr } = await read(bytes).catch(() => {
@@ -87,6 +89,9 @@ export const inspect = internalAction({
         "Couldn’t read this PDF. Use an unlocked PDF with up to 40 pages.",
       );
     });
-    return classify(pages, interpret(pages, slot, ocr), slot);
+    const result = classify(pages, interpret(pages, slot, ocr), slot);
+    if (slot !== "school") return result;
+    if (!school) throw new ConvexError("Select an issuing college.");
+    return checkIssuer(school, pages, result);
   },
 });

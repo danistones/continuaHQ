@@ -13,6 +13,7 @@ import type * as classify from "../classify.js";
 import type * as clerkSync from "../clerkSync.js";
 import type * as collegeDirectory from "../collegeDirectory.js";
 import type * as crons from "../crons.js";
+import type * as documentIdentity from "../documentIdentity.js";
 import type * as documentReader from "../documentReader.js";
 import type * as emailQueue from "../emailQueue.js";
 import type * as emailTemplates from "../emailTemplates.js";
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   clerkSync: typeof clerkSync;
   collegeDirectory: typeof collegeDirectory;
   crons: typeof crons;
+  documentIdentity: typeof documentIdentity;
   documentReader: typeof documentReader;
   emailQueue: typeof emailQueue;
   emailTemplates: typeof emailTemplates;

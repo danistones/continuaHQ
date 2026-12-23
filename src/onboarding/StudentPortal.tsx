@@ -23,7 +23,7 @@ import {
   missingEvidence,
 } from "../../convex/evidence";
 import { selectedPlans, evidence, pathwayGap } from "../../convex/intake";
-import { Documents } from "./Documents";
+import { Documents, focusEvidence } from "./Documents";
 import { portal, authOrigin } from "../authTarget";
 import "./student.css";
 
@@ -483,22 +483,37 @@ function Editor({
                 </div>
               )}
               {missing.length > 0 && (
-                <div className="setup-info" role="status">
-                  <strong>
-                    {missing.length === 1
-                      ? "One item left"
-                      : missing.length + " items left"}
-                  </strong>
-                  <div>{missing[0]}</div>
-                  {missing.length > 1 && (
-                    <details>
-                      <summary>Show all</summary>
-                      {missing.slice(1).map((m) => (
-                        <div key={m}>{m}</div>
-                      ))}
-                    </details>
-                  )}
-                </div>
+                <section
+                  className="upload-tasks"
+                  aria-label="Remaining documents"
+                >
+                  <div role="status">
+                    <Icon name="AlertTriangleBulk" size={18} />
+                    <strong>
+                      {missing.length === 1
+                        ? "1 item left"
+                        : missing.length + " items left"}
+                    </strong>
+                  </div>
+                  <ul>
+                    {missing.map(({ target, message }) => (
+                      <li key={target + message}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            step === "review"
+                              ? submit("back")
+                              : focusEvidence(target)
+                          }
+                        >
+                          <Icon name="FileUpload" size={17} />
+                          <span>{message}</span>
+                          <Icon name="chevron-right" size={18} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
               <div className="setup-footer">
                 {editing ? (

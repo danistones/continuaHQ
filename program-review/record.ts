@@ -17,6 +17,7 @@ import {
   lbcc,
   statusText,
   guidanceFor,
+  supplementalMatch,
   type Catalog,
 } from "./transfer.ts";
 import { compareCourse } from "./comparison.ts";
@@ -666,41 +667,14 @@ export function evaluate(
     !!method?.maxPoints &&
     method.method !== "lottery" &&
     method.maxPoints === factors.reduce((s, f) => s + f.value.max, 0);
-  const mappings = guidance.courseMappings ?? [];
-  const supplementalSubject = guidance.subjects.find(
-    (s) => s.supplemental && s.requirement === "points-development",
+  const candidatesForCredit = new Map(
+    courses.map((a) => [a, supplementalMatch(a, guidance, catalog)]),
   );
-  const psychologyLink = (a: Found) =>
-    catalog &&
-    supplementalSubject?.requirement &&
-    a.campus !== guidance.shortName
-      ? lookup(
-          catalog,
-          a.campus,
-          catalog.school ?? lbcc,
-          a.code,
-          a.term,
-          supplementalSubject.requirement,
-        )
-      : undefined;
-  const supplement = (a: Found) => {
-    if (a.source === "schedule") return undefined;
-    const reported = answerFor(notes, "points-courses", a)?.supplement;
-    if (reported) return reported;
-    const known = mappings.find(
-      (m) => m.supplement && m.estimateCampus === a.campus && m.code === a.code,
-    )?.supplement;
-    if (known) return known;
-    // Exact posted titles only for the planning estimate. Never infer from
-    // a similar subject, a questionnaire response or an unfinished class.
-    const title = a.title?.trim().toLowerCase();
-    if (!title) return undefined;
-    if (title === "intro to nursing" || title === "intro to nursing course")
-      return "Introduction to nursing";
-    return factors
-      .find((f) => f.key === "points-courses")
-      ?.value.bands.find((b) => b.label.toLowerCase() === title)?.label;
-  };
+  const supplement = (a: Found) =>
+    a.source === "schedule"
+      ? undefined
+      : (answerFor(notes, "points-courses", a)?.supplement ??
+        candidatesForCredit.get(a)?.title);
   // Restrict this planning estimate to matched prerequisites and supplemental
   // coursework. Transcript totals and transfer units cannot determine relevance.
   const mappedSupplements = courses.filter(
@@ -937,7 +911,11 @@ export function evaluate(
             : answerFor(notes, row.key, a)?.supplement;
 
         const completed = courses.filter(
-          (a) => label(a) && a.grade && /^[ABC]$/.test(a.grade) && a.units > 0,
+          (a) =>
+            label(a) &&
+            a.grade &&
+            /^(?:[AB][+-]?|C\+?)$/.test(a.grade) &&
+            a.units > 0,
         );
         const indexes = [
           ...new Set(
@@ -946,19 +924,9 @@ export function evaluate(
               .filter((i) => i >= 0),
           ),
         ];
-        const psychology = courses.filter(
-          (a) =>
-            (mappings.some(
-              (m) =>
-                m.requirement === supplementalSubject?.requirement &&
-                a.code === m.code,
-            ) ||
-              psychologyLink(a)?.kind === "shared") &&
-            !label(a),
-        );
         const pending = courses
-          .filter((a) => !a.grade && reported(a))
-          .map((a) => f.bands.find((b) => b.label === reported(a)))
+          .filter((a) => !a.grade && label(a))
+          .map((a) => f.bands.find((b) => b.label === label(a)))
           .filter((b) => b && !indexes.includes(f.bands.indexOf(b)));
         const reportedCourses = courses.filter((a) => reported(a));
         const pendingText = [
@@ -968,10 +936,10 @@ export function evaluate(
             ),
           ),
         ].join(", ");
-        const note = psychology.length
-          ? " Life-Span Psychology needs " +
-            (psychology.some((a) => a.grade) ? "" : "a posted grade and ") +
-            "confirmation as developmental psychology. It contributes no points yet."
+        const note = completed.some(
+          (a) => candidatesForCredit.get(a)?.descriptor,
+        )
+          ? " Shared C-ID matches are estimates pending program review."
           : "";
         const summary = indexes
           .map((i) => f.bands[i].label + " +" + f.bands[i].points)
@@ -990,37 +958,29 @@ export function evaluate(
               : "Each course counts once, up to ") +
               f.max +
               " points. " +
-              (reportedCourses.length
+              (reportedCourses.length || pending.length
                 ? "Your course match is used for planning. Only a posted grade of C or better contributes to this estimate."
                 : "Outside coursework needs confirmation.") +
               note,
             [
               ...breakdown,
               ...[
-                ...new Set([...completed, ...psychology, ...reportedCourses]),
+                ...new Set([
+                  ...completed,
+                  ...reportedCourses,
+                  ...courses.filter((a) => !a.grade && label(a)),
+                ]),
               ].map(
                 (a) =>
                   a.code +
-                  (psychologyLink(a)?.kind === "shared"
-                    ? " · " +
-                      supplementalSubject?.descriptor +
-                      " → " +
-                      psychologyLink(a)?.targets.join(" or ")
+                  (candidatesForCredit.get(a)?.descriptor
+                    ? " · " + candidatesForCredit.get(a)?.descriptor
                     : "") +
                   " · " +
                   cite(a),
               ),
             ],
           ),
-          question: psychology.length
-            ? "Does " +
-              psychology[0].code +
-              " at " +
-              psychology[0].campus +
-              " (" +
-              psychology[0].term +
-              ") count as Developmental Psychology for supplemental points once a final grade is posted?"
-            : undefined,
         };
       }
       case "points-degree": {

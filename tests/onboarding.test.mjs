@@ -226,7 +226,10 @@ test("school and TEAS PDFs stay private, support replacement and remove their st
   const active = await read(u);
   assert.equal(active.documents.length, 2);
   const first = active.documents.find((r) => r.target.school === school).file;
-  assert.equal(first.name, upload.name);
+  assert.equal(
+    first.name,
+    "Example, M - Transcript - Long Beach City College.pdf",
+  );
   assert.equal(first.storageId, undefined);
   assert.equal((await files(t)).length, 2);
   assert.deepEqual((await read(stranger)).documents, []);
@@ -254,7 +257,7 @@ test("school and TEAS PDFs stay private, support replacement and remove their st
   const replacement = (await read(u)).documents.find(
     (r) => r.target.school === school,
   ).file;
-  assert.equal(replacement.name, "new.pdf");
+  assert.equal(replacement.name, first.name);
   await assert.rejects(u.mutation(api.transcripts.remove, slot));
   await u.mutation(api.transcripts.remove, {
     target: { kind: "school", school },
@@ -834,9 +837,122 @@ test("courses use their chosen transcript or certificate, attachments stay scope
     uploadedAt: prior.file.uploadedAt,
   });
   assert.equal((await modern(u)).checks[1].status, "not_found");
+  await assert.rejects(save(u, 4, "next", draft), /Replace Medical Spanish/);
+  await u.action(api.transcripts.upload, {
+    ...cert,
+    uploadedAt: (await modern(u)).documents.find(
+      (r) => r.target.label === cert.target.label,
+    ).file.uploadedAt,
+  });
   sources[0].collegeId = "113856";
   await assert.rejects(save(u, 4, "next", draft), /source/);
   sources[0].collegeId = collegeId;
   await save(u, 4, "next", draft);
   assert.deepEqual((await modern(u)).draft.responses, draft.responses);
+});
+
+test("district issuers, transcript replacements and pending grades use the published catalog", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await completeFiles(u);
+  const { draft, documents } = await modern(u);
+  const { readRelease } = await import("../scripts/import-guide.mjs");
+  const {
+    entries,
+    guide: { colleges, ...guide },
+  } = await readRelease();
+  const campus = "East Los Angeles College";
+  const target = { kind: "school", school: campus };
+  await t.run(async (ctx) => {
+    await ctx.db.insert("programGuides", { ...guide, publishedAt: 1 });
+    for (const e of entries.filter((e) =>
+      [campus, guide.school].includes(e.college),
+    ))
+      await ctx.db.insert("guideCatalogs", {
+        ...e,
+        version: guide.catalogVersion,
+      });
+  });
+  const source = entries
+    .find((e) => e.college === campus)
+    .subjects.find((s) => s.descriptor === "PSY 180").approvals[0].codes[0];
+  const district = (grade) =>
+    pdf(
+      "Beginning of Credit Record",
+      "2026 Fall",
+      "Course College Title",
+      source +
+        " ELAC Abbreviated Title 3.00 " +
+        (grade ? "3.00 B 9.00" : "0.00 0.00"),
+    );
+  const original = documents.find((r) => r.target.school === school).file;
+  const count = (await files(t)).length;
+  await assert.rejects(
+    u.action(api.transcripts.upload, {
+      ...transcript,
+      bytes: district(true),
+      uploadedAt: original.uploadedAt,
+    }),
+    /from Los Angeles Community College District/,
+  );
+  assert.equal((await files(t)).length, count);
+  assert.deepEqual(
+    (await modern(u)).documents.find((r) => r.target.school === school).file,
+    original,
+  );
+  await u.mutation(api.transcripts.addSchool, { collegeId: "113856" });
+  await u.action(api.transcripts.upload, {
+    ...transcript,
+    target,
+    bytes: district(false),
+  });
+  draft.responses = [
+    {
+      program: draft.pathways[0],
+      choices: ["course-3"],
+      sources: [{ choice: "course-3", via: "college", collegeId: "113856" }],
+    },
+  ];
+  await save(u, 3, "draft", draft);
+  const pending = await modern(u);
+  assert.equal(pending.checks[0].status, "pending_grade");
+  const prev = pending.documents.find((r) => r.target.school === campus).file;
+  await u.action(api.transcripts.upload, {
+    ...transcript,
+    target,
+    bytes: district(true),
+    uploadedAt: prev.uploadedAt,
+  });
+  assert.equal((await modern(u)).checks[0].status, "found");
+});
+
+test("one linked FAFSA fulfills the upload for both choices, and a different record does not", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await completeFiles(u);
+  const { draft } = await modern(u);
+  const program = draft.pathways[0];
+  draft.responses = [{ program, choices: ["income", "first"] }];
+  await save(u, 3, "draft", draft);
+  const requirement = { program, key: "income" };
+  const label = "Evidence from school";
+  await u.action(api.transcripts.upload, {
+    ...proof(label, pdf("Foster care verification by court")),
+    requirement,
+  });
+  const before = await modern(u);
+  await assert.rejects(save(u, 4, "next", draft), /FAFSA/);
+  const row = before.documents.find((r) => r.target.label === label);
+  await u.action(api.transcripts.upload, {
+    ...proof(label, pdf("FAFSA Submission Summary")),
+    requirement,
+    uploadedAt: row.file.uploadedAt,
+  });
+  const after = await modern(u);
+  assert.deepEqual(
+    after.checks.map((c) => c.status),
+    ["found", "found"],
+  );
+  assert.equal(after.checks[0].document, after.checks[1].document);
+  await save(u, 4, "next", draft);
 });

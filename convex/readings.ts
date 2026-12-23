@@ -59,6 +59,7 @@ const academic = v.object({
 export const reading = v.object({
   method: v.union(v.literal("text"), v.literal("ocr"), v.literal("unreadable")),
   pages: v.number(),
+  issuer: v.optional(v.string()),
   // Course certificates are distinct from an awarded healthcare credential.
   certificates: v.optional(v.array(v.object({ course: v.string(), page }))),
   record: v.optional(academic),

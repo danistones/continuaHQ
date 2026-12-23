@@ -590,3 +590,106 @@ html:has(.student-setup, .auth-frame) {
 .intake-factor > span:first-child {
   flex: 1;
 }
+
+.student-setup .setup-file {
+  border-color: var(--fu-line);
+  border-inline-start: 3px solid var(--fu-warning);
+}
+.student-setup .setup-file[data-state="saved"] {
+  border-inline-start-color: var(--fu-positive);
+}
+.student-setup .setup-file[data-state="issue"] {
+  border-inline-start-color: var(--fu-negative);
+}
+.student-setup .setup-file[data-state="checking"] {
+  border-inline-start-color: var(--fu-accent);
+}
+.file-title,
+.upload-tasks > div,
+.upload-tasks button,
+.shared-proof,
+.student-setup .finding {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.file-title {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.student-setup .setup-file .grow,
+.upload-tasks span,
+.shared-proof span,
+.student-setup .finding {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.upload-tasks {
+  margin-top: 20px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--fu-warning) 48%, var(--fu-line));
+  border-radius: var(--fu-radius-md);
+  font-size: 0.875rem;
+}
+.upload-tasks > div {
+  background: var(--fu-warning-soft);
+  color: var(--fu-warning-text);
+  padding: 10px 14px;
+}
+.upload-tasks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.upload-tasks li + li {
+  border-top: 1px solid var(--fu-line);
+}
+.upload-tasks button,
+.shared-proof {
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  color: var(--fu-body);
+  cursor: pointer;
+}
+.upload-tasks button span,
+.shared-proof span {
+  flex: 1;
+}
+.upload-tasks button svg {
+  color: var(--fu-accent-text);
+}
+.upload-tasks button:hover,
+.shared-proof:hover {
+  background: var(--fu-hover);
+}
+.upload-tasks button:focus-visible,
+.shared-proof:focus-visible {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: -3px;
+}
+.shared-proof,
+.student-setup .finding {
+  font-size: 0.83rem;
+  font-weight: 500;
+  border-radius: var(--fu-radius-sm);
+  color: var(--fu-warning-text);
+  background: var(--fu-warning-soft);
+  padding: 8px 10px;
+}
+.student-setup .finding svg {
+  flex-shrink: 0;
+}
+.student-setup .finding[data-state="found"],
+.shared-proof[data-state="saved"] {
+  color: var(--fu-positive-text);
+  background: var(--fu-positive-soft);
+}
+.student-setup .finding[data-state="not_found"] {
+  color: var(--fu-negative-text);
+  background: var(--fu-negative-soft);
+}
+.student-setup .setup-file:focus-within {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 2px;
+}

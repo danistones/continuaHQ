@@ -247,11 +247,13 @@ export function Findings({ profile }: { profile: Profile }) {
           >
             {c.status === "found"
               ? "Found"
-              : c.status === "not_found"
-                ? "Not found"
-                : c.status === "review"
-                  ? "Review"
-                  : "Missing"}
+              : c.status === "pending_grade"
+                ? "Awaiting grade"
+                : c.status === "not_found"
+                  ? "Not found"
+                  : c.status === "review"
+                    ? "Review"
+                    : "Missing"}
           </Badge>
         </div>
       ))}

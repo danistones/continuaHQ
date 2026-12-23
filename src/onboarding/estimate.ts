@@ -5,7 +5,12 @@ import type { Catalog } from "../../program-review/transfer.ts";
 import type { Reading } from "../../convex/readings.ts";
 import { offerings, lbccId, generic } from "../../convex/intake.ts";
 
-type Source = { label?: string; reading: Reading; confirmedAt?: number };
+type Source = {
+  requirement?: { key: string; program: string };
+  label?: string;
+  reading: Reading;
+  confirmedAt?: number;
+};
 const options = offerings([lbccId])
   .find((p) => p.id === generic)!
   .questions.flatMap((q) => q.options);
@@ -27,8 +32,13 @@ export function compareSaved(
     const label = options.find((o) => o.id === id)?.proof;
     if (label)
       return confirmed
-        .find((f) => f.label === label)
-        ?.reading.clues.find((c) => c.kind === kind);
+        .filter(
+          (f) =>
+            f.label === label ||
+            (f.requirement?.program === generic && f.requirement.key === id),
+        )
+        .flatMap((f) => f.reading.clues)
+        .find((c) => c.kind === kind);
   }
   const result = evaluate(
     path,

@@ -15,7 +15,8 @@
     "email:preview": "node --experimental-strip-types scripts/preview-student-emails.mjs",
     "build": "vite build",
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "reader": "node --env-file-if-exists=.env.reducto.local --experimental-strip-types scripts/check-records.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.1.0",
@@ -37,6 +38,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "convex-test": "0.0.76",
+    "reductoai": "^0.22.0",
     "tailwindcss": "^4.1.17",
     "typescript": "~5.9.3",
     "vite": "^7.3.0"

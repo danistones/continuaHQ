@@ -13,25 +13,49 @@ import {
 } from "../../convex/intake";
 import { CollegeSearch } from "./SchoolPicker";
 import { ConvexError } from "convex/values";
-import { hasCertificate, degreeShown } from "../../convex/evidence";
+import {
+  hasCertificate,
+  degreeShown,
+  proofFor,
+  proofStatus,
+} from "../../convex/evidence";
 import { ReadingCheck } from "./RecordDetails";
-import { Button, Input, Tile, Checkbox, Badge, Select } from "../ui";
+import { Icon, Button, Input, Tile, Checkbox, Badge, Select } from "../ui";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
 type Rows = Profile["documents"];
 type Run = (action: () => Promise<void>) => void;
+
+export function focusEvidence(target: string) {
+  const box =
+    target === "transcripts"
+      ? document.getElementById("transcripts")
+      : Array.from(
+          document.querySelectorAll<HTMLElement>("[data-evidence]"),
+        ).find((el) => el.dataset.evidence === target);
+  if (!box) return;
+  for (let el: HTMLElement | null = box; el; el = el.parentElement)
+    if (el instanceof HTMLDetailsElement) el.open = true;
+  const action = box.querySelector<HTMLElement>(
+    'button:not([disabled]),input:not([hidden]),[role="combobox"]',
+  );
+  action?.focus({ preventScroll: true });
+  box.scrollIntoView({ block: "center" });
+}
 
 type Target = Rows[number]["target"];
 function FileRow({
   row,
   run,
   added,
+  status,
   requirement,
 }: {
   row: { target: Target; file: Rows[number]["file"] };
   run: Run;
   requirement?: RequirementLink;
   added?: () => void;
+  status?: "matched" | "wrong" | "review";
 }) {
   const [error, setError] = useState("");
   const upload = useAction(api.transcripts.upload);
@@ -47,16 +71,41 @@ function FileRow({
       : target.kind === "teas"
         ? "ATI TEAS score report"
         : target.label;
+  const anchor =
+    target.kind === "school"
+      ? "school:" + title
+      : target.kind === "teas"
+        ? "teas"
+        : "proof:" + title;
+  const state = progress
+    ? "checking"
+    : error || status === "wrong" || (file && !file.checkedKind)
+      ? "issue"
+      : !file
+        ? "needed"
+        : status === "review"
+          ? "review"
+          : "saved";
   const slot = { target, uploadedAt: file?.uploadedAt ?? null };
   return (
-    <div className="setup-file">
+    <div className="setup-file" data-state={state} data-evidence={anchor}>
       <Tile icon={file ? "FileTypePdfBulk" : "FileUpload"} />
       <div className="grow">
-        <strong>{title}</strong>
+        <div className="file-title">
+          <strong>{title}</strong>
+          {state === "saved" && (
+            <Badge tone="positive">
+              <Icon name="CircleCheckBulk" size={14} />{" "}
+              {status === "matched" ? "File matched" : "Uploaded"}
+            </Badge>
+          )}
+          {state === "review" && <Badge tone="warning">For review</Badge>}
+          {state === "issue" && <Badge tone="negative">Check file</Badge>}
+        </div>
         <small>
           {file
             ? file.name + " · " + Math.ceil(file.size / 1024) + " KB"
-            : "No file added"}
+            : "PDF · Up to 5 MB"}
         </small>
       </div>
       <input
@@ -130,7 +179,7 @@ function FileRow({
             <Button
               type="button"
               size="sm"
-              variant="secondary"
+              variant={file ? "secondary" : "accent"}
               aria-label={
                 (file ? "Replace PDF for " : "Upload PDF for ") + title
               }
@@ -154,6 +203,18 @@ function FileRow({
           </>
         )}
       </div>
+      {file && status === "wrong" && (
+        <small className="setup-error" role="status">
+          This PDF doesn’t match the requirement. Check the file or its link.
+        </small>
+      )}
+      {file && status === "review" && (
+        <small role="status">
+          {requirement
+            ? "Eligibility needs a manual check."
+            : "Saved without an automatic eligibility decision."}
+        </small>
+      )}
       {error && (
         <small className="setup-error basis-full" role="alert">
           {error}
@@ -293,14 +354,45 @@ export function Documents({
     certificate = hasCertificate(rows);
   const displayed = new Set<string>();
   function proof(label: string) {
+    const shared = displayed.has(label);
     displayed.add(label);
-    const row = rows.find(
-      (r) => r.target.kind === "supplemental" && r.target.label === label,
-    );
+    const row = proofFor(plans, rows, label);
+    const linked =
+      row?.target.kind === "supplemental" && row.target.label !== label
+        ? row.target.label
+        : undefined;
+    const status = row?.file ? proofStatus(plans, row, label) : undefined;
+
+    if (shared || linked)
+      return (
+        <button
+          key={label}
+          type="button"
+          className="shared-proof"
+          data-state={status === "matched" ? "saved" : "needed"}
+          onClick={() => focusEvidence("proof:" + (linked ?? label))}
+        >
+          <Icon
+            name={status === "matched" ? "CircleCheckBulk" : "FileUpload"}
+            size={18}
+          />
+          <span>
+            {row?.file
+              ? status === "matched"
+                ? "Already attached"
+                : "Check shared file"
+              : "Upload once for both selections"}{" "}
+            · {linked ?? label}
+          </span>
+          <Icon name="chevron-right" size={18} />
+        </button>
+      );
     return (
       <FileRow
         key={label}
         run={run}
+        status={status}
+        requirement={row?.requirement}
         row={row ?? { target: { kind: "supplemental", label }, file: null }}
       />
     );
@@ -354,7 +446,7 @@ export function Documents({
             ? colleges.find((c) => c.value === src.collegeId)
             : undefined;
         return (
-          <div className="choice-evidence">
+          <div className="choice-evidence" data-evidence={p.id + ":" + id}>
             {course ? (
               <>
                 <div className="source-select">
@@ -405,13 +497,21 @@ export function Documents({
                       </a>
                     )}
                     {transcript &&
-                      rows.map(
+                      !rows.some(
                         (r) =>
-                          r.target.kind === "school" &&
                           r.collegeId === transcript.value &&
-                          !r.file && (
-                            <FileRow key={r.collegeId} row={r} run={run} />
-                          ),
+                          r.file?.checkedKind === "school",
+                      ) && (
+                        <button
+                          type="button"
+                          className="shared-proof"
+                          onClick={() =>
+                            focusEvidence("school:" + transcript.label)
+                          }
+                        >
+                          <Icon name="FileUpload" size={16} />
+                          Go to transcript upload
+                        </button>
                       )}
                   </div>
                 )}
@@ -444,12 +544,26 @@ export function Documents({
               result.status !== "missing" &&
               !onRecord &&
               id !== "location" && (
-                <small className="finding" role="status">
+                <small
+                  className="finding"
+                  data-state={result.status}
+                  role="status"
+                >
+                  <Icon
+                    name={
+                      result.status === "found"
+                        ? "CircleCheckBulk"
+                        : "AlertTriangleBulk"
+                    }
+                    size={16}
+                  />
                   {result.status === "found"
                     ? "Found · " + result.document + " · p. " + result.page
-                    : result.status === "not_found"
-                      ? "Not found in the linked document"
-                      : "Needs review"}
+                    : result.status === "pending_grade"
+                      ? "Course matched · Waiting for a final grade"
+                      : result.status === "not_found"
+                        ? "Not found in the linked document"
+                        : "Needs review"}
                 </small>
               )}
           </div>
@@ -513,13 +627,17 @@ export function Documents({
         r.target.label.toLowerCase() === title.toLowerCase(),
     );
   const others = rows.filter(
-    (r) => r.target.kind === "supplemental" && !displayed.has(r.target.label),
+    (r) =>
+      r.target.kind === "supplemental" &&
+      (!displayed.has(r.target.label) ||
+        proofFor(plans, rows, r.target.label) !== r),
   );
   return (
     <>
       <p className="setup-hint">
         Use fictional PDFs up to 5 MB for this pilot. Files save privately after
-        a content check.
+        a content check. We name them using your last name, first initial and
+        document type.
       </p>
       <section className="setup-part" id="transcripts">
         <h2>College transcripts</h2>
@@ -594,7 +712,12 @@ export function Documents({
           (r) =>
             r.target.kind === "supplemental" && (
               <div key={r.target.label} className="extra-proof">
-                <FileRow run={run} row={r} requirement={r.requirement} />
+                <FileRow
+                  run={run}
+                  row={r}
+                  status={proofStatus(plans, r)}
+                  requirement={r.requirement}
+                />
                 <RequirementField
                   profile={profile}
                   label={r.target.label}

@@ -1,3 +1,5 @@
+import { matchesIssuer } from "./documentIdentity.ts";
+import { college, type Catalog } from "../program-review/transfer.ts";
 import type { Doc } from "./_generated/dataModel";
 import { evidenceChecks, missingEvidence, requirements } from "./evidence.ts";
 import {
@@ -69,7 +71,18 @@ async function documentsFor(ctx: QueryCtx, s: Doc<"students">, version = true) {
     ...transcripts.map(({ school, file, collegeId }) => ({
       collegeId,
       target: { kind: "school" as const, school },
-      file: file ? metadata(file) : null,
+      file: file
+        ? {
+            ...metadata(file),
+            ...(!file.reading || !matchesIssuer(school, file.reading)
+              ? {
+                  checkedKind: undefined,
+                  reading: undefined,
+                  confirmedAt: undefined,
+                }
+              : {}),
+          }
+        : null,
     })),
     ...(teas
       ? [{ target: { kind: "teas" as const }, file: metadata(teas.file) }]
@@ -90,6 +103,8 @@ async function guideFor(ctx: QueryCtx, s: Doc<"students">) {
   if (row)
     return {
       guidance: row.guidance,
+      school: row.school,
+      catalogVersion: row.catalogVersion,
       courses: row.pathway.entries
         .filter((e) => e.value.kind === "course")
         .map(({ key, title }) => ({ key, title })),
@@ -129,6 +144,51 @@ export const get = query({
         paths.includes(r.program),
       ),
     };
+    // Read the receiving and actual issuing campuses only, from one pinned release.
+    let catalog: Catalog | undefined;
+    if (
+      guide &&
+      selection.responses.some((r) =>
+        r.choices.some((c) => c.startsWith("course-")),
+      )
+    ) {
+      const names = new Set([
+        guide.school,
+        ...documents.flatMap(
+          (d) =>
+            d.file?.reading?.record?.courses.map((c) => college(c.campus)) ??
+            [],
+        ),
+      ]);
+      const colleges = await Promise.all(
+        [...names].map((name) =>
+          ctx.db
+            .query("guideCatalogs")
+            .withIndex("by_version_college", (q) =>
+              q.eq("version", guide.catalogVersion).eq("college", name),
+            )
+            .unique(),
+        ),
+      );
+      catalog = {
+        school: guide.school,
+        guidance: guide.guidance,
+        index: Object.fromEntries(
+          colleges.flatMap((c) =>
+            c
+              ? [
+                  [
+                    c.college,
+                    Object.fromEntries(
+                      c.subjects.map((s) => [s.descriptor, s.approvals]),
+                    ),
+                  ],
+                ]
+              : [],
+          ),
+        ),
+      };
+    }
     const requests = version
       ? (s.documentRequests ?? []).filter((r) => paths.includes(r.program))
       : [];
@@ -169,7 +229,7 @@ export const get = query({
       },
       documents,
       requirements: requirements(selection, requests, guide?.courses),
-      checks: evidenceChecks(selection, documents, guide?.guidance),
+      checks: evidenceChecks(selection, documents, guide?.guidance, catalog),
     };
   },
 });
@@ -236,7 +296,7 @@ export const save = mutation({
         rows,
         s.documentRequests ?? [],
       );
-      if (missing.length) throw new ConvexError(missing[0]);
+      if (missing.length) throw new ConvexError(missing[0].message);
     }
     const index =
       steps.indexOf(current) + (advancing ? 1 : intent === "back" ? -1 : 0);

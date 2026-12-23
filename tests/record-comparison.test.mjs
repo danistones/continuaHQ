@@ -1,3 +1,4 @@
+import releasedCatalog from "../program-review/published/catalog.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "../program-review/record.ts";
@@ -68,6 +69,7 @@ const path = {
       [
         { label: "READ 84", points: 2 },
         { label: "Medical terminology", points: 2 },
+        { label: "Developmental psychology", points: 2 },
       ],
       "add",
     ),
@@ -185,6 +187,8 @@ test("the first passing valid TEAS result counts, practice and future entries do
 test("district totals stop at the end of credit, duplicate enrollment is reconciled once", () => {
   const transcript = parseLayout(
     "Beginning of Credit Record\nCourse College Title\n2025 Summer\nPSYCH 041 ELAC Life Span 3.00 0.00 0.00\nCredit Career Totals\nCum GPA: 3.25 Cum Totals 7.00 4.00 4.00 13.00\nBeginning of Non Credit Record\f2025 Fall\nBIOLOGY 033 LAHC Medical Terminology 3.00 3.00 A 12.00",
+    [],
+    releasedCatalog,
   );
   assert.equal(transcript.courses.length, 1);
   assert.equal(transcript.total.units, 4);
@@ -192,10 +196,16 @@ test("district totals stop at the end of credit, duplicate enrollment is reconci
     "Class Description Term Units Status\nPSYCH Life Span 2025 3.00\n041 Summer In Prog",
   );
   assert.equal(schedule.courses.length, 1);
-  const r = check({
-    docs: [schedule, transcript],
-    expected: ["schedule", "district"],
-  });
+  const r = evaluate(
+    path,
+    {
+      docs: [schedule, transcript],
+      expected: ["schedule", "district"],
+    },
+    [],
+    [],
+    releasedCatalog,
+  );
   const f = factorFor(r, "courses");
   assert.equal(f.points, null);
   assert.equal(f.references.length, 1);
@@ -547,7 +557,7 @@ test("a confirmed supplemental match waits for a passing transcript and counts o
   c.grade = "B";
   assert.equal(score().points, 2);
   assert.equal(score({ ...notes, revision: "older" }).points, null);
-  assert.match(score({ ...notes, revision: "older" }).question, /Does PSYCH/);
+  assert.equal(score({ ...notes, revision: "older" }).question, undefined); // A code from an unrelated college carries no mapped subject.
   c.campus = "Different";
   assert.equal(score().points, null);
 });

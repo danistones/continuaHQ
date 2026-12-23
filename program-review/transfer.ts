@@ -249,3 +249,52 @@ export function candidateCodes(catalog: Catalog, campus: string, key?: string) {
       options.push(match.code);
   return [...new Set(options)].sort();
 }
+
+// Only a unique, term-valid match with a shared descriptor can resolve
+// an abbreviated transfer title. A listing or code alone cannot do this.
+export function supplementalMatch(
+  c: { campus: string; code: string; title?: string; term: string },
+  guide: Guidance,
+  catalog?: Catalog,
+): { title: string; descriptor?: string } | undefined {
+  const subjects = guide.subjects.filter((s) => s.supplemental);
+  const mapped = guide.courseMappings?.find(
+    (m) =>
+      m.supplement &&
+      m.estimateCampus === c.campus &&
+      normalize(m.code) === normalize(c.code),
+  );
+  if (mapped?.supplement) return { title: mapped.supplement };
+  const normalized = (v: string) =>
+    v
+      .toLowerCase()
+      .trim()
+      .replace(/\bintro\b/g, "introduction")
+      .replace(/\s+course$/, "")
+      .replace(/[^a-z0-9]/g, "");
+  const exact =
+    c.title &&
+    subjects.find((s) => normalized(s.title) === normalized(c.title!));
+  const matches = catalog
+    ? subjects.flatMap((s) => {
+        if (!s.requirement || !s.descriptor) return [];
+        const match = lookup(
+          catalog,
+          c.campus,
+          catalog.school ?? lbcc,
+          c.code,
+          c.term,
+          s.requirement,
+        );
+        return match.kind === "shared"
+          ? [{ title: s.title, descriptor: s.descriptor }]
+          : [];
+      })
+    : [];
+  if (
+    matches.length > 1 ||
+    (exact && matches.length && exact.title !== matches[0].title)
+  )
+    return;
+  return matches[0] ?? (exact ? { title: exact.title } : undefined);
+}
