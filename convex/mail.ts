@@ -10,7 +10,7 @@ import {
 } from "./_generated/server.js";
 import { renderStudentEmail, type StudentMessage } from "./emailTemplates.ts";
 import { verifiedStudentAddress } from "./clerkSync.ts";
-import type { Step } from "./setup.ts";
+import { canonicalStep, type Step } from "./setup.ts";
 
 import { mailMode } from "./emailQueue.ts";
 
@@ -34,7 +34,7 @@ async function recipient(ctx: QueryCtx, job: Job) {
     email: user.email,
     clerkUserId: user.clerkUserId,
     kind: job.kind,
-    step: student.currentStep ?? "personal",
+    step: canonicalStep(student.currentStep),
   };
 }
 const task = { id: v.id("studentEmails"), attempt: v.number() };

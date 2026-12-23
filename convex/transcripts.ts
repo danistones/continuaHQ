@@ -1,3 +1,4 @@
+import { reading, validateReading } from "./readings.ts";
 import { recordProgress } from "./emailQueue.ts";
 import { ConvexError, v, type Infer } from "convex/values";
 import {
@@ -85,8 +86,13 @@ export const authorizeUpload = internalQuery({
   },
 });
 export const attach = internalMutation({
-  args: { ...slot, name: v.string(), storageId: v.id("_storage") },
-  handler: async (ctx, { target, uploadedAt, name, storageId }) => {
+  args: {
+    ...slot,
+    reading: v.optional(reading),
+    name: v.string(),
+    storageId: v.id("_storage"),
+  },
+  handler: async (ctx, { target, uploadedAt, name, storageId, reading }) => {
     const { studentId, row } = await find(ctx, target, uploadedAt);
     const metadata = await ctx.db.system.get("_storage", storageId);
     if (
@@ -95,7 +101,9 @@ export const attach = internalMutation({
       metadata.contentType !== "application/pdf"
     )
       throw new ConvexError("Choose a PDF up to 5 MB.");
+    if (reading) validateReading(reading, target.kind);
     const file = {
+      ...(reading ? { reading } : {}),
       storageId,
       name,
       size: metadata.size,
@@ -128,9 +136,17 @@ export const attach = internalMutation({
   },
 });
 export const upload = action({
-  args: { ...slot, name: v.string(), bytes: v.bytes() },
+  args: {
+    ...slot,
+    reading: v.optional(reading),
+    name: v.string(),
+    bytes: v.bytes(),
+  },
   returns: v.null(),
-  handler: async (ctx, { target, name, bytes, uploadedAt }): Promise<null> => {
+  handler: async (
+    ctx,
+    { target, name, bytes, uploadedAt, reading },
+  ): Promise<null> => {
     if (!(await ctx.auth.getUserIdentity()))
       throw new ConvexError("Sign in to upload a document.");
     if (
@@ -154,6 +170,7 @@ export const upload = action({
         target,
         uploadedAt,
         name: cleanText(name),
+        reading,
         storageId,
       });
     } catch (error) {
@@ -173,5 +190,18 @@ export const remove = mutation({
       await ctx.db.patch(row._id, { file: undefined });
     else await ctx.db.delete(row._id);
     await recordProgress(ctx, studentId);
+  },
+});
+
+export const confirm = mutation({
+  args: { ...slot, accepted: v.boolean() },
+  handler: async (ctx, { target, uploadedAt, accepted }) => {
+    const { row } = await find(ctx, target, uploadedAt);
+    const r = row?.file?.reading;
+    if (!row?.file || (!r?.record && !r?.clues.length))
+      throw new ConvexError("No details available to confirm.");
+    await ctx.db.patch(row._id, {
+      file: { ...row.file, confirmedAt: accepted ? Date.now() : undefined },
+    });
   },
 });

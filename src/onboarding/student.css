@@ -376,17 +376,6 @@ html:has(.student-setup, .auth-frame) {
   text-align: right;
   line-height: 1.2;
 }
-.setup-review > div {
-  border-top: 1px solid var(--fu-line);
-  padding: 15px 0;
-}
-.setup-review dt {
-  color: var(--fu-muted);
-  font-size: 0.84rem;
-}
-.setup-review dd {
-  margin-top: 4px;
-}
 .auth-slot {
   width: min(100%, 25rem);
   min-height: 25rem;
@@ -407,5 +396,130 @@ html:has(.student-setup, .auth-frame) {
 @media (prefers-reduced-motion: reduce) {
   .auth-wait {
     animation: none;
+  }
+}
+
+.student-setup .intake-review {
+  margin-top: 20px;
+  border: 1px solid var(--fu-line);
+  border-radius: 14px;
+  padding-inline: clamp(10px, 2vw, 19px);
+}
+.intake-review-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 17px 0;
+  line-height: 1.55;
+  font-size: 0.9rem;
+  color: var(--fu-body);
+}
+.intake-review-row + .intake-review-row,
+.intake-factor,
+.intake-results div + div,
+.intake-groups details + details {
+  border-top: 1px solid var(--fu-line);
+}
+.student-setup .intake-review-row h2 {
+  font-size: 0.94rem;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+  margin-bottom: 2px;
+  color: var(--fu-ink);
+}
+.intake-review-row button,
+.student-setup summary {
+  color: var(--fu-accent-text);
+  font-weight: 550;
+  font-size: 0.88rem;
+}
+.student-setup summary {
+  cursor: pointer;
+  padding: 5px 0;
+}
+.student-setup summary:focus-visible {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.intake-groups {
+  border: 1px solid var(--fu-line);
+  border-radius: 14px;
+  margin-top: 14px;
+  padding: 0 16px;
+}
+.intake-groups details {
+  padding: 9px 0;
+}
+.intake-groups summary {
+  font-size: 0.92rem;
+  color: var(--fu-ink);
+  line-height: 1.55;
+}
+.intake-groups summary span {
+  margin-left: 6px;
+}
+.intake-options {
+  display: grid;
+  gap: 14px;
+  padding: 14px 0 8px;
+}
+.intake-options [role="checkbox"] {
+  flex: none;
+}
+.intake-results {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-block: 10px;
+}
+.intake-results div {
+  font-size: 0.85rem;
+  padding-block: 6px;
+}
+.intake-reading,
+.setup-file > small {
+  flex-basis: 100%;
+}
+.intake-reading {
+  border-top: 1px solid var(--fu-line);
+  padding-top: 6px;
+}
+.intake-points {
+  border-radius: 12px;
+  background: var(--fu-accent-soft);
+  margin-block: 14px;
+  padding: 10px 14px;
+}
+.intake-points summary span {
+  margin-left: 6px;
+}
+.intake-factor {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 10px;
+  font-size: 0.87rem;
+}
+.intake-factor strong {
+  color: var(--fu-accent-text);
+}
+@media (max-width: 520px) {
+  .intake-review-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    padding-block: 14px;
+  }
+  .intake-review-row .tile {
+    display: none;
+  }
+  .intake-review-row button {
+    padding-inline: 6px;
+  }
+  .student-setup .setup-footer button {
+    padding-inline: 8px;
+  }
+  .setup-footer button svg {
+    display: none;
   }
 }

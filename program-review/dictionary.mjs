@@ -9,6 +9,56 @@ const address = {
   zip: "US ZIP or ZIP+4.",
 };
 const file = {
+  confirmedAt:
+    "When the student accepted this file’s extracted fields. Cleared on replacement or undo.",
+  reading:
+    "Provisional results from the student’s browser. Never a staff decision.",
+  "reading.method":
+    "Embedded text, OCR used on at least one page, or unreadable.",
+  "reading.pages": "Number of PDF pages processed. Zero if reading failed.",
+  "reading.clues": "Document hints for review without storing raw text.",
+  "reading.clues[].kind":
+    "Type of possible supporting evidence. Does not determine eligibility.",
+  "reading.clues[].page": "First matching page in the file, starting at one.",
+  "reading.clues[].hours":
+    "Hours stated in a volunteer letter, subject to verification.",
+  "reading.record": "Recognized academic record for this version of the file.",
+  ...Object.fromEntries(
+    Object.entries({
+      kind: "Detected transcript layout, schedule or TEAS report.",
+      courses: "Detected course attempts, including unfinished work.",
+      "courses[].campus": "Campus where the course was taken.",
+      "courses[].code": "Subject and catalog number as printed.",
+      "courses[].title": "Course title to check against the worksheet.",
+      "courses[].term": "Term and year of attendance.",
+      "courses[].units": "Credit units as printed.",
+      "courses[].grade": "Posted letter grade, absent for unfinished work.",
+      "courses[].page": "Source page for the attempt.",
+      campuses: "Campus codes covered by this record.",
+      total: "Reconciled cumulative GPA inputs.",
+      "total.points": "Total grade points in the original unit system.",
+      "total.units": "GPA units used by the issuing college.",
+      "total.page": "Source page for the totals.",
+      unitSystem: "Semester or quarter system for weighting.",
+      transfers: "Transfer origins for missing transcript checks.",
+      "transfers[].campus": "Origin of transferred work.",
+      "transfers[].page": "Page of the transfer listing.",
+      repeatPage: "Page indicating a repeat exclusion.",
+      noAwardPage: "Page explicitly showing no degree conferred.",
+      checkAwardPage: "Page with an ambiguous credential.",
+      awards: "Posted credentials only.",
+      "awards[].level": "Credential level used by the rubric.",
+      "awards[].field": "Healthcare, other or unknown discipline.",
+      "awards[].title": "Award name on the transcript.",
+      "awards[].date": "Posted award date.",
+      "awards[].page": "Source page for the award.",
+      exams: "Dated TEAS attempts, excluding practice.",
+      "exams[].date": "Test date.",
+      "exams[].score": "Reported TEAS percentage.",
+      "exams[].page": "Source page for the test.",
+    }).map(([k, v]) => ["reading.record." + k, v]),
+  ),
+
   storageId:
     "Private file reference in Convex storage. The file bytes live separately.",
   name: "Original upload name shown in the document list.",
@@ -194,6 +244,18 @@ const catalog = {
       userId: "Owner in the identity table.",
       schemaVersion: "Profile format version. Current format is 3.",
       revision: "Edit counter for detecting conflicting saves.",
+      documentRequests:
+        "Documents requested through the trusted operator tool.",
+      "documentRequests[].program": "Selected college and pathway ID.",
+      "documentRequests[].label":
+        "Requested document title matched to the private file.",
+      documentsDeferred:
+        "Student explicitly skipped Documents on the last visit.",
+      responses: "Student questionnaire responses by selected pathway.",
+      "responses[].program":
+        "College and pathway associated with these answers.",
+      "responses[].choices":
+        "Selected evidence categories. Checked boxes alone never earn points.",
       currentStep: "Step to resume during onboarding.",
       completedAt: "When the student finished setup.",
       contactConsent: "Explicit permission to make contact by email or phone.",
@@ -208,7 +270,7 @@ const catalog = {
       schools:
         "Private school interest codes. No application is created by selecting one.",
       pathways:
-        "Current pathway interest codes, stored separately from school selections.",
+        "College and pathway pairs. Older unqualified choices are mapped on resume.",
       ...Object.fromEntries(
         ["mailing", "physical"].flatMap((k) =>
           Object.entries(address).map(([a, b]) => [k + "." + a, b]),

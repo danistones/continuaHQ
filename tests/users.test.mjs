@@ -91,7 +91,7 @@ test("first login creates one versioned student even across concurrent tabs", as
     assert.equal(users.length, 1);
     assert.equal(students.length, 1);
     assert.equal(students[0].userId, users[0]._id);
-    assert.equal(students[0].currentStep, "personal");
+    assert.equal(students[0].currentStep, "personal-information");
     assert.equal(students[0].revision, 0);
     assert.ok(!("accountId" in students[0]));
   });

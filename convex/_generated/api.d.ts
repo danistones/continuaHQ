@@ -8,14 +8,17 @@
  * @module
  */
 
+import type * as adnSchools from "../adnSchools.js";
 import type * as clerkSync from "../clerkSync.js";
 import type * as crons from "../crons.js";
 import type * as emailQueue from "../emailQueue.js";
 import type * as emailTemplates from "../emailTemplates.js";
+import type * as intake from "../intake.js";
 import type * as mail from "../mail.js";
 import type * as mailTest from "../mailTest.js";
 import type * as onboarding from "../onboarding.js";
 import type * as portals from "../portals.js";
+import type * as readings from "../readings.js";
 import type * as setup from "../setup.js";
 import type * as students from "../students.js";
 import type * as transcripts from "../transcripts.js";
@@ -28,14 +31,17 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  adnSchools: typeof adnSchools;
   clerkSync: typeof clerkSync;
   crons: typeof crons;
   emailQueue: typeof emailQueue;
   emailTemplates: typeof emailTemplates;
+  intake: typeof intake;
   mail: typeof mail;
   mailTest: typeof mailTest;
   onboarding: typeof onboarding;
   portals: typeof portals;
+  readings: typeof readings;
   setup: typeof setup;
   students: typeof students;
   transcripts: typeof transcripts;

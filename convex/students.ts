@@ -29,7 +29,7 @@ export async function ensureProfile(ctx: MutationCtx, userId: Id<"users">) {
     userId,
     schemaVersion: 3,
     contactConsent: false,
-    currentStep: "personal",
+    currentStep: "personal-information",
     revision: 0,
   });
   await enroll(ctx, id, userId);

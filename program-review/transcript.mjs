@@ -21,7 +21,7 @@ const known = new Set([
   "PSYCH 041",
   "READ 84",
 ]);
-function row(doc, page, campus, course, when, units, grade, rules = []) {
+function row(doc, page, campus, course, when, units, grade, rules = [], title) {
   const listed = rules.some(
     (rule) =>
       rule.institution === campus &&
@@ -29,10 +29,11 @@ function row(doc, page, campus, course, when, units, grade, rules = []) {
         (s) => s.trim().replace(/\s+/g, " ").toUpperCase() === course,
       ),
   );
-  if (!when || (!known.has(course) && !listed)) return;
+  if (!when || (!title && !known.has(course) && !listed)) return;
   doc.courses.push({
     campus,
     code: course,
+    ...(title ? { title: title.slice(0, 150) } : {}),
     term: when[2] + " " + when[1],
     units: Number(units),
     page,
@@ -187,7 +188,7 @@ function university(pages) {
   }
   return doc;
 }
-function lbcc(pages) {
+function lbcc(pages, full) {
   const doc = make("lbcc");
   doc.campuses = ["LBCC"];
   for (const [i, page] of pages.entries()) {
@@ -204,9 +205,20 @@ function lbcc(pages) {
         if (/^20\d\d (Spring|Summer|Fall|Winter)$/.test(l))
           when = l.match(term);
         const m = l.match(
-          /^([A-Z]+) ([A-Z]?\d+[A-Z]?) .+? (\d+\.\d+) \d+\.\d+ ([A-Z][+-]?) \d+\.\d+$/,
+          /^([A-Z]+) ([A-Z]?\d+[A-Z]?) (.+?) (\d+\.\d+) \d+\.\d+ ([A-Z][+-]?) \d+\.\d+$/,
         );
-        if (m) row(doc, i + 1, "LBCC", code(m[1], m[2]), when, m[3], m[4]);
+        if (m)
+          row(
+            doc,
+            i + 1,
+            "LBCC",
+            code(m[1], m[2]),
+            when,
+            m[4],
+            m[5],
+            [],
+            full ? m[3] : undefined,
+          );
       }
     }
     const t = page.match(
@@ -253,7 +265,7 @@ function lbcc(pages) {
   }
   return doc;
 }
-function district(pages, rules, catalog) {
+function district(pages, rules, catalog, full) {
   // Only carry attempts that can be evaluated by this program into a preview.
   const campusRules = new Map();
   function eligible(campus) {
@@ -293,7 +305,7 @@ function district(pages, rules, catalog) {
       const m = l
         .trim()
         .match(
-          /^([A-Z]+)\s+([A-Z]?\d+[A-Z]*)\s+(ELAC|LACC|LAHC|LAVC|LAPC|LAMC|WLAC|LASC|LATTC)\s+.+?\s+(\d+\.\d+)\s+\d+\.\d+\s+(?:([A-Z][+-]?)\s+)?[\d.]+(?:\s+.*)?$/,
+          /^([A-Z]+)\s+([A-Z]?\d+[A-Z]*)\s+(ELAC|LACC|LAHC|LAVC|LAPC|LAMC|WLAC|LASC|LATTC)\s+(.+?)\s+(\d+\.\d+)\s+\d+\.\d+\s+(?:([A-Z][+-]?)\s+)?[\d.]+(?:\s+.*)?$/,
         );
       if (m) {
         campuses.add(m[3]);
@@ -303,9 +315,10 @@ function district(pages, rules, catalog) {
           m[3],
           code(m[1], m[2]),
           when,
-          m[4],
           m[5],
+          m[6],
           eligible(m[3]),
+          full ? m[4].trim().replace(/\s+/g, " ") : undefined,
         );
       }
     }
@@ -363,7 +376,7 @@ function teas(pages) {
   }
   return doc;
 }
-export function parseLayout(text, rules = [], catalog) {
+export function parseLayout(text, rules = [], catalog, full = false) {
   const pages = text.split("\f");
   if (
     /University of California, Los Angeles/i.test(text) &&
@@ -374,12 +387,12 @@ export function parseLayout(text, rules = [], catalog) {
     /Long Beach City College/.test(text) &&
     /Unofficial Transcript/.test(text)
   )
-    return lbcc(pages);
+    return lbcc(pages, full);
   if (
     /Beginning of Credit Record/.test(text) &&
     /Course\s+College\s+Title/.test(text)
   )
-    return district(pages, rules, catalog);
+    return district(pages, rules, catalog, full);
   if (/Class\s+Description\s+Term\s+Units\s+Status/.test(text))
     return schedule(pages);
   if (/ATI TEAS Version 7/.test(text)) return teas(pages);

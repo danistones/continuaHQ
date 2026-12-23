@@ -5,28 +5,28 @@ export type StudentMessage = (typeof messageKinds)[number];
 
 // Keep personal values, file names and specific choices behind sign-in.
 const setup = {
-  personal: {
+  "personal-information": {
     title: "Add your personal information",
     task: "Enter your legal name, contact details and addresses.",
     benefit: "You can update them in one place without starting over.",
     cta: "Add my details",
   },
-  schools: {
-    title: "Choose schools of interest",
+  colleges: {
+    title: "Choose colleges",
     task: "Save any nursing schools you’re considering.",
     benefit: "You’ll have a private shortlist you can revisit anytime.",
     cta: "Choose my schools",
   },
   pathways: {
     title: "Choose a nursing pathway",
-    task: "Select Generic ADN, LVN to RN or both.",
+    task: "Choose available pathways at each college, such as Generic ADN or LVN to RN.",
     benefit:
       "You’ll see the routes you’re considering alongside your saved schools.",
     cta: "Choose my pathways",
   },
   documents: {
     title: "Gather transcripts and test scores",
-    task: "List the schools you attended. Add a transcript for each and your TEAS report when you have them.",
+    task: "Add transcripts, then check whether your pathways need a TEAS report or other documents.",
     benefit: "You’ll see which transcripts are still missing.",
     cta: "Organize my documents",
   },
@@ -46,7 +46,7 @@ const privacy =
 
 export function renderStudentEmail(
   kind: StudentMessage,
-  step: Step = "personal",
+  step: Step = "personal-information",
 ) {
   const current = setup[step];
   const numbered = kind === "checklist";

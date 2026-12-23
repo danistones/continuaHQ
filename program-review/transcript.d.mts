@@ -5,4 +5,5 @@ export function parseLayout(
   text: string,
   rules?: Articulation[],
   catalog?: Catalog,
+  full?: boolean,
 ): SourceDoc;

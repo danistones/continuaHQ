@@ -18,6 +18,7 @@ import { ofKind, scoreBand, tally, type Entry, type Path } from "./model.ts";
 export type FileKind = "ucla" | "lbcc" | "district" | "teas" | "schedule";
 export type Course = {
   code: string;
+  title?: string;
   campus: string;
   units: number;
   term: string;
@@ -675,10 +676,20 @@ export function evaluate(
     if (a.source === "schedule") return undefined;
     const reported = answerFor(notes, "points-courses", a)?.supplement;
     if (reported) return reported;
-    return supplementCodes[a.campus + ":" + a.code];
+    const known = supplementCodes[a.campus + ":" + a.code];
+    if (known) return known;
+    // Exact posted titles only for the planning estimate. Never infer from
+    // a similar subject, a questionnaire response or an unfinished class.
+    const title = a.title?.trim().toLowerCase();
+    if (!title) return undefined;
+    if (title === "intro to nursing" || title === "intro to nursing course")
+      return "Introduction to nursing";
+    return factors
+      .find((f) => f.key === "points-courses")
+      ?.value.bands.find((b) => b.label.toLowerCase() === title)?.label;
   };
-  // This is an explicit, inspectable planning scenario. No inference from
-  // transcript totals, grades, titles or the number of credits transferred.
+  // Restrict this planning estimate to matched prerequisites and supplemental
+  // coursework. Transcript totals and transfer units cannot determine relevance.
   const mappedSupplements = courses.filter(
     (a) =>
       supplement(a) &&
@@ -919,7 +930,7 @@ export function evaluate(
         const psychology = courses.filter(
           (a) =>
             (a.code === "PSYCH 041" || psychologyLink(a)?.kind === "shared") &&
-            !reported(a),
+            !label(a),
         );
         const pending = courses
           .filter((a) => !a.grade && reported(a))

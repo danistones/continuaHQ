@@ -22,14 +22,14 @@ export function destination(
   if (kind === "student" && page === "student") {
     const route = path.replace(/^\/student\/?/, "/");
     if (
-      /^\/(home|profile|documents|interests|onboarding\/(personal|schools|pathways|documents|review))$/.test(
+      /^\/(home|profile|documents|interests|onboarding\/(personal-information|colleges|personal|schools|pathways|documents|review))$/.test(
         route,
       )
     )
       return (
         portals.student +
         route +
-        (/^#(schools|pathways)$/.test(hash) ? hash : "")
+        (/^#(colleges|schools|pathways)$/.test(hash) ? hash : "")
       );
   }
   return portals[kind] + "/";

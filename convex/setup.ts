@@ -1,15 +1,32 @@
 import { v, type Infer } from "convex/values";
+import {
+  offerings,
+  response,
+  selectedPlans,
+  validResponses,
+} from "./intake.ts";
 import { schools } from "./adnSchools.ts";
 
 export const steps = [
-  "personal",
-  "schools",
+  "personal-information",
+  "colleges",
   "pathways",
   "documents",
   "review",
 ] as const;
 export type Step = (typeof steps)[number];
+export function canonicalStep(
+  value: Step | "personal" | "schools" | undefined,
+): Step {
+  return value === "schools"
+    ? "colleges"
+    : !value || value === "personal"
+      ? "personal-information"
+      : value;
+}
 export const step = v.union(
+  v.literal("personal-information"),
+  v.literal("colleges"),
   v.literal("personal"),
   v.literal("schools"),
   v.literal("pathways"),
@@ -38,6 +55,7 @@ export const draftValidator = v.object({
   ...personalFields,
   schools: v.array(v.string()),
   pathways: v.array(v.string()),
+  responses: v.optional(v.array(response)),
 });
 export type Draft = Infer<typeof draftValidator>;
 export const blankAddress = () => ({
@@ -119,7 +137,13 @@ export function validateDraft(
     ids.length <= options.length &&
     new Set(ids).size === ids.length &&
     ids.every((id) => options.some((o) => o.id === id));
-  if (!validList(data.schools, schools) || !validList(data.pathways, pathways))
+  if (
+    !validList(data.schools, schools) ||
+    (data.responses === undefined
+      ? !validList(data.pathways, pathways)
+      : !validList(data.pathways, offerings(data.schools)) ||
+        !validResponses(selectedPlans(data), data.responses))
+  )
     return "Check your school and pathway choices.";
   const lines = [data.mailing, ...(data.physical ? [data.physical] : [])];
   if (

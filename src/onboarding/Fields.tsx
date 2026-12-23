@@ -1,3 +1,5 @@
+import { offerings } from "../../convex/intake";
+import { selectedSchools } from "../../convex/adnSchools";
 import { useRef } from "react";
 import { Checkbox, Icon, Input, Tile } from "../ui";
 import {
@@ -5,7 +7,6 @@ import {
   cleanText,
   displayPhone,
   formatZip,
-  pathways,
   type Draft,
 } from "../../convex/setup";
 
@@ -171,38 +172,53 @@ export function Pathways({
   return (
     <>
       <p className="setup-hint">
-        Select one or both pathways. You can match them to individual schools
-        later.
+        Select the nursing pathways you’re considering at each college.
       </p>
-      <div className="setup-list">
-        {pathways.map((item) => {
-          const checked = selected.includes(item.id);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className="setup-option"
-              aria-pressed={checked}
-              onClick={() =>
-                change({
-                  pathways: checked
-                    ? selected.filter((id) => id !== item.id)
-                    : [...selected, item.id],
-                })
-              }
-            >
-              <Tile icon={item.id === "adn" ? "BookBulk" : "Stack2"} />
-              <span className="grow">
-                <strong>{item.name}</strong>
-                <small>{item.description}</small>
-              </span>
-              <span className="setup-check">
-                {checked && <Icon name="check" size={15} />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {!data.schools.length && (
+        <p className="setup-info">
+          Go back to choose colleges, or skip this step for now.
+        </p>
+      )}
+      {selectedSchools(data.schools).map((school) => (
+        <section className="setup-part" key={school.id}>
+          <h2>{school.name}</h2>
+          <div className="setup-list">
+            {offerings([school.id]).map((item) => {
+              const checked = selected.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="setup-option"
+                  aria-pressed={checked}
+                  onClick={() =>
+                    change({
+                      pathways: checked
+                        ? selected.filter((id) => id !== item.id)
+                        : [...selected, item.id],
+                    })
+                  }
+                >
+                  <Tile
+                    icon={item.id.endsWith(":adn") ? "BookBulk" : "Stack2"}
+                  />
+                  <span className="grow">
+                    <strong>{item.name}</strong>
+                    <small>
+                      {item.method === "unconfirmed"
+                        ? "ADN listed · program details pending"
+                        : item.description}
+                    </small>
+                  </span>
+                  <span className="setup-check">
+                    {checked && <Icon name="check" size={15} />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
       <p className="setup-hint" role="status">
         {selected.length} selected
       </p>

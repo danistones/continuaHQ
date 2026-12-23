@@ -1,5 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { request } from "./intake.ts";
+import { reading } from "./readings.ts";
 import { draftValidator, step } from "./setup.ts";
 
 export const staffRole = v.union(
@@ -8,6 +10,8 @@ export const staffRole = v.union(
   v.literal("counselor"),
 );
 export const documentFile = v.object({
+  reading: v.optional(reading),
+  confirmedAt: v.optional(v.number()),
   storageId: v.id("_storage"),
   name: v.string(),
   size: v.number(),
@@ -34,6 +38,8 @@ export const studentFields = {
   userId: v.id("users"),
   schemaVersion: v.literal(3),
   revision: v.number(),
+  documentRequests: v.optional(v.array(request)),
+  documentsDeferred: v.optional(v.boolean()),
   currentStep: v.optional(step),
   completedAt: v.optional(v.number()),
   contactConsent: v.boolean(),

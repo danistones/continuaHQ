@@ -414,3 +414,127 @@ test("a returning student can replace fictional interests without guessing a rea
   assert.equal((await read(u)).step, "pathways");
   assert.deepEqual((await read(u)).draft.schools, [data.schools[0]]);
 });
+
+const modern = (u) => u.query(api.onboarding.get, { version: 2 });
+test("college-specific resume, document deferral, direct review edits and request isolation", async () => {
+  const t = db(),
+    u = await start(t),
+    second = await start(t, other);
+  const program = data.schools[0] + ":adn";
+  assert.equal((await modern(u)).step, "personal-information");
+  await save(u, 0);
+  const old = await modern(u);
+  assert.equal(old.step, "colleges");
+  assert.deepEqual(old.draft.pathways, [
+    program,
+    data.schools[0] + ":lvn-rn",
+    data.schools[1] + ":adn",
+  ]);
+  const draft = {
+    ...old.draft,
+    pathways: [program],
+    responses: [{ program, choices: ["course-4", "foster"] }],
+  };
+  await assert.rejects(
+    save(u, 1, "next", { ...draft, pathways: ["la-city-college:lvn-rn"] }),
+    /pathway/,
+  );
+  await assert.rejects(
+    save(u, 1, "next", {
+      ...draft,
+      responses: [{ program, choices: ["unknown"] }],
+    }),
+    /pathway/,
+  );
+  await save(u, 1, "next", draft);
+  await save(u, 2, "next", draft);
+  const studentId = await t.run(
+    async (ctx) =>
+      (await ctx.db.query("students").collect()).find(
+        (s) => s.currentStep === "documents",
+      )._id,
+  );
+  const requests = [{ program, label: "Test course approval" }];
+  await t.mutation(internal.onboarding.setDocumentRequests, {
+    studentId,
+    requests,
+  });
+  assert.deepEqual((await modern(u)).requests, requests);
+  assert.deepEqual((await modern(second)).requests, []);
+  await assert.rejects(
+    t.mutation(internal.onboarding.setDocumentRequests, {
+      studentId,
+      requests: [{ program: "la-city-college:adn", label: "Test" }],
+    }),
+    /program/,
+  );
+  await save(u, 3, "skip", draft);
+  const review = await modern(u);
+  assert.equal(review.deferred, true);
+  assert.deepEqual(review.draft.responses, draft.responses);
+  await u.mutation(api.onboarding.save, {
+    revision: 4,
+    intent: "back",
+    revisit: "documents",
+    draft,
+  });
+  await save(u, 5, "next", draft);
+  assert.equal((await modern(u)).deferred, false);
+  await save(u, 6, "finish", draft);
+  await save(u, 7, "edit", {
+    ...draft,
+    schools: [],
+    pathways: [],
+    responses: [],
+  });
+  assert.deepEqual((await modern(u)).requests, []);
+  assert.equal((await modern(u)).step, "home");
+});
+test("a confirmed reading stays private and is cleared when the student replaces the PDF", async () => {
+  const t = db(),
+    u = await start(t, maya, 3),
+    second = await start(t, other, 3);
+  const reading = {
+    pages: 1,
+    method: "ocr",
+    record: {
+      kind: "teas",
+      courses: [],
+      exams: [{ date: "2026-02-02", score: 91, page: 1 }],
+    },
+    clues: [],
+  };
+  await assert.rejects(
+    u.action(api.transcripts.upload, {
+      ...upload,
+      reading: {
+        ...reading,
+        record: {
+          ...reading.record,
+          exams: [{ date: "2026-02-02", score: 120, page: 1 }],
+        },
+      },
+    }),
+    /upload/,
+  );
+  assert.equal((await files(t)).length, 0);
+  await u.action(api.transcripts.upload, { ...upload, reading });
+  const current = async () => (await modern(u)).documents[0].file;
+  assert.deepEqual((await current()).reading, reading);
+  assert.equal((await current()).confirmedAt, undefined);
+  const args = {
+    target: upload.target,
+    uploadedAt: (await current()).uploadedAt,
+    accepted: true,
+  };
+  await assert.rejects(second.mutation(api.transcripts.confirm, args));
+  await u.mutation(api.transcripts.confirm, args);
+  assert.ok((await current()).confirmedAt);
+  await u.action(api.transcripts.upload, {
+    ...upload,
+    uploadedAt: args.uploadedAt,
+  });
+  assert.equal((await current()).confirmedAt, undefined);
+  assert.equal((await current()).reading, undefined);
+  await assert.rejects(u.mutation(api.transcripts.confirm, args));
+});

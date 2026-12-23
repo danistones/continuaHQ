@@ -17,7 +17,7 @@ Both databases use [schema version 3](../convex/schema.ts). Production remains s
 | `institutions` | Unique code, name and active status for a college. |
 | `programs` | Institution ID, code unique within the college, name and active status. |
 | `programMemberships` | `userId`, `programId`, `role`, `updatedAt`. Roles are `program_director`, `program_coordinator` or `counselor`. |
-| `students` | `userId`, `schemaVersion`, `firstName`, `lastName`, `preferredFirstName`, `dateOfBirth`, `phone`, `mailing`, `physical`, `contactConsent`, `contactConsentAt`, `schools`, `pathways`, `currentStep`, `revision`, `completedAt`. |
+| `students` | `userId`, `schemaVersion`, `firstName`, `lastName`, `preferredFirstName`, `dateOfBirth`, `phone`, `mailing`, `physical`, `contactConsent`, `contactConsentAt`, `schools`, `pathways`, `responses`, `documentRequests`, `documentsDeferred`, `currentStep`, `revision`, `completedAt`. |
 | `transcripts` | `studentId`, `school`, optional `file`. Each attended school can be saved before the PDF arrives. |
 | `teasTranscripts` | `studentId`, `file`. One current exam PDF per student. |
 | `supplementalDocuments` | `studentId`, `label`, `file`. Multiple PDFs with distinct titles. |
@@ -37,9 +37,25 @@ Manual staff provisioning is separate. Authorized operators can provision a **se
 
 ### Onboarding rules
 
-New students begin at `personal` with revision 0. Drafts autosave to Convex after a short pause. The server advances the checkpoint only after validation and rejects stale revisions. Contact permission starts off. Saving a draft is allowed without consent. Continuing requires the checkbox, and the server records the grant time. Withdrawing permission through the completed profile clears the timestamp. Never infer permission from a verified email, a phone number or past completion.
+New students begin at `personal-information` with revision 0. Drafts autosave to Convex after a short pause. The server advances the checkpoint only after validation and rejects stale revisions. Contact permission starts off. Saving a draft is allowed without consent. Continuing requires the checkbox, and the server records the grant time. Withdrawing permission through the completed profile clears the timestamp. Never infer permission from a verified email, a phone number or past completion.
 
 Both addresses support `street`, optional `unit`, `city`, `state` and `zip`. A null physical address follows the mailing address. The [shared validators](../convex/setup.ts) trim extra spaces, preserve name spelling, capitalize state codes, format ZIP+4 and store completed phone numbers with a country code. Dates of birth use YYYY-MM-DD. Partial drafts can contain incomplete values. A completed profile has `completedAt` and no `currentStep`.
+
+### College and pathway intake
+
+The student portal requests version 2 of the onboarding view over the existing version 3 student schema. The saved checkpoint controls routing. The older personal and schools routes remain valid entry points. Legacy checkpoint and pathway names are read in their current form and converted on the next save. There is no destructive migration. A browser running an old form must reload after a new form saves.
+
+[Program intake](../convex/intake.ts) pairs each pathway with its college. The directory only establishes ADN availability. LBCC has a [Generic ADN rubric](https://www.lbcc.edu/pod/multicriteria-worksheet) and separate [bridge requirements](https://www.lbcc.edu/pod/lvn-rn-application-info). For lottery programs, configure required evidence and omit scoring questions. A trusted operator can use the internal mutation `onboarding:setDocumentRequests` with a student ID and the complete list of program and label pairs for selected pathways. The same document title is shared across programs. There is no staff-facing assignment screen yet.
+
+Removing a track drops its answers and hides its requests. Uploaded files remain private and independently manageable. Skip marks Documents deferred. Continue saves partial answers. Only Finish setup on Review completes onboarding. Neither action submits an application.
+
+### Reading and evidence
+
+PDF.js reads text and Tesseract reads scans using locally hosted English assets. There is no vendor upload for extraction. The original private PDF and structured observations are uploaded to Convex together. Each current file may contain `reading` and `confirmedAt`. Page numbers start at one. Replacement clears prior confirmation. The student can undo confirmation, remove or replace a file. Existing files need re-upload to run this reader.
+
+The pilot recognizes specific LBCC and LACCD layouts, selected UCLA totals and awards, and dated ATI TEAS 7 reports. It looks for supporting evidence without storing raw OCR text. A 40-page, 90-second and 5 MiB budget limits processing. Unsupported, mismatched, low-confidence or incomplete evidence needs review. Use synthetic records during this pilot.
+
+The estimate is calculated from student-confirmed observations at render time. It uses the published Generic ADN rubric. A supplemental class can count once for two points, up to ten. The questionnaire alone earns no points. Matched evidence for a credential, volunteer hours, honorable discharge or foster care can support a provisional estimate. Ambiguous bands, language eligibility, financial aid categories, prior application timing, residence and other unverified criteria require review. These are untrusted student inputs. Admissions must independently verify source records before any official decision.
 
 ### Upgrading a version 1 deployment
 
@@ -71,8 +87,8 @@ The [Generic ADN comparison](lbcc-program-review.md) now has a local record eval
 
 The LBCC school entry and profile open the [Generic ADN guide](/programs/lbcc/adn/) in a separate tab. The guide can read supported PDFs in memory for a student-reviewed estimate. It has no access to the student account or stored uploads. Keep academic matches distinct from lab documentation and institutional approval.
 
-1. Finish Pathways of interest for the LBCC pilot. Keep the existing directory, optional choices and resume behavior. Surface the exact pathway and cohort.
-2. Finish onboarding uploads and review. Reconcile attendance with transcript coverage across campuses, partial uploads and replacements. Show extracted coursework, terms, labs and exam attempts for correction and confirmation. Test saves, resume, editing and isolation between students in development.
+1. Validate more layouts against redacted ground truth and reconcile transcript coverage, missing institutions and overlapping reports. Add field corrections and rescan existing files with permission.
+2. Confirm remaining LBCC evidence rules and add staff verification and counselor assignments backed by scoped access. Pin comparisons to a reviewed cohort.
 3. Finish Student Profile for personal information, preferences and interests. Build a separate Student Record for academic history, institution, term, course, units, grade, lab, evidence, corrections and repeat attempts. Feed confirmed records into the same comparison for students and authorized admissions staff.
 4. Confirm which courses count toward LBCC ranking GPA, how repeats are counted and which documented equivalencies apply to which terms. Build a school question bank with student review before any delivery. Confirm the Generic ADN page and database map. Resolve scoring and official-record questions before publishing. Once approved, turn the 30-minute interview outline into a prefilled founder and staff form. Store reviews in development, limit staff to their program and keep the two approvals separate.
 5. Use the reviewed LBCC program for the application and staff workflow before expanding to another school.
@@ -89,7 +105,7 @@ For directory ID changes, publish the Convex update and the matching frontend to
 
 | Work | What to add in a later build |
 | --- | --- |
-| Transcript extraction | Read course history and TEAS results, link values to the source document, ask the student to confirm or correct them and persist the confirmed records. Preserve official and unofficial distinctions. |
+| Transcript extraction | Expand the pilot beyond supported formats, reconcile incomplete records and let students correct the confirmed records. Preserve official and unofficial distinctions. |
 | Requirement evaluation | After college and program pages, load versioned requirements by school, pathway and cycle. Explain missing prerequisites, deadlines and points. Distinguish readiness, eligibility and selection. |
 | Supplemental questions | Ask for hardship explanations and extra supporting documents when a specific application requires them. |
 | Full student dashboard | Replace the basic profile with progress by program, outstanding tasks, reminders, requirements and application status as those features become available. |
@@ -98,19 +114,19 @@ Build student tools first, then colleges and program pages, then student applica
 
 ## Local onboarding review
 
-Localhost and production have four information steps, a saved review and a basic profile. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. Students can add up to 40 attended schools, one PDF per school, one TEAS PDF and up to 40 titled supporting PDFs. The limit is 5 MiB per file. Replacing a file deletes the previous copy. Document history, previews and extraction are deferred.
+Localhost and production have four information steps, a saved review and a basic profile. Use fictional uploads and dummy personal information. School and pathway selection can be deferred. Students can add up to 40 attended schools, one PDF per school, one TEAS PDF and up to 40 titled supporting PDFs. The limit is 5 MiB per file. Replacing a file deletes the previous copy. Document history, full previews and individual field corrections are deferred.
 
 Clerk authenticates the session. Convex stores the student, progress, interest IDs, attended schools and uploaded files. The server resolves ownership on every request. Sign out saves the latest onboarding edits before ending the session. A returning student without saved progress starts at personal information. A finished student can edit their profile without starting onboarding again.
 
 | Destination | When it opens |
 | --- | --- |
 | /student | After sign-in or registration, resolve progress |
-| /student/onboarding/personal | New account or personal information draft |
-| /student/onboarding/schools | Choose schools of interest |
-| /student/onboarding/pathways | Choose one or both tracks |
-| /student/onboarding/documents | Add schools attended and optional PDF copies |
+| /student/onboarding/personal-information | New account or personal information draft |
+| /student/onboarding/colleges | Choose colleges |
+| /student/onboarding/pathways | Choose available tracks for each college |
+| /student/onboarding/documents | Answer program questions, upload PDFs and confirm extracted details |
 | /student/onboarding/review | Return to the saved summary. Only Finish setup marks onboarding complete. |
 | /student/home | Finished onboarding, even if files are missing |
 | /student/profile | Edit personal information |
-| /student/interests#schools or #pathways | Edit saved interests |
+| /student/interests#colleges or #pathways | Edit saved interests |
 | /student/documents | Add, replace or remove documents |

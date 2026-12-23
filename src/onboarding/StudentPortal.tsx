@@ -7,7 +7,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import { selectedSchools } from "../../convex/adnSchools";
 import {
-  pathways,
+  canonicalStep,
   steps,
   validateDraft,
   type Draft,
@@ -16,39 +16,45 @@ import {
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
 import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
+import { Review, Estimate, hasCertificate } from "./RecordDetails";
+import { selectedPlans, evidence } from "../../convex/intake";
 import { Documents } from "./Documents";
 import { portal, authOrigin } from "../authTarget";
 import "./student.css";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
 const titles = {
-  personal: "Personal information",
-  schools: "Schools of interest",
-  pathways: "Pathways of interest",
+  "personal-information": "Personal information",
+  colleges: "Colleges",
+  pathways: "Pathways",
   documents: "Documents",
-  review: "Review your setup",
+  review: "Review",
   home: "Student home",
 };
 const short = {
-  personal: "Personal",
-  schools: "Schools",
+  "personal-information": "Personal",
+  colleges: "Colleges",
   pathways: "Pathways",
-  documents: "Files",
+  documents: "Docs",
   review: "Review",
 };
 const prefix = portal === "student" ? "" : "/student";
 const routes = {
   home: prefix + "/home",
-  personal: prefix + "/profile",
-  schools: prefix + "/interests#schools",
+  "personal-information": prefix + "/profile",
+  colleges: prefix + "/interests#colleges",
   pathways: prefix + "/interests#pathways",
   documents: prefix + "/documents",
   review: prefix + "/onboarding/review",
 };
 const path = () => location.pathname.replace(/\/$/, "") + location.hash;
 function currentView(profile: Profile) {
-  if (profile.step !== "home") return profile.step;
-  if (path() === prefix + "/interests") return "schools";
+  if (profile.step !== "home") return canonicalStep(profile.step);
+  if (
+    path() === prefix + "/interests" ||
+    path() === prefix + "/interests#schools"
+  )
+    return "colleges";
   return steps.find((s) => s !== "review" && routes[s] === path()) ?? "home";
 }
 function message(error: unknown) {
@@ -80,6 +86,12 @@ function Summary({
     </Button>
   );
   const docs = profile.documents;
+  const needed = evidence(
+    selectedPlans(d),
+    d.responses ?? [],
+    profile.requests,
+    hasCertificate(profile.documents),
+  );
   const row = (name: string, added: boolean, key = name) => (
     <div className="setup-doc-summary" key={key}>
       <span>{name}</span>
@@ -104,7 +116,7 @@ function Summary({
       </div>
       <Panel
         title="Personal information"
-        action={edit("personal", "Edit profile")}
+        action={edit("personal-information", "Edit profile")}
       >
         <div className="setup-pair">
           <div>
@@ -130,7 +142,7 @@ function Summary({
         </div>
       </Panel>
       <div className="setup-pair">
-        <Panel title="Schools of interest" action={edit("schools")}>
+        <Panel title="Colleges" action={edit("colleges")}>
           {d.schools.length ? (
             selectedSchools(d.schools).map((s) => (
               <div className="flex items-center gap-3 mt-3" key={s.id}>
@@ -148,13 +160,11 @@ function Summary({
         <Panel title="Pathways" action={edit("pathways")}>
           <div className="flex gap-2 flex-wrap">
             {d.pathways.length ? (
-              pathways
-                .filter((p) => d.pathways.includes(p.id))
-                .map((p) => (
-                  <Badge tone="accent" key={p.id}>
-                    {p.name}
-                  </Badge>
-                ))
+              selectedPlans(d).map((p) => (
+                <Badge tone="accent" key={p.id}>
+                  {p.college} · {p.name}
+                </Badge>
+              ))
             ) : (
               <small>No pathways selected yet.</small>
             )}
@@ -169,15 +179,25 @@ function Summary({
                 row(target.school, !!file, "school:" + target.school),
             )
           : row("School transcripts", false)}
-        {row(
-          "TEAS transcript",
-          docs.some((r) => r.target.kind === "teas" && !!r.file),
-        )}
+        <Estimate profile={profile} />
+        {(needed.teas || docs.some((r) => r.target.kind === "teas")) &&
+          row(
+            "TEAS transcript",
+            docs.some((r) => r.target.kind === "teas" && !!r.file),
+          )}
         {docs.map(
           ({ target, file }) =>
             target.kind === "supplemental" &&
             row(target.label, !!file, "extra:" + target.label),
         )}
+        {[...needed.assigned, ...needed.labels]
+          .filter(
+            (l) =>
+              !docs.some(
+                (r) => r.target.kind === "supplemental" && r.target.label === l,
+              ),
+          )
+          .map((l) => row(l, false, "needed:" + l))}
         <small>Private copies only. No application has been submitted.</small>
       </Panel>
     </div>
@@ -205,7 +225,8 @@ function Progress({
         {steps.map((s, i) => {
           const skipped =
             (s === "documents" && !files) ||
-            ((s === "schools" || s === "pathways") && !draft[s].length);
+            (s === "colleges" && !draft.schools.length) ||
+            (s === "pathways" && !draft.pathways.length);
           return (
             <li
               key={s}
@@ -235,56 +256,6 @@ function Progress({
   );
 }
 
-function Review({ profile }: { profile: Profile }) {
-  const d = profile.draft;
-  const selected = (choices: { name: string; id: string }[], ids: string[]) =>
-    choices
-      .filter((c) => ids.includes(c.id))
-      .map((c) => c.name)
-      .join(", ") || "Add later";
-  const files = profile.documents.filter((r) => r.file);
-  return (
-    <>
-      <p className="setup-hint">
-        Check your details before finishing. You can update your profile and add
-        documents later. Finishing setup keeps your information private and does
-        not submit an application.
-      </p>
-      <dl className="setup-review">
-        <div>
-          <dt>Personal information</dt>
-          <dd>
-            {d.firstName} {d.lastName}
-            <br />
-            {profile.email}
-            <br />
-            {d.phone}
-          </dd>
-        </div>
-        <div>
-          <dt>Schools of interest</dt>
-          <dd>
-            {selectedSchools(d.schools)
-              .map((s) => s.name)
-              .join(", ") || "Add later"}
-          </dd>
-        </div>
-        <div>
-          <dt>Pathways of interest</dt>
-          <dd>{selected(pathways, d.pathways)}</dd>
-        </div>
-        <div>
-          <dt>Documents</dt>
-          <dd>
-            {files.length
-              ? files.map((r) => r.file?.name).join(", ")
-              : "Add later"}
-          </dd>
-        </div>
-      </dl>
-    </>
-  );
-}
 type SaveIntent = "draft" | "back" | "next" | "skip" | "finish" | "edit";
 function Editor({
   profile,
@@ -323,12 +294,17 @@ function Editor({
   }, [busy, status]);
 
   // One write at a time so an older autosave cannot move the checkpoint back.
-  function write(draft: Draft, intent: SaveIntent) {
+  function write(
+    draft: Draft,
+    intent: SaveIntent,
+    revisit?: Exclude<Step, "review">,
+  ) {
     const op = queue.current.then(async () => {
       revision.current = await save({
         draft,
         revision: revision.current,
         intent,
+        revisit,
       });
       if (draft === latest.current) {
         setStatus("");
@@ -340,6 +316,12 @@ function Editor({
   }
   function change(patch: Partial<Draft>) {
     const draft = { ...latest.current, ...patch };
+    if (patch.schools || patch.pathways) {
+      draft.pathways = selectedPlans(draft).map((p) => p.id);
+      draft.responses = (draft.responses ?? []).filter((r) =>
+        draft.pathways.includes(r.program),
+      );
+    }
     setData(draft);
     latest.current = draft;
     setError("");
@@ -402,22 +384,19 @@ function Editor({
       if (intent === "edit") home();
     });
   }
-  const files = profile.documents.some((r) => r.file);
-  const skipSchools = !editing && step === "schools" && !data.schools.length;
-  const canSkip =
-    (step === "documents" && !files) ||
-    (step === "pathways" && !data.pathways.length);
-  const forward = editing
-    ? "edit"
-    : step === "review"
-      ? "finish"
-      : canSkip
-        ? "skip"
-        : "next";
+  const files =
+    !profile.deferred &&
+    (profile.documents.some((r) => r.file) ||
+      !!data.responses?.some((r) => r.choices.length));
+  const emptyChoice =
+    !editing &&
+    ((step === "colleges" && !data.schools.length) ||
+      (step === "pathways" && !data.pathways.length));
+  const canSkip = !editing && (emptyChoice || step === "documents");
+  const forward = editing ? "edit" : step === "review" ? "finish" : "next";
   const action = {
     edit: "Save changes",
     finish: "Finish setup",
-    skip: "Skip",
     next: "Continue",
   }[forward];
   return (
@@ -459,15 +438,17 @@ function Editor({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (editing && step === "documents") home();
-              else if (!skipSchools) submit(forward);
+              if (!emptyChoice) submit(forward);
             }}
           >
             <fieldset disabled={busy}>
               <h1>{titles[step]}</h1>
               {step === "review" ? (
-                <Review profile={profile} />
-              ) : step === "personal" ? (
+                <Review
+                  profile={profile}
+                  open={(s) => void run(() => write(latest.current, "back", s))}
+                />
+              ) : step === "personal-information" ? (
                 <Personal
                   email={profile.email}
                   editing={editing}
@@ -475,8 +456,14 @@ function Editor({
                   change={change}
                 />
               ) : step === "documents" ? (
-                <Documents rows={profile.documents} run={run} />
-              ) : step === "schools" ? (
+                <Documents
+                  rows={profile.documents}
+                  run={run}
+                  data={data}
+                  change={change}
+                  requests={profile.requests}
+                />
+              ) : step === "colleges" ? (
                 <SchoolPicker
                   selected={data.schools}
                   onChange={(schools) => change({ schools })}
@@ -513,11 +500,9 @@ function Editor({
               )}
               <div className="setup-footer">
                 {editing ? (
-                  step !== "documents" && (
-                    <Button type="button" variant="ghost" onClick={home}>
-                      Cancel
-                    </Button>
-                  )
+                  <Button type="button" variant="ghost" onClick={home}>
+                    Cancel
+                  </Button>
                 ) : index === 0 ? (
                   <small>Step 1 of {steps.length}</small>
                 ) : (
@@ -530,7 +515,7 @@ function Editor({
                     Back
                   </Button>
                 )}
-                {skipSchools && (
+                {canSkip && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -543,17 +528,19 @@ function Editor({
                 <Button
                   type="submit"
                   disabled={
-                    skipSchools ||
-                    (!editing && step === "personal" && !data.contactConsent)
+                    emptyChoice ||
+                    (!editing &&
+                      step === "personal-information" &&
+                      !data.contactConsent)
                   }
                   variant="accent"
-                  className={skipSchools ? undefined : "ml-auto"}
+                  className={canSkip ? undefined : "ml-auto"}
                   trailing={
                     !editing &&
                     step !== "review" && <Icon name="chevron-right" size={16} />
                   }
                 >
-                  {editing && step === "documents" ? "Back to profile" : action}
+                  {action}
                 </Button>
               </div>
             </fieldset>
@@ -607,7 +594,7 @@ export function StudentLoading() {
   );
 }
 export function StudentPortal() {
-  const profile = useQuery(api.onboarding.get);
+  const profile = useQuery(api.onboarding.get, { version: 2 });
   const { signOut } = useClerk();
   const [signOutError, setSignOutError] = useState(false);
   const [, refresh] = useState(0);
