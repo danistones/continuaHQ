@@ -9,10 +9,14 @@
  */
 
 import type * as adnSchools from "../adnSchools.js";
+import type * as classify from "../classify.js";
 import type * as clerkSync from "../clerkSync.js";
+import type * as collegeDirectory from "../collegeDirectory.js";
 import type * as crons from "../crons.js";
+import type * as documentReader from "../documentReader.js";
 import type * as emailQueue from "../emailQueue.js";
 import type * as emailTemplates from "../emailTemplates.js";
+import type * as evidence from "../evidence.js";
 import type * as guideSchema from "../guideSchema.js";
 import type * as guides from "../guides.js";
 import type * as intake from "../intake.js";
@@ -34,10 +38,14 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   adnSchools: typeof adnSchools;
+  classify: typeof classify;
   clerkSync: typeof clerkSync;
+  collegeDirectory: typeof collegeDirectory;
   crons: typeof crons;
+  documentReader: typeof documentReader;
   emailQueue: typeof emailQueue;
   emailTemplates: typeof emailTemplates;
+  evidence: typeof evidence;
   guideSchema: typeof guideSchema;
   guides: typeof guides;
   intake: typeof intake;

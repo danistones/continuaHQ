@@ -166,6 +166,18 @@ export function lookup(
       ...link("note", direct.text, undefined, [direct.match.target]),
       origin: statusText(direct.status),
     };
+  if (
+    program &&
+    guidance.subjects
+      .find((s) => s.requirement === requirement)
+      ?.listings?.some(
+        (c) => c.campus === source && normalize(c.code) === normalize(code),
+      )
+  )
+    return link(
+      "note",
+      "A course is listed for this subject. The program must verify supplemental credit.",
+    );
   if (!shared.length) {
     if (program && found.length && found.every((x) => x.id !== id))
       return link(
@@ -228,6 +240,10 @@ export function candidateCodes(catalog: Catalog, campus: string, key?: string) {
     ([id, groups]) =>
       !key || ids.includes(id) ? groups.flatMap((g) => g.codes) : [],
   );
+  for (const { requirement, listings } of guidance.subjects)
+    if (key && key === requirement)
+      for (const c of listings ?? [])
+        if (c.campus === source) options.push(c.code);
   for (const { match } of guidance.notes)
     if (match && source === match.campus && key === match.requirement)
       options.push(match.code);

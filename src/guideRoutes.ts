@@ -21,6 +21,8 @@ export function recordDestination(
 ) {
   const prefix = studentHost ? "" : "/student";
   if (confirmed) return null;
+  if (step === "colleges" || step === "pathways")
+    return prefix + "/onboarding/" + step;
   if (step === "home") return prefix + "/documents";
   if (step === "personal-information" || step === "personal")
     return prefix + "/onboarding/personal-information";

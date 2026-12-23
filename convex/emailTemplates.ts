@@ -95,7 +95,7 @@ export function renderStudentEmail(
       subject: "Your Continua profile checklist",
       heading: "Your setup checklist",
       preview:
-        "Five steps to organize your nursing school plans. You can add files later.",
+        "Five steps to organize your nursing school plans and required documents.",
       intro:
         "Use this list to build your student profile. Already started? Open Continua to return to your saved step.",
       section: "What you’ll get at each step",
@@ -105,7 +105,7 @@ export function renderStudentEmail(
       })),
       cta: "Continue setup",
       note:
-        "You can skip schools, pathways and uploads for now and add them later. " +
+        "If you need more time, your progress is saved. Come back later to finish. " +
         privacy,
       reason:
         "This is the one-time setup checklist for your new Continua student account.",

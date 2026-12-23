@@ -1,4 +1,13 @@
-import { qualify, selectedPlans, request } from "./intake.ts";
+import type { Doc } from "./_generated/dataModel";
+import { evidenceChecks, missingEvidence, requirements } from "./evidence.ts";
+import {
+  qualify,
+  selectedPlans,
+  request,
+  currentResponses,
+  pathwayGap,
+  generic,
+} from "./intake.ts";
 import { currentSchoolIds } from "./adnSchools.ts";
 import { recordProgress } from "./emailQueue.ts";
 import { ConvexError, v } from "convex/values";
@@ -27,43 +36,104 @@ export async function currentStudent(ctx: QueryCtx) {
   return student;
 }
 
+async function documentsFor(ctx: QueryCtx, s: Doc<"students">, version = true) {
+  const transcripts = await ctx.db
+    .query("transcripts")
+    .withIndex("by_student_school", (q) => q.eq("studentId", s._id))
+    .collect();
+  const [teas, supplements] = await Promise.all([
+    ctx.db
+      .query("teasTranscripts")
+      .withIndex("by_student", (q) => q.eq("studentId", s._id))
+      .unique(),
+    ctx.db
+      .query("supplementalDocuments")
+      .withIndex("by_student_label", (q) => q.eq("studentId", s._id))
+      .collect(),
+  ]);
+  function metadata(file: NonNullable<(typeof transcripts)[number]["file"]>) {
+    return {
+      name: file.name,
+      size: file.size,
+      uploadedAt: file.uploadedAt,
+      ...(version
+        ? {
+            checkedKind: file.checkedKind,
+            reading: file.reading,
+            confirmedAt: file.confirmedAt,
+          }
+        : {}),
+    };
+  }
+  return [
+    ...transcripts.map(({ school, file, collegeId }) => ({
+      collegeId,
+      target: { kind: "school" as const, school },
+      file: file ? metadata(file) : null,
+    })),
+    ...(teas
+      ? [{ target: { kind: "teas" as const }, file: metadata(teas.file) }]
+      : []),
+    ...supplements.map(({ label, file, requirement }) => ({
+      requirement,
+      target: { kind: "supplemental" as const, label },
+      file: metadata(file),
+    })),
+  ];
+}
+async function guideFor(ctx: QueryCtx, s: Doc<"students">) {
+  if (!qualify(s.schools ?? [], s.pathways ?? []).includes(generic)) return;
+  const row = await ctx.db
+    .query("programGuides")
+    .withIndex("by_slug", (q) => q.eq("slug", "lbcc/adn"))
+    .unique();
+  if (row)
+    return {
+      guidance: row.guidance,
+      courses: row.pathway.entries
+        .filter((e) => e.value.kind === "course")
+        .map(({ key, title }) => ({ key, title })),
+    };
+}
+export async function validLink(ctx: QueryCtx, program: string, key: string) {
+  const s = await currentStudent(ctx);
+  const schools = s.schools ?? [];
+  const pathways = qualify(schools, s.pathways ?? []);
+  const guide = await guideFor(ctx, s);
+  if (
+    !requirements(
+      { schools, pathways },
+      s.documentRequests ?? [],
+      guide?.courses,
+    ).some((r) => r.program === program && r.key === key)
+  )
+    throw new ConvexError("Choose a current program requirement.");
+}
+
 export const get = query({
   args: { version: v.optional(v.literal(2)) },
   handler: async (ctx, { version }) => {
     const s = await currentStudent(ctx);
-    const transcripts = await ctx.db
-      .query("transcripts")
-      .withIndex("by_student_school", (q) => q.eq("studentId", s._id))
-      .collect();
-    const [teas, supplements, user] = await Promise.all([
-      ctx.db
-        .query("teasTranscripts")
-        .withIndex("by_student", (q) => q.eq("studentId", s._id))
-        .unique(),
-      ctx.db
-        .query("supplementalDocuments")
-        .withIndex("by_student_label", (q) => q.eq("studentId", s._id))
-        .collect(),
+    const [documents, user, guide] = await Promise.all([
+      documentsFor(ctx, s, !!version),
       ctx.db.get(s.userId),
+      guideFor(ctx, s),
     ]);
-    function metadata(file: NonNullable<(typeof transcripts)[number]["file"]>) {
-      return {
-        name: file.name,
-        size: file.size,
-        uploadedAt: file.uploadedAt,
-        ...(version
-          ? { reading: file.reading, confirmedAt: file.confirmedAt }
-          : {}),
-      };
-    }
     const schools = currentSchoolIds(s.schools ?? []);
     const paths = qualify(schools, s.pathways ?? []);
     const current = canonicalStep(s.currentStep);
+    const selection = {
+      schools,
+      pathways: paths,
+      responses: currentResponses(s.responses).filter((r) =>
+        paths.includes(r.program),
+      ),
+    };
+    const requests = version
+      ? (s.documentRequests ?? []).filter((r) => paths.includes(r.program))
+      : [];
     return {
-      requests: version
-        ? (s.documentRequests ?? []).filter((r) => paths.includes(r.program))
-        : [],
-      deferred: s.documentsDeferred ?? false,
+      requests,
       email: user?.email,
       step:
         s.completedAt !== undefined
@@ -93,25 +163,13 @@ export const get = query({
             : (s.pathways ?? []),
         ...(version
           ? {
-              responses: (s.responses ?? []).filter((r) =>
-                paths.includes(r.program),
-              ),
+              responses: selection.responses,
             }
           : {}),
       },
-      documents: [
-        ...transcripts.map(({ school, file }) => ({
-          target: { kind: "school" as const, school },
-          file: file ? metadata(file) : null,
-        })),
-        ...(teas
-          ? [{ target: { kind: "teas" as const }, file: metadata(teas.file) }]
-          : []),
-        ...supplements.map(({ label, file }) => ({
-          target: { kind: "supplemental" as const, label },
-          file: metadata(file),
-        })),
-      ],
+      documents,
+      requirements: requirements(selection, requests, guide?.courses),
+      checks: evidenceChecks(selection, documents, guide?.guidance),
     };
   },
 });
@@ -132,7 +190,6 @@ export const save = mutation({
     intent: v.union(
       v.literal("draft"),
       v.literal("next"),
-      v.literal("skip"),
       v.literal("finish"),
       v.literal("back"),
       v.literal("edit"),
@@ -152,9 +209,7 @@ export const save = mutation({
       throw new ConvexError("Reload to use the updated setup.");
     if (revisit && (finished || current !== "review" || intent !== "back"))
       throw new ConvexError("Review your setup first.");
-    const advancing = intent === "next" || intent === "skip";
-    if (intent === "skip" && current === "personal-information")
-      throw new ConvexError("Complete your personal information first.");
+    const advancing = intent === "next";
     if (
       (intent === "finish" && current !== "review") ||
       (advancing && current === "review")
@@ -168,6 +223,21 @@ export const save = mutation({
       needsConsent,
     );
     if (error) throw new ConvexError(error);
+    if (needsConsent && current !== "personal-information") {
+      if (!draft.schools.length)
+        throw new ConvexError("Choose at least one college.");
+      if (current !== "colleges" && pathwayGap(draft.schools, draft.pathways))
+        throw new ConvexError("Choose a pathway for each college.");
+    }
+    if (needsConsent && (current === "documents" || current === "review")) {
+      const rows = await documentsFor(ctx, s);
+      const missing = missingEvidence(
+        { ...draft, pathways: qualify(draft.schools, draft.pathways) },
+        rows,
+        s.documentRequests ?? [],
+      );
+      if (missing.length) throw new ConvexError(missing[0]);
+    }
     const index =
       steps.indexOf(current) + (advancing ? 1 : intent === "back" ? -1 : 0);
     const completedAt = finished
@@ -178,11 +248,7 @@ export const save = mutation({
     const next = revisit ?? steps[Math.max(index, 0)];
     await ctx.db.patch(s._id, {
       ...normalizeDraft(draft),
-      ...(current === "documents" && advancing
-        ? { documentsDeferred: intent === "skip" }
-        : finished && draft.responses
-          ? { documentsDeferred: false }
-          : {}),
+      documentsDeferred: undefined,
       contactConsentAt: draft.contactConsent
         ? (s.contactConsentAt ?? Date.now())
         : undefined,
@@ -226,7 +292,7 @@ export const setDocumentRequests = internalMutation({
   },
 });
 
-// A comparison deep link can reopen this step without replaying Skip or
+// A comparison deep link can reopen this step without bypassing the earlier steps or
 // resubmitting an older tab's draft. Keep personal consent and completion intact.
 export const openDocuments = mutation({
   args: { revision: v.number() },
@@ -234,11 +300,7 @@ export const openDocuments = mutation({
     const s = await currentStudent(ctx);
     const current = canonicalStep(s.currentStep);
     if (s.completedAt !== undefined || current === "documents") return;
-    if (
-      s.revision !== revision ||
-      current === "personal-information" ||
-      !s.contactConsent
-    )
+    if (s.revision !== revision || current !== "review" || !s.contactConsent)
       throw new ConvexError(
         "Resume your current setup before opening Documents.",
       );

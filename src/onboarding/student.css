@@ -523,3 +523,70 @@ html:has(.student-setup, .auth-frame) {
     display: none;
   }
 }
+.choice-evidence {
+  padding: 2px 0 4px 16px;
+  margin: 8px 0 0 9px;
+  border-left: 2px solid var(--fu-accent);
+}
+.choice-evidence a {
+  color: var(--fu-accent-text);
+  text-decoration: underline;
+}
+.source-select {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  min-width: 0;
+}
+.source-control {
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 42px;
+  text-align: left;
+  padding-block: 7px;
+}
+.source-control > span:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.intake-options,
+.source-select {
+  grid-template-columns: minmax(0, 1fr);
+}
+.extra-proof {
+  margin: 14px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--fu-line);
+}
+.choice-evidence .setup-file {
+  margin: 6px 0;
+  border-color: var(--fu-line);
+  padding: 12px;
+  background: var(--fu-sunken);
+}
+.student-setup .finding {
+  margin-top: 6px;
+  color: var(--fu-accent-text);
+}
+.student-setup .setup-file .setup-error {
+  color: var(--fu-danger-text, #a52633);
+  margin: 0;
+}
+.intake-factor span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.student-setup .completion-rule {
+  display: block;
+  margin: 16px 0 4px;
+}
+.intake-results:focus-visible {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 3px;
+}
+.intake-factor > span:first-child {
+  flex: 1;
+}

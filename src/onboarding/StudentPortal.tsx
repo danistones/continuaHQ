@@ -16,8 +16,13 @@ import {
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
 import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
-import { Review, Estimate, hasCertificate } from "./RecordDetails";
-import { selectedPlans, evidence } from "../../convex/intake";
+import { Review, Estimate, Findings } from "./RecordDetails";
+import {
+  degreeShown,
+  hasCertificate,
+  missingEvidence,
+} from "../../convex/evidence";
+import { selectedPlans, evidence, pathwayGap } from "../../convex/intake";
 import { Documents } from "./Documents";
 import { portal, authOrigin } from "../authTarget";
 import "./student.css";
@@ -91,12 +96,13 @@ function Summary({
     d.responses ?? [],
     profile.requests,
     hasCertificate(profile.documents),
+    degreeShown(profile.documents),
   );
   const row = (name: string, added: boolean, key = name) => (
     <div className="setup-doc-summary" key={key}>
       <span>{name}</span>
       <Badge tone={added ? "positive" : "neutral"}>
-        {added ? "File added" : "Add later"}
+        {added ? "File added" : "Missing"}
       </Badge>
     </div>
   );
@@ -180,6 +186,7 @@ function Summary({
             )
           : row("School transcripts", false)}
         <Estimate profile={profile} />
+        <Findings profile={profile} />
         {(needed.teas || docs.some((r) => r.target.kind === "teas")) &&
           row(
             "TEAS transcript",
@@ -203,15 +210,7 @@ function Summary({
     </div>
   );
 }
-function Progress({
-  step,
-  draft,
-  files,
-}: {
-  step: Step;
-  draft: Draft;
-  files: boolean;
-}) {
+function Progress({ step }: { step: Step }) {
   const index = steps.indexOf(step);
   return (
     <nav className="setup-progress" aria-label="Student setup">
@@ -223,27 +222,13 @@ function Progress({
       </div>
       <ol>
         {steps.map((s, i) => {
-          const skipped =
-            (s === "documents" && !files) ||
-            (s === "colleges" && !draft.schools.length) ||
-            (s === "pathways" && !draft.pathways.length);
           return (
             <li
               key={s}
               aria-current={s === step ? "step" : undefined}
-              data-saved={i < index && !skipped}
+              data-saved={i < index}
             >
-              <span>
-                {i < index ? (
-                  skipped ? (
-                    "–"
-                  ) : (
-                    <Icon name="check" size={16} />
-                  )
-                ) : (
-                  i + 1
-                )}
-              </span>
+              <span>{i < index ? <Icon name="check" size={16} /> : i + 1}</span>
               <span className="setup-long">
                 {s === "documents" ? "Documents" : titles[s]}
               </span>
@@ -256,7 +241,7 @@ function Progress({
   );
 }
 
-type SaveIntent = "draft" | "back" | "next" | "skip" | "finish" | "edit";
+type SaveIntent = "draft" | "back" | "next" | "finish" | "edit";
 function Editor({
   profile,
   step,
@@ -384,15 +369,15 @@ function Editor({
       if (intent === "edit") home();
     });
   }
-  const files =
-    !profile.deferred &&
-    (profile.documents.some((r) => r.file) ||
-      !!data.responses?.some((r) => r.choices.length));
+  const missing =
+    !editing && (step === "documents" || step === "review")
+      ? missingEvidence(data, profile.documents, profile.requests)
+      : [];
   const emptyChoice =
     !editing &&
     ((step === "colleges" && !data.schools.length) ||
-      (step === "pathways" && !data.pathways.length));
-  const canSkip = !editing && (emptyChoice || step === "documents");
+      (step === "pathways" && pathwayGap(data.schools, data.pathways)) ||
+      missing.length > 0);
   const forward = editing ? "edit" : step === "review" ? "finish" : "next";
   const action = {
     edit: "Save changes",
@@ -433,7 +418,7 @@ function Editor({
         }
       />
       <div className={editing ? "setup-edit" : "setup-workspace"}>
-        {!editing && <Progress step={step} draft={data} files={files} />}
+        {!editing && <Progress step={step} />}
         <Panel>
           <form
             onSubmit={(e) => {
@@ -457,11 +442,10 @@ function Editor({
                 />
               ) : step === "documents" ? (
                 <Documents
-                  rows={profile.documents}
+                  profile={profile}
                   run={run}
                   data={data}
                   change={change}
-                  requests={profile.requests}
                 />
               ) : step === "colleges" ? (
                 <SchoolPicker
@@ -498,6 +482,24 @@ function Editor({
                   )}
                 </div>
               )}
+              {missing.length > 0 && (
+                <div className="setup-info" role="status">
+                  <strong>
+                    {missing.length === 1
+                      ? "One item left"
+                      : missing.length + " items left"}
+                  </strong>
+                  <div>{missing[0]}</div>
+                  {missing.length > 1 && (
+                    <details>
+                      <summary>Show all</summary>
+                      {missing.slice(1).map((m) => (
+                        <div key={m}>{m}</div>
+                      ))}
+                    </details>
+                  )}
+                </div>
+              )}
               <div className="setup-footer">
                 {editing ? (
                   <Button type="button" variant="ghost" onClick={home}>
@@ -515,16 +517,6 @@ function Editor({
                     Back
                   </Button>
                 )}
-                {canSkip && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="ml-auto"
-                    onClick={() => submit("skip")}
-                  >
-                    Skip
-                  </Button>
-                )}
                 <Button
                   type="submit"
                   disabled={
@@ -534,7 +526,7 @@ function Editor({
                       !data.contactConsent)
                   }
                   variant="accent"
-                  className={canSkip ? undefined : "ml-auto"}
+                  className="ml-auto"
                   trailing={
                     !editing &&
                     step !== "review" && <Icon name="chevron-right" size={16} />

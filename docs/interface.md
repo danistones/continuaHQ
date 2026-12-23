@@ -8,7 +8,7 @@ Use the [component gallery](http://localhost:3000/#/student/gallery/access) to t
 
 Use [Axon](https://ingotui.com/systems/axon) as the visual reference for the student app. Choose components from any Ingot system based on how well they serve the student. Use Geist, the blues from Axon's access templates (`#4eb0ff` and `#1b8ce8`), neutral surfaces, understated borders and Ingot icons. Darken the blue behind white text and on links for contrast. Axon embeds styles in each component. Map those styles to Continua's shared `--fu-*` variables when adapting controls. Keep success, warning and error states distinct from the primary action.
 
-Preserve the order and emphasis of the page title, section heading, field label, help or error message and actions. Give the main action the strongest treatment. Keep secondary actions such as Back and Skip visually distinct from Continue and Finish. Check reading order, keyboard focus, contrast and mobile layout when combining components. Compare alternatives with the same content and states in the gallery before choosing one.
+Preserve the order and emphasis of the page title, section heading, field label, help or error message and actions. Give the main action the strongest treatment. Keep secondary actions such as Back visually distinct from Continue and Finish. Check reading order, keyboard focus, contrast and mobile layout when combining components. Compare alternatives with the same content and states in the gallery before choosing one.
 
 ### Component references
 
@@ -26,7 +26,7 @@ Other candidates reviewed through [Ingot UI](https://ingotui.com/mcp) are ready 
 
 | Candidate | How to adapt it |
 | --- | --- |
-| [Montra stepper](https://ingotui.com/components/montra-stepper-3830712) | Show the four onboarding steps and review. Use the saved step and distinguish skipped steps from completed ones. |
+| [Montra stepper](https://ingotui.com/components/montra-stepper-3830712) | Show the four onboarding steps and review. Show the saved step and completed steps. |
 | [Axon filter popover](https://ingotui.com/components/axon-filter-popover-73237582) | Try filters when the school catalog grows. Preserve selections when changing or clearing filters. |
 | [Abotix upload evidence](https://ingotui.com/components/abotix-upload-evidence-826280) | Reuse the file list and progress layout. Use real upload states and the 5 MiB PDF limit. Keep college transcripts separate from the TEAS report. |
 
@@ -36,9 +36,9 @@ Other candidates reviewed through [Ingot UI](https://ingotui.com/mcp) are ready 
 | --- | --- | --- |
 | Sign in, register and verify | FormSurface, FormIntro, Input, FormAction, Button, Icon | One field per step. Edit email, paste a code, resend, recover from an error. |
 | Personal information | Input, Select, Checkbox, FormAction | Keep original name spelling, link validation to each field, handle optional address units and require explicit contact consent to advance. |
-| Schools of interest | SearchField, Combobox, Spendix Queue list, Badge, Button | Search or browse multiple ADN schools. Enable Continue after a selection. Offer Skip while the list is empty. |
-| Pathways | Checkbox, Icon, Badge | Allow multiple selections. Show when a choice has been deferred. |
-| Documents | FileUpload and FileTypePdfBulk icons, Button, Dialog, Toast, EmptyState | Label the native file picker. Show per-file progress and errors. Confirm replacement. Keep TEAS independent of schools. |
+| Schools of interest | SearchField, Combobox, Spendix Queue list, Badge, Button | Search or browse multiple ADN schools. Enable Continue after a selection. |
+| Pathways | Checkbox, Icon, Badge | Require a selection for each college. Allow multiple pathways. |
+| Documents | Combobox, Select, FileUpload, Button, Dialog | Search attended colleges by directory ID. Put each upload under its requirement, with progress, errors and replacement confirmation. Ask for the specific college transcript or an external certificate for each course. Keep TEAS independent. |
 | Review and student profile | Panel, Badge, Button, Dialog | Summarize saved data, link to the relevant editor and show incomplete sections. Only Finish setup completes onboarding. |
 
 Use the [Axon review queue](https://ingotui.com/systems/axon) and permissions views as candidates for staff work later.
@@ -57,7 +57,7 @@ Use the [Axon review queue](https://ingotui.com/systems/axon) and permissions vi
 ## Acceptance checks for schools
 
 - Use the [isolated picker](http://localhost:3000/#/student/gallery/schools) to browse, search for LBCC or Los Angeles City, add multiple schools and remove the last one. Try a long campus name at 320px. Verify Enter selects a highlighted result, an unmatched search stays on the same step and Escape and Tab close the list.
-- In onboarding, confirm Skip and disabled Continue are visible before selection. Choose a school and continue, return, then remove it. Check autosave, reload, review and the completed profile. Cancelling profile edits must leave saved interests untouched.
+- In onboarding, verify that Skip is absent and Continue is disabled before selection. Choose a school and continue, return, then remove it. Check autosave, reload, review and the completed profile. Cancelling profile edits must leave saved interests untouched.
 
 ## Acceptance checks for student access
 

@@ -59,6 +59,8 @@ const academic = v.object({
 export const reading = v.object({
   method: v.union(v.literal("text"), v.literal("ocr"), v.literal("unreadable")),
   pages: v.number(),
+  // Course certificates are distinct from an awarded healthcare credential.
+  certificates: v.optional(v.array(v.object({ course: v.string(), page }))),
   record: v.optional(academic),
   clues: v.array(
     v.object({
@@ -91,6 +93,8 @@ export function validateReading(r: Reading, slot: string) {
     r.pages < 0 ||
     r.pages > 40 ||
     r.clues.length > 24 ||
+    (r.certificates &&
+      (slot !== "supplemental" || r.certificates.length > 8)) ||
     (r.method === "unreadable" ? a || r.clues.length || r.pages : !r.pages) ||
     (a &&
       (slot === "supplemental" ||

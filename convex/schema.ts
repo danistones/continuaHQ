@@ -1,7 +1,7 @@
 import { guideTables } from "./guideSchema.ts";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { request } from "./intake.ts";
+import { request, requirementLink } from "./intake.ts";
 import { reading } from "./readings.ts";
 import { draftValidator, step } from "./setup.ts";
 
@@ -11,6 +11,9 @@ export const staffRole = v.union(
   v.literal("counselor"),
 );
 export const documentFile = v.object({
+  checkedKind: v.optional(
+    v.union(v.literal("school"), v.literal("teas"), v.literal("supplemental")),
+  ),
   reading: v.optional(reading),
   confirmedAt: v.optional(v.number()),
   storageId: v.id("_storage"),
@@ -49,6 +52,14 @@ export const studentFields = {
 
 export default defineSchema({
   ...guideTables,
+  collegeDirectory: defineTable({
+    unit: v.string(),
+    name: v.string(),
+    search: v.string(),
+  })
+    .index("by_unit", ["unit"])
+    .index("by_name", ["name"])
+    .searchIndex("by_text", { searchField: "search" }),
   studentEmails: defineTable({
     studentId: v.id("students"),
     kind: v.union(
@@ -95,6 +106,7 @@ export default defineSchema({
   transcripts: defineTable({
     studentId: v.id("students"),
     school: v.string(),
+    collegeId: v.optional(v.string()),
     file: v.optional(documentFile),
   }).index("by_student_school", ["studentId", "school"]),
   teasTranscripts: defineTable({
@@ -104,6 +116,7 @@ export default defineSchema({
   supplementalDocuments: defineTable({
     studentId: v.id("students"),
     label: v.string(),
+    requirement: v.optional(requirementLink),
     file: documentFile,
   }).index("by_student_label", ["studentId", "label"]),
 });

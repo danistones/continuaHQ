@@ -175,9 +175,7 @@ export function Pathways({
         Select the nursing pathways you’re considering at each college.
       </p>
       {!data.schools.length && (
-        <p className="setup-info">
-          Go back to choose colleges, or skip this step for now.
-        </p>
+        <p className="setup-info">Choose a college first.</p>
       )}
       {selectedSchools(data.schools).map((school) => (
         <section className="setup-part" key={school.id}>

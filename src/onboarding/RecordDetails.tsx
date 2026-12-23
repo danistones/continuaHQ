@@ -3,21 +3,13 @@ import { selectedSchools } from "../../convex/adnSchools";
 import { lazy, Suspense } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
-import { evidence, generic, selectedPlans } from "../../convex/intake";
+import { generic, selectedPlans } from "../../convex/intake";
 import type { Reading } from "../../convex/readings";
 import { proofLabels } from "./interpret";
-import { Button, Tile, type IconName } from "../ui";
+import { Button, Badge, Tile, type IconName } from "../ui";
 
 const Points = lazy(() => import("./Points"));
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
-export const hasCertificate = (rows: Profile["documents"]) =>
-  rows.some(
-    (r) =>
-      r.file?.confirmedAt &&
-      r.file.reading?.record?.awards?.some(
-        (a) => a.field === "healthcare" && a.level === "certificate",
-      ),
-  );
 type FileInfo = NonNullable<Profile["documents"][number]["file"]>;
 export function details(r: Reading) {
   const a = r.record;
@@ -50,6 +42,10 @@ export function details(r: Reading) {
           ],
         ]
       : []),
+    ...(r.certificates ?? []).map((c) => [
+      c.course + " · Course certificate",
+      "p. " + c.page,
+    ]),
     ...r.clues.map((c) => [
       proofLabels[c.kind] + (c.hours === undefined ? "" : " · " + c.hours),
       "p. " + c.page,
@@ -63,6 +59,10 @@ export function ReadingCheck({
   file: FileInfo;
   confirm: () => void;
 }) {
+  if (!file.checkedKind)
+    return (
+      <small>Replace this earlier upload to run the new file check.</small>
+    );
   const r = file.reading;
   if (!r)
     return <small>Replace this earlier upload to read its contents.</small>;
@@ -84,7 +84,12 @@ export function ReadingCheck({
         Compare these details with the PDF. Some entries may be missing. Replace
         the file if anything is incorrect.
       </small>
-      <div className="intake-results">
+      <div
+        className="intake-results"
+        role="region"
+        aria-label={"Extracted details for " + file.name}
+        tabIndex={0}
+      >
         {lines.map(([label, value], i) => (
           <div key={i}>
             {label}
@@ -119,30 +124,6 @@ export function Review({
   const plans = selectedPlans(d);
   const files = profile.documents.flatMap((r) => (r.file ? [r.file] : []));
   const pending = files.filter((f) => !f.confirmedAt).length;
-  const { teas, labels, assigned } = evidence(
-    plans,
-    d.responses ?? [],
-    profile.requests,
-    hasCertificate(profile.documents),
-  );
-  const missing = [...labels, ...assigned].filter(
-    (l) =>
-      !profile.documents.some(
-        (r) =>
-          r.target.kind === "supplemental" && r.target.label === l && r.file,
-      ),
-  );
-  if (
-    teas &&
-    !profile.documents.some((r) => r.target.kind === "teas" && r.file)
-  )
-    missing.unshift("TEAS transcript");
-  const colleges = profile.documents.filter((r) => r.target.kind === "school");
-  if (!colleges.length) missing.unshift("College transcripts");
-  colleges.forEach((r) => {
-    if (r.target.kind === "school" && !r.file)
-      missing.push(r.target.school + " transcript");
-  });
   const row = (
     step: Edit,
     title: string,
@@ -223,22 +204,57 @@ export function Review({
               (files.length === 1 ? "PDF" : "PDFs") +
               " saved"}
             {pending ? " · " + pending + " to check" : ""}
-            {profile.deferred && <small>Saved for later</small>}
-            {missing.length > 0 && (
-              <details>
-                <summary>
-                  {missing.length} {missing.length === 1 ? "item" : "items"} to
-                  add
-                </summary>
-                {missing.map((m, i) => (
-                  <small key={i}>{m}</small>
-                ))}
-              </details>
-            )}
           </>,
         )}
       </div>
+      <Findings profile={profile} />
       <Estimate profile={profile} />
     </>
+  );
+}
+
+export function Findings({ profile }: { profile: Profile }) {
+  if (!profile.checks.length) return null;
+  return (
+    <details className="intake-points">
+      <summary>
+        Evidence check ·{" "}
+        {profile.checks.filter((c) => c.status === "found").length} of{" "}
+        {profile.checks.length} found
+      </summary>
+      <small>
+        Matches describe what the reader found. The college decides eligibility.
+      </small>
+      {profile.checks.map((c) => (
+        <div className="intake-factor" key={c.program + c.key}>
+          <span>
+            {c.title}
+            {c.document && (
+              <small>
+                {c.document} · p. {c.page}
+                {!c.confirmed && " · Check details"}
+              </small>
+            )}
+          </span>
+          <Badge
+            tone={
+              c.status === "found"
+                ? "positive"
+                : c.status === "missing"
+                  ? "neutral"
+                  : "warning"
+            }
+          >
+            {c.status === "found"
+              ? "Found"
+              : c.status === "not_found"
+                ? "Not found"
+                : c.status === "review"
+                  ? "Review"
+                  : "Missing"}
+          </Badge>
+        </div>
+      ))}
+    </details>
   );
 }

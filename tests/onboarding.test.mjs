@@ -44,6 +44,8 @@ const db = () =>
         "students",
         "onboarding",
         "transcripts",
+        "documentReader",
+        "collegeDirectory",
         "_generated/server",
       ].map((n) => [
         "../convex/" + n + (n.startsWith("_") ? ".js" : ".ts"),
@@ -55,19 +57,91 @@ const read = (u) => u.query(api.onboarding.get, {});
 const save = (u, revision, intent = "next", draft = data) =>
   u.mutation(api.onboarding.save, { revision, intent, draft });
 async function start(t, identity = maya, count = 0) {
+  await t.mutation(internal.collegeDirectory.seed, {
+    rows: [
+      {
+        unit: "117645",
+        name: "Long Beach City College",
+        search: "Long Beach City College LBCC",
+      },
+      {
+        unit: "113856",
+        name: "East Los Angeles College",
+        search: "East Los Angeles College ELAC",
+      },
+    ],
+  });
   const u = t.withIdentity(identity);
   await u.mutation(api.students.ensure, {});
   for (let i = 0; i < count; i++) await save(u, i);
   return u;
 }
+// Small, real one-page PDF. The server derives all observations from its bytes.
+function pdf(...lines) {
+  const stream =
+    "BT /F1 10 Tf 36 700 Td 15 TL " +
+    lines.map((l) => "(" + l + ") Tj T*").join(" ") +
+    " ET";
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 610 780] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream",
+  ];
+  let raw = "%PDF-1.7\n",
+    refs = "0000000000 65535 f \n";
+  objs.forEach((o, i) => {
+    refs += String(raw.length).padStart(10, "0") + " 00000 n \n";
+    raw += i + 1 + " 0 obj\n" + o + "\nendobj\n";
+  });
+  raw +=
+    "xref\n0 6\n" +
+    refs +
+    "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" +
+    raw.length +
+    "\n%%EOF";
+  return new TextEncoder().encode(raw).buffer;
+}
+const school = "Long Beach City College",
+  collegeId = "117645";
+const schoolPDF = pdf(
+  school,
+  "Unofficial Transcript",
+  "2026 Spring",
+  "READ 84 Analytical Reading 3.00 3.00 A 12.00",
+);
+const extraPDF = pdf("A confidential supplemental document example");
 const upload = {
   target: { kind: "teas" },
   name: "sample.pdf",
-  bytes: new TextEncoder().encode("%PDF-1.7\n% Only a test\n%%EOF").buffer,
+  bytes: pdf("ATI TEAS Version 7 02/02/2026 91%"),
   uploadedAt: null,
 };
+const transcript = {
+  ...upload,
+  bytes: schoolPDF,
+  target: { kind: "school", school },
+};
+const proof = (label, bytes = extraPDF) => ({
+  ...upload,
+  bytes,
+  target: { kind: "supplemental", label },
+});
+async function completeFiles(u) {
+  await u.mutation(api.transcripts.addSchool, { collegeId });
+  await u.action(api.transcripts.upload, transcript);
+  await u.action(api.transcripts.upload, upload);
+  await u.action(
+    api.transcripts.upload,
+    proof(
+      "High school transcript, diploma or GED",
+      pdf("High School Diploma - Awarded June 2020"),
+    ),
+  );
+}
 const files = (t) => t.run((ctx) => ctx.db.system.query("_storage").collect());
-test("draft, back, resume and finish persist without documents and keep completed students home", async () => {
+test("draft, back, resume and finish persist with required documents and keep completed students home", async () => {
   const t = db(),
     u = await start(t);
   assert.equal((await read(u)).step, "personal");
@@ -83,6 +157,7 @@ test("draft, back, resume and finish persist without documents and keep complete
   await save(u, 4, "back");
   assert.equal((await read(u)).step, "pathways");
   await save(u, 5);
+  await completeFiles(u);
   await save(u, 6);
   assert.equal((await read(await start(t))).step, "review");
   await save(u, 7, "finish");
@@ -122,7 +197,7 @@ test("stale tabs, invalid data and untrusted fields cannot advance or overwrite 
   await assert.rejects(save(t, 0), /Sign in/);
   await assert.rejects(t.action(api.transcripts.upload, upload), /Sign in/);
   await assert.rejects(
-    t.mutation(api.transcripts.addSchool, { school: "A" }),
+    t.mutation(api.transcripts.addSchool, { collegeId }),
     /Sign in/,
   );
   await assert.rejects(
@@ -137,16 +212,15 @@ test("school and TEAS PDFs stay private, support replacement and remove their st
   const t = db(),
     u = await start(t, maya, 3),
     stranger = await start(t, other, 3);
-  const school = "Westlake College";
-  await u.mutation(api.transcripts.addSchool, { school });
+
+  await u.mutation(api.transcripts.addSchool, { collegeId });
   await assert.rejects(
-    u.mutation(api.transcripts.addSchool, { school: " WESTLAKE   college " }),
+    u.mutation(api.transcripts.addSchool, { collegeId }),
     /already/,
   );
   assert.equal((await read(u)).documents[0].file, null);
   await u.action(api.transcripts.upload, {
-    ...upload,
-    target: { kind: "school", school },
+    ...transcript,
   });
   await u.action(api.transcripts.upload, upload);
   const active = await read(u);
@@ -173,6 +247,7 @@ test("school and TEAS PDFs stay private, support replacement and remove their st
   await u.action(api.transcripts.upload, {
     ...upload,
     ...slot,
+    bytes: schoolPDF,
     name: "new.pdf",
   });
   assert.equal((await files(t)).length, 2);
@@ -204,8 +279,7 @@ test("reject invalid uploads, cross-account IDs and malformed drafts without sto
   await assert.rejects(
     u.mutation(api.transcripts.addSchool, { school: "School" }),
   );
-  for (let i = 0; i < 3; i++)
-    await save(u, i, "next", { ...data, pathways: [], schools: [] });
+  for (let i = 0; i < 3; i++) await save(u, i);
   for (const values of [
     { name: "x.js" },
     { name: "../file.pdf" },
@@ -257,7 +331,9 @@ test("drafts allow incomplete details, require consent to advance, and support w
   await save(u, 1, "draft");
   const when = (await stored()).contactConsentAt;
   assert.equal(typeof when, "number");
-  for (let i = 2; i < 6; i++) await save(u, i);
+  for (let i = 2; i < 5; i++) await save(u, i);
+  await completeFiles(u);
+  await save(u, 5);
   assert.equal((await stored()).contactConsentAt, when);
   assert.equal((await stored()).currentStep, "review");
   await save(u, 6, "finish");
@@ -308,6 +384,7 @@ test("TEAS has no school and labeled supplemental files are private and independ
     u.action(api.transcripts.upload, {
       ...upload,
       target: { kind: "supplemental", label },
+      bytes: extraPDF,
     });
   await add(" Reference  letter ");
   await add("Hours");
@@ -322,6 +399,7 @@ test("TEAS has no school and labeled supplemental files are private and independ
     ...upload,
     ...slot,
     name: "updated.pdf",
+    bytes: extraPDF,
   });
   await assert.rejects(u.mutation(api.transcripts.remove, slot));
   assert.deepEqual((await read(stranger)).documents, []);
@@ -335,32 +413,40 @@ test("TEAS has no school and labeled supplemental files are private and independ
   });
 });
 
-test("skip never finishes setup and review survives sign-out before explicit completion", async () => {
+test("no skip or deep-link bypass, even through legacy clients, and finish rechecks evidence", async () => {
   const t = db(),
     u = await start(t);
   const empty = { ...data, schools: [], pathways: [] };
-  await assert.rejects(save(u, 0, "skip", empty), /personal/);
-  await save(u, 0, "next", empty);
-  for (const [i, step] of ["schools", "pathways", "documents"].entries()) {
-    assert.equal((await read(u)).step, step);
-    await assert.rejects(save(u, i + 1, "finish", empty), /Review/);
-    await save(u, i + 1, "skip", empty);
+  for (let i = 0; i < 4; i++) {
+    await assert.rejects(save(u, i, "skip"));
+    if (i === 1 || i === 2)
+      await assert.rejects(
+        u.mutation(api.onboarding.openDocuments, { revision: i }),
+        /Resume/,
+      );
+    if (i > 0) await assert.rejects(save(u, i, "next", empty), /college/);
+    if (i === 2)
+      await assert.rejects(
+        save(u, i, "next", { ...data, pathways: [] }),
+        /pathway/,
+      );
+    if (i === 3) {
+      await assert.rejects(save(u, i), /transcript/);
+      await completeFiles(u);
+    }
+    await save(u, i);
   }
   const again = await start(t);
   assert.equal((await read(again)).step, "review");
-  const stored = () => t.run((ctx) => ctx.db.query("students").unique());
-  assert.equal((await stored()).completedAt, undefined);
-  for (const intent of ["skip", "next"])
-    await assert.rejects(save(again, 4, intent, empty), /Review/);
-  await save(again, 4, "back", empty);
-  assert.equal((await read(again)).step, "documents");
-  await save(again, 5, "skip", empty);
   await assert.rejects(
-    save(again, 6, "finish", { ...empty, contactConsent: false }),
+    save(again, 4, "finish", { ...data, contactConsent: false }),
     /contact/,
   );
-  await save(again, 6, "finish", empty);
-  assert.equal(typeof (await stored()).completedAt, "number");
+  await assert.rejects(save(again, 4, "next"), /Review/);
+  await save(again, 4, "back");
+  assert.equal((await read(again)).step, "documents");
+  await save(again, 5);
+  await save(again, 6, "finish");
   assert.equal((await read(again)).step, "home");
 });
 
@@ -389,14 +475,15 @@ test("ADN interests autosave, resume, remove and edit independently from attenda
   assert.equal((await read(u)).step, "pathways");
   assert.deepEqual((await read(u)).draft.schools, one.schools);
   await save(u, 3, "next", one);
-  await u.mutation(api.transcripts.addSchool, { school: "Sample College" });
+  await u.mutation(api.transcripts.addSchool, { collegeId });
+  await u.action(api.transcripts.upload, transcript);
   await save(u, 4, "next", one);
   await save(u, 5, "finish", one);
   await save(u, 6, "edit", { ...data, schools: [] });
   const profile = await read(u);
   assert.equal(profile.step, "home");
   assert.deepEqual(profile.draft.schools, []);
-  assert.equal(profile.documents[0].target.school, "Sample College");
+  assert.equal(profile.documents[0].target.school, school);
 });
 
 test("a returning student can replace fictional interests without guessing a real school", async () => {
@@ -416,7 +503,7 @@ test("a returning student can replace fictional interests without guessing a rea
 });
 
 const modern = (u) => u.query(api.onboarding.get, { version: 2 });
-test("college-specific resume, document deferral, direct review edits and request isolation", async () => {
+test("college-specific resume, course sources, mandatory evidence, direct review edits and request isolation", async () => {
   const t = db(),
     u = await start(t),
     second = await start(t, other);
@@ -432,8 +519,15 @@ test("college-specific resume, document deferral, direct review edits and reques
   ]);
   const draft = {
     ...old.draft,
+    schools: [data.schools[0]],
     pathways: [program],
-    responses: [{ program, choices: ["course-4", "foster"] }],
+    responses: [
+      {
+        program,
+        choices: ["course-4", "foster"],
+        sources: [{ choice: "course-4", via: "college", collegeId }],
+      },
+    ],
   };
   await assert.rejects(
     save(u, 1, "next", { ...draft, pathways: ["la-city-college:lvn-rn"] }),
@@ -468,9 +562,23 @@ test("college-specific resume, document deferral, direct review edits and reques
     }),
     /program/,
   );
-  await save(u, 3, "skip", draft);
+  await completeFiles(u);
+  await assert.rejects(save(u, 3, "next", draft), /Foster/);
+  await u.action(
+    api.transcripts.upload,
+    proof(
+      "Foster care verification or court record",
+      pdf("Foster care verification by court"),
+    ),
+  );
+  await assert.rejects(save(u, 3, "next", draft), /Test course approval/);
+  await u.action(api.transcripts.upload, proof("Test course approval"));
+  await save(u, 3, "next", draft);
   const review = await modern(u);
-  assert.equal(review.deferred, true);
+  assert.deepEqual(
+    review.checks.map((c) => c.status),
+    ["not_found", "found"],
+  );
   assert.deepEqual(review.draft.responses, draft.responses);
   await u.mutation(api.onboarding.save, {
     revision: 4,
@@ -479,7 +587,7 @@ test("college-specific resume, document deferral, direct review edits and reques
     draft,
   });
   await save(u, 5, "next", draft);
-  assert.equal((await modern(u)).deferred, false);
+
   await save(u, 6, "finish", draft);
   await save(u, 7, "edit", {
     ...draft,
@@ -496,7 +604,7 @@ test("a confirmed reading stays private and is cleared when the student replaces
     second = await start(t, other, 3);
   const reading = {
     pages: 1,
-    method: "ocr",
+    method: "text",
     record: {
       kind: "teas",
       courses: [],
@@ -515,10 +623,10 @@ test("a confirmed reading stays private and is cleared when the student replaces
         },
       },
     }),
-    /upload/,
+    /reading|upload/i,
   );
   assert.equal((await files(t)).length, 0);
-  await u.action(api.transcripts.upload, { ...upload, reading });
+  await u.action(api.transcripts.upload, upload);
   const current = async () => (await modern(u)).documents[0].file;
   assert.deepEqual((await current()).reading, reading);
   assert.equal((await current()).confirmedAt, undefined);
@@ -535,7 +643,7 @@ test("a confirmed reading stays private and is cleared when the student replaces
     uploadedAt: args.uploadedAt,
   });
   assert.equal((await current()).confirmedAt, undefined);
-  assert.equal((await current()).reading, undefined);
+  assert.deepEqual((await current()).reading, reading);
   await assert.rejects(u.mutation(api.transcripts.confirm, args));
 });
 
@@ -548,17 +656,187 @@ test("Comparison reopens Documents without advancing personal consent, overwriti
   await save(u, 0);
   const draft = (await modern(u)).draft;
   await assert.rejects(open(0), /Resume/);
-  await open(1);
-  const current = await modern(u);
-  assert.equal(current.step, "documents");
-  assert.deepEqual(current.draft, draft);
-  await save(u, 2, "next");
+  await assert.rejects(open(1), /Resume/);
+  await save(u, 1);
+  await save(u, 2);
+  await completeFiles(u);
+  await save(u, 3);
   assert.equal((await modern(u)).step, "review");
-  await open(3);
+  await open(4);
+  assert.deepEqual((await modern(u)).draft, draft);
   assert.equal((await modern(u)).step, "documents");
-  await save(u, 4, "next");
-  await save(u, 5, "finish");
-  await open(6);
+  await save(u, 5);
+  await save(u, 6, "finish");
+  await open(7);
   assert.equal((await modern(u)).step, "home");
-  assert.equal((await modern(u)).revision, 6);
+  assert.equal((await modern(u)).revision, 7);
+});
+
+test("directory IDs prevent duplicate and arbitrary names, with a non-destructive legacy relink", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await assert.rejects(
+    u.mutation(api.transcripts.addSchool, {
+      school: "long beach city colleges",
+    }),
+  );
+  await assert.rejects(
+    u.mutation(api.transcripts.addSchool, { collegeId: "999999" }),
+    /directory/,
+  );
+  await t.run(async (ctx) => {
+    const s = await ctx.db.query("students").unique();
+    await ctx.db.insert("transcripts", {
+      studentId: s._id,
+      school: "long beach city colleges",
+    });
+  });
+  await u.mutation(api.transcripts.addSchool, {
+    collegeId,
+    legacySchool: "long beach city colleges",
+  });
+  const [row] = (await modern(u)).documents;
+  assert.equal(row.target.school, school);
+  assert.equal(row.collegeId, collegeId);
+  await assert.rejects(
+    u.mutation(api.transcripts.addSchool, { collegeId }),
+    /already/,
+  );
+});
+
+test("secondary records and college instructions stay separate from academic transcripts", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await u.mutation(api.transcripts.addSchool, { collegeId });
+  for (const bytes of [
+    pdf(
+      "High School Academic Transcript",
+      "Fall 2024 English",
+      "GPA 3.4 Credits 12",
+    ),
+    pdf("College transcript request", "List your GPA and course grades here."),
+    pdf("ATI TEAS accommodation approval letter for the testing center"),
+  ]) {
+    await assert.rejects(
+      u.action(api.transcripts.upload, { ...transcript, bytes }),
+    );
+    assert.equal((await files(t)).length, 0);
+  }
+  await u.action(
+    api.transcripts.upload,
+    proof(
+      "Exam letter",
+      pdf("ATI TEAS accommodation approval letter for the testing center"),
+    ),
+  );
+  assert.equal((await files(t)).length, 1);
+});
+test("type checks run on real bytes before storage and failed replacements leave the prior file intact", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await u.mutation(api.transcripts.addSchool, { collegeId });
+  for (const bad of [
+    { ...transcript, bytes: upload.bytes },
+    { ...upload, bytes: transcript.bytes },
+    proof("Other", upload.bytes),
+    proof("Other", schoolPDF),
+    { ...transcript, bytes: extraPDF },
+    {
+      ...upload,
+      bytes: pdf("Practice Assessment ATI TEAS Version 7 02/02/2026 91%"),
+    },
+    { ...upload, bytes: pdf("ATI TEAS Version 7 02/30/2026 90%") },
+    {
+      ...transcript,
+      bytes: pdf(
+        "Class Description Term Units Status",
+        "Anatomy I 2026 3.0 Planned",
+      ),
+    },
+  ]) {
+    await assert.rejects(u.action(api.transcripts.upload, bad));
+    assert.equal((await files(t)).length, 0);
+  }
+  await u.action(api.transcripts.upload, transcript);
+  const previous = (await modern(u)).documents[0].file;
+  await assert.rejects(
+    u.action(api.transcripts.upload, {
+      ...transcript,
+      bytes: upload.bytes,
+      uploadedAt: previous.uploadedAt,
+    }),
+  );
+  assert.deepEqual((await modern(u)).documents[0].file, previous);
+  assert.equal((await files(t)).length, 1);
+});
+test("courses use their chosen transcript or certificate, attachments stay scoped, and replacing evidence invalidates results", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await completeFiles(u);
+  const { draft } = await modern(u);
+  const { readRelease } = await import("../scripts/import-guide.mjs");
+  const {
+    guide: { colleges, ...guide },
+  } = await readRelease();
+  await t.run((ctx) =>
+    ctx.db.insert("programGuides", { ...guide, publishedAt: 1 }),
+  );
+  const program = draft.pathways[0];
+  const sources = [
+    { choice: "course-1", via: "college", collegeId },
+    { choice: "course-7", via: "external" },
+  ];
+  draft.responses = [{ program, choices: ["course-1", "course-7"], sources }];
+  await save(u, 3, "draft", draft);
+  assert.deepEqual(
+    (await modern(u)).checks.map((c) => c.status),
+    ["found", "missing"],
+  );
+  await assert.rejects(save(u, 4, "next", draft), /Medical Spanish/);
+  const cert = proof(
+    "Medical Spanish · Certificate of completion",
+    pdf("Certificate of completion for Medical Spanish"),
+  );
+  await u.action(api.transcripts.upload, cert);
+  assert.deepEqual(
+    (await modern(u)).checks.map((c) => c.status),
+    ["found", "found"],
+  );
+  const otherDoc = proof("Award letter");
+  const requirement = { program, key: "course-1" };
+  await assert.rejects(
+    u.action(api.transcripts.upload, {
+      ...otherDoc,
+      requirement: { program: "invalid", key: "course-1" },
+    }),
+  );
+  await u.action(api.transcripts.upload, { ...otherDoc, requirement });
+  const matched = (await modern(u)).documents.find(
+    (r) => r.target.label === "Award letter",
+  );
+  assert.deepEqual(matched.requirement, requirement);
+  await u.mutation(api.transcripts.link, {
+    target: matched.target,
+    uploadedAt: matched.file.uploadedAt,
+    requirement: { program, key: "course-7" },
+  });
+  assert.equal(
+    (await modern(u)).documents.find((r) => r.target.label === "Award letter")
+      .requirement.key,
+    "course-7",
+  );
+  const prior = (await modern(u)).documents.find(
+    (r) => r.target.label === cert.target.label,
+  );
+  await u.action(api.transcripts.upload, {
+    ...cert,
+    bytes: pdf("Certificate of completion for Medical Math"),
+    uploadedAt: prior.file.uploadedAt,
+  });
+  assert.equal((await modern(u)).checks[1].status, "not_found");
+  sources[0].collegeId = "113856";
+  await assert.rejects(save(u, 4, "next", draft), /source/);
+  sources[0].collegeId = collegeId;
+  await save(u, 4, "next", draft);
+  assert.deepEqual((await modern(u)).draft.responses, draft.responses);
 });

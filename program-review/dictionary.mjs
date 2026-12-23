@@ -9,10 +9,16 @@ const address = {
   zip: "US ZIP or ZIP+4.",
 };
 const file = {
+  checkedKind:
+    "Document category checked on the server before storing the original PDF.",
+  "reading.certificates":
+    "Possible course certificates. External training needs program review.",
+  "reading.certificates[].course": "Subject named by a completion certificate.",
+  "reading.certificates[].page": "Certificate page in the uploaded PDF.",
   confirmedAt:
     "When the student accepted this file’s extracted fields. Cleared on replacement or undo.",
   reading:
-    "Provisional results from the student’s browser. Never a staff decision.",
+    "Provisional observations from the PDF reader. Students can confirm the extracted details.",
   "reading.method":
     "Embedded text, OCR used on at least one page, or unreadable.",
   "reading.pages": "Number of PDF pages processed. Zero if reading failed.",
@@ -73,6 +79,15 @@ const evidence = {
 };
 const owner = "Profile that owns this private record.";
 const catalog = {
+  collegeDirectory: [
+    "College directory",
+    "IPEDS institutions for transcript selection, independent of application interests.",
+    {
+      unit: "NCES UnitID. The stable reference used for transcript selection.",
+      name: "Institution name with campus information where needed.",
+      search: "Indexed by by_text for name, alias, city and state searches.",
+    },
+  ],
   guideCatalogs: [
     "Course catalog",
     "One college per version of the imported C-ID catalog, shared across guides.",
@@ -132,6 +147,12 @@ const catalog = {
       "guidance.shortName": "College abbreviation.",
       "guidance.defaultSender": "Initial sending college.",
       "guidance.numberingUrl": "Official course numbering reference.",
+      "guidance.subjects[].listings":
+        "Catalog examples that do not establish a C-ID equivalence.",
+      "guidance.subjects[].listings[].campus": "College offering the course.",
+      "guidance.subjects[].listings[].code":
+        "Course identifier at that college.",
+      "guidance.subjects[].listings[].title": "Catalog title.",
       "guidance.courseMappings":
         "Review candidates and historical identifiers for this pathway.",
       "guidance.courseMappings[].requirement": "Course or factor key.",
@@ -344,11 +365,17 @@ const catalog = {
       "documentRequests[].program": "Selected college and pathway ID.",
       "documentRequests[].label":
         "Requested document title matched to the private file.",
-      documentsDeferred:
-        "Student explicitly skipped Documents on the last visit.",
+      documentsDeferred: "Legacy deferral flag. Cleared on the next save.",
       responses: "Student questionnaire responses by selected pathway.",
       "responses[].program":
         "College and pathway associated with these answers.",
+      "responses[].sources":
+        "Where to look for each selected supplemental course.",
+      "responses[].sources[].choice": "One selected course ID.",
+      "responses[].sources[].via":
+        "College transcript or external certificate.",
+      "responses[].sources[].collegeId":
+        "IPEDS UnitID of the selected transcript.",
       "responses[].choices":
         "Selected evidence categories. Checked boxes alone never earn points.",
       currentStep: "Step to resume during onboarding.",
@@ -375,9 +402,11 @@ const catalog = {
   ],
   transcripts: [
     "College records",
-    "A school attended can be saved before a transcript arrives. No extracted classes are stored here.",
+    "One attended college and current transcript per student.",
     {
       studentId: owner,
+      collegeId:
+        "IPEDS UnitID. Older free-text rows require a directory match.",
       school:
         "Name of the institution attended, independent of saved interests.",
       file: "Optional PDF metadata for the current transcript.",
@@ -396,7 +425,12 @@ const catalog = {
     "Student-owned evidence such as certificates and letters.",
     {
       studentId: owner,
-      label: "Student-provided title distinguishing supporting documents.",
+      label: "Title of the evidence slot or additional document.",
+      requirement:
+        "Optional link from an additional file to a program requirement.",
+      "requirement.program": "Selected college and pathway ID.",
+      "requirement.key":
+        "Question, prerequisite, required document or counselor request.",
       file: "Metadata for this supporting document.",
     },
   ],
@@ -520,6 +554,8 @@ const formats = {
   },
 };
 const indexNotes = {
+  by_unit: "Check the IPEDS identifier before adding an attended college.",
+  by_name: "Browse the directory in alphabetical order.",
   by_slug: "Fetch a released guide by its program URL.",
   by_version_college: "Find a specific college or load a pinned catalog.",
   by_code: "Resolve a school code.",
@@ -629,6 +665,7 @@ export function dictionary() {
     const group = [
       "programGuides",
       "guideCatalogs",
+      "collegeDirectory",
       "institutions",
       "programs",
       "programPathways",

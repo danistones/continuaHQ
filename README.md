@@ -50,12 +50,12 @@ Both `/sign-in` and `/sign-up` start with one email field. Clerk verifies the ad
 
 ### Onboarding acceptance checks
 
-Use fictional information and sample PDFs only.
+Use fictional information and sample PDFs only. Seed the [attended college directory](docs/student-plan.md#attended-college-directory) and program guide in a fresh development deployment.
 
 1. Enter both legal names, optional preferred name, phone, birth date and mailing address. Confirm the verified email is read-only. Test both unit fields with separate mailing and physical addresses. Wait for Saved and refresh. Continue should stay disabled until you grant contact permission.
 2. Select several schools and both pathways. Choose Sign out before continuing. Sign in again and verify the same step opens with the selections intact.
-3. Add an attended school, including one outside the interest list. Attach a sample PDF, replace it and upload a separate TEAS PDF and a labeled supplemental PDF. The limit is 5 MiB each. With no files, use Skip. Confirm you reach Review before choosing Finish setup.
-4. Open /student after signing out and back in. Confirm /student/home shows the profile and any deferred documents. Edit personal details or interests and check that Cancel discards edits. Document changes save immediately.
+3. Search for an attended college outside the interest list. Try a duplicate, a custom name and a TEAS report in a transcript slot. Each should fail. Upload a synthetic transcript and a separate TEAS report. The limit is 5 MiB per file. Choose a college course and an external course. Link the first to its transcript and attach a certificate for the second. Supply any other required evidence. Check that Review stays blocked until required files are present.
+4. Finish setup, sign out and return to /student. Check the saved evidence results on /student/home. Edit personal details or interests and check that Cancel discards edits. Document changes save immediately.
 5. Try a second account. It should begin on its own personal information page. The demo at /demo must remain independent.
 
 ### Student schema
@@ -70,9 +70,10 @@ Clerk verifies the email address. On the first hosted visit, Convex verifies the
 | `studentEmails` | [Onboarding email sequence](docs/student-email.md), delivery state and scheduled time | Internal jobs for one student. |
 | `programMemberships` | Program director, program coordinator or counselor for one program | Operators assign one role per staff user and program. |
 | `students` | Version 3 profile, contact permission, addresses, interests and onboarding progress | One student per `userId`. Each write checks ownership and the current revision. |
-| `transcripts` | A school attended and an optional PDF | Linked by `studentId` and school. |
+| `collegeDirectory` | Searchable IPEDS institutions | Public names and IDs, maintained by operators. |
+| `transcripts` | An attended college and its PDF | Linked by `studentId` and directory UnitID. |
 | `teasTranscripts` | One current exam PDF, independent of schools | Linked by `studentId`. |
-| `supplementalDocuments` | Optional supporting PDFs | Linked by `studentId` and document title. |
+| `supplementalDocuments` | Supporting PDFs | Linked by `studentId`, title and optional program requirement. |
 
 Public enrollment creates active students only. A staff or inactive identity cannot open the student portal or call student functions. The app returns private document metadata without storage IDs or public links. See the [student build plan](docs/student-plan.md#student-ownership) for fields and operator provisioning.
 

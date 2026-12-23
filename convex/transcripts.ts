@@ -1,4 +1,4 @@
-import { reading, validateReading } from "./readings.ts";
+import { reading, validateReading, type Reading } from "./readings.ts";
 import { recordProgress } from "./emailQueue.ts";
 import { ConvexError, v, type Infer } from "convex/values";
 import {
@@ -9,7 +9,8 @@ import {
   type QueryCtx,
 } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import { currentStudent } from "./onboarding.ts";
+import { requirementLink } from "./intake.ts";
+import { currentStudent, validLink } from "./onboarding.ts";
 import { cleanText, maxBytes } from "./setup.ts";
 
 const target = v.union(
@@ -58,21 +59,39 @@ async function find(
   return { studentId, row };
 }
 export const addSchool = mutation({
-  args: { school: v.string() },
-  handler: async (ctx, args) => {
-    const school = cleanText(args.school);
-    if (!school || school.length > 160)
-      throw new ConvexError("Enter the name of a school you attended.");
+  args: { collegeId: v.string(), legacySchool: v.optional(v.string()) },
+  handler: async (ctx, { collegeId, legacySchool }) => {
     const studentId = await owner(ctx);
+    const college = await ctx.db
+      .query("collegeDirectory")
+      .withIndex("by_unit", (q) => q.eq("unit", collegeId))
+      .unique();
+    if (!college) throw new ConvexError("Choose a college from the directory.");
+    const school = college.name;
     const rows = await ctx.db
       .query("transcripts")
       .withIndex("by_student_school", (q) => q.eq("studentId", studentId))
       .collect();
-    if (rows.some((r) => r.school.toLowerCase() === school.toLowerCase()))
+    const legacy = rows.find((r) => !r.collegeId && r.school === legacySchool);
+    if (legacySchool !== undefined && !legacy)
+      throw new ConvexError("Reload your college list.");
+    const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (
+      rows.some(
+        (r) =>
+          r !== legacy &&
+          (r.collegeId === collegeId || key(r.school) === key(school)),
+      )
+    )
       throw new ConvexError("That school is already on your list.");
+    if (legacy) {
+      await ctx.db.patch(legacy._id, { school, collegeId });
+      await recordProgress(ctx, studentId);
+      return;
+    }
     if (rows.length >= 40)
       throw new ConvexError("Your list already has 40 schools.");
-    await ctx.db.insert("transcripts", { school, studentId });
+    await ctx.db.insert("transcripts", { school, studentId, collegeId });
     await recordProgress(ctx, studentId);
   },
 });
@@ -81,19 +100,28 @@ export const addSchool = mutation({
 export const authorizeUpload = internalQuery({
   args: slot,
   handler: async (ctx, { target, uploadedAt }) => {
-    await find(ctx, target, uploadedAt);
-    return null;
+    const { row } = await find(ctx, target, uploadedAt);
+    return row && "school" in row ? (row.collegeId ?? null) : null;
   },
 });
 export const attach = internalMutation({
   args: {
     ...slot,
-    reading: v.optional(reading),
+    requirement: v.optional(requirementLink),
+    reading,
     name: v.string(),
     storageId: v.id("_storage"),
   },
-  handler: async (ctx, { target, uploadedAt, name, storageId, reading }) => {
+  handler: async (
+    ctx,
+    { target, uploadedAt, name, storageId, reading, requirement },
+  ) => {
     const { studentId, row } = await find(ctx, target, uploadedAt);
+    if (requirement) {
+      if (target.kind !== "supplemental")
+        throw new ConvexError("Only supporting files can be linked.");
+      await validLink(ctx, requirement.program, requirement.key);
+    }
     const metadata = await ctx.db.system.get("_storage", storageId);
     if (
       !metadata ||
@@ -101,9 +129,10 @@ export const attach = internalMutation({
       metadata.contentType !== "application/pdf"
     )
       throw new ConvexError("Choose a PDF up to 5 MB.");
-    if (reading) validateReading(reading, target.kind);
+    validateReading(reading, target.kind);
     const file = {
-      ...(reading ? { reading } : {}),
+      reading,
+      checkedKind: target.kind,
       storageId,
       name,
       size: metadata.size,
@@ -111,7 +140,8 @@ export const attach = internalMutation({
     };
     if (row) {
       if (row.file) await ctx.storage.delete(row.file.storageId);
-      await ctx.db.patch(row._id, { file });
+      if ("label" in row) await ctx.db.patch(row._id, { file, requirement });
+      else await ctx.db.patch(row._id, { file });
     } else if (target.kind === "teas") {
       await ctx.db.insert("teasTranscripts", { studentId, file });
     } else if (target.kind === "supplemental") {
@@ -130,7 +160,12 @@ export const attach = internalMutation({
         throw new ConvexError(
           "Your list already has 40 supplemental documents.",
         );
-      await ctx.db.insert("supplementalDocuments", { studentId, label, file });
+      await ctx.db.insert("supplementalDocuments", {
+        studentId,
+        label,
+        file,
+        requirement,
+      });
     } else throw new ConvexError("Add a school first.");
     await recordProgress(ctx, studentId);
   },
@@ -138,14 +173,14 @@ export const attach = internalMutation({
 export const upload = action({
   args: {
     ...slot,
-    reading: v.optional(reading),
+    requirement: v.optional(requirementLink),
     name: v.string(),
     bytes: v.bytes(),
   },
   returns: v.null(),
   handler: async (
     ctx,
-    { target, name, bytes, uploadedAt, reading },
+    { target, name, bytes, uploadedAt, requirement },
   ): Promise<null> => {
     if (!(await ctx.auth.getUserIdentity()))
       throw new ConvexError("Sign in to upload a document.");
@@ -158,10 +193,28 @@ export const upload = action({
       /[\\/\u0000-\u001f]/.test(name)
     )
       throw new ConvexError("Choose a PDF up to 5 MB with a valid filename.");
-    await ctx.runQuery(internal.transcripts.authorizeUpload, {
-      target,
-      uploadedAt,
-    });
+    const collegeId: string | null = await ctx.runQuery(
+      internal.transcripts.authorizeUpload,
+      {
+        target,
+        uploadedAt,
+      },
+    );
+    const reading: Reading = await ctx.runAction(
+      internal.documentReader.inspect,
+      { bytes, slot: target.kind },
+    );
+    validateReading(reading, target.kind);
+    // For recognizable single-campus layouts, prevent a transcript from
+    // becoming evidence for the wrong college. District records span campuses.
+    if (
+      collegeId &&
+      ((reading.record?.kind === "lbcc" && collegeId !== "117645") ||
+        (reading.record?.kind === "ucla" && collegeId !== "110662"))
+    )
+      throw new ConvexError(
+        "This transcript is from another college. Check the selected college.",
+      );
     const storageId = await ctx.storage.store(
       new Blob([bytes], { type: "application/pdf" }),
     );
@@ -170,6 +223,7 @@ export const upload = action({
         target,
         uploadedAt,
         name: cleanText(name),
+        requirement,
         reading,
         storageId,
       });
@@ -198,10 +252,26 @@ export const confirm = mutation({
   handler: async (ctx, { target, uploadedAt, accepted }) => {
     const { row } = await find(ctx, target, uploadedAt);
     const r = row?.file?.reading;
-    if (!row?.file || (!r?.record && !r?.clues.length))
+    if (
+      !row?.file ||
+      (!r?.record && !r?.clues.length && !r?.certificates?.length)
+    )
       throw new ConvexError("No details available to confirm.");
     await ctx.db.patch(row._id, {
       file: { ...row.file, confirmedAt: accepted ? Date.now() : undefined },
     });
+    await recordProgress(ctx, row.studentId);
+  },
+});
+
+export const link = mutation({
+  args: { ...slot, requirement: v.optional(requirementLink) },
+  handler: async (ctx, { target, uploadedAt, requirement }) => {
+    const { row } = await find(ctx, target, uploadedAt);
+    if (!row || !("label" in row))
+      throw new ConvexError("Select a supplemental document.");
+    if (requirement) await validLink(ctx, requirement.program, requirement.key);
+    await ctx.db.patch(row._id, { requirement });
+    await recordProgress(ctx, row.studentId);
   },
 });

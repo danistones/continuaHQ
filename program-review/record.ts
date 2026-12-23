@@ -667,7 +667,9 @@ export function evaluate(
     method.method !== "lottery" &&
     method.maxPoints === factors.reduce((s, f) => s + f.value.max, 0);
   const mappings = guidance.courseMappings ?? [];
-  const supplementalSubject = guidance.subjects.find((s) => s.supplemental);
+  const supplementalSubject = guidance.subjects.find(
+    (s) => s.supplemental && s.requirement === "points-development",
+  );
   const psychologyLink = (a: Found) =>
     catalog &&
     supplementalSubject?.requirement &&

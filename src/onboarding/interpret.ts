@@ -1,3 +1,4 @@
+import { supplemental } from "../../convex/intake.ts";
 import { parseLayout } from "../../program-review/transcript.mjs";
 import { validateReading, type Reading } from "../../convex/readings.ts";
 
@@ -45,6 +46,25 @@ export function interpret(
     for (const [index, content] of pages.entries()) {
       const page = index + 1;
       const text = content.replace(/\s+/g, " ");
+      if (
+        /\bcertificat(?:e|ion)\b/i.test(text) &&
+        /\b(?:completed|completion|awarded|issued|passed)\b/i.test(text) &&
+        !/\b(?:not completed|incomplete|in progress|pending|registration)\b/i.test(
+          text,
+        )
+      ) {
+        for (const course of supplemental) {
+          const pattern =
+            course === "Introduction to nursing"
+              ? "intro(?:duction)? to nursing"
+              : course;
+          if (
+            new RegExp("\\b" + pattern + "\\b", "i").test(text) &&
+            !result.certificates?.some((c) => c.course === course)
+          )
+            (result.certificates ??= []).push({ course, page });
+        }
+      }
       function found(kind: keyof typeof proofLabels, hours?: number) {
         if (!result.clues.some((c) => c.kind === kind))
           result.clues.push({
@@ -78,7 +98,13 @@ export function interpret(
         /issued|awarded|granted/i.test(text)
       )
         found("certificate");
-      if (/high school (?:diploma|transcript)|\bGED\b/i.test(text))
+      if (
+        /\b(?:high school|secondary school) (?:diploma|transcript|official transcript|graduation)|\b(?:GED|HiSET)\b|general educational development/i.test(
+          text,
+        ) ||
+        (/\bhigh school\b/i.test(text) &&
+          /\b(?:graduated|diploma|transcript)\b/i.test(text))
+      )
         found("school");
       if (/fluen(?:cy|t)/i.test(text) && /health\s?care|clinical/i.test(text))
         found("language");

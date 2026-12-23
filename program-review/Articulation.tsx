@@ -118,104 +118,141 @@ export function Lookup({
         <span>Evidence</span>
       </div>
       <div key={school}>
-        {rows.map(({ title, descriptor: id, note, requirement, excludes }) => {
-          const a = source[id] ?? [],
-            b = target[id] ?? [],
-            shared = !!(a.length && b.length);
-          const coverage = id
-            ? colleges.filter((c) => data.index[c][id]?.length).length
-            : 0;
-          const direct = guide.notes.find(
-            (n) =>
-              n.match?.campus === school && n.match.requirement === requirement,
-          );
-          const option = courses?.find((c) => c.key === requirement)?.value
-            .options[0];
-          const combo = !!excludes?.length;
-          return (
-            <details key={title} className="cidRow">
-              <summary>
-                <span className="cidLine">
-                  <span>
-                    <b>{title}</b>
-                    <small>
-                      {id || (direct ? "Local match" : "Coverage gap")}
-                    </small>
-                  </span>
-                  <span>
-                    <small>Sending</small>
-                    {direct?.match?.code ?? summary(a)}
-                  </span>
-                  <span>
-                    <small>{guide.shortName}</small>
-                    {!id
-                      ? (direct?.match?.target ?? option?.code ?? "—")
-                      : summary(b)}
-                  </span>
-                  <span>
-                    <Badge
-                      tone={combo ? "negative" : shared ? "accent" : "warning"}
-                    >
-                      {combo
-                        ? "Not accepted"
-                        : direct
-                          ? "Program note"
-                          : shared
-                            ? "Shared C-ID"
-                            : id
-                              ? "Check locally"
-                              : "No coverage"}
-                    </Badge>
-                  </span>
-                </span>
-              </summary>
-              <div className="cidDetail">
-                <p>{direct?.text ?? note}</p>
-                {direct && <small>{statusText(direct.status)}</small>}
-                {id ? (
-                  <>
-                    <div className="pair">
-                      <List college={school} items={a} />
-                      <List college={receiving} items={b} />
-                    </div>
-                    <small>
-                      {id} appears at {coverage} colleges in this extract. Dates
-                      describe catalog records. Verify coverage for the
-                      student’s term.
-                    </small>
-                  </>
-                ) : (
-                  <div className="pair">
-                    <div>
-                      <h3>{school}</h3>
-                      <div className="approval">
-                        {direct?.match ? (
-                          <>
-                            <b>{direct.match.code}</b> — {direct.match.title}
-                          </>
-                        ) : (
-                          "No confirmed listing."
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <h3>{receiving}</h3>
-                      <div className="approval">
-                        {option ? (
-                          <>
-                            <b>{option.code}</b> — {option.title}
-                          </>
-                        ) : (
-                          "Check with the program."
-                        )}
-                      </div>
-                    </div>
-                  </div>
+        {rows.map(
+          (
+            {
+              title,
+              descriptor: id,
+              note,
+              requirement,
+              excludes,
+              supplemental,
+              listings,
+              description,
+            },
+            i,
+          ) => {
+            const a = source[id] ?? [],
+              b = target[id] ?? [],
+              shared = !!(a.length && b.length);
+            const coverage = id
+              ? colleges.filter((c) => data.index[c][id]?.length).length
+              : 0;
+            const direct = guide.notes.find(
+              (n) =>
+                n.match?.campus === school &&
+                n.match.requirement === requirement,
+            );
+            const sender = listings?.find((c) => c.campus === school);
+            const option =
+              listings?.find((c) => c.campus === receiving) ??
+              courses?.find((c) => c.key === requirement)?.value.options[0];
+            const combo = !!excludes?.length;
+            return (
+              <div key={title}>
+                {supplemental && !rows[i - 1]?.supplemental && (
+                  <h3 className="cidSubheading">Supplemental courses</h3>
                 )}
+                <details className="cidRow">
+                  <summary>
+                    <span className="cidLine">
+                      <span>
+                        <b>{title}</b>
+                        <small>
+                          {id ||
+                            (supplemental
+                              ? "Supplemental"
+                              : direct
+                                ? "Local match"
+                                : "Coverage gap")}
+                        </small>
+                      </span>
+                      <span>
+                        <small>Sending</small>
+                        {sender?.code ?? direct?.match?.code ?? summary(a)}
+                      </span>
+                      <span>
+                        <small>{guide.shortName}</small>
+                        {!id
+                          ? (direct?.match?.target ?? option?.code ?? "—")
+                          : summary(b)}
+                      </span>
+                      <span>
+                        <Badge
+                          tone={
+                            combo ? "negative" : shared ? "accent" : "warning"
+                          }
+                        >
+                          {combo
+                            ? "Not accepted"
+                            : direct
+                              ? "Program note"
+                              : shared
+                                ? "Shared C-ID"
+                                : id
+                                  ? "Check locally"
+                                  : supplemental
+                                    ? "Staff review"
+                                    : "No coverage"}
+                        </Badge>
+                      </span>
+                    </span>
+                  </summary>
+                  <div className="cidDetail">
+                    {supplemental && <p>{description}</p>}
+                    <p>{direct?.text ?? note}</p>
+                    {direct && <small>{statusText(direct.status)}</small>}
+                    {id ? (
+                      <>
+                        <div className="pair">
+                          <List college={school} items={a} />
+                          <List college={receiving} items={b} />
+                        </div>
+                        <small>
+                          {id} appears at {coverage} colleges in this extract.
+                          Dates describe catalog records. Verify coverage for
+                          the student’s term.
+                        </small>
+                      </>
+                    ) : (
+                      <div className="pair">
+                        <div>
+                          <h3>{school}</h3>
+                          <div className="approval">
+                            {sender ? (
+                              <>
+                                <b>{sender.code}</b> — {sender.title}
+                              </>
+                            ) : direct?.match ? (
+                              <>
+                                <b>{direct.match.code}</b> —{" "}
+                                {direct.match.title}
+                              </>
+                            ) : (
+                              "No confirmed listing."
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <h3>{receiving}</h3>
+                          <div className="approval">
+                            {option ? (
+                              <>
+                                <b>{option.code}</b> — {option.title}
+                              </>
+                            ) : (
+                              "Check with the program."
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </details>
               </div>
-            </details>
-          );
-        })}
+            );
+          },
+        )}
       </div>
       <p className="cidHelp">
         Expand a subject for course options and dates. A shared C-ID identifies

@@ -30,6 +30,11 @@ function listings(
       });
   }
   const guidance = guidanceFor(catalog);
+  for (const c of guidance.subjects.find(
+    (s) => requirement && s.requirement === requirement,
+  )?.listings ?? [])
+    if (c.campus === college)
+      add({ codes: [c.code], title: c.title, note: "Check credit" });
   for (const { match } of guidance.notes)
     if (match && match.requirement === requirement && college === match.campus)
       add({ codes: [match.code], title: match.title, note: "Program note" });

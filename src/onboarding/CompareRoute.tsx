@@ -26,7 +26,7 @@ export default function CompareRoute() {
       portal === "student",
     )!;
     try {
-      if (["review", "colleges", "pathways"].includes(profile.step))
+      if (profile.step === "review")
         await reopen({ revision: profile.revision });
       if (replace) location.replace(target);
       else location.assign(target);

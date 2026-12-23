@@ -120,6 +120,7 @@ test("all three messages render accessible HTML and text with a single account l
   assert.match(welcome.text, /nursing school/);
   assert.doesNotMatch(welcome.text, /checklist|1\./i);
   const first = renderStudentEmail("checklist");
+  assert.doesNotMatch(first.text, /skip schools|skip.*uploads/i);
   for (const email of [welcome, first]) {
     assert.equal((email.html.match(/<a href=/g) || []).length, 1);
     assert.ok(email.text.includes("https://continua.sh/student"));
@@ -218,8 +219,15 @@ test("one reminder follows the latest saved step and waits for 48 hours without 
     await recordProgress(ctx, id);
   });
   await m.advance(9 * hour);
+  await m.db.run((ctx) =>
+    ctx.db.insert("collegeDirectory", {
+      name: "Example College",
+      unit: "111111",
+      search: "Example College",
+    }),
+  );
   await m.auth.mutation(api.transcripts.addSchool, {
-    school: "Example College",
+    collegeId: "111111",
   });
   await m.advance(40 * hour);
   assert.equal((await m.jobs())[2].status, "pending");

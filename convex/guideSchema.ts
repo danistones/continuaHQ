@@ -28,6 +28,9 @@ const guidance = v.object({
       description: v.optional(text),
       excludes: v.optional(texts),
       supplemental: v.optional(v.boolean()),
+      listings: v.optional(
+        v.array(v.object({ campus: text, code: text, title: text })),
+      ),
     }),
   ),
   notes: v.array(

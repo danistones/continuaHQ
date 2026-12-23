@@ -11,84 +11,22 @@ type Props = {
 };
 
 export function SchoolPicker({ selected, onChange }: Props) {
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const available = schools.filter((school) => !selected.includes(school.id));
+  const input = useRef<HTMLDivElement>(null);
   const chosen = selectedSchools(selected);
   return (
-    <div className="school-picker">
+    <div ref={input} className="school-picker">
       <p className="school-intro">
         Choose from {schools.length} California schools with an ADN program. You
         can select more than one.
       </p>
-      <Combobox.Root<School>
-        open={open}
-        onOpenChange={setOpen}
-        items={available}
-        itemToStringLabel={(school) => school.name}
-        filter={matchesSchool}
-        openOnInputClick
-        autoHighlight
-        value={null}
-        inputValue={query}
-        onInputValueChange={(value, details) =>
-          setQuery(details.reason === "item-press" ? "" : value)
-        }
-        onValueChange={(school) => {
-          if (school && !selected.includes(school.id))
-            onChange([...selected, school.id]);
-        }}
-      >
-        <Combobox.InputGroup
-          className="school-search"
-          onKeyDown={(event) => {
-            if (event.key === "Tab") setOpen(false);
-            // An unmatched search must never advance the onboarding form.
-            if (event.target === input.current && event.key === "Enter")
-              event.preventDefault();
-          }}
-        >
-          <Combobox.Input
-            ref={input}
-            render={<SearchField shortcut="" placeholder="Search schools" />}
-            aria-label="Search schools"
-          />
-          {query && (
-            <Combobox.Clear keepMounted aria-label="Clear search">
-              <Icon name="x" size={17} />
-            </Combobox.Clear>
-          )}
-          <Combobox.Trigger aria-label="Browse schools">
-            <Icon name="chevron-down" size={20} />
-          </Combobox.Trigger>
-        </Combobox.InputGroup>
-        {/* Keep the anchored list nonmodal. The standard popup hides the form
-            from assistive technology while its buttons are still tabbable. */}
-        {open && (
-          <Combobox.Portal>
-            <Combobox.Positioner className="school-options" sideOffset={6}>
-              <div className="school-popup">
-                <Combobox.Empty className="school-empty">
-                  {!available.length
-                    ? "All schools are selected."
-                    : chosen.some((school) => matchesSchool(school, query))
-                      ? "Already on your list."
-                      : "No matching schools. Try a different name."}
-                </Combobox.Empty>
-                <Combobox.List aria-label="California ADN schools">
-                  {(school: School) => (
-                    <Combobox.Item key={school.id} value={school}>
-                      {school.name}
-                      <Icon name="plus" size={18} />
-                    </Combobox.Item>
-                  )}
-                </Combobox.List>
-              </div>
-            </Combobox.Positioner>
-          </Combobox.Portal>
-        )}
-      </Combobox.Root>
+      <CollegeSearch
+        items={schools}
+        chosen={chosen}
+        query={query}
+        setQuery={setQuery}
+        onSelect={(s) => onChange([...selected, s.id])}
+      />
       <div role="status" className="sr-only" aria-atomic="true">
         {chosen.length} {chosen.length === 1 ? "school" : "schools"} selected
       </div>
@@ -117,7 +55,9 @@ export function SchoolPicker({ selected, onChange }: Props) {
                   aria-label={"Remove " + school.name}
                   onClick={() => {
                     onChange(selected.filter((id) => id !== school.id));
-                    input.current?.focus({ preventScroll: true });
+                    input.current
+                      ?.querySelector("input")
+                      ?.focus({ preventScroll: true });
                   }}
                 >
                   Remove
@@ -144,5 +84,115 @@ export function SchoolGuide({ school }: { school: School }) {
         View Generic ADN <Icon name="arrow-up-right" size={14} />
       </a>
     )
+  );
+}
+
+export function CollegeSearch({
+  items,
+  chosen,
+  query,
+  setQuery,
+  onSelect,
+  remote = false,
+  label = "Search schools",
+}: {
+  items?: School[];
+  chosen: School[];
+  query: string;
+  setQuery: (s: string) => void;
+  onSelect: (s: School) => void;
+  remote?: boolean;
+  label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const available = (items ?? []).filter(
+    (s) =>
+      !chosen.some(
+        (c) => s.id === c.id || s.name.toLowerCase() === c.name.toLowerCase(),
+      ),
+  );
+  return (
+    <Combobox.Root<School>
+      open={open}
+      onOpenChange={setOpen}
+      items={available}
+      itemToStringLabel={(school) => school.name}
+      filter={remote ? null : matchesSchool}
+      openOnInputClick
+      autoHighlight
+      value={null}
+      inputValue={query}
+      onInputValueChange={(value, details) =>
+        setQuery(details.reason === "item-press" ? "" : value)
+      }
+      onValueChange={(school) => {
+        if (school && available.some((s) => s.id === school.id)) {
+          setQuery("");
+          onSelect(school);
+        }
+      }}
+    >
+      <Combobox.InputGroup
+        className="school-search"
+        onKeyDown={(event) => {
+          if (event.key === "Tab") setOpen(false);
+          // An unmatched search must never advance the onboarding form.
+          if (event.target === input.current && event.key === "Enter")
+            event.preventDefault();
+        }}
+      >
+        <Combobox.Input
+          ref={input}
+          render={<SearchField shortcut="" placeholder={label} />}
+          aria-label={label}
+        />
+        {query && (
+          <Combobox.Clear keepMounted aria-label="Clear search">
+            <Icon name="x" size={17} />
+          </Combobox.Clear>
+        )}
+        <Combobox.Trigger
+          aria-label={remote ? "Browse colleges" : "Browse schools"}
+        >
+          <Icon name="chevron-down" size={20} />
+        </Combobox.Trigger>
+      </Combobox.InputGroup>
+      {/* Keep the anchored list nonmodal. The standard popup hides the form
+            from assistive technology while its buttons are still tabbable. */}
+      {open && (
+        <Combobox.Portal>
+          <Combobox.Positioner className="school-options" sideOffset={6}>
+            <div className="school-popup">
+              <Combobox.Empty className="school-empty">
+                {!items
+                  ? "Searching…"
+                  : remote && !available.length
+                    ? items.length
+                      ? "Already on your list."
+                      : "No match. Try the full college name or city."
+                    : !available.length
+                      ? "All schools are selected."
+                      : chosen.some((school) => matchesSchool(school, query))
+                        ? "Already on your list."
+                        : "No matching schools. Try a different name."}
+              </Combobox.Empty>
+              <Combobox.List
+                aria-label={
+                  remote ? "College directory" : "California ADN schools"
+                }
+              >
+                {(school: School) => (
+                  <Combobox.Item key={school.id} value={school}>
+                    {school.name}
+                    <Icon name="plus" size={18} />
+                  </Combobox.Item>
+                )}
+              </Combobox.List>
+            </div>
+          </Combobox.Positioner>
+        </Combobox.Portal>
+      )}
+    </Combobox.Root>
   );
 }

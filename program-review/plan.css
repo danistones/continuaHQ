@@ -324,3 +324,11 @@
 .programNotes details p {
   margin: 0 0 16px;
 }
+.cid .cidSubheading {
+  margin: 22px 0 0;
+  padding: 14px 16px;
+  color: var(--fu-ink);
+  border-block: 1px solid var(--fu-line);
+  background: var(--fu-sunken);
+  font-size: 0.94rem;
+}

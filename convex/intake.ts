@@ -5,9 +5,24 @@ import { selectedSchools } from "./adnSchools.ts";
 // when the college's requirements have been reviewed.
 export const lbccId = "long-beach-city-college";
 export const generic = lbccId + ":adn";
+export const schoolProof = "High school transcript, diploma or GED";
+export const requirementLink = v.object({
+  program: v.string(),
+  key: v.string(),
+});
+export type RequirementLink = Infer<typeof requirementLink>;
 export const response = v.object({
   program: v.string(),
   choices: v.array(v.string()),
+  sources: v.optional(
+    v.array(
+      v.object({
+        choice: v.string(),
+        via: v.union(v.literal("external"), v.literal("college")),
+        collegeId: v.optional(v.string()),
+      }),
+    ),
+  ),
 });
 export const request = v.object({ program: v.string(), label: v.string() });
 export type Response = Infer<typeof response>;
@@ -22,6 +37,7 @@ export type Plan = {
   method: "points" | "hybrid" | "lottery" | "gpa" | "unconfirmed";
   teas: boolean;
   required: string[];
+  degreeWaiver?: boolean;
   questions: Group[];
 };
 export const supplemental = [
@@ -38,7 +54,7 @@ const financial = "Financial aid record (FAFSA)";
 const groups: Group[] = [
   {
     title: "Which supplemental courses have you completed?",
-    note: "2 points each, up to 10. We’ll check your transcripts for final grades.",
+    note: "2 points each, up to 10. Choose where you took each course.",
     options: supplemental.map((label, i) => ({ id: "course-" + i, label })),
   },
   {
@@ -136,7 +152,7 @@ export function offerings(ids: string[]): Plan[] {
     if (s.id !== lbccId) return [{ ...base, method: "unconfirmed" }];
     // https://www.lbcc.edu/pod/multicriteria-worksheet
     // https://www.lbcc.edu/pod/lvn-rn-application-info
-    const schoolProof = "High school transcript, diploma or GED";
+
     return [
       {
         ...base,
@@ -144,20 +160,9 @@ export function offerings(ids: string[]): Plan[] {
         description: "Entry into registered nursing",
         method: "points",
         teas: true,
-        questions: [
-          {
-            title: "Do you need proof of high school completion?",
-            note: "Include it if you don’t have an associate degree or higher.",
-            options: [
-              {
-                id: "school",
-                label: "I need to provide high school or GED records",
-                proof: schoolProof,
-              },
-            ],
-          },
-          ...groups,
-        ],
+        required: [schoolProof],
+        degreeWaiver: true,
+        questions: groups,
       },
       {
         ...base,
@@ -189,7 +194,16 @@ export function validResponses(plans: Plan[], responses: Response[]) {
     const plan = plans.find((p) => p.id === r.program);
     if (!plan || !plan.questions.length) return false;
     const allowed = plan.questions.flatMap((g) => g.options.map((o) => o.id));
+    const sources = r.sources ?? [];
     return (
+      new Set(sources.map((s) => s.choice)).size === sources.length &&
+      sources.every(
+        (s) =>
+          r.choices.includes(s.choice) &&
+          s.choice.startsWith("course-") &&
+          (s.collegeId === undefined ||
+            (s.via === "college" && /^\d{6}$/.test(s.collegeId))),
+      ) &&
       new Set(r.choices).size === r.choices.length &&
       r.choices.every((c) => allowed.includes(c))
     );
@@ -200,11 +214,19 @@ export function evidence(
   responses: Response[],
   requests: Request[],
   hasCertificate = false,
+  hasDegree = false,
 ) {
   const labels = new Set<string>();
   const assigned = new Set<string>();
   for (const p of plans) {
-    p.required.forEach((label) => labels.add(label));
+    p.required.forEach((label) => {
+      if (!(label === schoolProof && p.degreeWaiver && hasDegree))
+        labels.add(label);
+    });
+    for (const source of responses.find((r) => r.program === p.id)?.sources ??
+      []) {
+      if (source.via === "external") labels.add(courseProof(source.choice));
+    }
     const choices = responses.find((r) => r.program === p.id)?.choices ?? [];
     for (const o of p.questions.flatMap((g) => g.options)) {
       if (
@@ -221,4 +243,22 @@ export function evidence(
     labels: [...labels].filter((l) => !assigned.has(l)),
     assigned: [...assigned],
   };
+}
+
+export function courseProof(choice: string) {
+  return supplemental[Number(choice.slice(7))] + " · Certificate of completion";
+}
+export function currentResponses(rows: Response[] = []) {
+  // Proof of graduation is now derived from the program, never an opt-in.
+  return rows.map((r) => ({
+    ...r,
+    choices: r.choices.filter((id) => id !== "school"),
+  }));
+}
+export function pathwayGap(schools: string[], pathways: string[]) {
+  const ids = qualify(schools, pathways);
+  return (
+    !schools.length ||
+    schools.some((s) => !ids.some((id) => id.startsWith(s + ":")))
+  );
 }

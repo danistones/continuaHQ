@@ -1,15 +1,24 @@
 import { useRef, useState } from "react";
-import { useAction, useMutation } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import { maxBytes, cleanText } from "../../convex/setup";
 import type { Draft } from "../../convex/setup";
-import { evidence, selectedPlans, type Request } from "../../convex/intake";
-import { unreadable } from "./interpret";
-import { ReadingCheck, hasCertificate } from "./RecordDetails";
-import { Button, Input, Tile, Checkbox, Badge } from "../ui";
+import {
+  selectedPlans,
+  courseProof,
+  schoolProof,
+  type Response,
+  type RequirementLink,
+} from "../../convex/intake";
+import { CollegeSearch } from "./SchoolPicker";
+import { ConvexError } from "convex/values";
+import { hasCertificate, degreeShown } from "../../convex/evidence";
+import { ReadingCheck } from "./RecordDetails";
+import { Button, Input, Tile, Checkbox, Badge, Select } from "../ui";
 
-type Rows = FunctionReturnType<typeof api.onboarding.get>["documents"];
+type Profile = FunctionReturnType<typeof api.onboarding.get>;
+type Rows = Profile["documents"];
 type Run = (action: () => Promise<void>) => void;
 
 type Target = Rows[number]["target"];
@@ -17,11 +26,14 @@ function FileRow({
   row,
   run,
   added,
+  requirement,
 }: {
   row: { target: Target; file: Rows[number]["file"] };
   run: Run;
+  requirement?: RequirementLink;
   added?: () => void;
 }) {
+  const [error, setError] = useState("");
   const upload = useAction(api.transcripts.upload);
   const [progress, setProgress] = useState("");
   const verify = useMutation(api.transcripts.confirm);
@@ -33,7 +45,7 @@ function FileRow({
     target.kind === "school"
       ? target.school
       : target.kind === "teas"
-        ? "TEAS transcript"
+        ? "ATI TEAS score report"
         : target.label;
   const slot = { target, uploadedAt: file?.uploadedAt ?? null };
   return (
@@ -58,21 +70,30 @@ function FileRow({
           e.target.value = "";
           if (!pdf) return;
           run(async () => {
-            if (pdf.size > maxBytes || !pdf.name.toLowerCase().endsWith(".pdf"))
-              throw new RangeError("Choose a PDF up to 5 MB.");
-            setProgress("Reading PDF…");
+            setError("");
             try {
-              const reading = await import("./readUpload")
-                .then((m) => m.readUpload(pdf, target.kind, setProgress))
-                .catch(() => unreadable);
-              setProgress("Saving PDF…");
+              if (
+                !pdf.size ||
+                pdf.size > maxBytes ||
+                !pdf.name.toLowerCase().endsWith(".pdf")
+              )
+                throw new RangeError("Choose a PDF up to 5 MB.");
+              setProgress("Checking PDF…");
               await upload({
-                reading,
+                requirement,
                 ...slot,
                 name: pdf.name,
                 bytes: await pdf.arrayBuffer(),
               });
               added?.();
+            } catch (e) {
+              setError(
+                e instanceof ConvexError && typeof e.data === "string"
+                  ? e.data
+                  : e instanceof RangeError
+                    ? e.message
+                    : "Couldn’t save this PDF. Check your connection and retry.",
+              );
             } finally {
               setProgress("");
             }
@@ -133,6 +154,11 @@ function FileRow({
           </>
         )}
       </div>
+      {error && (
+        <small className="setup-error basis-full" role="alert">
+          {error}
+        </small>
+      )}
       {progress ? (
         <small className="basis-full" role="status">
           {progress}
@@ -153,39 +179,121 @@ function FileRow({
   );
 }
 
-export function Documents({
+function focusTranscripts(event: React.MouseEvent<HTMLAnchorElement>) {
+  event.preventDefault();
+  document.querySelector<HTMLInputElement>("#transcripts input")?.focus();
+}
+type Source = NonNullable<Response["sources"]>[number];
+function Directory({
   rows,
+  run,
+  legacy,
+}: {
+  rows: (Rows[number] & { collegeId?: string })[];
+  run: Run;
+  legacy?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const add = useMutation(api.transcripts.addSchool);
+  const items = useQuery(api.collegeDirectory.search, { text: query });
+  const chosen = rows.flatMap((r) =>
+    r.target.kind === "school" && r.target.school !== legacy
+      ? [{ id: r.collegeId ?? "", name: r.target.school }]
+      : [],
+  );
+  return (
+    <div className="mt-3">
+      <CollegeSearch
+        remote
+        label={legacy ? "Match " + legacy : "Search colleges attended"}
+        items={items}
+        chosen={chosen}
+        query={query}
+        setQuery={setQuery}
+        onSelect={(s) =>
+          run(async () => {
+            await add({ collegeId: s.id, legacySchool: legacy });
+          })
+        }
+      />
+    </div>
+  );
+}
+function RequirementField({
+  profile,
+  link,
+  onChange,
+  label,
+}: {
+  profile: Profile;
+  link?: RequirementLink;
+  onChange: (l?: RequirementLink) => void;
+  label: string;
+}) {
+  const entries = profile.requirements;
+  const selected = entries.findIndex(
+    (r) => r.program === link?.program && r.key === link.key,
+  );
+  return (
+    <div className="source-select">
+      <small>Related requirement</small>
+      <Select
+        ariaLabel={"Related requirement for " + label}
+        className="source-control"
+        options={[
+          {
+            value: "-1",
+            label:
+              link && selected === -1
+                ? "Previous requirement"
+                : "General document",
+          },
+          ...entries.map((r, i) => ({
+            value: String(i),
+            label: r.plan + " · " + r.title,
+          })),
+        ]}
+        value={String(selected)}
+        onValueChange={(v) => {
+          const r = entries[Number(v)];
+          onChange(r ? { program: r.program, key: r.key } : undefined);
+        }}
+      />
+    </div>
+  );
+}
+export function Documents({
+  profile,
   run,
   data,
   change,
-  requests,
 }: {
-  rows: Rows;
+  profile: Profile;
   run: Run;
   data: Draft;
   change: (d: Partial<Draft>) => void;
-  requests: Request[];
 }) {
-  const [school, setSchool] = useState("");
+  const { requests } = profile;
+  const rows: (Rows[number] & {
+    collegeId?: string;
+    requirement?: RequirementLink;
+  })[] = profile.documents;
   const [label, setLabel] = useState("");
-  const add = useMutation(api.transcripts.addSchool);
+  const [related, setRelated] = useState<RequirementLink>();
+  const link = useMutation(api.transcripts.link);
   const plans = selectedPlans(data);
   const answers = data.responses ?? [];
-  const needed = evidence(plans, answers, requests, hasCertificate(rows));
-  const teas = rows.find((r) => r.target.kind === "teas");
-  const others = rows.filter(
-    (r) =>
-      r.target.kind === "supplemental" &&
-      ![...needed.assigned, ...needed.labels].includes(r.target.label),
+  const colleges = rows.flatMap((r) =>
+    r.target.kind === "school" && r.collegeId
+      ? [{ value: r.collegeId, label: r.target.school }]
+      : [],
   );
-  function addSchool() {
-    if (!school.trim()) return;
-    run(async () => {
-      await add({ school: cleanText(school) });
-      setSchool("");
-    });
-  }
+  const teas = rows.find((r) => r.target.kind === "teas");
+  const degree = degreeShown(rows),
+    certificate = hasCertificate(rows);
+  const displayed = new Set<string>();
   function proof(label: string) {
+    displayed.add(label);
     const row = rows.find(
       (r) => r.target.kind === "supplemental" && r.target.label === label,
     );
@@ -197,167 +305,317 @@ export function Documents({
       />
     );
   }
+  const required = new Set(
+    plans.flatMap((p) =>
+      p.required.filter(
+        (l) => !(l === schoolProof && p.degreeWaiver && degree),
+      ),
+    ),
+  );
+  const alwaysRequiresSchoolProof = plans.filter(
+    (p) => p.required.includes(schoolProof) && !p.degreeWaiver,
+  );
+  const assigned = [...new Set(requests.map((r) => r.label))].filter(
+    (l) => !required.has(l),
+  );
+  const baseProofs = [...required].map(proof);
+  const requestsUI = assigned.map(proof);
+  const shown = plans
+    .filter((p) => p.questions.length > 0)
+    .map((p) => {
+      const answer = answers.find((a) => a.program === p.id);
+      const choices = answer?.choices ?? [];
+      const sources = answer?.sources ?? [];
+      function update(next: string[], refs: Source[]) {
+        change({
+          responses: [
+            ...answers.filter((a) => a.program !== p.id),
+            { program: p.id, choices: next, sources: refs },
+          ],
+        });
+      }
+      function selected(id: string) {
+        const option = p.questions
+          .flatMap((g) => g.options)
+          .find((o) => o.id === id)!;
+        const result = profile.checks.find(
+          (c) => c.key === id && c.program === p.id,
+        );
+        const src = sources.find((s) => s.choice === id);
+        const setSource = (s?: Source) =>
+          update(choices, [
+            ...sources.filter((s) => s.choice !== id),
+            ...(s ? [s] : []),
+          ]);
+        const course = id.startsWith("course-");
+        const onRecord = id === "certificate" && certificate;
+        const transcript =
+          src?.via === "college"
+            ? colleges.find((c) => c.value === src.collegeId)
+            : undefined;
+        return (
+          <div className="choice-evidence">
+            {course ? (
+              <>
+                <div className="source-select">
+                  <small>Where did you take this course?</small>
+                  <Select
+                    ariaLabel={"Source for " + option.label}
+                    className="source-control"
+                    value={src?.via ?? ""}
+                    options={[
+                      { value: "", label: "Choose a source" },
+                      { value: "college", label: "College transcript" },
+                      { value: "external", label: "External provider" },
+                    ]}
+                    onValueChange={(v) =>
+                      setSource(
+                        v === "college"
+                          ? { choice: id, via: "college" }
+                          : v === "external"
+                            ? { choice: id, via: "external" }
+                            : undefined,
+                      )
+                    }
+                  />
+                </div>
+                {src?.via === "college" && (
+                  <div className="source-select">
+                    <small>Which transcript should we check?</small>
+                    {colleges.length ? (
+                      <Select
+                        ariaLabel={"Transcript for " + option.label}
+                        className="source-control"
+                        value={transcript?.value ?? ""}
+                        options={[
+                          { value: "", label: "Choose a transcript" },
+                          ...colleges,
+                        ]}
+                        onValueChange={(v) =>
+                          setSource({
+                            choice: id,
+                            via: "college",
+                            collegeId: v || undefined,
+                          })
+                        }
+                      />
+                    ) : (
+                      <a href="#transcripts" onClick={focusTranscripts}>
+                        Add your college first
+                      </a>
+                    )}
+                    {transcript &&
+                      rows.map(
+                        (r) =>
+                          r.target.kind === "school" &&
+                          r.collegeId === transcript.value &&
+                          !r.file && (
+                            <FileRow key={r.collegeId} row={r} run={run} />
+                          ),
+                      )}
+                  </div>
+                )}
+                {src?.via === "external" && (
+                  <>
+                    {proof(courseProof(id))}
+                    <small>
+                      The program must confirm whether this certificate earns
+                      credit.
+                    </small>
+                  </>
+                )}
+              </>
+            ) : onRecord ? (
+              <small>Credential found on your confirmed transcript.</small>
+            ) : option.proof ? (
+              proof(option.proof)
+            ) : id === "degree" ? (
+              <small>
+                We’ll check the awards on your{" "}
+                <a href="#transcripts" onClick={focusTranscripts}>
+                  college transcripts
+                </a>
+                .
+              </small>
+            ) : (
+              <small>The program checks your home ZIP code.</small>
+            )}
+            {result &&
+              result.status !== "missing" &&
+              !onRecord &&
+              id !== "location" && (
+                <small className="finding" role="status">
+                  {result.status === "found"
+                    ? "Found · " + result.document + " · p. " + result.page
+                    : result.status === "not_found"
+                      ? "Not found in the linked document"
+                      : "Needs review"}
+                </small>
+              )}
+          </div>
+        );
+      }
+      return (
+        <section className="setup-part" key={p.id}>
+          <h2>
+            {p.college} · {p.name}
+          </h2>
+          <small>
+            Select what applies. Add the evidence below each selection.
+          </small>
+          <div className="intake-groups">
+            {p.questions.map((g) => {
+              const count = g.options.filter((o) =>
+                choices.includes(o.id),
+              ).length;
+              return (
+                <details key={g.title}>
+                  <summary>
+                    {g.title}
+                    {count > 0 && <Badge tone="accent">{count} selected</Badge>}
+                  </summary>
+                  <small>{g.note}</small>
+                  <div className="intake-options">
+                    {g.options.map((o) => (
+                      <div key={o.id}>
+                        <Checkbox
+                          label={
+                            o.label +
+                            (o.id.startsWith("course-") ? " · 2 pts" : "")
+                          }
+                          checked={choices.includes(o.id)}
+                          onCheckedChange={(checked) =>
+                            update(
+                              checked
+                                ? [...choices, o.id]
+                                : choices.filter((id) => id !== o.id),
+                              sources.filter((s) => s.choice !== o.id),
+                            )
+                          }
+                        />
+                        {choices.includes(o.id) && selected(o.id)}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+        </section>
+      );
+    });
+  const title = cleanText(label);
+  const duplicate =
+    displayed.has(title) ||
+    rows.some(
+      (r) =>
+        r.target.kind === "supplemental" &&
+        r.target.label.toLowerCase() === title.toLowerCase(),
+    );
+  const others = rows.filter(
+    (r) => r.target.kind === "supplemental" && !displayed.has(r.target.label),
+  );
   return (
     <>
       <p className="setup-hint">
-        Add each college you attended. We’ll read your PDFs and ask you to check
-        the results.
+        Use fictional PDFs up to 5 MB for this pilot. Files save privately after
+        a content check.
       </p>
-      <section className="setup-part">
+      <section className="setup-part" id="transcripts">
         <h2>College transcripts</h2>
+        <small>
+          Select every college you attended, including those outside your
+          application list.
+        </small>
+        <Directory rows={rows} run={run} />
         {rows.map(
           (r) =>
             r.target.kind === "school" && (
-              <FileRow key={r.target.school} row={r} run={run} />
+              <div key={r.target.school}>
+                <FileRow row={r} run={run} />
+                {!r.collegeId && (
+                  <>
+                    <small>
+                      Select the matching college from the directory.
+                    </small>
+                    <Directory rows={rows} run={run} legacy={r.target.school} />
+                  </>
+                )}
+              </div>
             ),
         )}
-        <div className="mt-3 flex items-end gap-2 flex-wrap">
-          <Input
-            label="School attended"
-            className="grow basis-44"
-            value={school}
-            maxLength={160}
-            placeholder="Enter college name"
-            onChange={(e) => setSchool(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addSchool();
-              }
-            }}
-          />
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!school.trim()}
-            onClick={addSchool}
-          >
-            Add school
-          </Button>
-        </div>
-        {school.trim() && (
-          <small>Choose Add school to save this college.</small>
+      </section>
+      <section className="setup-part">
+        <h2>Program documents</h2>
+        {!plans.some((p) => p.teas) && (
+          <small>TEAS is optional for this setup.</small>
         )}
-        {needed.teas && (
+        {
           <FileRow
             row={teas ?? { target: { kind: "teas" }, file: null }}
             run={run}
           />
+        }
+        {alwaysRequiresSchoolProof.length ? (
+          <small className="completion-rule">
+            Proof of high school completion is required for{" "}
+            {alwaysRequiresSchoolProof.map((p) => p.name).join(", ")}.
+          </small>
+        ) : (
+          plans.some((p) => p.degreeWaiver) && (
+            <small className="completion-rule">
+              {degree && !required.has(schoolProof)
+                ? "Your confirmed college degree covers high school completion."
+                : "Provide proof of high school completion unless a confirmed transcript shows an associate degree or higher."}
+            </small>
+          )
+        )}
+        {baseProofs}
+        {plans.some((p) => p.method === "unconfirmed") && (
+          <small>Some program requirements are still under review.</small>
         )}
       </section>
-      {!!needed.assigned.length && (
+      {!!assigned.length && (
         <section className="setup-part">
           <h2>Requested by your counselor</h2>
-          {needed.assigned.map(proof)}
+          {requestsUI}
         </section>
       )}
-      {plans
-        .filter((p) => p.method !== "unconfirmed")
-        .map((p) => {
-          const choices =
-            answers.find((a) => a.program === p.id)?.choices ?? [];
-          const toggle = (id: string, checked: boolean) =>
-            change({
-              responses: [
-                ...answers.filter((a) => a.program !== p.id),
-                {
-                  program: p.id,
-                  choices: checked
-                    ? [...choices, id]
-                    : choices.filter((c) => c !== id),
-                },
-              ],
-            });
-          return (
-            <section className="setup-part" key={p.id}>
-              <h2>
-                {p.college} · {p.name}
-              </h2>
-              {p.questions.length > 0 ? (
-                <>
-                  <small>
-                    Choose what applies. Only evidence counts toward an
-                    estimate.
-                  </small>
-                  <div className="intake-groups">
-                    {p.questions.map((g) => {
-                      const count = g.options.filter((o) =>
-                        choices.includes(o.id),
-                      ).length;
-                      return (
-                        <details key={g.title}>
-                          <summary>
-                            {g.title}
-                            {count > 0 && (
-                              <Badge tone="accent">{count} selected</Badge>
-                            )}
-                          </summary>
-                          <small>{g.note}</small>
-                          <div className="intake-options">
-                            {g.options.map((o) => (
-                              <Checkbox
-                                key={o.id}
-                                label={
-                                  o.label +
-                                  (o.id.startsWith("course-") ? " · 2 pts" : "")
-                                }
-                                checked={choices.includes(o.id)}
-                                onCheckedChange={(checked) =>
-                                  toggle(o.id, checked)
-                                }
-                              />
-                            ))}
-                          </div>
-                        </details>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : (
-                <small>
-                  {p.method === "gpa"
-                    ? "Include all college transcripts and proof of high school completion."
-                    : "Add the requested documents for this program."}
-                </small>
-              )}
-            </section>
-          );
-        })}
-      {plans.some((p) => p.method === "unconfirmed") && (
-        <p className="setup-info">
-          Some college requirements are still being reviewed. You can add their
-          documents below.
-        </p>
-      )}
-      {!!needed.labels.length && (
-        <section className="setup-part">
-          <h2>Supporting documents</h2>
-          <small>
-            Upload each document once, even if it supports several answers.
-          </small>
-          {needed.labels.map(proof)}
-        </section>
-      )}
-      <details
-        className="setup-part intake-more"
-        open={others.length > 0 || (!!teas && !needed.teas) || undefined}
-      >
-        <summary>Other documents</summary>
+      {shown}
+      <details className="setup-part intake-more">
+        <summary>
+          Other documents{others.length ? " (" + others.length + ")" : ""}
+        </summary>
         <small>
-          Add a certificate, evidence already requested by a counselor or
-          another record.
+          Attach additional evidence to a requirement or save it as a general
+          document.
         </small>
-        {!needed.teas && teas && <FileRow run={run} row={teas} />}
         {others.map(
           (r) =>
             r.target.kind === "supplemental" && (
-              <FileRow key={r.target.label} row={r} run={run} />
+              <div key={r.target.label} className="extra-proof">
+                <FileRow run={run} row={r} requirement={r.requirement} />
+                <RequirementField
+                  profile={profile}
+                  label={r.target.label}
+                  link={r.requirement}
+                  onChange={(requirement) =>
+                    run(async () => {
+                      await link({
+                        target: r.target,
+                        uploadedAt: r.file!.uploadedAt,
+                        requirement,
+                      });
+                    })
+                  }
+                />
+              </div>
             ),
         )}
         <Input
           className="mt-3"
           label="Document title"
-          placeholder="e.g. Counselor verification letter"
+          placeholder="e.g. Course equivalency approval"
           maxLength={160}
           value={label}
           onChange={(e) => setLabel(e.target.value)}
@@ -365,21 +623,31 @@ export function Documents({
             if (e.key === "Enter") e.preventDefault();
           }}
         />
-        {cleanText(label) && (
-          <FileRow
-            run={run}
-            added={() => setLabel("")}
-            row={{
-              target: { kind: "supplemental", label: cleanText(label) },
-              file: null,
-            }}
-          />
-        )}
+        <RequirementField
+          profile={profile}
+          link={related}
+          label="new document"
+          onChange={setRelated}
+        />
+        {title &&
+          (duplicate ? (
+            <small>Use the existing upload or choose a distinct title.</small>
+          ) : (
+            <FileRow
+              run={run}
+              key={title}
+              added={() => {
+                setLabel("");
+                setRelated(undefined);
+              }}
+              requirement={related}
+              row={{
+                target: { kind: "supplemental", label: title },
+                file: null,
+              }}
+            />
+          ))}
       </details>
-      <small className="mt-4">
-        Pilot · Use fictional PDFs up to 5 MB. Files save immediately. You can
-        finish later from your profile.
-      </small>
     </>
   );
 }

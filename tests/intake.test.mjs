@@ -113,3 +113,47 @@ test("answers alone, pending credentials, unrelated uploads, and unclear scans e
     [{ kind: "hours", hours: 105, page: 1 }],
   );
 });
+
+test("only a confirmed college award waives high school evidence for the Generic pathway", async () => {
+  const { degreeShown } = await import("../convex/evidence.ts");
+  const row = {
+    target: { kind: "school" },
+    file: {
+      reading: {
+        record: { awards: [{ level: "other", title: "Associate in Arts" }] },
+      },
+    },
+  };
+  assert.equal(degreeShown([row]), false);
+  row.file.confirmedAt = 1;
+  assert.equal(degreeShown([row]), true);
+  assert.equal(evidence([adn], [], [], false, true).labels.length, 0);
+  assert.equal(evidence([adn, bridge], [], [], false, true).labels.length, 1);
+  row.file.reading.record.awards[0].level = "certificate";
+  assert.equal(degreeShown([row]), false);
+});
+test("all eight bonus subjects appear in the guide and keep unofficial listings distinct from C-ID", async () => {
+  const { guidanceFor, candidateCodes, lookup, lbcc } =
+    await import("../program-review/transfer.ts");
+  const guidance = guidanceFor();
+  const subjects = guidance.subjects.filter((s) => s.supplemental);
+  assert.deepEqual(
+    subjects.map((s) => s.title),
+    supplemental,
+  );
+  assert.equal(new Set(subjects.map((s) => s.requirement)).size, 8);
+  const c = { guidance, index: {} };
+  assert.deepEqual(candidateCodes(c, lbcc, subjects[0].requirement), [
+    "ADN 810",
+  ]);
+  assert.equal(
+    lookup(c, "LAHC", lbcc, "BIOLOGY 033", "Fall 2026", subjects[6].requirement)
+      .kind,
+    "note",
+  );
+  assert.equal(
+    lookup(c, "LAHC", lbcc, "BIOLOGY 033", "Fall 2026", subjects[2].requirement)
+      .kind,
+    "unknown",
+  );
+});

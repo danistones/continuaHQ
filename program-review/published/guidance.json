@@ -24,14 +24,6 @@
       "description": "Microbiology covers microbes, infection and immunity. The lab teaches you to identify and handle microorganisms."
     },
     {
-      "title": "Developmental psychology",
-      "descriptor": "PSY 180",
-      "note": "CDECE 47 is the LBCC catalog match. The program must separately map Human Development to the developmental psychology bonus. Count one passing attempt only.",
-      "requirement": "points-development",
-      "description": "Lifespan psychology follows physical, social and cognitive development from infancy through aging. This course can earn bonus points.",
-      "supplemental": true
-    },
-    {
       "title": "English composition",
       "descriptor": "ENGL 100",
       "note": "Check the English area required for this application cycle. Separate approved course alternatives from required sequences.",
@@ -53,6 +45,96 @@
         "science-anatomy",
         "science-physiology"
       ]
+    },
+    {
+      "title": "Introduction to nursing",
+      "requirement": "points-intro",
+      "supplemental": true,
+      "descriptor": "",
+      "description": "An introduction to professional nursing roles, patient care and the nursing process.",
+      "note": "No shared C-ID is on file. Ask the program to review the course outline and evidence of completion.",
+      "listings": [
+        {
+          "campus": "Long Beach City College",
+          "code": "ADN 810",
+          "title": "Introduction to Nursing"
+        }
+      ]
+    },
+    {
+      "title": "READ 84",
+      "requirement": "points-reading",
+      "supplemental": true,
+      "descriptor": "",
+      "description": "Analytical reading develops strategies for interpreting college texts and evaluating arguments.",
+      "note": "No shared C-ID is on file. Ask the program to review the course outline and evidence of completion.",
+      "listings": [
+        {
+          "campus": "Long Beach City College",
+          "code": "READ 84",
+          "title": "Analytical Reading"
+        }
+      ]
+    },
+    {
+      "title": "Pharmacology",
+      "requirement": "points-pharmacology",
+      "supplemental": true,
+      "descriptor": "",
+      "description": "Look for a course covering medication classes, effects and safe administration.",
+      "note": "No shared C-ID is on file. Ask the program to review the course outline and evidence of completion."
+    },
+    {
+      "title": "Developmental psychology",
+      "descriptor": "PSY 180",
+      "note": "CDECE 47 is the LBCC catalog match. The program must separately map Human Development to the developmental psychology bonus. Count one passing attempt only.",
+      "requirement": "points-development",
+      "description": "Lifespan psychology follows physical, social and cognitive development from infancy through aging. This course can earn bonus points.",
+      "supplemental": true
+    },
+    {
+      "title": "Medical math",
+      "requirement": "points-math",
+      "supplemental": true,
+      "descriptor": "",
+      "description": "Look for dosage calculations, conversions and measurement in a clinical setting.",
+      "note": "No shared C-ID is on file. Ask the program to review the course outline and evidence of completion."
+    },
+    {
+      "title": "Pathophysiology",
+      "requirement": "points-pathophysiology",
+      "supplemental": true,
+      "descriptor": "",
+      "description": "Pathophysiology explains how disease changes the way the body functions.",
+      "note": "No shared C-ID is on file. Ask the program to review the course outline and evidence of completion."
+    },
+    {
+      "title": "Medical terminology",
+      "requirement": "points-terminology",
+      "supplemental": true,
+      "descriptor": "",
+      "description": "Medical terminology covers the language of anatomy, clinical conditions and procedures.",
+      "note": "No shared C-ID is on file. Ask the program to review the course outline and evidence of completion.",
+      "listings": [
+        {
+          "campus": "Long Beach City College",
+          "code": "AH 60",
+          "title": "Medical Terminology"
+        },
+        {
+          "campus": "Los Angeles Harbor College",
+          "code": "BIOLOGY 033",
+          "title": "Medical Terminology"
+        }
+      ]
+    },
+    {
+      "title": "Medical Spanish",
+      "requirement": "points-spanish",
+      "supplemental": true,
+      "descriptor": "",
+      "description": "Look for Spanish used in patient interviews and clinical care, beyond general conversation.",
+      "note": "No shared C-ID is on file. Ask the program to review the course outline and evidence of completion."
     }
   ],
   "notes": [

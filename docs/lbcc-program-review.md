@@ -96,6 +96,8 @@ The public page and the offline reviewer share ProgramPage. Only the offline rev
 | programGuides | One current planning guide per slug. The public projection includes the college, cohort, typed program entries, evidence, sources, course mappings, guidance, notes, publication time and reference to a catalog version. |
 | guideCatalogs | One college per content version. Each C-ID group preserves alternatives, sequence members, titles aligned with each code, dates and review flags. |
 
+The guide lists eight supplemental subjects from the [LBCC worksheet](https://www.lbcc.edu/pod/multicriteria-worksheet). Articulation and Check a course share the guide’s subject descriptions and campus listings. Examples include [introductory nursing at LBCC](https://www.lbcc.edu/pod/adn-application-info) and [AH 60 in the LBCC catalog](https://lbcc-public.courseleaf.com/course-descriptions/ah/ah.pdf). A listing alone cannot establish shared C-ID coverage or automatic credit. Review external course certificates with the program.
+
 The review-only tables remain private. A published planning guide is distinct from a school decision or certification. No browser mutation can publish the guide.
 
 1. Capture and review the sources using the existing offline workflow. Run `npm run lbcc:publish-data` to create the sanitized info and catalog exports. Maintain the reviewed pathway guidance in `program-review/published/guidance.json`. Never include student-specific notes, raw PDFs, contact history or private interviews.
