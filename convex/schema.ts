@@ -63,6 +63,7 @@ export default defineSchema({
     unit: v.string(),
     name: v.string(),
     search: v.string(),
+    campusName: v.optional(v.string()),
   })
     .index("by_unit", ["unit"])
     .index("by_name", ["name"])

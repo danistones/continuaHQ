@@ -1298,3 +1298,62 @@ test("all document types match saved names and recheck without another PDF trans
   assert.equal(isolated.draft.otherNames, undefined);
   assert.deepEqual(isolated.documents, []);
 });
+
+test("only a server-side directory entry can supply an alternate institution heading", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  const name = "ABC Forest Community College",
+    campusName = "Forest Community College",
+    unit = "456712";
+  const { readRelease } = await import("../scripts/import-guide.mjs");
+  const {
+    guide: { colleges, ...guide },
+    entries,
+  } = await readRelease();
+  await t.run(async (ctx) => {
+    await ctx.db.insert("programGuides", { ...guide, publishedAt: 1 });
+    const receiver = entries.find((e) => e.college === guide.school);
+    await ctx.db.insert("guideCatalogs", {
+      ...receiver,
+      version: guide.catalogVersion,
+    });
+  });
+  await t.mutation(internal.collegeDirectory.seed, {
+    rows: [{ unit, name, search: name, campusName }],
+  });
+  await u.mutation(api.transcripts.addSchool, { collegeId: unit });
+  const doc = {
+    ...transcript,
+    target: { kind: "school", school: name },
+    bytes: pdf(
+      "Unofficial Transcript",
+      "Institution Info: " + campusName,
+      "Fall 2025",
+      "Course Title Credits Grade",
+      "PSY 240 Developmental Psychology 3 IP",
+    ),
+  };
+  await assert.rejects(
+    u.action(api.transcripts.upload, {
+      ...doc,
+      bytes: pdf(
+        "Unofficial Transcript",
+        "Institution Info: North " + campusName,
+        "Fall 2025",
+        "Course Title Credits Grade",
+        "MATH 100 Statistics 3 A",
+      ),
+    }),
+    /issuing college/,
+  );
+  assert.equal((await modern(u)).documents[0].file, null);
+  await u.action(api.transcripts.upload, doc);
+  const file = (await modern(u)).documents[0].file;
+  assert.equal(file.reading.issuer, name);
+  assert.equal(file.reading.record.courses[0].campus, name);
+  assert.equal(file.reading.record.courses[0].grade, undefined);
+  assert.equal(
+    (await modern(u)).courseIndex[0].title,
+    "Developmental psychology",
+  );
+});

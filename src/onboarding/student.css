@@ -399,35 +399,10 @@ html:has(.student-setup, .auth-frame) {
   }
 }
 
-.student-setup .intake-review {
-  margin-top: 20px;
-  border: 1px solid var(--fu-line);
-  border-radius: 14px;
-  padding-inline: clamp(10px, 2vw, 19px);
-}
-.intake-review-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 12px;
-  padding: 17px 0;
-  line-height: 1.55;
-  font-size: 0.9rem;
-  color: var(--fu-body);
-}
-.intake-review-row + .intake-review-row,
 .intake-factor,
 .intake-groups details + details {
   border-top: 1px solid var(--fu-line);
 }
-.student-setup .intake-review-row h2 {
-  font-size: 0.94rem;
-  letter-spacing: -0.01em;
-  font-weight: 600;
-  margin-bottom: 2px;
-  color: var(--fu-ink);
-}
-.intake-review-row button,
 .student-setup summary {
   color: var(--fu-accent-text);
   font-weight: 550;
@@ -470,15 +445,6 @@ html:has(.student-setup, .auth-frame) {
 .setup-file > small {
   flex-basis: 100%;
 }
-.intake-points {
-  border-radius: 12px;
-  background: var(--fu-accent-soft);
-  margin-block: 14px;
-  padding: 10px 14px;
-}
-.intake-points summary span {
-  margin-left: 6px;
-}
 .intake-factor {
   display: flex;
   justify-content: space-between;
@@ -490,17 +456,6 @@ html:has(.student-setup, .auth-frame) {
   color: var(--fu-accent-text);
 }
 @media (max-width: 520px) {
-  .intake-review-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px;
-    padding-block: 14px;
-  }
-  .intake-review-row .tile {
-    display: none;
-  }
-  .intake-review-row button {
-    padding-inline: 6px;
-  }
   .student-setup .setup-footer button {
     padding-inline: 8px;
   }
@@ -668,10 +623,7 @@ html:has(.student-setup, .auth-frame) {
   padding: 4px 0;
   font-size: 0.875rem;
 }
-.award-feedback {
-  color: var(--fu-muted);
-  font-size: 0.85rem;
-}
+
 .coverage-prompt,
 .all-awards {
   background: var(--fu-sunken);
@@ -704,65 +656,379 @@ html:has(.student-setup, .auth-frame) {
   border-radius: 999px;
 }
 .modal.transcript-view {
-  width: min(820px, calc(100vw - 32px));
+  width: min(708px, calc(100vw - 28px));
+}
+.modal.student-notes {
+  width: min(530px, calc(100vw - 28px));
 }
 .modal.transcript-view,
 .modal.student-notes {
-  max-height: 85dvh;
+  max-height: min(88dvh, 920px);
   overflow: auto;
   overflow-wrap: anywhere;
+  overscroll-behavior: contain;
 }
-.record-facts {
-  font-size: 0.875rem;
-  line-height: 1.55;
+button.source-info {
+  background: transparent;
+  border: 0;
+  color: var(--fu-muted);
+  vertical-align: middle;
+  flex-shrink: 0;
+  height: 28px;
+  width: 28px;
 }
-.record-facts > div,
-.record-facts > section,
-.record-facts > details,
-.record-facts details > div {
-  padding: 8px 0;
+button.source-info:is(:hover, :focus-visible, [data-popup-open]) {
+  color: var(--fu-accent-text);
+  background: var(--fu-accent-soft);
 }
-.record-facts > section + section,
-.record-facts > div + div {
-  border-top: 1px solid var(--fu-line);
+.source-popup {
+  width: max-content;
+  max-width: min(295px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+  color: var(--fu-body);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  padding: 10px 12px;
 }
-.record-facts h3,
-.record-facts summary {
+.source-popup h2 {
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--fu-ink);
 }
-.record-facts small {
-  display: block;
-  color: var(--fu-muted);
-  font-size: 0.825rem;
+.record-view {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--fu-body);
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
-.record-facts summary {
+.record-view h3,
+.record-view h4 {
+  font-weight: 600;
+  color: var(--fu-ink);
+}
+.record-view h3 {
+  font-size: 0.97rem;
+  letter-spacing: -0.015em;
+}
+.record-view p {
+  color: var(--fu-muted);
+  font-size: 0.84rem;
+}
+.record-meta,
+.doc-identity,
+.document-metric {
+  display: flex;
+  align-items: center;
+  font-size: 0.81rem;
+  color: var(--fu-muted);
+}
+.record-meta {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  border-top: 1px solid var(--fu-line);
+  padding-top: 10px;
+}
+.record-meta [data-review="true"],
+.record-view .record-warning {
+  color: var(--fu-warning-text);
+  font-weight: 550;
+}
+.document-metric strong {
+  font-size: 0.9rem;
+  color: var(--fu-ink);
+  margin-left: 6px;
+}
+.record-quantity {
+  margin-left: auto;
+}
+.record-meta .document-metric {
+  margin-left: 14px;
+}
+.record-view details + details,
+.posted-awards li + li,
+.all-awards ul + ul {
+  border-top: 1px solid var(--fu-line);
+}
+.record-view summary {
+  list-style: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--fu-ink);
   cursor: pointer;
+  font-weight: 550;
+  min-height: 44px;
+}
+.record-view summary::-webkit-details-marker {
+  display: none;
+}
+.record-view summary:after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(45deg);
+  margin: -3px 4px 0 auto;
+  flex-shrink: 0;
+  color: var(--fu-muted);
+}
+.record-view details[open] > summary:after {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+.record-view summary span {
+  color: var(--fu-muted);
+  font-size: 0.8rem;
+  font-weight: 450;
+}
+.record-view summary:hover {
   color: var(--fu-accent-text);
 }
-.record-scroll {
-  overflow: auto;
-  max-height: 47dvh;
+.record-view summary:focus-visible {
+  outline: 2px solid var(--fu-accent);
   outline-offset: 2px;
 }
-.record-scroll th,
-.record-scroll td {
-  border-bottom: 1px solid var(--fu-line);
-  padding: 9px;
-  vertical-align: top;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.record-groups,
+.matched-checks {
+  border-block: 1px solid var(--fu-line);
 }
-.record-scroll td:nth-child(3) {
-  min-width: 145px;
-  white-space: normal;
+.record-groups > p {
+  padding: 12px 0;
 }
-.record-scroll th {
+.record-groups details[open] {
+  padding-bottom: 10px;
+}
+.record-groups details[open] summary {
+  color: var(--fu-accent-text);
+}
+.posted-awards li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 5px;
+  line-height: 1.4;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.record-groups .posted-awards li {
+  padding-left: 12px;
+}
+.term-list h3 {
+  margin-bottom: 9px;
+}
+.term-list details,
+.course-alert,
+.note-actions {
+  border: 1px solid var(--fu-line);
+  border-radius: var(--fu-radius-md);
+  overflow: hidden;
+}
+.term-list details + details {
+  margin-top: 8px;
+}
+.term-list summary {
+  padding: 0 14px;
+}
+.term-list details[open] summary {
   background: var(--fu-sunken);
+}
+.term-list summary span {
+  margin-left: auto;
+}
+.term-list summary:after {
+  margin-left: 6px;
+}
+.term-list summary:focus-visible {
+  outline-offset: -3px;
+}
+.course-alert,
+.note-actions {
+  background: color-mix(in srgb, var(--fu-warning-soft) 52%, var(--fu-surface));
+  border-color: color-mix(in srgb, var(--fu-warning) 40%, var(--fu-surface));
+}
+.review-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fu-warning-text);
+  padding: 13px 14px 0;
+}
+.review-heading h3 {
+  color: inherit;
+}
+.course-alert p {
+  margin: 3px 14px 10px;
+  color: var(--fu-body);
+}
+.course-lines {
+  width: 100%;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  font-size: 0.865rem;
+  border-collapse: collapse;
+}
+.course-lines thead {
+  display: table-header-group;
+}
+.course-lines tr {
+  display: table-row;
+  cursor: default;
+}
+.course-lines tr :is(td, th) {
+  padding: 9px 8px;
+  display: table-cell;
+  border-top: 1px solid var(--fu-line);
+  vertical-align: middle;
+}
+.course-lines th:first-child {
+  padding-left: 14px;
+}
+.course-lines :is(th, td):not(:first-child) {
+  white-space: nowrap;
+  text-align: center;
+  width: 12%;
+}
+.course-lines tr :is(td, th):last-child {
+  width: 36px;
+  padding: 2px 6px 2px 0;
+}
+.course-lines thead th {
+  font-size: 0.76rem;
   color: var(--fu-muted);
+  padding-block: 6px;
   font-weight: 500;
-  position: sticky;
-  top: 0;
+}
+.course-lines tbody th {
+  font-weight: 550;
+  color: var(--fu-ink);
+}
+.course-lines small {
+  display: block;
+  font-weight: 450;
+  font-size: 0.78rem;
+  color: var(--fu-muted);
+}
+.course-lines tbody :is(th, td) {
+  background: var(--fu-surface);
+}
+.course-alert tbody th {
+  box-shadow: inset 3px 0 var(--fu-warning);
+}
+.course-alert tbody :is(th, td) {
+  background: color-mix(in srgb, var(--fu-warning-soft) 16%, var(--fu-surface));
+}
+.course-alert tbody td span {
+  gap: 0;
+}
+.note-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--fu-warning);
+  border-radius: 50%;
+}
+.note-actions > section {
+  padding: 10px 14px;
+}
+.note-actions > section + section {
+  border-top: 1px solid var(--fu-line);
+}
+.note-actions p {
+  margin-top: 4px;
+  color: var(--fu-body);
+}
+.note-actions ul {
+  margin-top: 8px;
+}
+.note-actions li {
+  padding: 4px 0;
+  font-size: 0.82rem;
+}
+.note-actions li span {
+  display: block;
+  color: var(--fu-muted);
+}
+.note-actions .intake-factor {
+  line-height: 1.4;
+}
+.note-actions .intake-factor:last-child {
+  padding-bottom: 0;
+}
+.note-actions h4 {
+  padding-bottom: 3px;
+}
+.note-actions small,
+.matched-checks small {
+  display: block;
+  color: var(--fu-muted);
+}
+.record-view .intake-factor > span:nth-child(2) {
+  flex-shrink: 0;
+}
+.note-clear {
+  color: var(--fu-positive-text);
+  background: var(--fu-positive-soft);
+  font-weight: 550;
+  padding: 12px;
+  border-radius: var(--fu-radius-md);
+}
+.student-notes .record-groups {
+  border: 0;
+}
+.student-notes .record-groups h3 {
+  margin-bottom: 4px;
+}
+.student-notes .record-groups details {
+  border-top: 1px solid var(--fu-line);
+}
+.student-notes .matched-checks {
+  margin-top: -16px;
+}
+@media (max-width: 540px) {
+  .record-meta {
+    justify-content: flex-start;
+  }
+  .record-meta:has(.record-quantity)::before {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+  .record-meta .record-quantity {
+    order: 2;
+    margin-left: 0;
+  }
+  .record-meta .document-metric {
+    margin-left: auto;
+    order: 2;
+  }
+  .course-lines tr :is(th, td) {
+    font-size: 0.8rem;
+    padding-inline: 4px;
+  }
+  .course-lines th:first-child {
+    padding-left: 10px;
+  }
+  .course-lines tr :is(td, th):last-child {
+    padding-right: 1px;
+  }
+  .course-lines small {
+    font-size: 0.75rem;
+  }
+  .course-lines td span {
+    padding-inline: 5px;
+    font-size: 0.71rem;
+  }
+  .term-list summary {
+    padding: 0 10px;
+  }
+  .record-view .intake-factor {
+    flex-wrap: wrap;
+    align-items: start;
+  }
 }
 .reading-progress {
   color: var(--fu-accent-text);
@@ -793,15 +1059,6 @@ html:has(.student-setup, .auth-frame) {
     opacity: 0;
     transform: translateY(5px);
   }
-}
-
-.health-study {
-  padding-left: 12px !important;
-  border-left: 3px solid var(--fu-accent);
-  margin-block: 10px;
-}
-.health-study p {
-  margin: 5px 0;
 }
 
 .other-names {

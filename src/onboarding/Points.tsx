@@ -1,21 +1,21 @@
-import { estimate } from "./estimate";
+import { compareSaved } from "./estimate";
+import { reviewEstimate } from "./reviewEstimate";
 import { useGuide } from "../../program-review/useGuide";
 import { pilotSlug } from "../guideRoutes";
-import { ofKind } from "../../program-review/model";
-
-import { Badge } from "../ui";
+import { Badge, Icon } from "../ui";
+import { SourceInfo } from "./DocumentReading";
 
 export default function Points({
   files,
   choices,
 }: {
-  files: Parameters<typeof estimate>[1];
+  files: Parameters<typeof compareSaved>[1];
   choices: string[];
 }) {
   const { guide, error } = useGuide(pilotSlug);
   if (!guide)
     return (
-      <p className="setup-info">
+      <p className="setup-info" role="status">
         {error
           ? "Program scoring is unavailable. Your files are saved."
           : "Loading selection criteria…"}
@@ -23,10 +23,9 @@ export default function Points({
     );
   const { catalog } = guide,
     path = guide.program.paths[0];
-  const maximum = ofKind(path, "selection")[0]?.value.maxPoints;
-  let factors;
+  let result;
   try {
-    factors = estimate(path, files, choices, catalog);
+    result = compareSaved(path, files, choices, catalog);
   } catch {
     return (
       <p className="setup-info">
@@ -35,42 +34,111 @@ export default function Points({
       </p>
     );
   }
-  if (!factors)
+  if (!result)
     return (
       <p className="setup-info">
         Multiple reports cover the same institution or district. Check for
         duplicates before estimating points.
       </p>
     );
-  if (!factors.length)
+  const score = reviewEstimate(result, choices);
+  if (!score)
     return (
       <p className="setup-info">
-        No points estimated yet. Supporting letters and eligibility need review.
+        The program’s scoring rules need confirmation. Your files are saved.
       </p>
     );
-  const sum = factors.reduce((s, f) => s + (f.points ?? 0), 0);
+  const { documented, projected, maximum, coverage, rows, needsHours } = score;
+  const extra = projected - documented;
   return (
-    <details className="intake-points">
-      <summary>
-        {catalog.guidance?.shortName} · {path.name} estimate{" "}
-        <Badge tone="accent">
-          {sum}
-          {maximum ? " / " + maximum : ""} pts
-        </Badge>
-      </summary>
-      {factors.map((f) => (
-        <div key={f.title} className="intake-factor">
-          <span>
-            {f.title}
-            <small>{f.summary}</small>
-          </span>
-          <strong>+{f.points}</strong>
+    <section className="review-score" aria-label="Program points">
+      <div className="score-heading">
+        <h2>
+          {result.shortName} · {path.name} estimate
+        </h2>
+        <Badge tone="neutral">Provisional</Badge>
+      </div>
+      <div className="score-pair">
+        <div>
+          <h3>From documents</h3>
+          <p>
+            <strong>{documented}</strong> / {maximum} pts
+          </p>
+          <small>Grades, scores and other evidence.</small>
         </div>
-      ))}
+        <div>
+          <h3>With your selections</h3>
+          <p>
+            <strong>{projected}</strong> / {maximum} pts
+          </p>
+          <small>
+            {extra
+              ? "+" + extra + " pts if your selections qualify."
+              : "No additional points projected."}
+          </small>
+        </div>
+      </div>
+      {coverage !== null ? (
+        <div className="score-support">
+          <Icon name="FileSearch" size={17} />
+          <span>
+            Documents support <strong>{coverage}%</strong> of projected points.
+          </span>
+          <SourceInfo
+            label="How support is calculated"
+            text={
+              documented +
+              " points from records divided by " +
+              projected +
+              " projected points, rounded to a whole percentage. This measures evidence coverage only."
+            }
+          />
+        </div>
+      ) : (
+        <p className="score-support">No points can be estimated yet.</p>
+      )}
+      {needsHours && (
+        <p className="score-exception">
+          Volunteer points need a documented total that matches a scoring range.
+        </p>
+      )}
+      <details className="score-breakdown">
+        <summary>Compare points by criterion</summary>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Criterion</th>
+              <th scope="col">Files</th>
+              <th scope="col">Projected</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} data-changed={r.projected > r.documented}>
+                <th scope="row">
+                  {r.title}
+                  {r.scored && (
+                    <SourceInfo
+                      label={r.title + " calculation"}
+                      text={r.summary}
+                    />
+                  )}
+                </th>
+                <td>{r.scored ? r.documented : "—"}</td>
+                <td>{r.scored || r.projected ? r.projected : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <small>
+          Both use the same grades, TEAS scores and documented hours. Projected
+          points assume your selections qualify and pending courses meet the
+          grade minimum. Category limits apply. A dash means no estimate.
+        </small>
+      </details>
       <small>
-        Based on your uploads. The college checks eligibility and decides the
-        final score.
+        {result.shortName} determines eligibility and the final score.
       </small>
-    </details>
+    </section>
   );
 }

@@ -292,6 +292,10 @@ export function supplementaryIndex(
   );
 }
 
+export function waitingForGrade(course: { grade?: string }) {
+  return !course.grade || course.grade === "IP" || course.grade === "I";
+}
+
 // Run on the current observations every time an answer, file version or
 // confirmation changes. Persist the facts and references, never a stale verdict.
 export function evidenceChecks(
@@ -380,11 +384,14 @@ export function evidenceChecks(
                       )
                     : guidance && supplementalMatch(c, guidance, catalog);
                   if (match?.title !== o.label) continue;
-                  if (!c.grade) {
+                  if (waitingForGrade(c)) {
                     pending = { page: c.page, file: f };
                     continue;
                   }
-                  if (!/^(?:[AB][+-]?|C\+?)$/.test(c.grade) || c.units <= 0) {
+                  if (
+                    !/^(?:[AB][+-]?|C\+?)$/.test(c.grade ?? "") ||
+                    c.units <= 0
+                  ) {
                     review = true;
                     continue;
                   }

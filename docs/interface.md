@@ -8,7 +8,7 @@ Use the [component gallery](http://localhost:3000/#/student/gallery/access) to t
 
 Use [Axon](https://ingotui.com/systems/axon) as the visual reference for the student app. Choose components from any Ingot system based on how well they serve the student. Use Geist, the blues from Axon's access templates (`#4eb0ff` and `#1b8ce8`), neutral surfaces, understated borders and Ingot icons. Darken the blue behind white text and on links for contrast. Axon embeds styles in each component. Map those styles to Continua's shared `--fu-*` variables when adapting controls. Keep success, warning and error states distinct from the primary action.
 
-Preserve the order and emphasis of the page title, section heading, field label, help or error message and actions. Give the main action the strongest treatment. Keep secondary actions such as Back visually distinct from Continue and Finish. Check reading order, keyboard focus, contrast and mobile layout when combining components. Compare alternatives with the same content and states in the gallery before choosing one.
+Preserve the order and emphasis of the page title, section heading, field label, help or error message and actions. Give the main action the strongest treatment. Keep secondary actions such as Back visually distinct from Continue and Complete. Check reading order, keyboard focus, contrast and mobile layout when combining components. Compare alternatives with the same content and states in the gallery before choosing one.
 
 ### Component references
 
@@ -39,7 +39,7 @@ Other candidates reviewed through [Ingot UI](https://ingotui.com/mcp) are ready 
 | Schools of interest | SearchField, Combobox, Spendix Queue list, Badge, Button | Search or browse multiple ADN schools. Enable Continue after a selection. |
 | Pathways | Checkbox, Icon, Badge | Require a selection for each college. Allow multiple pathways. |
 | Documents | Combobox, Select, FileUpload, Button, Dialog | Search attended colleges by directory ID. Put each upload under its requirement, with progress, errors and replacement confirmation. Ask for the specific college transcript or an external certificate for each course. Keep TEAS independent. |
-| Review and student profile | Panel, Badge, Button, Dialog | Summarize saved data, link to the relevant editor and show incomplete sections. Only Finish setup completes onboarding. |
+| Review and student profile | Panel, Badge, Button, Dialog | Confirm each section in order, keep corrections available and distinguish student action, pending grades and college decisions. Show documented and projected points separately. Only Complete finishes onboarding. |
 
 Use the [Axon review queue](https://ingotui.com/systems/axon) and permissions views as candidates for staff work later.
 

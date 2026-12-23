@@ -346,6 +346,10 @@ test("immediate local checks use the same transcript and provider rules as the s
     "found",
   ]);
   assert.deepEqual(statuses("confirmed"), ["found", "found", "found"]);
+  for (const grade of ["IP", "I", undefined]) {
+    first.record.courses[0].grade = grade;
+    assert.equal(statuses("confirmed")[1], "pending_grade");
+  }
   draft.responses[0].sources[1].collegeId = "123457";
   assert.equal(statuses("confirmed")[1], "missing");
 });
@@ -390,4 +394,109 @@ test("document names use complete declared pairs and distinguish unreadable hold
     [undefined, "unknown"],
   ])
     assert.equal(matchHolder(profile, name), result, name);
+});
+
+test("issuer fields support wrapped names and a directory-confirmed campus name", () => {
+  const canonical = "SUNY Westchester Community College",
+    campus = "Westchester Community College";
+  for (const heading of [
+    "Institution Info: " + campus,
+    "Institution Information\nWestchester\nCommunity College",
+    "Institution Name: " + canonical,
+    "Institution: " + campus + " 75 Example Road",
+    "Institutional Information: " + campus,
+  ]) {
+    const pages = [
+      "Unofficial Transcript\n" +
+        "Header\n".repeat(21) +
+        heading +
+        "\nSpring 2024\nCourse Title Credits Grade\nENG 110 College Writing 3.0 A",
+    ];
+    const r = interpret(pages, "school", false);
+    assert.equal(checkIssuer(canonical, pages, r, campus).issuer, canonical);
+    assert.equal(r.record?.courses[0]?.campus, canonical);
+    assert.equal(r.record?.courses[0]?.grade, "A");
+  }
+  const reading = () => ({ method: "text", pages: 1, clues: [] });
+  for (const body of [
+    "Other College\nTransfer Credit\nInstitution Info: " + campus,
+    "Other College\nIssued to: " + campus,
+    "Institution Information: East " + campus,
+    "Institution Information: " + campus + " North Campus",
+    "Other College\nPrevious Institutions\n" + campus,
+    "Other College\nTransfer Institution: " + campus,
+    "Other College\nWestchester",
+  ])
+    assert.throws(
+      () => checkIssuer(canonical, [body], reading(), campus),
+      /issuing college/,
+    );
+  assert.throws(
+    () => checkIssuer(canonical, [campus], reading()),
+    /issuing college/,
+  );
+});
+
+test("attempted and earned columns preserve final grades, pending rows and institutional totals", () => {
+  const rows = [
+    "Institution Info: Example Valley College",
+    "Undergraduate Unofficial Transcript",
+    "Fall 2025",
+    "Course Description Attempted Earned Grade Points",
+    "BIO 110 Biology 1 4.000 4.000 B+ 13.200",
+    "MATH 101 Algebra 3.000 0.000 F 0.000",
+    "ENG 100 English Composition 3.000 0.000 0.000",
+    "PSY 214 Lifespan 3.000 0.000 IP 0.000",
+    "Undergraduate Career Totals",
+    "Cum GPA: 1.886 Cum Totals 13.000 4.000 7.000 13.200",
+    "Transfer Cum GPA 4.000 Transfer Totals 3.000 3.000 3.000 12.000",
+  ];
+  const r = interpret([rows.join("\n")], "school", false);
+  assert.deepEqual(
+    r.record.courses.map((c) => [c.title, c.grade, c.units]),
+    [
+      ["Biology 1", "B+", 4],
+      ["Algebra", "F", 3],
+      ["English Composition", undefined, 3],
+      ["Lifespan", undefined, 3],
+    ],
+  );
+  assert.deepEqual(r.record.total, { page: 1, units: 7, points: 13.2 });
+});
+
+test("missing grades are prioritized once, and stable term groups preserve source references", async () => {
+  const { groupCourses } = await import("../src/onboarding/courseGroups.ts");
+  const courses = [
+    "Spring 2024",
+    "Fall 2024",
+    "Spring 2023",
+    "Winter 2025",
+    "Summer 2024",
+    "Fall 2024",
+    "Fall 2023",
+    "Spring 2022",
+  ].map((term, i) => ({
+    term,
+    code: "ENG " + i,
+    units: 3,
+    campus: "Test",
+    grade: ["C", "B+", undefined, "IP", "F", "W", "I", "P"][i],
+    page: i + 1,
+  }));
+  const { pending, terms } = groupCourses(courses);
+  assert.deepEqual(
+    pending.map((c) => c.page),
+    [4, 7, 3],
+  );
+  assert.deepEqual(
+    terms.map(([term, group]) => [term, group.map((c) => c.page)]),
+    [
+      ["Fall 2024", [2, 6]],
+      ["Summer 2024", [5]],
+      ["Spring 2024", [1]],
+      ["Spring 2022", [8]],
+    ],
+  );
+  assert.equal(courses[0].page, 1);
+  assert.deepEqual(groupCourses([]), { pending: [], terms: [] });
 });

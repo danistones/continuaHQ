@@ -20,12 +20,14 @@ import {
   proofFor,
   proofStatus,
 } from "../../convex/evidence";
+import { StudentNotes } from "./RecordDetails";
 import {
+  Awards,
   ReadingCheck,
-  Credentials,
-  StudentNotes,
+  SourceInfo,
+  fileSource,
   holderStatus,
-} from "./RecordDetails";
+} from "./DocumentReading";
 import {
   Dialog,
   Icon,
@@ -161,12 +163,14 @@ function FileRow({
           )}
           {state === "review" && <Badge tone="warning">For review</Badge>}
           {state === "issue" && <Badge tone="negative">Check file</Badge>}
+          {file && (
+            <SourceInfo
+              label={"File details for " + title}
+              text={fileSource(file)}
+            />
+          )}
         </div>
-        <small>
-          {file
-            ? file.name + " · " + Math.ceil(file.size / 1024) + " KB"
-            : "PDF · Up to 5 MB"}
-        </small>
+        {!file && <small>PDF · Up to 5 MB</small>}
       </div>
       <Dialog
         open={!!pending}
@@ -296,7 +300,7 @@ function FileRow({
           </span>
         </small>
       ) : (
-        file && <ReadingCheck file={file} />
+        file && <ReadingCheck file={file} title={title} />
       )}
       {file?.reading?.holder && file.nameMatch !== "legal" && (
         <small
@@ -692,10 +696,9 @@ export function Documents({
                     size={16}
                   />
                   {result.status === "found"
-                    ? "Found · " +
-                      (result.detail ?? result.document) +
-                      " · p. " +
-                      result.page
+                    ? result.detail
+                      ? "Found · " + result.detail
+                      : "Evidence found"
                     : result.status === "award_other"
                       ? "Award found · " +
                         result.detail +
@@ -713,6 +716,15 @@ export function Documents({
                                 " identified. Check the awards section on your transcripts."
                               : "Not found in the linked document"
                             : "Saved for school review"}
+                  {result.document && (
+                    <SourceInfo
+                      label="Evidence source"
+                      text={
+                        result.document +
+                        (result.page ? " · Page " + result.page : "")
+                      }
+                    />
+                  )}
                 </small>
               )}
           </div>
@@ -738,24 +750,24 @@ export function Documents({
                     {count > 0 && <Badge tone="accent">{count} selected</Badge>}
                   </summary>
                   <small>{g.note}</small>
-                  {g.options.some((o) => o.id === "degree") && (
-                    <div className="all-awards">
-                      <strong>Transcript awards</strong>
-                      {schools.map(
-                        (r) =>
+                  {g.options.some((o) => o.id === "degree") &&
+                    schools.some(
+                      (r) => r.file?.reading?.record?.awards?.length,
+                    ) && (
+                      <div className="all-awards">
+                        <strong>Posted awards</strong>
+                        {schools.map((r) =>
                           r.target.kind === "school" &&
-                          r.file?.reading && (
-                            <div key={r.target.school}>
-                              <small>{r.target.school}</small>
-                              {!r.file.reading.record?.awards?.length && (
-                                <p>No posted award identified.</p>
-                              )}
-                              <Credentials reading={r.file.reading} />
-                            </div>
-                          ),
-                      )}
-                    </div>
-                  )}
+                          r.file?.reading?.record?.awards?.length ? (
+                            <Awards
+                              key={r.target.school}
+                              school={r.target.school}
+                              reading={r.file.reading}
+                            />
+                          ) : null,
+                        )}
+                      </div>
+                    )}
                   <div className="intake-options">
                     {g.options.map((o) => (
                       <div key={o.id}>
@@ -853,22 +865,19 @@ export function Documents({
                   </div>
                 )}
                 <FileRow row={r} run={run} />
-                {r.file?.reading && (
-                  <div role="status" className="award-feedback">
-                    {r.file.reading.record?.awards?.length ? (
-                      <Credentials
-                        reading={r.file.reading}
-                        showHistory={false}
-                      />
-                    ) : r.awardExpected ? (
-                      <small className="finding" data-state="review">
-                        <Icon name="AlertTriangleBulk" size={16} />
-                        Transcript saved. We couldn’t identify the award you
-                        expected. Check More information.
-                      </small>
-                    ) : null}
-                  </div>
-                )}
+                {r.file?.reading &&
+                  !!r.awardExpected &&
+                  !r.file.reading.record?.awards?.length && (
+                    <small
+                      role="status"
+                      className="finding"
+                      data-state="review"
+                    >
+                      <Icon name="AlertTriangleBulk" size={16} />
+                      Transcript saved. We couldn’t identify the award you
+                      expected. Check More information.
+                    </small>
+                  )}
                 {!r.collegeId && (
                   <Directory rows={rows} run={run} legacy={r.target.school} />
                 )}

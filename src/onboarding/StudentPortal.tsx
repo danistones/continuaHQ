@@ -16,7 +16,8 @@ import {
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
 import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
-import { Review, Estimate, Findings } from "./RecordDetails";
+import { Review, reviewCount } from "./Review";
+import { Estimate, Findings } from "./RecordDetails";
 import {
   degreeShown,
   hasCertificate,
@@ -26,6 +27,7 @@ import { selectedPlans, evidence, pathwayGap } from "../../convex/intake";
 import { Documents, focusEvidence } from "./Documents";
 import { portal, authOrigin } from "../authTarget";
 import "./student.css";
+import "./review.css";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
 const titles = {
@@ -201,8 +203,6 @@ function Summary({
                 row(target.school, !!file, "school:" + target.school),
             )
           : row("School transcripts", false)}
-        <Estimate profile={profile} />
-        <Findings profile={profile} />
         {(needed.teas || docs.some((r) => r.target.kind === "teas")) &&
           row(
             "TEAS transcript",
@@ -221,6 +221,8 @@ function Summary({
               ),
           )
           .map((l) => row(l, false, "needed:" + l))}
+        <Findings profile={profile} openDocuments={() => open("documents")} />
+        <Estimate profile={profile} />
         <small>Private copies only. No application has been submitted.</small>
       </Panel>
     </div>
@@ -268,6 +270,8 @@ function Editor({
   home: () => void;
 }) {
   const editing = profile.step === "home";
+  const [confirmed, setConfirmed] = useState(0);
+  const reviewing = step === "review" && !editing && confirmed < reviewCount;
   const { signOut } = useClerk();
   const save = useMutation(api.onboarding.save);
   const [data, setData] = useState(profile.draft);
@@ -401,12 +405,13 @@ function Editor({
     !editing &&
     ((step === "colleges" && !data.schools.length) ||
       (step === "pathways" && pathwayGap(data.schools, data.pathways)) ||
+      reviewing ||
       permissionNeeded ||
       missing.length > 0);
   const forward = editing ? "edit" : step === "review" ? "finish" : "next";
   const action = {
     edit: "Save changes",
-    finish: "Finish setup",
+    finish: "Complete",
     next: "Continue",
   }[forward];
   return (
@@ -480,6 +485,9 @@ function Editor({
                 </section>
               ) : step === "review" ? (
                 <Review
+                  confirmed={confirmed}
+                  confirm={() => setConfirmed(confirmed + 1)}
+                  blocked={missing.length > 0}
                   profile={profile}
                   open={(s) => void run(() => write(latest.current, "back", s))}
                 />
@@ -566,23 +574,31 @@ function Editor({
                     Back
                   </Button>
                 )}
-                <Button
-                  type="submit"
-                  disabled={
-                    emptyChoice ||
-                    (!editing &&
-                      step === "personal-information" &&
-                      (!data.contactConsent || !data.documentConsent))
-                  }
-                  variant="accent"
-                  className="ml-auto"
-                  trailing={
-                    !editing &&
-                    step !== "review" && <Icon name="chevron-right" size={16} />
-                  }
-                >
-                  {action}
-                </Button>
+                {reviewing ? (
+                  <small role="status">
+                    {confirmed} of {reviewCount} sections confirmed
+                  </small>
+                ) : (
+                  <Button
+                    type="submit"
+                    disabled={
+                      emptyChoice ||
+                      (!editing &&
+                        step === "personal-information" &&
+                        (!data.contactConsent || !data.documentConsent))
+                    }
+                    variant="accent"
+                    className="ml-auto"
+                    trailing={
+                      !editing &&
+                      step !== "review" && (
+                        <Icon name="chevron-right" size={16} />
+                      )
+                    }
+                  >
+                    {action}
+                  </Button>
+                )}
               </div>
             </fieldset>
           </form>
@@ -692,7 +708,15 @@ export function StudentPortal() {
         </>
       ) : (
         <Editor
-          key={view}
+          key={
+            view === "review"
+              ? JSON.stringify([
+                  profile.revision,
+                  profile.documents.map((r) => r.file?.uploadedAt),
+                  profile.checks.map((c) => [c.key, c.status]),
+                ])
+              : view
+          }
           profile={profile}
           step={view}
           home={() => open("home")}

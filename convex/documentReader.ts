@@ -85,6 +85,7 @@ export const inspect = internalAction({
     bytes: v.bytes(),
     consent: v.object({ version: v.literal("account-v2"), at: v.number() }),
     school: v.optional(v.string()),
+    campusName: v.optional(v.string()),
     slot: v.union(
       v.literal("school"),
       v.literal("teas"),
@@ -92,7 +93,7 @@ export const inspect = internalAction({
     ),
   },
   returns: reading,
-  handler: async (_ctx, { bytes, slot, school, consent }) => {
+  handler: async (_ctx, { bytes, slot, school, campusName, consent }) => {
     if (bytes.byteLength > maxBytes)
       throw new ConvexError("Choose a PDF up to 5 MB.");
     const count = await pageCount(bytes).catch(() => {
@@ -110,6 +111,6 @@ export const inspect = internalAction({
     result.consent = consent;
     if (slot !== "school") return result;
     if (!school) throw new ConvexError("Select an issuing college.");
-    return checkIssuer(school, pages, result);
+    return checkIssuer(school, pages, result, campusName);
   },
 });

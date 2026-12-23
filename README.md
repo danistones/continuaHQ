@@ -55,7 +55,7 @@ Use fictional information and sample PDFs only. Seed the [attended college direc
 1. Enter both legal names, optional preferred name, phone, birth date and mailing address. Confirm the verified email is read-only. Test both unit fields with separate mailing and physical addresses. Wait for Saved and refresh. Continue should stay disabled until you grant contact permission.
 2. Select several schools and both pathways. Choose Sign out before continuing. Sign in again and verify the same step opens with the selections intact.
 3. Search for an attended college outside the interest list. Try a duplicate, a custom name and a TEAS report in a transcript slot. Each should fail. Upload a synthetic transcript and a separate TEAS report. The limit is 5 MiB per file. Choose a college course and an external course. Link the first to its transcript and attach a certificate for the second. Supply any other required evidence. Check that Review stays blocked until required files are present.
-4. Finish setup, sign out and return to /student. Check the saved evidence results on /student/home. Edit personal details or interests and check that Cancel discards edits. Document changes save immediately.
+4. Confirm each section in Review, select Complete, sign out and return to /student. Check the saved evidence results on /student/home. Edit personal details or interests and check that Cancel discards edits. Document changes save immediately.
 5. Try a second account. It should begin on its own personal information page. The demo at /demo must remain independent.
 
 ### Student schema

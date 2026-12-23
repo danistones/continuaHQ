@@ -69,7 +69,9 @@ export function compareSaved(
   );
   for (const factor of result.results) {
     const { row, points } = factor;
-    if (points !== null) continue;
+    // A separate certification can still qualify when the posted degree is outside scope.
+    if (points !== null && !(row.key === "points-degree" && points === 0))
+      continue;
     // A matched document can support a planning estimate. Issuer,
     // recency, address and eligibility determinations remain with admissions.
     const f = row.value;
@@ -90,7 +92,7 @@ export function compareSaved(
         "Supporting evidence found. Admissions will verify eligibility.";
       factor.provisional = true;
       delete factor.question;
-      result.scored++;
+      if (points === null) result.scored++;
       result.subtotal = (result.subtotal ?? 0) + credit;
     }
   }

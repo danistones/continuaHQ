@@ -103,6 +103,8 @@ const catalog = {
     {
       unit: "NCES UnitID. The stable reference used for transcript selection.",
       name: "Institution name with campus information where needed.",
+      campusName:
+        "Unique campus name without a verified university system prefix for transcript checks.",
       search: "Indexed by by_text for name, alias, city and state searches.",
     },
   ],

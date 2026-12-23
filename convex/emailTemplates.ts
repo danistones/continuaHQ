@@ -32,7 +32,7 @@ const setup = {
   },
   review: {
     title: "Review your profile",
-    task: "Check your entries and select Finish setup.",
+    task: "Confirm each section and select Complete.",
     benefit:
       "Next time you sign in, you’ll go straight to your editable profile.",
     cta: "Review my profile",

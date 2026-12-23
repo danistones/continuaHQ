@@ -1,0 +1,388 @@
+.student-setup :is(.confirm-sections, .review-score) {
+  border: 1px solid var(--fu-line);
+  border-radius: 14px;
+  background: var(--fu-surface);
+  padding-inline: clamp(12px, 2vw, 20px);
+}
+.confirm-sections > * + * {
+  border-top: 1px solid var(--fu-line);
+}
+.confirm-current {
+  padding: 17px 0;
+}
+.confirm-current h2,
+.confirm-locked,
+.confirmed-section summary,
+.confirm-file,
+.score-heading,
+.score-support,
+.evidence-set :is(summary, h3) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.confirm-current h2 {
+  scroll-margin-top: 20px;
+  outline: none;
+}
+.confirm-current h2 svg,
+.confirm-file > svg {
+  color: var(--fu-accent-text);
+}
+.confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.confirm-personal {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 22px;
+  margin-top: 15px;
+  font-size: 0.89rem;
+}
+.confirm-personal dt,
+.student-setup .confirmed-preview {
+  color: var(--fu-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.confirm-personal > div {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.confirm-personal dd {
+  text-align: left;
+  color: var(--fu-ink);
+  font-weight: 500;
+  margin: 2px 0 0;
+}
+.confirm-list,
+.evidence-set ul {
+  list-style: none;
+  padding: 0;
+  margin: 9px 0 0;
+}
+.confirm-list li {
+  font-size: 0.9rem;
+  color: var(--fu-body);
+  padding: 5px 0;
+}
+.confirm-list li + li {
+  border-top: 1px solid var(--fu-line);
+}
+.confirm-file span {
+  flex: 1;
+}
+.confirm-file small {
+  color: var(--fu-warning-text);
+  display: block;
+}
+.confirm-locked,
+.student-setup .confirmed-section summary {
+  padding-block: 15px;
+  list-style: none;
+  color: var(--fu-muted);
+}
+.student-setup .confirm-locked h2 {
+  color: inherit;
+  font-size: 0.94rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.student-setup .confirmed-section summary {
+  color: var(--fu-ink);
+  font-size: 0.93rem;
+}
+.confirmed-section summary > svg:first-child {
+  color: var(--fu-positive-text);
+}
+.confirmed-preview {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 48%;
+}
+.confirmed-section[open] {
+  padding-bottom: 10px;
+}
+.confirmed-section[open] .confirmed-preview {
+  visibility: hidden;
+}
+.confirmed-section[open] summary + * {
+  margin-top: 0;
+}
+.confirmed-section[open] summary > svg:last-child,
+.evidence-set[open] summary > svg:last-child {
+  transform: rotate(90deg);
+}
+.confirmed-section[open] > button {
+  display: flex;
+  margin-left: auto;
+}
+.student-setup
+  :is(.confirmed-section, .evidence-set)
+  summary::-webkit-details-marker {
+  display: none;
+}
+.evidence-review {
+  margin-top: 22px;
+}
+.evidence-set {
+  margin-top: 10px;
+  border-radius: 12px;
+  padding: 12px 15px;
+  font-size: 0.89rem;
+  line-height: 1.45;
+  --status: var(--fu-warning-text);
+  --fill: var(--fu-warning-soft);
+  background: color-mix(in srgb, var(--fill) 52%, var(--fu-surface));
+  border: 1px solid color-mix(in srgb, var(--status) 19%, var(--fu-surface));
+}
+.evidence-set[data-group="grade"] {
+  --status: var(--fu-accent-text);
+  --fill: var(--fu-accent-soft);
+}
+.evidence-set[data-group="college"] {
+  --status: var(--fu-body);
+  --fill: var(--fu-sunken);
+}
+.evidence-set[data-group="matched"] {
+  --status: var(--fu-positive-text);
+  --fill: var(--fu-positive-soft);
+  padding-block: 0;
+}
+.student-setup .evidence-set :is(summary, h3) {
+  color: var(--status);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.student-setup .evidence-set summary {
+  list-style: none;
+  padding-block: 12px;
+}
+.evidence-set :is(h3, summary) > span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.evidence-set p,
+.evidence-set li small,
+.review-score small {
+  font-size: 0.82rem;
+  color: var(--fu-body);
+  line-height: 1.5;
+  display: block;
+}
+.evidence-set p {
+  margin-top: 3px;
+}
+.evidence-set li {
+  border-top: 1px solid color-mix(in srgb, var(--status) 14%, transparent);
+  padding: 8px 0;
+}
+.evidence-set li:last-child {
+  padding-bottom: 0;
+}
+.evidence-set li strong {
+  font-weight: 550;
+}
+.evidence-set ul:has(+ button) {
+  margin-bottom: 12px;
+}
+.evidence-set[open] ul {
+  margin: 0 0 12px;
+}
+.review-score {
+  margin: 22px 0 0;
+  padding-block: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.score-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.score-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 16px 0;
+}
+.score-pair > div {
+  padding-right: 14px;
+}
+.score-pair > div + div {
+  border-left: 1px solid var(--fu-line);
+  padding: 0 0 0 18px;
+}
+.score-pair h3 {
+  color: var(--fu-body);
+  font-size: 0.88rem;
+  font-weight: 550;
+  letter-spacing: normal;
+}
+.score-pair p {
+  color: var(--fu-muted);
+  font-size: 0.88rem;
+}
+.score-pair strong {
+  font-size: 2rem;
+  letter-spacing: -0.035em;
+  color: var(--fu-ink);
+  font-weight: 600;
+}
+.score-pair > div:first-child strong {
+  color: var(--fu-positive-text);
+}
+.score-support {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--fu-sunken);
+  color: var(--fu-body);
+  font-size: 0.84rem;
+}
+.score-support strong {
+  color: var(--fu-ink);
+}
+.score-exception {
+  color: var(--fu-warning-text);
+  margin-top: 8px;
+  font-size: 0.83rem;
+}
+.score-breakdown {
+  margin-block: 10px;
+}
+.score-breakdown table {
+  font-size: 0.84rem;
+  width: 100%;
+  margin: 10px 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.score-breakdown :is(td, th) {
+  padding: 8px 4px;
+  text-align: right;
+  border-top: 1px solid var(--fu-line);
+  font-weight: 500;
+}
+.score-breakdown tr > *:first-child {
+  text-align: left;
+  width: 48%;
+}
+.score-breakdown thead th {
+  color: var(--fu-muted);
+  font-size: 0.8rem;
+}
+.score-breakdown tr[data-changed="true"] td:last-child {
+  color: var(--fu-accent-text);
+  font-weight: 650;
+  background: var(--fu-accent-soft);
+}
+.score-breakdown thead {
+  display: table-header-group;
+}
+.score-breakdown tr :is(th, td) {
+  display: table-cell;
+}
+.score-breakdown tr {
+  display: table-row;
+  cursor: default;
+}
+.student-setup .review-score > small {
+  color: var(--fu-muted);
+}
+@media (max-width: 570px) {
+  .confirm-personal {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .student-setup .confirmed-section summary {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    row-gap: 0;
+  }
+  .student-setup .confirmed-preview {
+    grid-column: 2;
+    margin: 1px 0 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .confirmed-section summary > svg:last-child {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .confirmed-section[open] .confirmed-preview {
+    display: none;
+  }
+  .score-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .score-pair > div,
+  .score-pair > div + div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 5px;
+    align-items: center;
+    padding: 0;
+    border: 0;
+  }
+  .score-pair p {
+    grid-column: 2;
+    grid-row: 1/3;
+    font-size: 0.76rem;
+  }
+  .score-pair strong {
+    font-size: 1.4rem;
+  }
+  .score-pair h3 {
+    font-size: 0.82rem;
+  }
+  .score-pair small {
+    font-size: 0.77rem;
+  }
+  .evidence-set {
+    padding-inline: 10px;
+  }
+  .score-breakdown :is(th, td) {
+    font-size: 0.76rem;
+    padding-inline: 2px;
+  }
+  .score-breakdown tr > *:first-child {
+    width: 42%;
+  }
+  .score-breakdown td:before {
+    display: none;
+  }
+}
+
+.student-setup :is(.confirm-list, .evidence-set, .review-score) strong {
+  display: inline;
+}
+.score-support svg,
+.confirm-file svg,
+.evidence-set h3 > svg {
+  flex-shrink: 0;
+}
+.score-breakdown th .source-info,
+.evidence-set .source-info {
+  vertical-align: middle;
+}
+.score-support .source-info {
+  margin-left: auto;
+}
+@media (max-width: 1100px) {
+  .student-setup .confirm-sections + .notes-trigger {
+    margin-top: 15px;
+  }
+  .review-results:has(.review-score:first-child) {
+    clear: both;
+  }
+  .student-setup .review-results .evidence-review {
+    margin-top: 21px;
+  }
+}

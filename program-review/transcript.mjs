@@ -1,3 +1,4 @@
+import { issuerHeadings } from "./issuer.ts";
 import { candidateCodes, focus } from "./transfer.ts";
 
 const term = /\b(20\d\d) (Spring|Summer|Fall|Winter)\b/;
@@ -495,29 +496,11 @@ function schedule(pages) {
 // using a student's name, selected college, or individual course list as hints.
 function collegeRecord(pages) {
   const doc = make("college");
-  const school = pages[0]
-    .split(/transfer credit|other colleges/i)[0]
-    .split("\n")
-    .slice(0, 12)
-    .map((l) =>
-      l
-        .trim()
-        .replace(
-          /^(?:institution|college name|issuing institution)\s*:\s*|^#+\s*/i,
-          "",
-        )
-        .replace(
-          /^(?:unofficial |official |academic )*transcript\s+[-–:]\s+/i,
-          "",
-        )
-        .replace(/(?:unofficial |official |academic )*transcript.*$/i, "")
-        .trim(),
-    )
-    .find((l) =>
-      /^(?=.{3,125}$)(?=.*\b(?:university|college|institute)\b)[\p{L},&.' -]+$/iu.test(
-        l,
-      ),
-    );
+  const school = issuerHeadings(pages[0]).find((l) =>
+    /^(?=.{3,125}$)(?=.*\b(?:university|college|institute)\b)[\p{L},&.' -]+$/iu.test(
+      l,
+    ),
+  );
   if (!school) throw Error("Missing college heading");
   doc.campuses = [school];
   if (/\bquarter (?:credits|units)\b/i.test(pages.join("\n")))
@@ -557,16 +540,42 @@ function collegeRecord(pages) {
           .toLowerCase()
           .trim();
         columns =
-          /^(?:units?|credits?|hours?|credit hours) (?:grade|grd)$/.test(tail)
-            ? "units"
-            : /^(?:grade|grd) (?:units?|credits?|hours?|credit hours)$/.test(
+          /^attempted earned (?:grade|grd) (?:grade |quality )?points$/.test(
+            tail,
+          )
+            ? "attempted"
+            : /^(?:units?|credits?|hours?|credit hours) (?:grade|grd)$/.test(
                   tail,
                 )
-              ? "grade"
-              : undefined;
+              ? "units"
+              : /^(?:grade|grd) (?:units?|credits?|hours?|credit hours)$/.test(
+                    tail,
+                  )
+                ? "grade"
+                : undefined;
         continue;
       }
       if (!when || !columns) continue;
+      if (columns === "attempted") {
+        // Distinguish attempted units, earned units, grade and quality points.
+        // An empty grade column is not a failing or passing grade.
+        const course = line.match(
+          /^([A-Z][A-Z &]{1,15}?)\s*([A-Z]?\d{1,4}[A-Z]*) (.+?) (\d+(?:\.\d+)?) (\d+(?:\.\d+)?) (?:([ABCDF][+-]?|P|NP|I|IP|W|CR|NC) )?\d+(?:\.\d+)?$/,
+        );
+        if (course)
+          row(
+            doc,
+            i + 1,
+            school,
+            code(course[1], course[2]),
+            when,
+            course[4],
+            course[6] === "IP" ? undefined : course[6],
+            [],
+            course[3],
+          );
+        continue;
+      }
       const m = line.match(
         /^([A-Z][A-Z &]{1,15}?)\s*([A-Z]?\d{1,4}[A-Z]*) (.+?) (\S+) (\S+)$/,
       );
@@ -590,6 +599,12 @@ function collegeRecord(pages) {
         m[3],
       );
     }
+    // Use institutional GPA units only, excluding transfer and combined totals.
+    const career = page.match(
+      /Undergraduate Career Totals\s+Cum GPA:?\s*([\d.]+)\s+Cum Totals:?\s+[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)/i,
+    );
+    if (career && +career[2])
+      totals(doc, i + 1, career[2], career[3], career[1]);
     const cumulative = page.match(
       /Cumulative GPA:?\s*([\d.]+)\s+GPA (?:Units|Hours|Credits):?\s*([\d.]+)\s+(?:Quality|Grade) Points:?\s*([\d.]+)/i,
     );

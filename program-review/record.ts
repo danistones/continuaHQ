@@ -96,6 +96,8 @@ export type Match = {
   lowGradeMatch?: boolean;
 };
 export type FactorResult = {
+  // Keep counted subjects available for deduplication with questionnaire choices.
+  countedBands?: number[];
   row: Entry<"factor">;
   points: number | null;
   summary: string;
@@ -957,6 +959,7 @@ export function evaluate(
           (i) => f.bands[i].label + " · " + f.bands[i].points + " pts",
         );
         return {
+          countedBands: indexes,
           ...answer(
             indexes.length ? tally(f, indexes) : null,
             [summary, pendingText].filter(Boolean).join(" · ") ||

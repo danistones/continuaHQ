@@ -213,8 +213,23 @@ export const authorizeUpload = internalQuery({
       (!row || !("collegeId" in row) || !row.collegeId)
     )
       throw new ConvexError("Select a college from the directory.");
+    let campusName;
+    if (
+      target.kind === "school" &&
+      row &&
+      "collegeId" in row &&
+      row.collegeId
+    ) {
+      const id = row.collegeId;
+      const entry = await ctx.db
+        .query("collegeDirectory")
+        .withIndex("by_unit", (q) => q.eq("unit", id))
+        .unique();
+      if (entry?.name === target.school) campusName = entry.campusName;
+    }
     const grant = await accountGrant(ctx);
     return {
+      campusName,
       grant,
       name: documentName(grant, target),
       pending: (await currentStudent(ctx)).pendingName,
@@ -343,6 +358,7 @@ export const upload = action({
     const {
       grant,
       name: canonicalName,
+      campusName,
       pending,
     } = await ctx.runQuery(internal.transcripts.authorizeUpload, {
       target,
@@ -385,6 +401,7 @@ export const upload = action({
         consent: { version: "account-v2", at: grant.at },
         slot: target.kind,
         school: target.kind === "school" ? target.school : undefined,
+        campusName,
       });
     }
     validateReading(reading, target.kind);

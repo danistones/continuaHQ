@@ -18,7 +18,12 @@ export const search = query({
 export const seed = internalMutation({
   args: {
     rows: v.array(
-      v.object({ name: v.string(), unit: v.string(), search: v.string() }),
+      v.object({
+        name: v.string(),
+        unit: v.string(),
+        search: v.string(),
+        campusName: v.optional(v.string()),
+      }),
     ),
   },
   handler: async (ctx, { rows }) => {
@@ -36,7 +41,11 @@ export const seed = internalMutation({
         .withIndex("by_unit", (q) => q.eq("unit", row.unit))
         .unique();
       if (!old) await ctx.db.insert("collegeDirectory", row);
-      else if (old.name !== row.name || old.search !== row.search)
+      else if (
+        old.name !== row.name ||
+        old.search !== row.search ||
+        old.campusName !== row.campusName
+      )
         await ctx.db.replace(old._id, row);
     }
   },
