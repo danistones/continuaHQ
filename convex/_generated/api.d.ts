@@ -23,6 +23,7 @@ import type * as guides from "../guides.js";
 import type * as intake from "../intake.js";
 import type * as mail from "../mail.js";
 import type * as mailTest from "../mailTest.js";
+import type * as names from "../names.js";
 import type * as onboarding from "../onboarding.js";
 import type * as portals from "../portals.js";
 import type * as readings from "../readings.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   intake: typeof intake;
   mail: typeof mail;
   mailTest: typeof mailTest;
+  names: typeof names;
   onboarding: typeof onboarding;
   portals: typeof portals;
   readings: typeof readings;

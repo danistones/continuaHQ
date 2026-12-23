@@ -1224,3 +1224,77 @@ test("school proof is mandatory before storage and relinking, while unrelated su
   );
   assert.equal((await files(t)).length, 1);
 });
+
+test("other names autosave as drafts and require unique complete pairs to proceed", async () => {
+  const u = await start(db());
+  const incomplete = { firstName: "Maya", lastName: "" };
+  const former = { firstName: "Maya", lastName: "Former" };
+  const draft = (...otherNames) => ({ ...data, otherNames });
+  await save(u, 0, "draft", draft(incomplete));
+  assert.deepEqual((await modern(u)).draft.otherNames, [incomplete]);
+  await assert.rejects(save(u, 1, "next", draft(incomplete)), /both parts/);
+  for (const names of [
+    [{ firstName: "Maya", lastName: "Example" }],
+    [{ firstName: "MAY", lastName: "Example" }],
+    [former, { firstName: "Máya", lastName: "FORMER " }],
+  ])
+    await assert.rejects(save(u, 1, "next", draft(...names)), /each name once/);
+  await save(
+    u,
+    1,
+    "next",
+    draft(
+      { firstName: "", lastName: "  " },
+      { ...former, lastName: " Former " },
+    ),
+  );
+  assert.deepEqual((await modern(u)).draft.otherNames, [former]);
+});
+
+test("all document types match saved names and recheck without another PDF transfer", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await save(u, 3, "draft", {
+    ...data,
+    otherNames: [{ firstName: "Maya", lastName: "Former" }],
+  });
+  await u.mutation(api.transcripts.addSchool, { collegeId });
+  const held = await u.action(api.transcripts.upload, {
+    ...transcript,
+    bytes: pdf(
+      school,
+      "Unofficial Transcript",
+      "Name: Former, Maya",
+      "2026 Spring",
+      "READ 84 Analytical Reading 3.00 3.00 A 12.00",
+    ),
+  });
+  assert.equal(held, null);
+  await u.action(api.transcripts.upload, {
+    ...upload,
+    bytes: pdf("Name: May Example", "ATI TEAS Version 7 02/02/2026 91%"),
+  });
+  await u.action(
+    api.transcripts.upload,
+    proof("Some evidence", pdf("Name: Maya Former", "Volunteer hours: 88")),
+  );
+  const p = await modern(u);
+  assert.deepEqual(
+    p.documents.map((r) => r.file.nameMatch),
+    ["other", "preferred", "other"],
+  );
+  assert.equal(
+    p.documents[0].file.name,
+    "Example, M - Transcript - Long Beach City College.pdf",
+  );
+  const before = sent;
+  await save(u, 4, "draft", { ...data, otherNames: [] });
+  assert.deepEqual(
+    (await modern(u)).documents.map((r) => r.file.nameMatch),
+    ["different", "preferred", "different"],
+  );
+  assert.equal(sent, before);
+  const isolated = await modern(await start(t, other));
+  assert.equal(isolated.draft.otherNames, undefined);
+  assert.deepEqual(isolated.documents, []);
+});

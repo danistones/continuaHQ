@@ -1,3 +1,4 @@
+import { matchHolder } from "./names.ts";
 import { matchesIssuer } from "./documentIdentity.ts";
 import { college, type Catalog } from "../program-review/transfer.ts";
 import type { Doc } from "./_generated/dataModel";
@@ -67,6 +68,7 @@ async function documentsFor(ctx: QueryCtx, s: Doc<"students">, version = true) {
       ...(version
         ? {
             checkedKind: file.checkedKind,
+            nameMatch: matchHolder(s, file.reading?.holder),
             reading: file.reading,
             confirmedAt: file.confirmedAt,
           }
@@ -84,6 +86,7 @@ async function documentsFor(ctx: QueryCtx, s: Doc<"students">, version = true) {
             ...(!file.reading || !matchesIssuer(school, file.reading)
               ? {
                   checkedKind: undefined,
+                  nameMatch: undefined,
                   reading: undefined,
                   confirmedAt: undefined,
                 }
@@ -232,6 +235,7 @@ export const get = query({
         firstName: s.firstName ?? "",
         lastName: s.lastName ?? "",
         preferredFirstName: s.preferredFirstName ?? "",
+        ...(s.otherNames ? { otherNames: s.otherNames } : {}),
         dateOfBirth: s.dateOfBirth ?? "",
         phone: displayPhone(s.phone ?? ""),
         contactConsent: s.contactConsent,

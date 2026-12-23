@@ -160,8 +160,20 @@ const accountGrant = async (ctx: QueryCtx) => {
     at: s.documentConsentAt,
     firstName: s.firstName,
     lastName: s.lastName,
+    preferredFirstName: s.preferredFirstName,
+    otherNames: s.otherNames,
   };
 };
+// A pending name decision is only valid for the exact profile used to read the PDF.
+function identityVersion(g: Awaited<ReturnType<typeof accountGrant>>) {
+  return JSON.stringify([
+    g.at,
+    g.firstName,
+    g.lastName,
+    g.preferredFirstName,
+    g.otherNames?.map((n) => [n.firstName, n.lastName]),
+  ]);
+}
 export const holdName = internalMutation({
   args: { ...slot, key: v.string(), reading },
   handler: async (ctx, { target, uploadedAt, key, reading }) => {
@@ -235,8 +247,7 @@ export const attach = internalMutation({
     const { studentId, row } = await find(ctx, target, uploadedAt);
     const fresh = await accountGrant(ctx);
     if (
-      JSON.stringify([fresh.at, fresh.firstName, fresh.lastName]) !==
-        grantIdentity ||
+      identityVersion(fresh) !== grantIdentity ||
       fresh.at !== reading.consent?.at
     )
       throw new ConvexError("Your profile changed. Try again.");
@@ -337,12 +348,8 @@ export const upload = action({
       target,
       uploadedAt,
     });
-    const grantIdentity = JSON.stringify([
-      grant.at,
-      grant.firstName,
-      grant.lastName,
-    ]);
-    // Bind the challenge to the exact bytes, destination, version and legal name.
+    const grantIdentity = identityVersion(grant);
+    // Bind the challenge to the exact bytes, destination, version and declared names.
     const digest = async (value: ArrayBuffer) =>
       Array.from(
         new Uint8Array(await crypto.subtle.digest("SHA-256", value)),

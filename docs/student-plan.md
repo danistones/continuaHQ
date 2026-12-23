@@ -4,7 +4,7 @@
 
 - Sign-up and sign-in use one email field followed by a one-time code in both environments. Passwords and Google are disabled in Clerk.
 - Production sign-in uses Clerk on continua.sh and the ContinuaHQ production Convex deployment. Authenticated students can resume onboarding or open their profile. The public demo stays separate.
-- Test on localhost against Convex development before releasing to main. The requirement-based Documents changes are in development. The production guide and prior onboarding build remain independent.
+- Test on localhost against Convex development before releasing to main. The release includes guided document review and cross-document name checks. The guide and its catalog remain independent of private student data.
 - Schools of interest and schools attended are independent. Choosing a school is private. Completing setup does not submit an application or share files with a school.
 
 ## Student ownership
@@ -17,7 +17,7 @@ The [student schema](../convex/schema.ts) remains version 3. The directory, sour
 | `institutions` | Unique code, name and active status for a college. |
 | `programs` | Institution ID, code unique within the college, name and active status. |
 | `programMemberships` | `userId`, `programId`, `role`, `updatedAt`. Roles are `program_director`, `program_coordinator` or `counselor`. |
-| `students` | `userId`, `schemaVersion`, `firstName`, `lastName`, `preferredFirstName`, `dateOfBirth`, `phone`, `mailing`, `physical`, `contactConsent`, `contactConsentAt`, `documentConsent`, `documentConsentAt`, `transcriptCoverage`, `pendingName`, `schools`, `pathways`, `responses`, `documentRequests`, `documentsDeferred`, `currentStep`, `revision`, `completedAt`. |
+| `students` | `userId`, `schemaVersion`, `firstName`, `lastName`, `preferredFirstName`, optional `otherNames` (first and last name pairs), `dateOfBirth`, `phone`, `mailing`, `physical`, `contactConsent`, `contactConsentAt`, `documentConsent`, `documentConsentAt`, `transcriptCoverage`, `pendingName`, `schools`, `pathways`, `responses`, `documentRequests`, `documentsDeferred`, `currentStep`, `revision`, `completedAt`. |
 | `collegeDirectory` | Public IPEDS `unit`, canonical `name` and indexed `search` text. An attended college can be outside the ADN directory. |
 | `transcripts` | `studentId`, `collegeId` (IPEDS UnitID), `school`, optional `awardExpected` and optional `file`. One transcript per attended college. Legacy rows need a directory match. |
 | `teasTranscripts` | `studentId`, `file`. One current exam PDF per student. |
@@ -66,7 +66,9 @@ Personal information includes a separate account permission for storing PDFs and
 
 Store `REDUCTO_API_KEY` as a server secret on each Convex deployment. A missing key or service failure stops the upload. Each accepted file version records the reader, consent version, server timestamp, extracted observations and source pages. The reader checks the document category and verifies the transcript issuer against the selected college before storing bytes in private Convex File Storage. The database references that file and stores structured observations. An incorrect issuer, invalid exam report or missing high school evidence blocks that upload. Other readable supplemental evidence can be saved for school review. The app uses posted awards independently from program history. A missing expected award keeps the verified transcript and creates a discrepancy in Notes.
 
-When a labeled holder name differs, a student can cancel or declare their own alternate name for review. Convex holds the parsed result for up to ten minutes. The challenge is bound to the owner, grant, legal name, destination, file version and PDF bytes. No new PDF is stored in Continua until the discrepancy is resolved. Unknown names are shown in Notes. An acknowledgment does not establish identity. Notes are derived from the student’s private structured records. No staff access is added. Page numbers start at one.
+Students can add former names and alternate spellings in Personal information or Profile. Each document check compares the extracted holder with the legal name, the preferred first name paired with the legal surname, and each complete additional name. It never combines parts of two additional names. Saved documents are checked again from their existing readings when the profile changes. Missing holder information remains unknown. A name match does not verify identity or change the legal name used for filing.
+
+When a labeled holder name differs, a student can cancel or declare their own alternate name for review. Convex holds the parsed result for up to ten minutes. The challenge is bound to the owner, grant, declared names, destination, file version and PDF bytes. No new PDF is stored in Continua until the discrepancy is resolved. Unknown names are shown in Notes. An acknowledgment does not establish identity. Notes are derived from the student’s private structured records. No staff access is added. Page numbers start at one.
 
 [Evidence checks](../convex/evidence.ts) run immediately against the current draft, all linked readings and catalog matches. Convex runs the same logic on saved records. Review groups evidence by outcome, including pending grades. The credential check distinguishes a dated award from its eligibility under the published rubric. A concentration in academic program history cannot establish conferral. A match references the file version and page. Changing sources, removing an answer or replacing a file invalidates stale matches. A confirmed program note with a structured `completion` rule can accept an exact provider and course or a listed alias. Other external certificates stay in review. A matching transcript and certificate count once. A file match cannot establish authenticity.
 
@@ -110,7 +112,7 @@ Personal details and the school picker use the same Axon palette as sign-in. Sep
 
 Personal details and Schools of interest are usable in production as of December 20, 2026. Keep the existing directory and saved interests. The next pilot covers Long Beach City College only. Do not add another school's program data until the LBCC workflow is complete.
 
-The [Generic ADN guide](/programs/lbcc/adn/) now uses a Convex public guide and a pinned college catalog in development. See the [program data workflow](lbcc-program-review.md#public-guide). The separate offline explorer remains available for synthetic and private source review. Changes to release data do not change a student record.
+The [Generic ADN guide](/programs/lbcc/adn/) now uses a Convex public guide and a pinned college catalog in development and production. See the [program data workflow](lbcc-program-review.md#public-guide). The separate offline explorer remains available for synthetic and private source review. Changes to release data do not change a student record.
 
 Comparison uses current server-checked readings from the signed-in student. With no usable readings, the student returns to Documents. A new account first needs personal information and both permissions. Finished students edit documents without restarting setup. Selection remains a manual scenario. Its color scale represents a fraction of possible points and has no admission thresholds. The Notes tab follows Articulation and groups pathway-specific guidance and unresolved questions. The guide also shows supplemental subjects in Articulation and Check a course. A missing equivalency stays open for review.
 

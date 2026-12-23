@@ -803,3 +803,54 @@ html:has(.student-setup, .auth-frame) {
 .health-study p {
   margin: 5px 0;
 }
+
+.other-names {
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: var(--fu-sunken);
+  border: 1px solid var(--fu-line);
+  border-radius: var(--fu-radius-md);
+}
+.other-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88rem;
+}
+.other-heading > div:first-child {
+  flex: 1 1 240px;
+}
+.other-heading small {
+  display: block;
+  margin-top: 2px;
+}
+.other-row {
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 12px;
+  margin-top: 12px;
+}
+.other-row > button {
+  min-width: 40px;
+  min-height: 40px;
+}
+@media (max-width: 520px) {
+  .other-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .other-row > div {
+    grid-column: 1;
+  }
+  .other-row > button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .other-row + .other-row {
+    border-top: 1px solid var(--fu-line);
+    padding-top: 12px;
+  }
+}

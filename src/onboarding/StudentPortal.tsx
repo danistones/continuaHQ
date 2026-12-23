@@ -133,6 +133,22 @@ function Summary({
             <small>Mailing location</small>
             {d.mailing.city}, {d.mailing.state}
           </div>
+          {d.preferredFirstName && (
+            <div>
+              <small>Preferred first name</small>
+              {d.preferredFirstName}
+            </div>
+          )}
+          {!!d.otherNames?.length && (
+            <div>
+              <small>Other names used</small>
+              {d.otherNames.map((n, i) => (
+                <div key={i}>
+                  {n.firstName} {n.lastName}
+                </div>
+              ))}
+            </div>
+          )}
           <div>
             <small>Verified email</small>
             {profile.email}

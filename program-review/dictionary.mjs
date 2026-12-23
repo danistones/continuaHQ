@@ -425,7 +425,11 @@ const catalog = {
       contactConsentAt: "Time consent was recorded.",
       firstName: "Legal given name.",
       lastName: "Legal surname.",
-      preferredFirstName: "Name to use when addressing the student.",
+      preferredFirstName:
+        "Name to use when addressing the student. Also checked with their legal surname.",
+      otherNames: "Additional full names used for document holder checks.",
+      "otherNames[].firstName": "Given name as printed on a record.",
+      "otherNames[].lastName": "Surname paired with this given name.",
       phone: "Contact phone number, normalized when complete.",
       dateOfBirth: "Birth date entered in personal information.",
       mailing: "Mail delivery address.",

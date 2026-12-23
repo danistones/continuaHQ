@@ -20,7 +20,12 @@ import {
   proofFor,
   proofStatus,
 } from "../../convex/evidence";
-import { ReadingCheck, Credentials, StudentNotes } from "./RecordDetails";
+import {
+  ReadingCheck,
+  Credentials,
+  StudentNotes,
+  holderStatus,
+} from "./RecordDetails";
 import {
   Dialog,
   Icon,
@@ -169,7 +174,7 @@ function FileRow({
           if (!open) cancel();
         }}
         title="Is this your name?"
-        description="The name on this PDF differs from your legal name. Only continue if this is your own document under a previous or preferred name."
+        description="This name doesn’t match any name on your profile. Only continue if this is your own document."
         footer={
           <>
             <Button type="button" variant="secondary" onClick={cancel}>
@@ -187,7 +192,8 @@ function FileRow({
       >
         <strong>{pending?.holder}</strong>
         <p className="mt-2 text-sm">
-          This name will be flagged for review. Your legal name stays the same.
+          This file will be flagged for review. To use this name across
+          documents, add it under Other names used in Personal information.
         </p>
       </Dialog>
       <input
@@ -292,8 +298,21 @@ function FileRow({
       ) : (
         file && <ReadingCheck file={file} />
       )}
-      {file?.reading?.alternateName && (
-        <small>Alternate name reported · School review</small>
+      {file?.reading?.holder && file.nameMatch !== "legal" && (
+        <small
+          className="finding"
+          data-state={file.nameMatch === "different" ? "review" : "found"}
+        >
+          <Icon
+            name={
+              file.nameMatch === "different"
+                ? "AlertTriangleBulk"
+                : "CircleCheckBulk"
+            }
+            size={16}
+          />
+          {holderStatus(file)}
+        </small>
       )}
       {file?.reading?.completion && (
         <small>

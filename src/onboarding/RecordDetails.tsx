@@ -1,5 +1,5 @@
 import { healthcareStudy } from "../../program-review/transcript.mjs";
-import { nameMatches } from "../../convex/documentIdentity";
+
 import { confirmedRecords } from "./confirmed";
 import { selectedSchools } from "../../convex/adnSchools";
 import { lazy, Suspense } from "react";
@@ -13,6 +13,22 @@ import { Button, Dialog, Icon, Badge, Tile, type IconName } from "../ui";
 const Points = lazy(() => import("./Points"));
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
 type FileInfo = NonNullable<Profile["documents"][number]["file"]>;
+export function holderStatus(file: FileInfo) {
+  switch (file.nameMatch) {
+    case "legal":
+      return "Legal name matched";
+    case "preferred":
+      return "Preferred name matched";
+    case "other":
+      return "Other name matched";
+    case "different":
+      return file.reading?.alternateName
+        ? "Alternate name reported · Needs review"
+        : "Name differs from profile · Needs review";
+    default:
+      return "Document holder could not be checked";
+  }
+}
 export function details(r: Reading) {
   const a = r.record;
   return [
@@ -148,7 +164,7 @@ export function ReadingCheck({ file }: { file: FileInfo }) {
         {r.holder && (
           <div>
             {r.holder}
-            {r.alternateName && " · Alternate name reported"}
+            {" · " + holderStatus(file)}
           </div>
         )}
         {r.completion && (
@@ -256,18 +272,11 @@ export function StudentNotes({ profile }: { profile: Profile }) {
         )}
         {read && (
           <>
-            {read.holder ? (
-              (read.alternateName ||
-                !nameMatches(profile.draft, read.holder)) && (
-                <p>
-                  {read.alternateName
-                    ? "Alternate name reported"
-                    : "Name differs from profile"}{" "}
-                  · {read.holder} · Needs review
-                </p>
-              )
-            ) : (
-              <small>Document holder could not be checked.</small>
+            {file && (
+              <small>
+                {holderStatus(file)}
+                {read.holder && " · " + read.holder}
+              </small>
             )}
             {target.kind === "school" && <Credentials reading={read} />}
             {target.kind !== "school" &&
@@ -372,6 +381,17 @@ export function Review({
           "UserCheckBulk",
           <>
             {d.firstName} {d.lastName}
+            {d.preferredFirstName && (
+              <small>Preferred first name · {d.preferredFirstName}</small>
+            )}
+            {!!d.otherNames?.length && (
+              <small>
+                Other names used ·{" "}
+                {d.otherNames
+                  .map((n) => n.firstName + " " + n.lastName)
+                  .join(", ")}
+              </small>
+            )}
             <small>
               {profile.email} · {d.phone}
             </small>

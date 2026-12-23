@@ -365,3 +365,29 @@ test("conferral sections with single-digit dates and degree subtitles keep a hea
     ],
   );
 });
+
+test("document names use complete declared pairs and distinguish unreadable holders", async () => {
+  const { matchHolder } = await import("../convex/names.ts");
+  const profile = {
+    firstName: "Zoë",
+    lastName: "Example",
+    preferredFirstName: "Zee",
+    otherNames: [
+      { firstName: "Jordan", lastName: "O’Neil" },
+      { firstName: "Lee", lastName: "De-Soto" },
+    ],
+  };
+  for (const [name, result] of [
+    ["Example, Zoe A.", "legal"],
+    ["Zee Example", "preferred"],
+    ["O'Neil, Jordan", "other"],
+    ["LEE DeSoto", "other"],
+    ["Jordan Example", "different"],
+    ["Zee O'Neil", "different"],
+    ["Z. Example", "different"],
+    ["O'Neil, Lee", "different"],
+    ["Long Example, Zoe", "different"],
+    [undefined, "unknown"],
+  ])
+    assert.equal(matchHolder(profile, name), result, name);
+});

@@ -119,29 +119,4 @@ export function checkIssuer(name: string, pages: string[], reading: Reading) {
   return reading;
 }
 
-// Compare only the document holder. Signatures, instructors and addresses
-// are never used as alternate names.
-export function nameMatches(
-  person: { firstName?: string; lastName?: string },
-  holder: string,
-) {
-  const tokens = (s: string) =>
-    s
-      .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
-      .toLowerCase()
-      .replace(/['’.-]/g, "")
-      .trim()
-      .split(/\s+/);
-  const [surname, given] = holder.split(",").map((x) => x.trim());
-  const n = tokens(given ? given + " " + surname : holder);
-  const first = tokens(person.firstName ?? ""),
-    last = tokens(person.lastName ?? "");
-  return (
-    !!first[0] &&
-    !!last[0] &&
-    n.length >= first.length + last.length &&
-    first.every((x, i) => n[i] === x) &&
-    last.every((x, i) => n[n.length - last.length + i] === x)
-  );
-}
+export { nameMatches } from "./names.ts";

@@ -1,7 +1,7 @@
 import { offerings } from "../../convex/intake";
 import { selectedSchools } from "../../convex/adnSchools";
 import { useRef } from "react";
-import { Checkbox, Icon, Input, Tile } from "../ui";
+import { Button, Checkbox, Icon, Input, Tile } from "../ui";
 import {
   blankAddress,
   cleanText,
@@ -9,6 +9,86 @@ import {
   formatZip,
   type Draft,
 } from "../../convex/setup";
+
+function OtherNames({
+  names,
+  update,
+}: {
+  names: NonNullable<Draft["otherNames"]>;
+  update: (names: NonNullable<Draft["otherNames"]>) => void;
+}) {
+  const add = useRef<HTMLDivElement>(null);
+  function edit(index: number, key: "firstName" | "lastName", value: string) {
+    update(
+      names.map((name, i) => (i === index ? { ...name, [key]: value } : name)),
+    );
+  }
+  return (
+    <div className="other-names" role="group" aria-label="Other names used">
+      <div className="other-heading">
+        <div>
+          <strong>Other names used</strong>
+          <small>
+            Optional. Add former names or spellings shown on your documents.
+          </small>
+        </div>
+        <div ref={add}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            leading={<Icon name="plus" size={15} />}
+            onClick={() => {
+              update([...names, { firstName: "", lastName: "" }]);
+              requestAnimationFrame(() =>
+                document.getElementById("other-first-" + names.length)?.focus(),
+              );
+            }}
+          >
+            Add name
+          </Button>
+        </div>
+      </div>
+      {names.map((name, i) => (
+        <div
+          className="other-row"
+          role="group"
+          aria-label={"Other name " + (i + 1)}
+          key={i}
+        >
+          <Input
+            id={"other-first-" + i}
+            label="First name"
+            autoComplete="off"
+            maxLength={160}
+            value={name.firstName}
+            onChange={(e) => edit(i, "firstName", e.target.value)}
+          />
+          <Input
+            id={"other-last-" + i}
+            label="Last name"
+            autoComplete="off"
+            maxLength={160}
+            value={name.lastName}
+            onChange={(e) => edit(i, "lastName", e.target.value)}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={"Remove other name " + (i + 1)}
+            onClick={() => {
+              update(names.filter((_, index) => i !== index));
+              add.current?.querySelector("button")?.focus();
+            }}
+          >
+            <Icon name="Trash" size={17} />
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function Personal({
   data,
@@ -91,8 +171,9 @@ export function Personal({
   return (
     <>
       <p className="setup-hint">
-        Use fictional details for testing. Your legal name should match your
-        transcripts.
+        Use fictional details for testing. We check your documents against your
+        legal name, preferred first name with your legal last name, and any
+        other names you add.
       </p>
       <div className="setup-names">
         <Input
@@ -112,6 +193,10 @@ export function Personal({
           {...bind("preferredFirstName")}
         />
       </div>
+      <OtherNames
+        names={data.otherNames ?? []}
+        update={(otherNames) => change({ otherNames })}
+      />
       <div className="setup-pair">
         <Input
           label="Phone number"

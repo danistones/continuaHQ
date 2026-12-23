@@ -5,6 +5,7 @@ import {
   selectedPlans,
   validResponses,
 } from "./intake.ts";
+import { duplicateName } from "./names.ts";
 import { schools } from "./adnSchools.ts";
 
 export const steps = [
@@ -46,6 +47,9 @@ export const personalFields = {
   firstName: v.string(),
   lastName: v.string(),
   preferredFirstName: v.string(),
+  otherNames: v.optional(
+    v.array(v.object({ firstName: v.string(), lastName: v.string() })),
+  ),
   phone: v.string(),
   dateOfBirth: v.string(),
   mailing: address,
@@ -121,6 +125,16 @@ export function normalizeDraft(data: Draft): Draft {
     firstName: cleanText(data.firstName),
     lastName: cleanText(data.lastName),
     preferredFirstName: cleanText(data.preferredFirstName),
+    ...(data.otherNames !== undefined
+      ? {
+          otherNames: data.otherNames
+            .map((n) => ({
+              firstName: cleanText(n.firstName),
+              lastName: cleanText(n.lastName),
+            }))
+            .filter((n) => n.firstName || n.lastName),
+        }
+      : {}),
     phone: canonicalPhone(data.phone),
     dateOfBirth: data.dateOfBirth.trim(),
     mailing: normalizeAddress(data.mailing),
@@ -152,6 +166,7 @@ export function validateDraft(
       data.firstName,
       data.lastName,
       data.preferredFirstName,
+      ...(data.otherNames ?? []).flatMap((n) => [n.firstName, n.lastName]),
       ...lines.flatMap((a) => Object.values(a)),
     ].some((s) => s.length > 160) ||
     data.phone.length > 32 ||
@@ -161,6 +176,10 @@ export function validateDraft(
   if (!requirePersonal) return null;
   if (!data.firstName || !data.lastName)
     return "Enter your legal first and last names.";
+  if (data.otherNames?.some((n) => !n.firstName || !n.lastName))
+    return "Enter both parts of each other name or remove the unused row.";
+  if (duplicateName(data))
+    return "List each name once. Your legal and preferred names are already checked.";
   if (!/^\+(?:1\d{10}|[2-9]\d{7,14})$/.test(data.phone))
     return "Enter a 10-digit phone number or include an international country code.";
   const dob = new Date(data.dateOfBirth + "T00:00:00Z");
