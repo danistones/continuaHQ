@@ -1,3 +1,4 @@
+import { guideTables } from "./guideSchema.ts";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { request } from "./intake.ts";
@@ -47,6 +48,7 @@ export const studentFields = {
 };
 
 export default defineSchema({
+  ...guideTables,
   studentEmails: defineTable({
     studentId: v.id("students"),
     kind: v.union(

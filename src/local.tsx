@@ -1,6 +1,8 @@
 import { BrandMark } from "./BrandMark";
 import {
   Component,
+  lazy,
+  Suspense,
   useSyncExternalStore,
   useCallback,
   useEffect,
@@ -38,6 +40,9 @@ import { StaffPortal } from "./StaffPortal";
 import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
 import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
 
+import { comparisonIntent } from "./guideRoutes";
+const CompareRoute = lazy(() => import("./onboarding/CompareRoute"));
+const intentQuery = () => comparisonIntent(location.search);
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const url = import.meta.env.VITE_CONVEX_URL;
 const cloud = url?.endsWith(".convex.cloud");
@@ -189,7 +194,14 @@ function Student({ page }: { page: string }) {
   if (failed) return <Failure />;
   if (!student) return <Waiting />;
 
-  if (page === "student") return <StudentPortal />;
+  if (page === "student")
+    return intentQuery() ? (
+      <Suspense fallback={<StudentLoading />}>
+        <CompareRoute />
+      </Suspense>
+    ) : (
+      <StudentPortal />
+    );
   return (
     <div role="status" className="space-y-2">
       <Badge tone="positive">Connected to Convex</Badge>
@@ -272,7 +284,12 @@ function PortalRoute({ page }: { page: string }) {
       location.pathname,
       location.hash,
     );
-    if (target) return <Redirect to={target} />;
+    if (target)
+      return (
+        <Redirect
+          to={target + (identity.kind === "student" ? intentQuery() : "")}
+        />
+      );
     return identity.kind === "staff" ? (
       <StaffPortal workspaces={identity.workspaces} />
     ) : (
@@ -306,7 +323,7 @@ function Routes({ page }: { page: string }) {
   if (!isLoaded) return <Waiting />;
   if (!isSignedIn) {
     if (page === "student" || page === "staff")
-      return <Redirect to={signInPath} />;
+      return <Redirect to={signInPath + intentQuery()} />;
     return (
       <Status>
         <h1>Local testing</h1>
@@ -342,13 +359,19 @@ function Access({ intent }: { intent: Intent }) {
   const [slow, setSlow] = useState(false);
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
-  const service = clerkEmail(intent, signIn, signUp, replaceRoute);
+  const service = clerkEmail(
+    intent,
+    signIn,
+    signUp,
+    replaceRoute,
+    location.search,
+  );
   useEffect(() => {
     if (isLoaded) return;
     const timer = setTimeout(() => setSlow(true), 15000);
     return () => clearTimeout(timer);
   }, [isLoaded]);
-  if (isSignedIn) return <Redirect to={studentPath} />;
+  if (isSignedIn) return <Redirect to={studentPath + intentQuery()} />;
   return (
     <AccessFrame
       intent={intent}
@@ -362,7 +385,7 @@ function Access({ intent }: { intent: Intent }) {
         slow={slow}
         email={email}
         changeEmail={changeEmail}
-        switchMode={(next) => pushRoute("/" + next)}
+        switchMode={(next) => pushRoute("/" + next + intentQuery())}
         challenge={intent === "sign-up" && <div id="clerk-captcha" />}
       />
     </AccessFrame>

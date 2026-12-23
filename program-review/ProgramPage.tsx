@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, Icon, Tabs, type IconName } from "../src/ui";
 import { BrandMark } from "../src/BrandMark";
 import { ofKind, type Path } from "./model.ts";
-import { cost, dossier, first, range, Attention } from "./content";
+import { cost, dossier, useDossier, first, range, Attention } from "./content";
 import { Highlights, CourseTable } from "./Prerequisites";
 import { Selection, type Answers } from "./Selection";
 import { Application, useDraft } from "./Application";
@@ -11,7 +11,8 @@ import "./review.css";
 import "./comparison.css";
 import { Articulation } from "./Articulation";
 import "./courseCheck.css";
-const { program, sources } = dossier;
+import { Notes } from "./Notes";
+import { useCatalog } from "./catalogData";
 function today(zone: string) {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: zone,
@@ -109,17 +110,26 @@ export function ProgramPage({
   review,
   comparison,
   preview = false,
+  initialTab,
+  onCompare,
 }: {
   path: Path;
   preview?: boolean;
+  initialTab?: string;
+  onCompare?: () => void;
   actions: React.ReactNode;
   review?: React.ReactNode;
   comparison: React.ReactNode;
 }) {
+  const { program, sources } = useDossier();
+  const catalog = useCatalog();
   const draft = useDraft(path, preview);
-  const [tab, setTab] = useState(dossier.recordDocs ? "comparison" : "courses"),
+  const [tab, setTab] = useState(
+      initialTab ?? (dossier.recordDocs ? "comparison" : "courses"),
+    ),
     [answers, set] = useState<Answers>({});
   function go(t: string) {
+    if (t === "comparison" && onCompare) return onCompare();
     setTab(t);
     requestAnimationFrame(() => {
       const btn = document.querySelector<HTMLElement>(
@@ -158,13 +168,14 @@ export function ProgramPage({
       content: comparison,
     },
     { label: "Details", value: "details", content: <Details path={path} /> },
-    ...(path.code === "adn"
+    ...(catalog.guidance || path.code === "adn"
       ? [
           {
             label: "Articulation",
             value: "articulation",
             content: <Articulation path={path} />,
           },
+          { label: "Notes", value: "notes", content: <Notes path={path} /> },
         ]
       : []),
   ];
@@ -216,7 +227,7 @@ export function ProgramPage({
               ariaLabel="Program sections"
               items={sections}
               value={tab}
-              onValueChange={setTab}
+              onValueChange={go}
             />
           </>
         )}
@@ -229,7 +240,10 @@ export function ProgramPage({
                 timeZone: path.zone,
               })}
           </span>
-          <span>Planning guide · Confirm details with LBCC</span>
+          <span>
+            Planning guide · Confirm details with{" "}
+            {catalog.guidance?.shortName ?? program.school}
+          </span>
         </footer>
       </main>
     </div>

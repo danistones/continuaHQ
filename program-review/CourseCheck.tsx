@@ -1,25 +1,24 @@
 import { useRef, useState } from "react";
 import { Badge, Button, Dialog, Icon, Input, Select } from "../src/ui";
 import { CourseOptions } from "./CourseOptions";
-import { catalog } from "./catalogData.ts";
+import { useCatalog } from "./catalogData.ts";
 import {
-  campusNames,
   lbcc,
   lookup,
   candidateCodes,
   normalize,
-  genericNotes,
+  guidanceFor,
+  statusText,
 } from "./transfer.ts";
 import { checkCourse, type Entry, type Check } from "./model.ts";
 
 const choices = (list: string[]) =>
   list.map((value) => ({ value, label: value }));
-const colleges = Object.keys(catalog.index);
-const names = colleges.length ? colleges : [lbcc, campusNames.ELAC];
+
 const seasons = ["Winter", "Spring", "Summer", "Fall"];
 const baseYear = new Date().getFullYear();
 
-const pilot = "lbcc-generic-adn";
+const pilot = "current-program";
 const resultLabel = {
   shared: "Shared C-ID",
   note: "Program match",
@@ -34,11 +33,7 @@ type Props = {
   initialSchool?: string;
   deadline?: string;
 };
-export function CourseCheck({
-  courses,
-  initialSchool = campusNames.ELAC,
-  deadline,
-}: Props) {
+export function CourseCheck({ courses, initialSchool, deadline }: Props) {
   const [open, show] = useState(false);
   if (!courses.length) return null;
   return (
@@ -69,7 +64,11 @@ export function CourseCheck({
   );
 }
 function Advisor({ courses, initialSchool, deadline }: Props) {
-  const [from, send] = useState(initialSchool ?? names[0]);
+  const catalog = useCatalog(),
+    rules = guidanceFor(catalog);
+  const names = Object.keys(catalog.index);
+  const receiving = catalog.school ?? lbcc;
+  const [from, send] = useState(initialSchool ?? rules.defaultSender);
   const [destination, receive] = useState(pilot);
   const [req, pick] = useState(courses[0].key);
   const [code, type] = useState("");
@@ -82,9 +81,11 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
 
   const container = useRef<HTMLDivElement>(null);
   const row = courses.find((r) => r.key === req);
+  const extra = rules.subjects.filter((s) => s.supplemental && s.requirement);
+  const supplemental = extra.some((s) => s.requirement === req);
   const program = destination === pilot;
-  const to = program ? lbcc : destination;
-  const home = program && from === lbcc;
+  const to = program ? receiving : destination;
+  const home = program && from === receiving;
   const term = season + " " + year;
   const years = Array.from({ length: 50 }, (_, i) =>
     String((Number(deadline?.slice(0, 4)) || baseYear + 1) - i),
@@ -92,7 +93,8 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
   const typed = !!code.trim();
   const options =
     program && home
-      ? (row?.value.options.map((c) => c.code) ?? ["CDECE 47"])
+      ? (row?.value.options.map((c) => c.code) ??
+        candidateCodes(catalog, from, req))
       : candidateCodes(catalog, from, program ? req : undefined);
   const examples = options
     .filter(
@@ -150,12 +152,12 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
   const local =
     home &&
     (v?.options.some((o) => normalize(o.code) === normalize(code)) ||
-      (req === "points-development" && normalize(code) === "CDECE47"));
+      (supplemental && options.some((c) => normalize(c) === normalize(code))));
   const needsReview =
     program &&
     ((!home && (v?.lab === "inPerson" || match.kind !== "shared")) ||
       (home && !local) ||
-      req === "points-development" ||
+      supplemental ||
       !!row?.issue);
   const title = verdict
     ? "Not accepted"
@@ -208,7 +210,10 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
             reset();
           },
           [
-            { value: pilot, label: "LBCC · Generic ADN" },
+            {
+              value: pilot,
+              label: rules.shortName + " · " + (catalog.pathName ?? "Program"),
+            },
             ...choices(names.filter((c) => c !== from)),
           ],
         )}
@@ -223,10 +228,10 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
           },
           [
             ...courses.map((r) => ({ label: r.title, value: r.key })),
-            {
-              label: "Developmental psychology · supplemental",
-              value: "points-development",
-            },
+            ...extra.map((s) => ({
+              label: s.title + " · supplemental",
+              value: s.requirement!,
+            })),
           ],
         )}
       <div className="codeTerm">
@@ -289,21 +294,21 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
             </p>
           )}
           {!home && match.kind !== "shared" && <p>{match.message}</p>}
-          {program &&
-            req === "points-development" &&
-            (match.kind === "shared" || local) && (
-              <p>Ask LBCC whether this course earns bonus points.</p>
-            )}
+          {program && supplemental && (match.kind === "shared" || local) && (
+            <p>Ask {rules.shortName} whether this course earns bonus points.</p>
+          )}
           {program &&
             !home &&
             match.kind === "shared" &&
             v?.lab === "inPerson" && (
-              <p>LBCC verifies transfer credit and in-person labs.</p>
+              <p>
+                {rules.shortName} verifies transfer credit and in-person labs.
+              </p>
             )}
           {program &&
             !home &&
             (match.kind === "note" || match.kind === "excluded") && (
-              <small>{genericNotes.origin}</small>
+              <small>{match.origin ?? statusText()}</small>
             )}
           {!program && match.kind === "shared" && (
             <p>

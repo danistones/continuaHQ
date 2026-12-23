@@ -1,9 +1,9 @@
 import { estimate } from "./estimate";
-import { catalog } from "../../program-review/catalogData";
-import { dossier } from "../../program-review/content";
+import { useGuide } from "../../program-review/useGuide";
+import { pilotSlug } from "../guideRoutes";
+import { ofKind } from "../../program-review/model";
 
 import { Badge } from "../ui";
-const path = dossier.program.paths[0];
 
 export default function Points({
   files,
@@ -12,6 +12,18 @@ export default function Points({
   files: Parameters<typeof estimate>[1];
   choices: string[];
 }) {
+  const { guide, error } = useGuide(pilotSlug);
+  if (!guide)
+    return (
+      <p className="setup-info">
+        {error
+          ? "Program scoring is unavailable. Your files are saved."
+          : "Loading selection criteria…"}
+      </p>
+    );
+  const { catalog } = guide,
+    path = guide.program.paths[0];
+  const maximum = ofKind(path, "selection")[0]?.value.maxPoints;
   let factors;
   try {
     factors = estimate(path, files, choices, catalog);
@@ -40,7 +52,11 @@ export default function Points({
   return (
     <details className="intake-points">
       <summary>
-        LBCC · Generic ADN estimate <Badge tone="accent">{sum} / 100 pts</Badge>
+        {catalog.guidance?.shortName} · {path.name} estimate{" "}
+        <Badge tone="accent">
+          {sum}
+          {maximum ? " / " + maximum : ""} pts
+        </Badge>
       </summary>
       {factors.map((f) => (
         <div key={f.title} className="intake-factor">
@@ -52,8 +68,8 @@ export default function Points({
         </div>
       ))}
       <small>
-        Based on details you confirmed. LBCC checks eligibility and decides the
-        final score.
+        Based on details you confirmed. The college checks eligibility and
+        decides the final score.
       </small>
     </details>
   );

@@ -1,3 +1,4 @@
+import { comparisonIntent } from "../guideRoutes.ts";
 import { isClerkAPIResponseError } from "@clerk/react/errors";
 import type { useSignIn, useSignUp } from "@clerk/react";
 import type { EmailCodeClient, Intent } from "./emailCode";
@@ -20,6 +21,7 @@ export function clerkEmail(
   signIn: ReturnType<typeof useSignIn>["signIn"],
   signUp: ReturnType<typeof useSignUp>["signUp"],
   onComplete: (url: string) => void,
+  search = "",
 ): EmailCodeClient {
   const registering = intent === "sign-up";
   const resend = () =>
@@ -58,7 +60,7 @@ export function clerkEmail(
         attempt.finalize({
           navigate: ({ session, decorateUrl }) => {
             if (session.currentTask) throw { code: "additional_step" };
-            onComplete(decorateUrl("/student"));
+            onComplete(decorateUrl("/student" + comparisonIntent(search)));
           },
         }),
       );

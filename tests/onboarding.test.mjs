@@ -538,3 +538,27 @@ test("a confirmed reading stays private and is cleared when the student replaces
   assert.equal((await current()).reading, undefined);
   await assert.rejects(u.mutation(api.transcripts.confirm, args));
 });
+
+test("Comparison reopens Documents without advancing personal consent, overwriting answers or restarting a finished setup", async () => {
+  const t = db(),
+    u = await start(t);
+  const open = (revision) =>
+    u.mutation(api.onboarding.openDocuments, { revision });
+  await assert.rejects(open(0), /Resume/);
+  await save(u, 0);
+  const draft = (await modern(u)).draft;
+  await assert.rejects(open(0), /Resume/);
+  await open(1);
+  const current = await modern(u);
+  assert.equal(current.step, "documents");
+  assert.deepEqual(current.draft, draft);
+  await save(u, 2, "next");
+  assert.equal((await modern(u)).step, "review");
+  await open(3);
+  assert.equal((await modern(u)).step, "documents");
+  await save(u, 4, "next");
+  await save(u, 5, "finish");
+  await open(6);
+  assert.equal((await modern(u)).step, "home");
+  assert.equal((await modern(u)).revision, 6);
+});

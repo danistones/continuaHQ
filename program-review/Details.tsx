@@ -1,6 +1,6 @@
 import { Badge, Icon, Panel } from "../src/ui";
 import { ofKind, type Path } from "./model.ts";
-import { cost, first, resourcesFor } from "./content";
+import { resourcesFor } from "./content";
 
 const priority = [
   "portal",
@@ -14,8 +14,6 @@ const priority = [
 const order = (key: string) =>
   priority.includes(key) ? priority.indexOf(key) : priority.length;
 export function Details({ path }: { path: Path }) {
-  const costs = first(path, "cost"),
-    exam = first(path, "outcome");
   const entries = ofKind(path, "detail");
   const facts = (type: string) =>
     entries
@@ -34,25 +32,6 @@ export function Details({ path }: { path: Path }) {
           action={<Badge tone="accent">{path.credential}</Badge>}
         >
           {facts("overview")}
-          <div className="detailGrid">
-            {costs && (
-              <div>
-                <small>{costs.title}</small>
-                <strong>{cost(costs.value)}</strong>
-                <p>{costs.value.note}</p>
-              </div>
-            )}
-            {exam && (
-              <div>
-                <small>{exam.title}</small>
-                <strong>{exam.value.percent}%</strong>
-                <p>
-                  {exam.value.sample} first-time testers in {exam.value.period}.
-                  This measures licensure exam results after nursing school.
-                </p>
-              </div>
-            )}
-          </div>
         </Panel>
         <Panel title="Forms and resources">
           <div className="resourceList">

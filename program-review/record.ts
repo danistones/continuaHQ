@@ -12,7 +12,13 @@ import {
   type CaseNotes,
   type RankingCategory,
 } from "./caseNotes.ts";
-import { lookup, lbcc, genericNotes, type Catalog } from "./transfer.ts";
+import {
+  lookup,
+  lbcc,
+  statusText,
+  guidanceFor,
+  type Catalog,
+} from "./transfer.ts";
 import { compareCourse } from "./comparison.ts";
 import { ofKind, scoreBand, tally, type Entry, type Path } from "./model.ts";
 export type FileKind = "ucla" | "lbcc" | "district" | "teas" | "schedule";
@@ -67,7 +73,7 @@ export const fileLabel: Record<FileKind, string> = {
   schedule: "In-progress courses",
   teas: "ATI TEAS report",
 };
-export const numberGuide = "https://www.lbcc.edu/post/common-course-numbering";
+
 export type Status = "met" | "review" | "planned" | "missing" | "unmet";
 type Found = Course & { source: FileKind };
 export type Match = {
@@ -100,27 +106,6 @@ const sourceLine = (key: FileKind, page: number) =>
 export const cite = (a: Found) => sourceLine(a.source, a.page);
 const valuePoint: Record<string, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 
-// A candidate identifies a row to review. It cannot confer transfer credit.
-// The two LBCC renumberings are recorded independently of transfer candidates.
-const canonical: Record<string, string> = {
-  "ENGL 1": "ENGL C1000",
-  "STAT 1": "STAT C1000",
-};
-const candidates: Record<string, string[]> = {
-  "science-anatomy": ["ANATOMY 001"],
-  "science-biology": ["MICRO 020"],
-  "science-physiology": ["PHYSIOL 001"],
-  english: ["ENGL 1"],
-  math: ["STAT 1"],
-};
-// These campus-specific candidates can support an estimate, never an approval.
-function isEstimateCandidate(key: string, c: Course) {
-  const senders: Record<string, string[]> = {
-    "science-anatomy": ["ELAC:ANATOMY 001"],
-    "science-biology": ["LACC:MICRO 020"],
-  };
-  return !!senders[key]?.includes(c.campus + ":" + c.code);
-}
 function match(
   row: Entry<"course">,
   courses: Found[],
@@ -130,14 +115,25 @@ function match(
   notes?: CaseNotes,
   catalog?: Catalog,
 ): Match {
+  const guidance = guidanceFor(catalog);
+  const candidates = (guidance.courseMappings ?? []).filter(
+    (m) => m.requirement === row.key,
+  );
   const rule = row.value;
   const evidenceByCourse = new Map(
     courses.flatMap((a) =>
-      catalog && a.campus !== "LBCC"
+      catalog && a.campus !== guidance.shortName
         ? [
             [
               a,
-              lookup(catalog, a.campus, lbcc, a.code, a.term, row.key),
+              lookup(
+                catalog,
+                a.campus,
+                catalog.school ?? lbcc,
+                a.code,
+                a.term,
+                row.key,
+              ),
             ] as const,
           ]
         : [],
@@ -151,7 +147,7 @@ function match(
       !!answerFor(notes, row.key, a) ||
       mappedRules(rules, revision, row.key, a).length > 0 ||
       rule.options.some((o) => o.code === a.code) ||
-      (candidates[row.key] ?? []).includes(a.code),
+      candidates.some((m) => m.code === a.code),
   );
   const a = choices.find((c) => c.grade) ?? choices[0];
   const finding = evidenceByCourse.get(a);
@@ -166,8 +162,8 @@ function match(
         attempt: combined,
         status: "unmet",
         reason: "Combined A&P",
-        detail: genericNotes.combined.detail,
-        mapping: [genericNotes.origin],
+        detail: evidenceByCourse.get(combined)!.message,
+        mapping: [statusText()],
       };
   }
   if (finding?.kind === "excluded" && choices.length === 1)
@@ -176,7 +172,7 @@ function match(
       status: "unmet",
       reason: "Combined A&P",
       detail: finding.message,
-      mapping: [genericNotes.origin],
+      mapping: [statusText()],
     };
   if (!a)
     return {
@@ -208,7 +204,7 @@ function match(
       reason: "Final grade needed",
       detail:
         "Supply the final transcript before applying. A schedule does not establish completion." +
-        (a.campus === "LBCC"
+        (a.campus === guidance.shortName
           ? ""
           : rule.lab === "inPerson"
             ? " The college also needs to review the outside course and lab."
@@ -222,7 +218,7 @@ function match(
       detail:
         "Confirm the grade notation, credit and any repeat policy before counting this course.",
     };
-  const outside = a.campus !== "LBCC";
+  const outside = a.campus !== guidance.shortName;
   const decision = resolveRule(
     mappedRules(rules, revision, row.key, a),
     a,
@@ -319,9 +315,9 @@ function match(
           (lab ? " Verify in-person attendance for this section." : "") +
           (!withinWindow ? " Confirm the completion date." : "") +
           (rule.lab === "inPerson"
-            ? " LBCC reviews outside science coursework."
+            ? " " + guidance.shortName + " reviews outside science coursework."
             : ""),
-        mapping: [matched ? finding.message : genericNotes.origin],
+        mapping: [matched ? finding.message : (finding.origin ?? statusText())],
         courseMatched: meetsAcademicRules,
         labOnly: lab,
         question: lab ? questionFor(row, a, true) : undefined,
@@ -350,7 +346,9 @@ function match(
             ? "Lab evidence"
             : "Reported match",
         detail:
-          "You confirmed the course match for this application. LBCC has the final say." +
+          "You confirmed the course match for this application. " +
+          guidance.shortName +
+          " has the final say." +
           (lab ? " The transcript does not show how the lab was taught." : "") +
           (!withinWindow
             ? " Confirm the completion date against the application window."
@@ -374,7 +372,9 @@ function match(
         !ambiguous &&
         !catalog &&
         withinWindow &&
-        isEstimateCandidate(row.key, a),
+        candidates.some(
+          (m) => m.code === a.code && m.estimateCampus === a.campus,
+        ),
       detail:
         (ambiguous
           ? "The recorded decisions do not establish a single match for this term."
@@ -414,9 +414,9 @@ function match(
       usableForEstimate: met || (lab && meetsAcademicRules),
     };
   }
-  const mapped =
-    canonical[a.code] ??
-    (Object.values(canonical).includes(a.code) ? a.code : undefined);
+  const mapped = candidates.find(
+    (m) => m.renamed && (m.code === a.code || m.renamed === a.code),
+  )?.renamed;
   const area =
     mapped && rule.options.some((o) => o.code === mapped)
       ? rule.area
@@ -460,13 +460,14 @@ function match(
     reason: area ?? "Listed course",
     detail:
       area && mapped !== a.code
-        ? "LBCC lists " +
+        ? guidance.shortName +
+          " lists " +
           a.code +
           " under the current number " +
           mapped +
           ". The posted grade meets the minimum."
         : result.note,
-    crosswalk: area && mapped !== a.code ? numberGuide : undefined,
+    crosswalk: area && mapped !== a.code ? guidance.numberingUrl : undefined,
   };
 }
 function weighted(items: { units: number; points: number }[]) {
@@ -509,7 +510,8 @@ export function evaluate(
   rules: Articulation[] = [],
   catalog?: Catalog,
 ) {
-  if (path.code !== genericNotes.path) catalog = undefined;
+  if (!catalog?.guidance && path.code !== "adn") catalog = undefined;
+  const guidance = guidanceFor(catalog);
   const docs = record.docs.filter((d) => !excluded.includes(d.kind));
   if (new Set(docs.map((d) => d.kind)).size !== docs.length)
     throw Error("Duplicate sources need reconciliation.");
@@ -660,23 +662,32 @@ export function evaluate(
   const method = ofKind(path, "selection")[0]?.value;
   const factors = ofKind(path, "factor");
   const valid =
-    path.code === "adn" &&
+    (catalog?.guidance !== undefined || path.code === "adn") &&
     !!method?.maxPoints &&
     method.method !== "lottery" &&
     method.maxPoints === factors.reduce((s, f) => s + f.value.max, 0);
-  const supplementCodes: Record<string, string> = {
-    "LAHC:BIOLOGY 033": "Medical terminology",
-    "LBCC:READ 84": "READ 84",
-  };
+  const mappings = guidance.courseMappings ?? [];
+  const supplementalSubject = guidance.subjects.find((s) => s.supplemental);
   const psychologyLink = (a: Found) =>
-    catalog && a.campus !== "LBCC"
-      ? lookup(catalog, a.campus, lbcc, a.code, a.term, "points-development")
+    catalog &&
+    supplementalSubject?.requirement &&
+    a.campus !== guidance.shortName
+      ? lookup(
+          catalog,
+          a.campus,
+          catalog.school ?? lbcc,
+          a.code,
+          a.term,
+          supplementalSubject.requirement,
+        )
       : undefined;
   const supplement = (a: Found) => {
     if (a.source === "schedule") return undefined;
     const reported = answerFor(notes, "points-courses", a)?.supplement;
     if (reported) return reported;
-    const known = supplementCodes[a.campus + ":" + a.code];
+    const known = mappings.find(
+      (m) => m.supplement && m.estimateCampus === a.campus && m.code === a.code,
+    )?.supplement;
     if (known) return known;
     // Exact posted titles only for the planning estimate. Never infer from
     // a similar subject, a questionnaire response or an unfinished class.
@@ -716,7 +727,7 @@ export function evaluate(
         a.units > 0 &&
         !(
           a.rankingCategory &&
-          (genericNotes.ranking.exclude.some((c) => c === a.rankingCategory) ||
+          (guidance.ranking.exclude.some((c) => c === a.rankingCategory) ||
             notes?.rankingExclusions.includes(a.rankingCategory))
         ),
     );
@@ -804,16 +815,19 @@ export function evaluate(
                   " grade points ÷ " +
                   formatGPA(units) +
                   " units. " +
-                  genericNotes.ranking.basis +
+                  guidance.ranking.basis +
                   ". " +
                   "Language, literature, accounting and advanced statistics are excluded. " +
                   (incomplete ? "An original transcript is missing. " : "") +
-                  "LBCC has not published the full course list. This estimate does not change your cumulative GPA.",
+                  guidance.shortName +
+                  " has not published the full course list. This estimate does not change your cumulative GPA.",
                 items.map((i) => i.ref),
               ),
               provisional: true,
               question:
-                "Which prerequisites, supplemental classes and electives count toward the relevant coursework GPA? How does LBCC handle repeats and quarter units?",
+                "Which prerequisites, supplemental classes and electives count toward the relevant coursework GPA? How does " +
+                guidance.shortName +
+                " handle repeats and quarter units?",
             };
           }
           return {
@@ -828,14 +842,17 @@ export function evaluate(
                 ? rankingNote(notes) +
                     (notes?.rankingExclusions.length
                       ? "The eligible course list, repeat policy and quarter-unit rules still need confirmation."
-                      : "LBCC scores relevant coursework separately from the all-college minimum. Its worksheet does not list the exact courses. Electives need a confirmed policy before they can affect ranking.") +
+                      : guidance.shortName +
+                        " scores relevant coursework separately from the all-college minimum. Its worksheet does not list the exact courses. Electives need a confirmed policy before they can affect ranking.") +
                     (incomplete ? " Reconcile the missing records first." : "")
                 : "Confirm the program’s course list and all required transcripts before estimating these points.",
               refs,
             ),
             question: relevant
               ? notes?.rankingExclusions.length
-                ? "Is there a list of electives that count toward the relevant coursework GPA for selection points? How does LBCC handle repeated courses and convert quarter units for that calculation?"
+                ? "Is there a list of electives that count toward the relevant coursework GPA for selection points? How does " +
+                  guidance.shortName +
+                  " handle repeated courses and convert quarter units for that calculation?"
                 : "Which courses count toward the Generic ADN relevant-coursework GPA for points? How do you treat electives, repeated courses and quarter units?"
               : undefined,
           };
@@ -929,7 +946,12 @@ export function evaluate(
         ];
         const psychology = courses.filter(
           (a) =>
-            (a.code === "PSYCH 041" || psychologyLink(a)?.kind === "shared") &&
+            (mappings.some(
+              (m) =>
+                m.requirement === supplementalSubject?.requirement &&
+                a.code === m.code,
+            ) ||
+              psychologyLink(a)?.kind === "shared") &&
             !label(a),
         );
         const pending = courses
@@ -978,7 +1000,10 @@ export function evaluate(
                 (a) =>
                   a.code +
                   (psychologyLink(a)?.kind === "shared"
-                    ? " · PSY 180 → CDECE 47"
+                    ? " · " +
+                      supplementalSubject?.descriptor +
+                      " → " +
+                      psychologyLink(a)?.targets.join(" or ")
                     : "") +
                   " · " +
                   cite(a),
@@ -1097,6 +1122,9 @@ export function evaluate(
     ? scored.reduce((s, r) => s + r.points!, 0)
     : null;
   return {
+    college: catalog?.school ?? lbcc,
+    shortName: guidance.shortName,
+    pathName: catalog?.pathName ?? path.name ?? "Generic ADN",
     revision: path.digest,
     cohort: path.cohort,
     included: docs.length,

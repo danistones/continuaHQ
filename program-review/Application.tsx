@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Badge, Button, Checkbox, Icon, Panel, PillMeter } from "../src/ui";
 import { ofKind, type Path, type Entry } from "./model.ts";
 import {
-  dossier,
+  useDossier,
   first,
   resource,
   Out,
@@ -149,8 +149,9 @@ export function Application({
   const other = tasks.filter((t) => !core.includes(t));
   const done = core.filter((t) => draft.checked.includes(t.key)).length;
   const later = conditions.filter((e) => e.value.due !== "application");
+  const dossier = useDossier();
   const save = !draft.persist ? (
-    <small>Checklist for this tab only. Apply through LBCC.</small>
+    <small>Checklist for this tab only. Apply through the college.</small>
   ) : (
     <>
       <Button

@@ -225,3 +225,26 @@ export const setDocumentRequests = internalMutation({
     await ctx.db.patch(studentId, { documentRequests: clean });
   },
 });
+
+// A comparison deep link can reopen this step without replaying Skip or
+// resubmitting an older tab's draft. Keep personal consent and completion intact.
+export const openDocuments = mutation({
+  args: { revision: v.number() },
+  handler: async (ctx, { revision }) => {
+    const s = await currentStudent(ctx);
+    const current = canonicalStep(s.currentStep);
+    if (s.completedAt !== undefined || current === "documents") return;
+    if (
+      s.revision !== revision ||
+      current === "personal-information" ||
+      !s.contactConsent
+    )
+      throw new ConvexError(
+        "Resume your current setup before opening Documents.",
+      );
+    await ctx.db.patch(s._id, {
+      currentStep: "documents",
+      revision: revision + 1,
+    });
+  },
+});

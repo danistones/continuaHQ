@@ -1,3 +1,5 @@
+import type { Guidance } from "../convex/guideSchema.ts";
+import offlineRules from "./published/guidance.json" with { type: "json" };
 // Catalog evidence and program advice are separate. Only the former travels
 // to another receiving college. Neither can create an official admission.
 export type Approval = {
@@ -9,7 +11,12 @@ export type Approval = {
   hold: boolean;
 };
 export type Catalog = {
+  guidance?: Guidance;
+  school?: string;
+  pathName?: string;
   index: Record<string, Record<string, Approval[]>>;
+};
+export type CatalogAudit = Catalog & {
   rows: number;
   descriptors: number;
   sequences: number;
@@ -30,39 +37,35 @@ export const campusNames: Record<string, string> = {
   WLAC: "West Los Angeles College",
 };
 export const lbcc = campusNames.LBCC;
-export const focus: Record<string, string> = {
-  "science-anatomy": "BIOL 110 B",
-  "science-physiology": "BIOL 120 B",
-  "science-biology": "",
-  english: "ENGL 100",
-  math: "MATH 110",
-  "points-development": "PSY 180",
-};
+// The standalone reviewer and Node checks run without a network connection.
+// Live guides always supply their own school, rules and catalog from Convex.
+declare const __LIVE_GUIDE__: boolean;
+const reviewGuidance = (
+  typeof __LIVE_GUIDE__ === "undefined" ? offlineRules : undefined
+) as Guidance | undefined;
+export function guidanceFor(catalog?: Catalog) {
+  const rules = catalog?.guidance ?? reviewGuidance;
+  if (!rules) throw Error("Guide data unavailable");
+  return rules;
+}
+export const descriptorsFor = (guide: Guidance) =>
+  Object.fromEntries(
+    guide.subjects
+      .filter((s) => s.requirement)
+      .map((s) => [s.requirement!, s.descriptor]),
+  );
+export const focus: Record<string, string> = reviewGuidance
+  ? descriptorsFor(reviewGuidance)
+  : {};
 export const genericNotes = {
   school: "long-beach-city-college",
   program: "rn",
   path: "adn",
-  origin: "Program note · School confirmation pending",
-  combined: {
-    descriptor: "BIOL 115 S",
-    code: "Combined A&P",
-    accepted: false,
-    detail:
-      "LBCC Generic ADN requires separate anatomy and physiology courses. Combined A&P does not satisfy either requirement.",
-  },
-  microbiology: {
-    campus: campusNames.ELAC,
-    code: "MICRO 020",
-    target: "BIOLOGY 2",
-    requirement: "science-biology",
-    detail:
-      "ELAC MICRO 020 matches LBCC BIOLOGY 2 for planning. LBCC reviews the lab and transcript.",
-  },
-  ranking: {
-    basis: "Matched prerequisites and supplemental courses with posted grades",
-    exclude: ["language", "literature", "accounting", "advancedStatistics"],
-  },
-} as const;
+};
+export const statusText = (status?: string) =>
+  status === "confirmed"
+    ? "Confirmed by the college"
+    : "School confirmation pending";
 export const normalize = (s: string) =>
   s.trim().toUpperCase().replace(/\s+/g, "");
 export function college(campus: string) {
@@ -98,6 +101,7 @@ export function groupsFor(catalog: Catalog, from: string, code: string) {
   );
 }
 export type Link = {
+  origin?: string;
   kind:
     | "shared"
     | "note"
@@ -128,29 +132,40 @@ export function lookup(
 ): Link {
   const source = college(from),
     target = college(to);
-  const program = target === lbcc && !!requirement;
+  const program = target === (catalog.school ?? lbcc) && !!requirement;
   const found = groupsFor(catalog, source, code);
-  const { combined, microbiology } = genericNotes;
+  const guidance = guidanceFor(catalog);
+  const focus = descriptorsFor(guidance);
   const id = program ? focus[requirement!] : undefined;
   const shared = found.filter(
     (x) => (!program || x.id === id) && catalog.index[target]?.[x.id]?.length,
   );
-  if (
+  const excluded =
     program &&
     !shared.length &&
-    (requirement === "science-anatomy" ||
-      requirement === "science-physiology") &&
-    (found.some((x) => x.id === combined.descriptor) ||
-      /^(COMBINED)?(A&P|ANATOMYANDPHYSIOLOGY)$/.test(normalize(code)))
-  )
-    return link("excluded", combined.detail, combined.descriptor);
-  if (
+    guidance.subjects.find(
+      (s) =>
+        s.excludes?.includes(requirement!) &&
+        (found.some((x) => x.id === s.descriptor) ||
+          normalize(s.title) === normalize(code) ||
+          (s.title === "Combined A&P" &&
+            /^(A&P|ANATOMYANDPHYSIOLOGY)$/.test(normalize(code)))),
+    );
+  if (excluded) return link("excluded", excluded.note, excluded.descriptor);
+  const direct =
     program &&
-    requirement === microbiology.requirement &&
-    source === microbiology.campus &&
-    normalize(code) === normalize(microbiology.code)
-  )
-    return link("note", microbiology.detail, undefined, [microbiology.target]);
+    guidance.notes.find(
+      (n) =>
+        n.match &&
+        requirement === n.match.requirement &&
+        source === n.match.campus &&
+        normalize(code) === normalize(n.match.code),
+    );
+  if (direct && direct.match)
+    return {
+      ...link("note", direct.text, undefined, [direct.match.target]),
+      origin: statusText(direct.status),
+    };
   if (!shared.length) {
     if (program && found.length && found.every((x) => x.id !== id))
       return link(
@@ -205,19 +220,16 @@ export function lookup(
 }
 export function candidateCodes(catalog: Catalog, campus: string, key?: string) {
   const source = college(campus);
+  const guidance = guidanceFor(catalog);
+  const ids = guidance.subjects
+    .filter((s) => key && (s.requirement === key || s.excludes?.includes(key)))
+    .map((s) => s.descriptor);
   const options = Object.entries(catalog.index[source] ?? {}).flatMap(
     ([id, groups]) =>
-      !key ||
-      id === focus[key] ||
-      (["science-anatomy", "science-physiology"].includes(key) &&
-        id === genericNotes.combined.descriptor)
-        ? groups.flatMap((g) => g.codes)
-        : [],
+      !key || ids.includes(id) ? groups.flatMap((g) => g.codes) : [],
   );
-  if (
-    source === genericNotes.microbiology.campus &&
-    key === genericNotes.microbiology.requirement
-  )
-    options.push(genericNotes.microbiology.code);
+  for (const { match } of guidance.notes)
+    if (match && source === match.campus && key === match.requirement)
+      options.push(match.code);
   return [...new Set(options)].sort();
 }

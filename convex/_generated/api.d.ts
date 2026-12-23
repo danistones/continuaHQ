@@ -13,6 +13,8 @@ import type * as clerkSync from "../clerkSync.js";
 import type * as crons from "../crons.js";
 import type * as emailQueue from "../emailQueue.js";
 import type * as emailTemplates from "../emailTemplates.js";
+import type * as guideSchema from "../guideSchema.js";
+import type * as guides from "../guides.js";
 import type * as intake from "../intake.js";
 import type * as mail from "../mail.js";
 import type * as mailTest from "../mailTest.js";
@@ -36,6 +38,8 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   emailQueue: typeof emailQueue;
   emailTemplates: typeof emailTemplates;
+  guideSchema: typeof guideSchema;
+  guides: typeof guides;
   intake: typeof intake;
   mail: typeof mail;
   mailTest: typeof mailTest;

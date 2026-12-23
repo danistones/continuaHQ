@@ -73,6 +73,101 @@ const evidence = {
 };
 const owner = "Profile that owns this private record.";
 const catalog = {
+  guideCatalogs: [
+    "Course catalog",
+    "One college per version of the imported C-ID catalog, shared across guides.",
+    {
+      version: "Content hash of the imported catalog.",
+      college: "College that offers the courses.",
+      subjects: "C-ID groups for this college.",
+      "subjects[].descriptor": "Shared subject and number.",
+      "subjects[].approvals": "Alternative single courses or sequences.",
+      "subjects[].approvals[].codes":
+        "Required members of this approval, in order.",
+      "subjects[].approvals[].titles":
+        "Catalog title corresponding to each code at the same position.",
+      "subjects[].approvals[].term": "Course outline term.",
+      "subjects[].approvals[].date": "Approval date.",
+      "subjects[].approvals[].sequence": "Whether all members are required.",
+      "subjects[].approvals[].hold": "Whether catalog details need review.",
+    },
+  ],
+  programGuides: [
+    "Student program guides",
+    "One public planning guide per route. Replaced atomically after checking the source references and catalog.",
+    {
+      slug: "College and pathway route.",
+      catalogVersion: "Pins the matching shared catalog.",
+      publishedAt: "Publication time in milliseconds.",
+      school: "College name.",
+      schoolCode: "Institution code.",
+      program: "Program name.",
+      programCode: "Program code.",
+      location: "City and state.",
+      pathway: "Current pathway revision.",
+      "pathway.code": "Pathway code.",
+      "pathway.name": "Pathway name.",
+      "pathway.credential": "Degree awarded.",
+      "pathway.zone": "Time zone for deadlines.",
+      "pathway.cohort": "Entry term.",
+      "pathway.digest": "Reviewed revision fingerprint.",
+      "pathway.gaps": "Blocking missing facts, empty on publication.",
+      "pathway.entries": "Ordered public facts.",
+      "pathway.entries[].key": "Reference within this version.",
+      "pathway.entries[].title": "Student-facing heading.",
+      "pathway.entries[].issue": "Open question for the college.",
+      "pathway.entries[].value":
+        "Typed fact using the same variants as programEntries.",
+      "pathway.entries[].evidence": "Supporting source references.",
+      "pathway.entries[].evidence[].source": "Key in this release.",
+      "pathway.entries[].evidence[].locator": "Page or section.",
+      sources: "Public source register.",
+      "sources[].key": "Source identifier.",
+      "sources[].title": "Resource label.",
+      "sources[].kind": "Page or PDF.",
+      "sources[].state": "Only captured documents can support published facts.",
+      "sources[].url": "Official link.",
+      "sources[].capturedAt": "Capture time.",
+      guidance: "Program-specific advising rules.",
+      "guidance.shortName": "College abbreviation.",
+      "guidance.defaultSender": "Initial sending college.",
+      "guidance.numberingUrl": "Official course numbering reference.",
+      "guidance.courseMappings":
+        "Review candidates and historical identifiers for this pathway.",
+      "guidance.courseMappings[].requirement": "Course or factor key.",
+      "guidance.courseMappings[].code": "Original transcript identifier.",
+      "guidance.courseMappings[].estimateCampus":
+        "Only this campus may support a planning estimate.",
+      "guidance.courseMappings[].renamed":
+        "Current home-college course number.",
+      "guidance.courseMappings[].supplement":
+        "Worksheet band associated with this course.",
+      "guidance.subjects[].supplemental":
+        "Show the subject as an extra points option.",
+      "guidance.subjects": "Articulation rows.",
+      "guidance.subjects[].title": "Subject heading.",
+      "guidance.subjects[].descriptor": "C-ID code, blank for a local match.",
+      "guidance.subjects[].note": "What to check.",
+      "guidance.subjects[].description": "Course explanation.",
+      "guidance.subjects[].requirement": "Matching rule key.",
+      "guidance.subjects[].excludes":
+        "Requirements this sequence cannot satisfy.",
+      "guidance.notes": "Program notes.",
+      "guidance.notes[].category": "Group in Notes.",
+      "guidance.notes[].title": "Short label.",
+      "guidance.notes[].text": "Advising guidance.",
+      "guidance.notes[].status": "College confirmation state.",
+      "guidance.notes[].match": "Optional direct match.",
+      "guidance.notes[].match.campus": "Sending college.",
+      "guidance.notes[].match.code": "Sending course.",
+      "guidance.notes[].match.title": "Sending course name.",
+      "guidance.notes[].match.target": "Receiving course.",
+      "guidance.notes[].match.requirement": "Linked program requirement.",
+      "guidance.ranking": "Selection GPA scope.",
+      "guidance.ranking.basis": "Course set used for the estimate.",
+      "guidance.ranking.exclude": "Excluded course categories.",
+    },
+  ],
   institutions: [
     "College",
     "One institution per stable directory code. Interest selections can resolve to this record without creating an application.",
@@ -425,6 +520,8 @@ const formats = {
   },
 };
 const indexNotes = {
+  by_slug: "Fetch a released guide by its program URL.",
+  by_version_college: "Find a specific college or load a pinned catalog.",
   by_code: "Resolve a school code.",
   by_institution_code: "Find one program within a school.",
   by_program_code: "Find a route within a program.",
@@ -490,7 +587,11 @@ function fields(obj, notes) {
       });
       if (item.type === "object")
         visit(item.value, name + (t.type === "array" ? "[]." : "."));
-      else if (item.type === "union" && name !== "value") {
+      else if (
+        item.type === "union" &&
+        name !== "value" &&
+        !name.endsWith(".value")
+      ) {
         for (const child of item.value)
           if (child.type === "object") visit(child.value, name + ".");
       }
@@ -526,6 +627,8 @@ export function dictionary() {
           })
         : [];
     const group = [
+      "programGuides",
+      "guideCatalogs",
       "institutions",
       "programs",
       "programPathways",

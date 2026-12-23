@@ -1,3 +1,4 @@
+import type { CaseNotes } from "../../program-review/caseNotes.ts";
 import { evaluate, type SourceDoc } from "../../program-review/record.ts";
 import { scoreBand, tally, type Path } from "../../program-review/model.ts";
 import type { Catalog } from "../../program-review/transfer.ts";
@@ -9,11 +10,12 @@ const options = offerings([lbccId])
   .find((p) => p.id === generic)!
   .questions.flatMap((q) => q.options);
 
-export function estimate(
+export function compareSaved(
   path: Path,
   files: Source[],
   choices: string[],
   catalog?: Catalog,
+  notes?: CaseNotes,
 ) {
   const confirmed = files.filter((f) => f.confirmedAt);
   const docs = confirmed.flatMap((f) =>
@@ -28,15 +30,16 @@ export function estimate(
         .find((f) => f.label === label)
         ?.reading.clues.find((c) => c.kind === kind);
   }
-  const results = evaluate(
+  const result = evaluate(
     path,
-    { docs, expected: ["teas"] },
+    { docs, expected: ["teas"], notes },
     [],
     [],
     catalog,
-  ).results;
-  return results.flatMap(({ row, points, summary }) => {
-    if (points !== null) return [{ title: row.title, points, summary }];
+  );
+  for (const factor of result.results) {
+    const { row, points } = factor;
+    if (points !== null) continue;
     // A student's confirmation can support a planning estimate. Issuer,
     // recency, address and eligibility determinations remain with admissions.
     const f = row.value;
@@ -50,14 +53,24 @@ export function estimate(
       const hours = evidence("hours")?.hours;
       if (hours) credit = scoreBand(f, String(hours)).points;
     }
-    return credit === null
-      ? []
-      : [
-          {
-            title: row.title,
-            points: credit,
-            summary: "Document matched · eligibility pending",
-          },
-        ];
-  });
+    if (credit !== null) {
+      factor.points = credit;
+      factor.summary = "Document matched · eligibility pending";
+      factor.why =
+        "You confirmed this document. Admissions will verify eligibility.";
+      factor.provisional = true;
+      delete factor.question;
+      result.scored++;
+      result.subtotal = (result.subtotal ?? 0) + credit;
+    }
+  }
+  return result;
+}
+export function estimate(...args: Parameters<typeof compareSaved>) {
+  const result = compareSaved(...args);
+  return result
+    ? result.results.flatMap(({ row, points, summary }) =>
+        points === null ? [] : [{ title: row.title, points, summary }],
+      )
+    : null;
 }

@@ -34,6 +34,7 @@ export type Program = {
   paths: Path[];
 };
 export type Path = {
+  sources?: Source[];
   code: string;
   name: string;
   credential: string;

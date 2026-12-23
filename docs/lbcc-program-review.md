@@ -89,6 +89,17 @@ A separate, opt-in [Firecrawl](https://docs.firecrawl.dev/features/scrape) compa
 
 ## Public guide
 
-The six-section student guide at /programs/lbcc/adn/ and the internal explorer share ProgramPage. Only the offline entry point can open the evidence registry, reviewer controls or examples. The publication input is the public college snapshot and grouped course catalog under program-review/published. Refresh them from approved captures and the reconciled C-ID files with npm run lbcc:publish-data. That command rejects private inputs, changed sources and missing coverage. Inspect the generated diff, run the tests and verify both entry points before committing. Vite builds the public entry from the committed inputs. The page is an independent planning guide, pending school confirmation.
+The public page and the offline reviewer share ProgramPage. Only the offline reviewer receives local audit data, examples or private files. The public guide reads the route, asks Convex for the matching published pathway, then loads its pinned catalog. Missing data shows a retry state. No static guide is substituted.
 
-Browser comparison is opt-in and in memory. PDF.js runs locally on selectable text. Check the extracted courses, credentials and exam results before comparing. The parser supports the tested LBCC, LACCD, UCLA, schedule and TEAS 7 layouts. It does not perform OCR or access saved onboarding files. Only dated, posted credentials are eligible for a point estimate. Missing documentation stays open. A personal transfer confirmation is scoped to the current attempt and does not create a college rule. Course status drives the matrix, while evidence status governs final readiness. Clear removes the comparison. Reloading resets the entire guide.
+| Table | Purpose |
+| --- | --- |
+| programGuides | One current planning guide per slug. The public projection includes the college, cohort, typed program entries, evidence, sources, course mappings, guidance, notes, publication time and reference to a catalog version. |
+| guideCatalogs | One college per content version. Each C-ID group preserves alternatives, sequence members, titles aligned with each code, dates and review flags. |
+
+The review-only tables remain private. A published planning guide is distinct from a school decision or certification. No browser mutation can publish the guide.
+
+1. Capture and review the sources using the existing offline workflow. Run `npm run lbcc:publish-data` to create the sanitized info and catalog exports. Maintain the reviewed pathway guidance in `program-review/published/guidance.json`. Never include student-specific notes, raw PDFs, contact history or private interviews.
+2. Run `node scripts/import-guide.mjs` with matching development-only `CONVEX_DEPLOYMENT` and `CONVEX_DEPLOY_KEY` in the operator environment. The importer stages the shared catalog by content hash. Publication checks completeness, course titles and evidence, then switches the guide in one mutation. Unpublished versions are inaccessible through the public query.
+3. Check the development guide, articulation pairs, notes and comparison against synthetic records. For a future production release, deploy the backend and import the approved snapshot before switching the frontend. Existing static clients can continue to run during this step.
+
+Comparison uses the authenticated portal in a separate route. The public Convex queries take no student inputs. The portal loads only its own confirmed reading data, uses the same estimate function as onboarding and can reopen Documents. Missing or unconfirmed files stay in that workflow. A per-session course confirmation changes the planning estimate only.

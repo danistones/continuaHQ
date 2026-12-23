@@ -94,10 +94,10 @@ Use the existing Ingot select and panels for the articulation preview. Separate 
 
 ### Course lookup
 
-Put Articulation after Details. The integrated view includes the comparison table, school notes and coverage. Keep the technical rollout plan in the separate research file. On narrow screens the six program tabs use two rows. Check a course opens from both Prerequisites and Articulation, carrying over the selected sending college. The receiving selector defaults to LBCC Generic ADN. Choosing a college alone switches to a catalog-only lookup and hides admission conditions. A changed college or requirement clears the previous inputs.
+Put Articulation after Details and Notes last. Show each course code with its title and label required sequences. Keep program notes grouped by category and leave the technical coverage audit in the offline review tool.
 
 Exercise a matching source and receiving designation, a term before the catalog record, an unknown campus, an incomplete sequence, a combined science, an online lab, and a private exception. Check records with no earned credentials separately from those with a posted non-health degree. Provisional GPA rows list the units and grades used. A below-minimum grade cannot be silently dropped from an otherwise matched course to improve ranking.
 
 ### School guide
 
-Use the selected school's existing queue row for one link to its verified route. Preserve the current tab and the draft. Reuse the same link in the saved profile. The public guide has no reviewer controls, demo records or account messages. It reads PDFs only after explicit selection. Check that the course dialog shows one option per college first, keeps sequences together and expands alternatives. Count a grade- and term-qualified course as met while keeping any pending lab proof visible. Keep transcript totals collapsed inside the GPA explanation.
+Open the program guide from the selected college or the saved profile in a separate tab. Use the same guide for both. Comparison opens the authenticated student view with confirmed records or sends the student to Documents. Cost and NCLEX results appear only in the summary.

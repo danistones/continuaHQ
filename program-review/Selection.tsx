@@ -1,3 +1,4 @@
+import { scenarioColor } from "./scoreColor";
 import { useState } from "react";
 import {
   Button,
@@ -52,13 +53,7 @@ function Criteria({
           Up to {f.max} {f.max === 1 ? "pt" : "pts"}
         </Badge>
       </div>
-      <p>
-        {f.gpaScope === "programRelevant"
-          ? "For planning, use graded prerequisites and matched supplemental courses. The cumulative minimum uses all colleges. LBCC has not published the complete selection GPA list."
-          : f.awardScope === "healthcare"
-            ? "Only one posted health care degree or documented health care certification can earn points. Other degrees and general education certificates earn zero."
-            : f.guidance}
-      </p>
+      <p>{f.guidance}</p>
       {f.calculation === "range" && (
         <div className="inputLine">
           <Input
@@ -145,6 +140,7 @@ export function Selection({
   const points = rows.map((e) => result(e, answers));
   const subtotal = points.reduce((s, p) => s + (p.points ?? 0), 0),
     scored = points.filter((p) => p.points !== null).length;
+  const color = scenarioColor(subtotal, scored ? method.maxPoints : undefined);
   return (
     <div className="columns">
       <div className="stack">
@@ -216,11 +212,11 @@ export function Selection({
           action={<Badge>Advisory</Badge>}
         >
           <div role="status" className="score">
-            <strong>{subtotal}</strong>
+            <strong style={{ color: color.ink }}>{subtotal}</strong>
             <span> / {method.maxPoints} pts</span>
           </div>
           <PillMeter
-            color="#1573cc"
+            color={color.meter}
             value={subtotal}
             max={method.maxPoints}
             pills={28}
@@ -239,7 +235,7 @@ export function Selection({
             ))}
           </div>
           <p>
-            Planning subtotal only. LBCC determines the final score. No
+            Planning subtotal only. The college determines the final score. No
             admission odds or cutoff are implied.
           </p>
           <Button

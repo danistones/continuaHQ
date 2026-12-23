@@ -1,0 +1,137 @@
+{
+  "shortName": "LBCC",
+  "defaultSender": "East Los Angeles College",
+  "subjects": [
+    {
+      "title": "Anatomy",
+      "descriptor": "BIOL 110 B",
+      "note": "ANAT 1 is the catalog listing for Human Anatomy. LBCC reviews outside science courses and lab attendance.",
+      "requirement": "science-anatomy",
+      "description": "Anatomy covers where organs and tissues are and how they fit together. Look for a separate anatomy course with a hands-on lab."
+    },
+    {
+      "title": "Physiology",
+      "descriptor": "BIOL 120 B",
+      "note": "Review PHYSI 1, credit and the completion date. A scheduled class earns no grade points.",
+      "requirement": "science-physiology",
+      "description": "Physiology explains how body systems work, from breathing to blood pressure. Look for a separate physiology course with a lab."
+    },
+    {
+      "title": "Microbiology",
+      "descriptor": "",
+      "note": "This file has no microbiology designations. Check for a direct agreement with LBCC before requesting a course review.",
+      "requirement": "science-biology",
+      "description": "Microbiology covers microbes, infection and immunity. The lab teaches you to identify and handle microorganisms."
+    },
+    {
+      "title": "Developmental psychology",
+      "descriptor": "PSY 180",
+      "note": "CDECE 47 is the LBCC catalog match. The program must separately map Human Development to the developmental psychology bonus. Count one passing attempt only.",
+      "requirement": "points-development",
+      "description": "Lifespan psychology follows physical, social and cognitive development from infancy through aging. This course can earn bonus points.",
+      "supplemental": true
+    },
+    {
+      "title": "English composition",
+      "descriptor": "ENGL 100",
+      "note": "Check the English area required for this application cycle. Separate approved course alternatives from required sequences.",
+      "requirement": "english",
+      "description": "Composition focuses on making an argument and supporting it with sources. Look for a college writing course that meets the English GE area."
+    },
+    {
+      "title": "Statistics",
+      "descriptor": "MATH 110",
+      "note": "Test each alternative against the math requirement. LBCC’s MATH 21A and 21B require both courses. STAT C1000 is a separate option.",
+      "requirement": "math",
+      "description": "Statistics teaches you to interpret data and weigh evidence. A psychology course can count if it covers those skills."
+    },
+    {
+      "title": "Combined A&P",
+      "descriptor": "BIOL 115 S",
+      "note": "LBCC Generic ADN requires separate anatomy and physiology courses. Combined A&P does not satisfy either requirement.",
+      "excludes": [
+        "science-anatomy",
+        "science-physiology"
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "category": "Prerequisites",
+      "title": "Separate sciences required",
+      "text": "LBCC Generic ADN requires separate anatomy and physiology courses. Combined A&P does not satisfy either requirement.",
+      "status": "pending"
+    },
+    {
+      "category": "Course equivalencies",
+      "title": "Microbiology",
+      "text": "ELAC MICRO 020 matches LBCC BIOLOGY 2 for planning. LBCC reviews the lab and transcript.",
+      "status": "pending",
+      "match": {
+        "campus": "East Los Angeles College",
+        "code": "MICRO 020",
+        "target": "BIOLOGY 2",
+        "requirement": "science-biology",
+        "title": "General Microbiology"
+      }
+    },
+    {
+      "category": "Selection",
+      "title": "Relevant coursework GPA",
+      "text": "Use graded prerequisites and matched supplemental courses for planning. Language, literature, accounting and advanced statistics are excluded from this estimate.",
+      "status": "pending"
+    }
+  ],
+  "ranking": {
+    "basis": "Matched prerequisites and supplemental courses with posted grades",
+    "exclude": [
+      "language",
+      "literature",
+      "accounting",
+      "advancedStatistics"
+    ]
+  },
+  "numberingUrl": "https://www.lbcc.edu/post/common-course-numbering",
+  "courseMappings": [
+    {
+      "requirement": "science-anatomy",
+      "code": "ANATOMY 001",
+      "estimateCampus": "ELAC"
+    },
+    {
+      "requirement": "science-biology",
+      "code": "MICRO 020",
+      "estimateCampus": "LACC"
+    },
+    {
+      "requirement": "science-physiology",
+      "code": "PHYSIOL 001"
+    },
+    {
+      "requirement": "english",
+      "code": "ENGL 1",
+      "renamed": "ENGL C1000"
+    },
+    {
+      "requirement": "math",
+      "code": "STAT 1",
+      "renamed": "STAT C1000"
+    },
+    {
+      "requirement": "points-courses",
+      "code": "BIOLOGY 033",
+      "estimateCampus": "LAHC",
+      "supplement": "Medical terminology"
+    },
+    {
+      "requirement": "points-courses",
+      "code": "READ 84",
+      "estimateCampus": "LBCC",
+      "supplement": "READ 84"
+    },
+    {
+      "requirement": "points-development",
+      "code": "PSYCH 041"
+    }
+  ]
+}

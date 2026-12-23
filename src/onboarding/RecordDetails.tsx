@@ -1,3 +1,4 @@
+import { confirmedRecords } from "./confirmed";
 import { selectedSchools } from "../../convex/adnSchools";
 import { lazy, Suspense } from "react";
 import type { FunctionReturnType } from "convex/server";
@@ -99,19 +100,7 @@ export function ReadingCheck({
 }
 export function Estimate({ profile }: { profile: Profile }) {
   if (!profile.draft.pathways.includes(generic)) return null;
-  const files = profile.documents.flatMap(({ target, file }) =>
-    file?.confirmedAt && file.reading
-      ? [
-          {
-            reading: file.reading,
-            confirmedAt: file.confirmedAt,
-            label: target.kind === "supplemental" ? target.label : undefined,
-          },
-        ]
-      : [],
-  );
-  const choices =
-    profile.draft.responses?.find((r) => r.program === generic)?.choices ?? [];
+  const { files, choices } = confirmedRecords(profile);
   return files.length ? (
     <Suspense fallback={<small>Calculating points…</small>}>
       <Points files={files} choices={choices} />

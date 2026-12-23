@@ -282,3 +282,45 @@
     gap: 14px;
   }
 }
+.approval .catalogTitle {
+  color: var(--fu-body);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.catalogTitle b {
+  color: var(--fu-title, #161d2a);
+}
+.approval span {
+  margin-left: 0;
+  display: block;
+  font-weight: 550;
+}
+.programNotes .noteGroup {
+  padding: 18px 0;
+  border-top: 1px solid var(--fu-line);
+}
+.programNotes .noteGroup:last-child {
+  padding-bottom: 0;
+}
+.programNotes h3 {
+  color: var(--fu-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.programNotes .noteItem {
+  margin-top: 8px;
+}
+.programNotes .between {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.programNotes p {
+  color: var(--fu-body);
+  margin-top: 5px;
+  line-height: 1.6;
+  font-size: 14px;
+}
+.programNotes details p {
+  margin: 0 0 16px;
+}

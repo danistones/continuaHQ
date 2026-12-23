@@ -32,20 +32,22 @@ declare const __DOSSIER__: RecordSet & {
   counts: Record<string, number>;
   log: ReviewLog | null;
 };
-import info from "./published/info.json?raw";
+import { createContext, useContext } from "react";
 export const dossier: typeof __DOSSIER__ =
-  import.meta.env.MODE === "offline" ? __DOSSIER__ : JSON.parse(info);
+  import.meta.env.MODE === "offline" ? __DOSSIER__ : ({} as typeof __DOSSIER__);
+export const DossierContext = createContext<RecordSet>(dossier);
+export const useDossier = () => useContext(DossierContext);
 export const first = <K extends Entry["value"]["kind"]>(path: Path, k: K) =>
   ofKind(path, k)[0] as Entry<K> | undefined;
-export const link = (key: string) =>
-  dossier.sources.find((s) => s.key === key && s.state === "Captured")?.url;
+export const link = (key: string, sources = dossier.sources) =>
+  sources.find((s) => s.key === key && s.state === "Captured")?.url;
 // One canonical destination per resource, even when several rules cite it.
 export function resourcesFor(path: Path) {
   const seen = new Set<string>();
   return ofKind(path, "detail").flatMap((entry) => {
     if (entry.value.category !== "resource") return [];
     const source = entry.evidence[0]?.source;
-    const href = source && link(source);
+    const href = source && link(source, path.sources);
     if (!href || seen.has(href)) return [];
     seen.add(href);
     return [
@@ -54,7 +56,9 @@ export function resourcesFor(path: Path) {
         key: entry.key,
         title: entry.title,
         note: entry.value.text,
-        pdf: dossier.sources.find((s) => s.key === source)?.kind === "pdf",
+        pdf:
+          (path.sources ?? dossier.sources).find((s) => s.key === source)
+            ?.kind === "pdf",
       },
     ];
   });

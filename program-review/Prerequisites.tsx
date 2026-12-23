@@ -1,10 +1,14 @@
+import { useCatalog } from "./catalogData";
 import { Button, Icon, Panel } from "../src/ui";
 import { ofKind, type Entry, type Path } from "./model.ts";
 import { first, Out, resource, Attention } from "./content";
 import { CourseCheck } from "./CourseCheck";
-import { genericNotes } from "./transfer.ts";
+import { guidanceFor, statusText } from "./transfer.ts";
 // Loopo data table with the secondary columns folded into the mobile row.
 function Row({ row, generic }: { row: Entry<"course">; generic: boolean }) {
+  const rules = guidanceFor(useCatalog());
+  const note =
+    generic && rules.notes.find((n) => n.match?.requirement === row.key);
   const v = row.value;
   const period = v.years ? v.years + " yr" : row.issue ? "Review" : "—";
   const lab =
@@ -39,16 +43,8 @@ function Row({ row, generic }: { row: Entry<"course">; generic: boolean }) {
           Grade {v.grade ?? "—"} · Recency {period} · In-person lab {lab}
         </div>
         <p>
-          {generic && row.key === "science-anatomy"
-            ? genericNotes.combined.detail
-            : generic && row.key === "science-biology"
-              ? genericNotes.microbiology.detail
-              : v.advice}{" "}
-          {v.restrictions.join(" ")}
-          {generic &&
-            ["science-anatomy", "science-biology"].includes(row.key) && (
-              <small>{genericNotes.origin}</small>
-            )}
+          {note ? note.text : v.advice} {v.restrictions.join(" ")}
+          {note && <small>{statusText(note.status)}</small>}
         </p>
         {row.issue && <Attention>{row.issue}</Attention>}
       </th>

@@ -1,23 +1,16 @@
-import { catalog } from "./catalogData";
-import { focus, genericNotes, normalize, lbcc, groupsFor } from "./transfer";
+import { useCatalog } from "./catalogData";
+import {
+  guidanceFor,
+  descriptorsFor,
+  normalize,
+  lbcc,
+  groupsFor,
+  type Catalog,
+} from "./transfer";
 import type { Entry } from "./model";
-
-const explanation: Record<string, string> = {
-  "science-anatomy":
-    "Anatomy covers where organs and tissues are and how they fit together. Look for a separate anatomy course with a hands-on lab.",
-  "science-physiology":
-    "Physiology explains how body systems work, from breathing to blood pressure. Look for a separate physiology course with a lab.",
-  "science-biology":
-    "Microbiology covers microbes, infection and immunity. The lab teaches you to identify and handle microorganisms.",
-  english:
-    "Composition focuses on making an argument and supporting it with sources. Look for a college writing course that meets the English GE area.",
-  math: "Statistics teaches you to interpret data and weigh evidence. A psychology course can count if it covers those skills.",
-  "points-development":
-    "Lifespan psychology follows physical, social and cognitive development from infancy through aging. This course can earn bonus points.",
-};
-
 type Option = { codes: string[]; title: string; note?: string };
 function listings(
+  catalog: Catalog,
   college: string,
   ids: string[],
   requirement?: string,
@@ -28,7 +21,7 @@ function listings(
     if (!courses.some((x) => x.codes.join("|") === o.codes.join("|")))
       courses.push(o);
   };
-  if (requirement && college === lbcc) {
+  if (requirement && college === (catalog.school ?? lbcc)) {
     for (const o of row?.value.options ?? [])
       add({
         codes: [o.code],
@@ -36,16 +29,10 @@ function listings(
         note: o.relation === "example" ? "Example" : undefined,
       });
   }
-  if (
-    requirement === genericNotes.microbiology.requirement &&
-    college === genericNotes.microbiology.campus
-  ) {
-    add({
-      codes: [genericNotes.microbiology.code],
-      title: "General Microbiology",
-      note: "Program note",
-    });
-  }
+  const guidance = guidanceFor(catalog);
+  for (const { match } of guidance.notes)
+    if (match && match.requirement === requirement && college === match.campus)
+      add({ codes: [match.code], title: match.title, note: "Program note" });
   for (const id of ids)
     for (const a of catalog.index[college]?.[id] ?? []) {
       const titles = [...new Set(a.titles?.filter(Boolean))];
@@ -53,7 +40,10 @@ function listings(
         codes: a.codes,
         title: titles.join(" / "),
         note:
-          requirement && id === genericNotes.combined.descriptor
+          requirement &&
+          guidance.subjects.some(
+            (s) => s.descriptor === id && s.excludes?.includes(requirement),
+          )
             ? "Combined · not accepted"
             : a.hold
               ? "Verify term"
@@ -143,29 +133,32 @@ export function CourseOptions({
   pick: (c: string) => void;
   targets: string[];
 }) {
+  const catalog = useCatalog(),
+    guidance = guidanceFor(catalog),
+    focus = descriptorsFor(guidance);
   const ids = requirement
     ? [focus[requirement]].filter(Boolean)
     : [...new Set(groupsFor(catalog, from, code).map((x) => x.id))];
   if (!requirement && !ids.length) return null;
   const sourceIds =
-    requirement &&
-    ["science-anatomy", "science-physiology"].includes(requirement) &&
-    from !== lbcc
-      ? [...ids, genericNotes.combined.descriptor]
+    requirement && from !== (catalog.school ?? lbcc)
+      ? [
+          ...ids,
+          ...guidance.subjects
+            .filter((s) => s.excludes?.includes(requirement))
+            .map((s) => s.descriptor),
+        ]
       : ids;
-  const key =
-    requirement ?? Object.keys(focus).find((k) => ids.includes(focus[k]));
-  const lesson =
-    key === "math" && (normalize(code) === "MATH45" || !ids.length)
-      ? "College math builds quantitative reasoning. Check that your class satisfies LBCC’s math GE area."
-      : key && explanation[key];
+  const lesson = guidance.subjects.find((s) =>
+    requirement ? s.requirement === requirement : ids.includes(s.descriptor),
+  )?.description;
   return (
     <div className="courseContext">
       {lesson && <p>{lesson}</p>}
       <div className="catalogPair">
         <Options
           college={from}
-          options={listings(from, sourceIds, requirement, row)}
+          options={listings(catalog, from, sourceIds, requirement, row)}
           code={code}
           targets={targets}
           pick={pick}
@@ -173,7 +166,7 @@ export function CourseOptions({
         {to !== from && (
           <Options
             college={to}
-            options={listings(to, ids, requirement, row)}
+            options={listings(catalog, to, ids, requirement, row)}
             code={code}
             targets={targets}
           />

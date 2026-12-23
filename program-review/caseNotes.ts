@@ -121,17 +121,21 @@ export function draftEmail(result: ComparisonResult, signature = "") {
   const subject =
     "Subject: " +
     cohort +
-    "Generic ADN — " +
+    result.pathName +
+    " — " +
     (labs.length &&
     items.length === 2 &&
     result.results.some((f) => f.question && f.row.key === "points-overall")
       ? "lab documentation and GPA calculation"
       : "application requirements");
   const body = [
-    "Dear LBCC Nursing Admissions Team,",
+    "Dear " + result.shortName + " Nursing Admissions Team,",
     "I’m preparing my application for the " +
       cohort +
-      "Generic ADN program at Long Beach City College. Could you please clarify the following?",
+      result.pathName +
+      " program at " +
+      result.college +
+      ". Could you please clarify the following?",
     ...items.map((q, i) => i + 1 + ". " + q),
     "Thank you for your time and guidance.",
     "Best regards,",

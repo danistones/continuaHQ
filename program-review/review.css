@@ -945,20 +945,6 @@ footer {
   justify-content: space-between;
   height: 37px;
 }
-.detailGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  padding-top: 17px;
-  border-top: 1px solid var(--fu-line);
-}
-.detailGrid strong {
-  font-size: 23px;
-  letter-spacing: -0.035em;
-}
-.detailGrid p {
-  margin-top: 5px;
-}
 .resourceList a {
   padding: 14px 10px;
   display: grid;
@@ -1118,8 +1104,7 @@ footer {
   .courseTable th:first-child {
     width: 100%;
   }
-  .directory,
-  .detailGrid {
+  .directory {
     grid-template-columns: minmax(0, 1fr);
   }
   .toc {
@@ -1210,5 +1195,10 @@ footer {
   }
   .shell [role="tab"][aria-selected="true"] {
     box-shadow: inset 0 -2px var(--fu-accent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .estimate .score strong {
+    transition: color 220ms ease;
   }
 }

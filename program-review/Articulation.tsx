@@ -1,45 +1,10 @@
 import { useState, useRef } from "react";
 import { Panel, Select, Icon, Badge } from "../src/ui";
-import { catalog as data } from "./catalogData.ts";
-import { type Approval, lbcc, genericNotes } from "./transfer.ts";
+import { useCatalog } from "./catalogData.ts";
+import { type Approval, lbcc, guidanceFor, statusText } from "./transfer.ts";
 import { type Path, type Entry, ofKind } from "./model.ts";
 import { CourseCheck } from "./CourseCheck";
 import "./plan.css";
-const colleges = Object.keys(data.index);
-const baseline = "East Los Angeles College";
-const rows = [
-  [
-    "Anatomy",
-    "BIOL 110 B",
-    "ANAT 1 is the catalog listing for Human Anatomy. LBCC reviews outside science courses and lab attendance.",
-  ],
-  [
-    "Physiology",
-    "BIOL 120 B",
-    "Review PHYSI 1, credit and the completion date. A scheduled class earns no grade points.",
-  ],
-  [
-    "Microbiology",
-    "",
-    "This file has no microbiology designations. Check for a direct agreement with LBCC before requesting a course review.",
-  ],
-  [
-    "Lifespan psychology",
-    "PSY 180",
-    "CDECE 47 is the LBCC catalog match. The program must separately map Human Development to the developmental psychology bonus. Count one passing attempt only.",
-  ],
-  [
-    "English composition",
-    "ENGL 100",
-    "Check the English area required for this application cycle. Separate approved course alternatives from required sequences.",
-  ],
-  [
-    "Statistics",
-    "MATH 110",
-    "Test each alternative against the math requirement. LBCC’s MATH 21A and 21B require both courses. STAT C1000 is a separate option.",
-  ],
-  ["Combined A&P", "BIOL 115 S", genericNotes.combined.detail],
-] as const;
 export const num = (n: number) => n.toLocaleString("en-US");
 function summary(items: Approval[]) {
   if (!items.length) return "—";
@@ -59,7 +24,12 @@ function List({ college, items }: { college: string; items: Approval[] }) {
       {items.length ? (
         items.map((a, i) => (
           <div className="approval" key={i}>
-            <b>{a.codes.join(" + ")}</b>
+            {a.codes.map((code, j) => (
+              <div className="catalogTitle" key={code + j}>
+                <b>{code}</b>
+                {a.titles?.[j] && <> — {a.titles[j]}</>}
+              </div>
+            ))}
             {a.sequence && <span>All required</span>}
             <small>Course outline · {a.term}</small>
             <small>Approval · {a.date}</small>
@@ -83,8 +53,13 @@ export function Lookup({
   courses?: Entry<"course">[];
   deadline?: string;
 }) {
+  const data = useCatalog(),
+    guide = guidanceFor(data);
+  const colleges = Object.keys(data.index),
+    receiving = data.school ?? lbcc,
+    rows = guide.subjects;
   const menu = useRef<HTMLDivElement>(null);
-  const [school, choose] = useState(baseline);
+  const [school, choose] = useState(guide.defaultSender);
   if (!colleges.length)
     return (
       <Panel title="Course matches">
@@ -95,9 +70,9 @@ export function Lookup({
       </Panel>
     );
   const source = data.index[school],
-    target = data.index[lbcc];
+    target = data.index[receiving];
   const count = rows.filter(
-    ([, id]) => id && source[id]?.length && target[id]?.length,
+    ({ descriptor: id }) => id && source[id]?.length && target[id]?.length,
   ).length;
   return (
     <Panel cls="lookup">
@@ -111,14 +86,16 @@ export function Lookup({
             value={school}
             onValueChange={choose}
             options={colleges
-              .filter((c) => c !== lbcc)
+              .filter((c) => c !== receiving)
               .map((c) => ({ value: c, label: c }))}
           />
         </div>
         <Icon name="chevron-right" size={18} />
         <div>
           <small>Receiving program</small>
-          <b>Long Beach City College · Generic ADN</b>
+          <b>
+            {receiving} · {data.pathName ?? "Program"}
+          </b>
         </div>
       </div>
       <div className="cidHead between">
@@ -137,19 +114,24 @@ export function Lookup({
       <div className="cidLine cidColumns" aria-hidden="true">
         <span>Subject</span>
         <span>Sending courses</span>
-        <span>LBCC courses</span>
+        <span>{guide.shortName} courses</span>
         <span>Evidence</span>
       </div>
       <div key={school}>
-        {rows.map(([title, id, note]) => {
+        {rows.map(({ title, descriptor: id, note, requirement, excludes }) => {
           const a = source[id] ?? [],
             b = target[id] ?? [],
             shared = !!(a.length && b.length);
           const coverage = id
             ? colleges.filter((c) => data.index[c][id]?.length).length
             : 0;
-          const direct = !id && school === genericNotes.microbiology.campus;
-          const combo = id === genericNotes.combined.descriptor;
+          const direct = guide.notes.find(
+            (n) =>
+              n.match?.campus === school && n.match.requirement === requirement,
+          );
+          const option = courses?.find((c) => c.key === requirement)?.value
+            .options[0];
+          const combo = !!excludes?.length;
           return (
             <details key={title} className="cidRow">
               <summary>
@@ -162,11 +144,13 @@ export function Lookup({
                   </span>
                   <span>
                     <small>Sending</small>
-                    {direct ? genericNotes.microbiology.code : summary(a)}
+                    {direct?.match?.code ?? summary(a)}
                   </span>
                   <span>
-                    <small>LBCC</small>
-                    {!id ? genericNotes.microbiology.target : summary(b)}
+                    <small>{guide.shortName}</small>
+                    {!id
+                      ? (direct?.match?.target ?? option?.code ?? "—")
+                      : summary(b)}
                   </span>
                   <span>
                     <Badge
@@ -186,13 +170,13 @@ export function Lookup({
                 </span>
               </summary>
               <div className="cidDetail">
-                <p>{direct ? genericNotes.microbiology.detail : note}</p>
-                {(direct || combo) && <small>{genericNotes.origin}</small>}
+                <p>{direct?.text ?? note}</p>
+                {direct && <small>{statusText(direct.status)}</small>}
                 {id ? (
                   <>
                     <div className="pair">
                       <List college={school} items={a} />
-                      <List college={lbcc} items={b} />
+                      <List college={receiving} items={b} />
                     </div>
                     <small>
                       {id} appears at {coverage} colleges in this extract. Dates
@@ -201,11 +185,32 @@ export function Lookup({
                     </small>
                   </>
                 ) : (
-                  <small>
-                    {data.microbiology
-                      ? "This extract needs a separate microbiology review."
-                      : "Microbiology is outside this C-ID extract. A separate program decision is needed for each sending college."}
-                  </small>
+                  <div className="pair">
+                    <div>
+                      <h3>{school}</h3>
+                      <div className="approval">
+                        {direct?.match ? (
+                          <>
+                            <b>{direct.match.code}</b> — {direct.match.title}
+                          </>
+                        ) : (
+                          "No confirmed listing."
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <h3>{receiving}</h3>
+                      <div className="approval">
+                        {option ? (
+                          <>
+                            <b>{option.code}</b> — {option.title}
+                          </>
+                        ) : (
+                          "Check with the program."
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
             </details>
@@ -214,8 +219,8 @@ export function Lookup({
       </div>
       <p className="cidHelp">
         Expand a subject for course options and dates. A shared C-ID identifies
-        a course match. LBCC checks grades, recency and lab attendance
-        separately.
+        a course match. {guide.shortName} checks grades, recency and lab
+        attendance separately.
       </p>
     </Panel>
   );
@@ -224,57 +229,10 @@ export function Lookup({
 export function Articulation({ path }: { path: Path }) {
   return (
     <div className="cid integratedCatalog">
-      <div className="between cidIntro">
-        <div>
-          <h2>Course articulation</h2>
-          <p>Compare sending courses with LBCC’s Generic ADN requirements.</p>
-        </div>
-      </div>
-      <div className="cidGrid">
-        <Lookup
-          courses={ofKind(path, "course")}
-          deadline={ofKind(path, "window")[0]?.value.closesOn}
-        />
-        <aside className="stack">
-          <Panel cls="policyNotes">
-            <h2>LBCC program notes</h2>
-            <div>
-              <Badge tone="warning">Separate sciences required</Badge>
-              <p>{genericNotes.combined.detail}</p>
-            </div>
-            <div>
-              <Badge tone="accent">Microbiology</Badge>
-              <p>{genericNotes.microbiology.detail}</p>
-            </div>
-            <small>
-              Draft guidance for Generic ADN. School confirmation is pending.
-            </small>
-          </Panel>
-          <Panel cls="audit">
-            <h2>Catalog coverage</h2>
-            <div className="stats">
-              {[
-                [data.rows, "Rows"],
-                [colleges.length, "Colleges"],
-                [data.descriptors, "C-ID codes"],
-              ].map(([n, key]) => (
-                <div key={key}>
-                  <b>{num(+n)}</b>
-                  <small>{key}</small>
-                </div>
-              ))}
-            </div>
-            <p>
-              The table focuses on nursing. Use Check a course to compare any
-              two colleges across the full extract.
-            </p>
-            <p>
-              Staff review is needed for incomplete sequences, unclear catalog
-              dates and courses with no agreement.
-            </p>
-          </Panel>
-        </aside>
-      </div>
+      <Lookup
+        courses={ofKind(path, "course")}
+        deadline={ofKind(path, "window")[0]?.value.closesOn}
+      />
     </div>
   );
 }

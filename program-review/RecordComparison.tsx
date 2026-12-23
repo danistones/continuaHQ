@@ -122,12 +122,11 @@ function CourseRow({ match }: { match: ComparisonResult["matches"][number] }) {
             {match.mapping?.map((ref) => (
               <small key={ref}>{ref}</small>
             ))}
-            {match.question && (
-              <small>See the draft under Questions for LBCC.</small>
-            )}
+            {match.question && <small>See the questions below.</small>}
             {crosswalk && (
               <a href={crosswalk} target="_blank" rel="noreferrer">
-                LBCC course numbering <Icon name="arrow-up-right" size={14} />
+                College course numbering{" "}
+                <Icon name="arrow-up-right" size={14} />
               </a>
             )}
           </td>
@@ -214,8 +213,8 @@ function Matrix({ result }: { result: ComparisonResult }) {
         </div>
       )}
       <small className="matrixNote">
-        Met means the coursework matches. LBCC confirms transfer credit and
-        labs.
+        Met means the coursework matches. {result.shortName} confirms transfer
+        credit and labs.
       </small>
     </Panel>
   );
@@ -310,7 +309,7 @@ function Thresholds({ result: r }: { result: ComparisonResult }) {
             {r.hasRepeat && (
               <small>
                 One transcript excludes a repeat. Confirm the repeat policy with
-                LBCC.
+                {r.shortName}.
               </small>
             )}
           </details>
@@ -414,7 +413,7 @@ function Score({ result: r }: { result: ComparisonResult }) {
         )}
         <small className="pointNote">
           Based on available evidence. Confirm all transcripts and the first
-          passing TEAS attempt. LBCC determines the official score.
+          passing TEAS attempt. {r.shortName} determines the official score.
         </small>
       </div>
     </Panel>
@@ -443,7 +442,9 @@ function DraftQuestions({ result: r }: { result: ComparisonResult }) {
   return (
     <Panel cls="draftQuestions">
       <details>
-        <summary>Questions for LBCC ({count})</summary>
+        <summary>
+          Questions for {r.shortName} ({count})
+        </summary>
         <div className="mailPreview">
           <b>{subject}</b>
           <p>{body}</p>
