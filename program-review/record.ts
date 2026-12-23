@@ -1,0 +1,1135 @@
+// Input boundary shared by the student preview and a future staff review.
+// No identity, contact fields, uploaded bytes, or user-entered simulator points.
+import {
+  mappedRules,
+  resolveRule,
+  questionFor,
+  type Articulation,
+} from "./articulation.ts";
+import {
+  answerFor,
+  rankingNote,
+  type CaseNotes,
+  type RankingCategory,
+} from "./caseNotes.ts";
+import { lookup, lbcc, genericNotes, type Catalog } from "./transfer.ts";
+import { compareCourse } from "./comparison.ts";
+import { ofKind, scoreBand, tally, type Entry, type Path } from "./model.ts";
+export type FileKind = "ucla" | "lbcc" | "district" | "teas" | "schedule";
+export type Course = {
+  code: string;
+  campus: string;
+  units: number;
+  term: string;
+  catalogYear?: string;
+  rankingCategory?: RankingCategory;
+  page: number;
+  grade?: string;
+  completed?: string;
+  inPersonLab?: boolean;
+};
+type Exam = { date: string; score: number; page: number };
+export type SourceDoc = {
+  kind: FileKind;
+  courses: Course[];
+  campuses?: string[];
+  total?: { points: number; units: number; page: number };
+  unitSystem?: "quarter" | "semester";
+  transfers?: { campus: string; page: number }[];
+  repeatPage?: number;
+  noAwardPage?: number;
+  checkAwardPage?: number;
+  awards?: {
+    title: string;
+    field: "other" | "unknown" | "healthcare";
+    level: "MS" | "BS" | "AS" | "certificate" | "other";
+    date: string;
+    page: number;
+  }[];
+
+  exams?: Exam[];
+};
+// Attendance comes from onboarding, independently of what was uploaded.
+export type AcademicRecord = {
+  docs: SourceDoc[];
+  expected: FileKind[];
+  attended?: string[];
+  notes?: CaseNotes;
+};
+export function campuses(doc: SourceDoc) {
+  return doc.campuses ?? [...new Set(doc.courses.map((c) => c.campus))];
+}
+export const fileLabel: Record<FileKind, string> = {
+  lbcc: "LBCC transcript",
+  ucla: "UCLA transcript",
+  district: "LACCD transcript",
+  schedule: "In-progress courses",
+  teas: "ATI TEAS report",
+};
+export const numberGuide = "https://www.lbcc.edu/post/common-course-numbering";
+export type Status = "met" | "review" | "planned" | "missing" | "unmet";
+type Found = Course & { source: FileKind };
+export type Match = {
+  row: Entry<"course">;
+  attempt?: Found;
+  // Evidence review can remain open after the academic match is complete.
+  status: Status;
+  courseMatched?: boolean;
+  reason: string;
+  detail: string;
+  crosswalk?: string;
+  labOnly?: boolean;
+  question?: string;
+  mapping?: string[];
+  basis?: string;
+  usableForEstimate?: boolean;
+  lowGradeMatch?: boolean;
+};
+export type FactorResult = {
+  row: Entry<"factor">;
+  points: number | null;
+  summary: string;
+  why: string;
+  references: string[];
+  question?: string;
+  provisional?: boolean;
+};
+const sourceLine = (key: FileKind, page: number) =>
+  fileLabel[key] + " · p. " + page;
+export const cite = (a: Found) => sourceLine(a.source, a.page);
+const valuePoint: Record<string, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
+
+// A candidate identifies a row to review. It cannot confer transfer credit.
+// The two LBCC renumberings are recorded independently of transfer candidates.
+const canonical: Record<string, string> = {
+  "ENGL 1": "ENGL C1000",
+  "STAT 1": "STAT C1000",
+};
+const candidates: Record<string, string[]> = {
+  "science-anatomy": ["ANATOMY 001"],
+  "science-biology": ["MICRO 020"],
+  "science-physiology": ["PHYSIOL 001"],
+  english: ["ENGL 1"],
+  math: ["STAT 1"],
+};
+// These campus-specific candidates can support an estimate, never an approval.
+function isEstimateCandidate(key: string, c: Course) {
+  const senders: Record<string, string[]> = {
+    "science-anatomy": ["ELAC:ANATOMY 001"],
+    "science-biology": ["LACC:MICRO 020"],
+  };
+  return !!senders[key]?.includes(c.campus + ":" + c.code);
+}
+function match(
+  row: Entry<"course">,
+  courses: Found[],
+  revision: string,
+  rules: Articulation[],
+  deadline?: string,
+  notes?: CaseNotes,
+  catalog?: Catalog,
+): Match {
+  const rule = row.value;
+  const evidenceByCourse = new Map(
+    courses.flatMap((a) =>
+      catalog && a.campus !== "LBCC"
+        ? [
+            [
+              a,
+              lookup(catalog, a.campus, lbcc, a.code, a.term, row.key),
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+  const choices = courses.filter(
+    (a) =>
+      ["shared", "note", "sequence", "term"].includes(
+        evidenceByCourse.get(a)?.kind ?? "",
+      ) ||
+      !!answerFor(notes, row.key, a) ||
+      mappedRules(rules, revision, row.key, a).length > 0 ||
+      rule.options.some((o) => o.code === a.code) ||
+      (candidates[row.key] ?? []).includes(a.code),
+  );
+  const a = choices.find((c) => c.grade) ?? choices[0];
+  const finding = evidenceByCourse.get(a);
+  const base = { row, attempt: a };
+  if (!a) {
+    const combined = courses.find(
+      (c) => evidenceByCourse.get(c)?.kind === "excluded",
+    );
+    if (combined)
+      return {
+        row,
+        attempt: combined,
+        status: "unmet",
+        reason: "Combined A&P",
+        detail: genericNotes.combined.detail,
+        mapping: [genericNotes.origin],
+      };
+  }
+  if (finding?.kind === "excluded" && choices.length === 1)
+    return {
+      ...base,
+      status: "unmet",
+      reason: "Combined A&P",
+      detail: finding.message,
+      mapping: [genericNotes.origin],
+    };
+  if (!a)
+    return {
+      ...base,
+      status: "missing",
+      reason: "No course found",
+      detail:
+        "The available records do not show this requirement. Check for an omitted transcript or a differently numbered course before enrolling.",
+    };
+  if (choices.length > 1)
+    return {
+      ...base,
+      status: "review",
+      reason: "Multiple attempts",
+      detail:
+        "Check which attempt counts before assigning credit or calculating the science GPA.",
+    };
+  if (row.issue)
+    return {
+      ...base,
+      status: "review",
+      reason: "Policy review",
+      detail: row.issue,
+    };
+  if (!a.grade)
+    return {
+      ...base,
+      status: "planned",
+      reason: "Final grade needed",
+      detail:
+        "Supply the final transcript before applying. A schedule does not establish completion." +
+        (a.campus === "LBCC"
+          ? ""
+          : rule.lab === "inPerson"
+            ? " The college also needs to review the outside course and lab."
+            : " The college also needs to review the outside course."),
+    };
+  if (!/^[ABCDF]$/.test(a.grade) || a.units <= 0)
+    return {
+      ...base,
+      status: "review",
+      reason: "Check credit",
+      detail:
+        "Confirm the grade notation, credit and any repeat policy before counting this course.",
+    };
+  const outside = a.campus !== "LBCC";
+  const decision = resolveRule(
+    mappedRules(rules, revision, row.key, a),
+    a,
+    deadline,
+  );
+  if (
+    rule.grade &&
+    a.grade in valuePoint &&
+    rule.grade in valuePoint &&
+    valuePoint[a.grade] < valuePoint[rule.grade]
+  )
+    return {
+      ...base,
+      status: "unmet",
+      reason: "Grade below " + rule.grade,
+      lowGradeMatch:
+        !outside ||
+        decision.state === "equivalent" ||
+        (decision.state === "unknown" &&
+          (finding?.kind === "shared" ||
+            finding?.kind === "note" ||
+            !!answerFor(notes, row.key, a))),
+      detail: "Confirm repeat and replacement options with the program.",
+    };
+  if (rule.lab === "inPerson" && a.inPersonLab === false)
+    return {
+      ...base,
+      status: "unmet",
+      reason: "Lab format",
+      detail: "The recorded lab does not meet the in-person lab rule.",
+    };
+  if (outside && decision.state === "notEquivalent") {
+    return {
+      ...base,
+      status: "unmet",
+      reason: "Not equivalent",
+      detail:
+        "The documented decision excludes this course for this requirement and catalog year.",
+      mapping: decision.evidence,
+    };
+  }
+  const year = Number(a.term.slice(-4)),
+    end = Number(deadline?.slice(0, 4));
+  const cutoff = deadline ? new Date(deadline) : undefined;
+  if (cutoff && rule.years !== undefined)
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() - rule.years);
+  const withinWindow =
+    !!deadline &&
+    (a.completed
+      ? Number.isFinite(Date.parse(a.completed)) &&
+        new Date(a.completed).toISOString().startsWith(a.completed) &&
+        a.completed <= deadline &&
+        (rule.years === undefined ||
+          (!!cutoff && new Date(a.completed) > cutoff))
+      : year > 0 &&
+        year < end &&
+        (rule.years === undefined || year > end - rule.years));
+  const meetsAcademicRules =
+    !!a.grade &&
+    /^[ABCDF]$/.test(rule.grade ?? "") &&
+    withinWindow &&
+    !row.issue &&
+    !rule.restrictions.length &&
+    rule.options.every((o) => o.minUnits === undefined) &&
+    !!rule.grade &&
+    rule.lab !== "unknown" &&
+    !(rule.rule === "all" && rule.options.length > 1);
+  if (outside && decision.state !== "equivalent") {
+    const ambiguous =
+      decision.state === "conflict" || decision.state === "outsideCatalog";
+    if (
+      !ambiguous &&
+      finding &&
+      (finding.kind === "shared" || finding.kind === "note")
+    ) {
+      const matched = finding.kind === "shared";
+      const lab = rule.lab === "inPerson" && a.inPersonLab === undefined;
+      const accepted = matched && meetsAcademicRules && !lab;
+      return {
+        ...base,
+        status: accepted ? "met" : "review",
+        reason: !withinWindow
+          ? "Check date"
+          : lab
+            ? "Lab evidence"
+            : accepted
+              ? "C-ID match"
+              : "Program note",
+        basis: matched ? finding.id : "Program note",
+        detail:
+          (matched
+            ? "The sending and receiving courses share a C-ID designation."
+            : finding.message) +
+          (lab ? " Verify in-person attendance for this section." : "") +
+          (!withinWindow ? " Confirm the completion date." : "") +
+          (rule.lab === "inPerson"
+            ? " LBCC reviews outside science coursework."
+            : ""),
+        mapping: [matched ? finding.message : genericNotes.origin],
+        courseMatched: meetsAcademicRules,
+        labOnly: lab,
+        question: lab ? questionFor(row, a, true) : undefined,
+        usableForEstimate: meetsAcademicRules,
+      };
+    }
+    if (
+      !ambiguous &&
+      (finding?.kind === "sequence" || finding?.kind === "term")
+    )
+      return {
+        ...base,
+        status: "review",
+        reason: finding.kind === "term" ? "Catalog term" : "Full sequence",
+        detail: finding.message,
+        question: questionFor(row, a, false),
+      };
+    if (!ambiguous && answerFor(notes, row.key, a)) {
+      const lab = rule.lab === "inPerson" && a.inPersonLab === undefined;
+      return {
+        ...base,
+        status: "review",
+        reason: !withinWindow
+          ? "Check date"
+          : lab
+            ? "Lab evidence"
+            : "Reported match",
+        detail:
+          "You confirmed the course match for this application. LBCC has the final say." +
+          (lab ? " The transcript does not show how the lab was taught." : "") +
+          (!withinWindow
+            ? " Confirm the completion date against the application window."
+            : ""),
+        usableForEstimate: meetsAcademicRules,
+        basis: "Your course match",
+        courseMatched: meetsAcademicRules,
+        labOnly: lab,
+        question: lab ? questionFor(row, a, true) : undefined,
+      };
+    }
+    return {
+      ...base,
+      status: "review",
+      reason: ambiguous
+        ? "Check catalog"
+        : rule.lab === "inPerson" && a.inPersonLab === undefined
+          ? "Transfer & lab"
+          : "Transfer credit",
+      usableForEstimate:
+        !ambiguous &&
+        !catalog &&
+        withinWindow &&
+        isEstimateCandidate(row.key, a),
+      detail:
+        (ambiguous
+          ? "The recorded decisions do not establish a single match for this term."
+          : "The transcript suggests a match. No program decision is on file for this college, course and term.") +
+        (rule.lab === "inPerson" && a.inPersonLab === undefined
+          ? " Verify the in-person lab with the term’s course description."
+          : ""),
+      question: questionFor(row, a, false),
+    };
+  }
+  if (outside && decision.state === "equivalent") {
+    const to = rule.options[0]?.code;
+    const report = compareCourse(
+      row,
+      {
+        code: to,
+        origin: "home",
+        grade: a.grade,
+        inPersonLab: a.inPersonLab,
+        confirmedArea: rule.area,
+        completed: a.completed ?? "",
+        completionYear: year,
+      },
+      deadline,
+    );
+    const met = report.state === "Looks aligned";
+    const lab = rule.lab === "inPerson" && a.inPersonLab === undefined;
+    return {
+      ...base,
+      status: met ? "met" : "review",
+      reason: met ? "Approved transfer" : lab ? "Lab evidence" : "Check course",
+      detail: "Program equivalency on file. " + report.note,
+      mapping: decision.evidence,
+      question: lab ? questionFor(row, a, true) : undefined,
+      courseMatched: meetsAcademicRules && lab,
+      labOnly: lab,
+      usableForEstimate: met || (lab && meetsAcademicRules),
+    };
+  }
+  const mapped =
+    canonical[a.code] ??
+    (Object.values(canonical).includes(a.code) ? a.code : undefined);
+  const area =
+    mapped && rule.options.some((o) => o.code === mapped)
+      ? rule.area
+      : undefined;
+  const result = compareCourse(
+    row,
+    {
+      code: a.code,
+      origin: "home",
+      completed: a.completed ?? "",
+      completionYear: Number(a.term.slice(-4)),
+      grade: a.grade,
+      inPersonLab: a.inPersonLab,
+      confirmedArea: area,
+    },
+    deadline,
+  );
+  if (result.state !== "Looks aligned") {
+    const labPending =
+      meetsAcademicRules &&
+      rule.lab === "inPerson" &&
+      a.inPersonLab === undefined &&
+      rule.options.some(
+        (o) =>
+          o.code === a.code &&
+          ["listed", "approvedAlternative"].includes(o.relation),
+      );
+    return {
+      ...base,
+      status: "review",
+      reason: "Check course",
+      usableForEstimate: !!catalog && labPending,
+      courseMatched: labPending,
+      labOnly: labPending,
+      detail: result.note,
+    };
+  }
+  return {
+    ...base,
+    status: "met",
+    reason: area ?? "Listed course",
+    detail:
+      area && mapped !== a.code
+        ? "LBCC lists " +
+          a.code +
+          " under the current number " +
+          mapped +
+          ". The posted grade meets the minimum."
+        : result.note,
+    crosswalk: area && mapped !== a.code ? numberGuide : undefined,
+  };
+}
+function weighted(items: { units: number; points: number }[]) {
+  const units = items.reduce((s, x) => s + x.units, 0),
+    points = items.reduce((s, x) => s + x.points, 0);
+  return units > 0 &&
+    Number.isFinite(points) &&
+    points >= 0 &&
+    points <= units * 4
+    ? { units, points, value: points / units }
+    : null;
+}
+function evidence(docs: SourceDoc[]) {
+  const list: Found[] = [];
+  // Prefer a posted transcript to a matching schedule row. Do not merge
+  // repeat attempts or assume that matching titles establish credit.
+  for (const d of docs.filter((d) => d.kind !== "schedule"))
+    for (const c of d.courses) list.push({ ...c, source: d.kind });
+  for (const d of docs.filter((d) => d.kind === "schedule"))
+    for (const c of d.courses) {
+      const matches = list.filter(
+        (x) =>
+          x.source === "district" &&
+          x.code === c.code &&
+          x.term === c.term &&
+          x.units === c.units,
+      );
+      if (matches.length !== 1)
+        list.push({ ...c, grade: undefined, source: d.kind });
+    }
+  return list;
+}
+function formatGPA(n: number) {
+  return Number(n.toFixed(2)) === n ? n.toFixed(2) : n.toFixed(4);
+}
+export function evaluate(
+  path: Path,
+  record: AcademicRecord,
+  excluded: FileKind[] = [],
+  rules: Articulation[] = [],
+  catalog?: Catalog,
+) {
+  if (path.code !== genericNotes.path) catalog = undefined;
+  const docs = record.docs.filter((d) => !excluded.includes(d.kind));
+  if (new Set(docs.map((d) => d.kind)).size !== docs.length)
+    throw Error("Duplicate sources need reconciliation.");
+  const absent = record.expected.filter((k) => !docs.some((d) => d.kind === k));
+  const isTranscript = (k: FileKind) =>
+    k === "lbcc" || k === "district" || k === "ucla";
+  const transcripts = docs.filter((d) => isTranscript(d.kind));
+  const transferOrigins = transcripts.flatMap((d) =>
+    (d.transfers ?? []).map((x) => ({ ...x, source: d.kind })),
+  );
+  const covered = new Set(transcripts.flatMap(campuses));
+  const uncovered = [
+    ...new Set([
+      ...(record.attended ?? []),
+      ...transferOrigins.map((x) => x.campus),
+    ]),
+  ].filter((c) => !covered.has(c));
+  const incomplete =
+    uncovered.length > 0 ||
+    absent.some(isTranscript) ||
+    transcripts.some((d) => !d.total);
+  const window = ofKind(path, "window")[0]?.value;
+  const courses = evidence(docs);
+  const notes =
+    path.digest && record.notes?.revision === path.digest
+      ? record.notes
+      : undefined;
+  const matched = ofKind(path, "course").map((e) =>
+    match(e, courses, path.digest, rules, window?.closesOn, notes, catalog),
+  );
+  // One attempt cannot be spent on two prerequisites without a combination rule.
+  for (const m of matched) {
+    if (
+      m.status !== "unmet" &&
+      m.attempt &&
+      m.attempt.grade &&
+      matched.some((x) => x !== m && x.attempt === m.attempt)
+    ) {
+      m.status = "review";
+      m.courseMatched = false;
+      m.reason = "Shared course";
+      m.usableForEstimate = false;
+      m.detail =
+        "This attempt appears under multiple requirements. Check whether the program accepts the combination.";
+    }
+  }
+  const matches = matched
+    .filter((m) => m.row.value.due === "application")
+    .map((m) => ({
+      ...m,
+      courseStatus:
+        m.courseMatched && m.status === "review" ? ("met" as const) : m.status,
+    }));
+  const science = matches.filter((m) => m.row.key.startsWith("science-"));
+  const asSemester = (d: SourceDoc, n: number) =>
+    d.unitSystem === "quarter" ? (n * 2) / 3 : n;
+  const knownOverall = weighted(
+    transcripts.flatMap((d) =>
+      d.total
+        ? [
+            {
+              units: asSemester(d, d.total.units),
+              points: asSemester(d, d.total.points),
+            },
+          ]
+        : [],
+    ),
+  );
+  const usable = (m: Match) => m.status === "met" || m.usableForEstimate;
+  const courseAverage = (rows: Match[]) => {
+    const attempts = rows
+      .filter(usable)
+      .flatMap((m) => (m.attempt ? [m.attempt] : []));
+    if (new Set(attempts).size !== attempts.length) return null;
+    return weighted(
+      attempts.flatMap((a) => {
+        const doc = transcripts.find((d) => d.kind === a.source);
+        if (!doc || !a.grade || !(a.grade in valuePoint) || a.units <= 0)
+          return [];
+        const units = asSemester(doc, a.units);
+        return [{ units, points: valuePoint[a.grade] * units }];
+      }),
+    );
+  };
+  const graded = science.filter(usable);
+  const scienceGPA = courseAverage(science);
+  const scienceReady =
+    science.length === 3 &&
+    science.every((m) => m.status === "met") &&
+    !!scienceGPA;
+  const scoped = (policy?: { gpaScope?: string; gpaCourseKeys?: string[] }) => {
+    switch (policy?.gpaScope) {
+      case "lifeScience":
+        return scienceGPA;
+      case "programRelevant":
+      case "explicit": {
+        const keys = policy.gpaCourseKeys;
+        if (!keys?.length || new Set(keys).size !== keys.length || incomplete)
+          return null;
+        const chosen = matched.filter((m) => keys.includes(m.row.key));
+        if (
+          policy.gpaScope === "programRelevant" &&
+          chosen.some(
+            (m) =>
+              m.attempt?.rankingCategory &&
+              notes?.rankingExclusions.includes(m.attempt.rankingCategory),
+          )
+        )
+          return null; // Conflicting scope. Never quietly drop a required course.
+        return chosen.length === keys.length &&
+          chosen.every((m) => m.status === "met")
+          ? courseAverage(chosen)
+          : null;
+      }
+      case "allCollege":
+        return incomplete ? null : knownOverall;
+      default:
+        return null;
+    }
+  };
+  const conditions = ofKind(path, "condition");
+  const cumulativeRule = conditions.find(
+    (e) => e.key === "gpa-cumulative",
+  )?.value;
+  const overall = scoped(cumulativeRule);
+  const showKnown = cumulativeRule?.gpaScope === "allCollege";
+  const min = (key: string) =>
+    conditions.find((e) => e.key === key)?.value.minimum;
+  const threshold = min("teas");
+  const exams = docs
+    .filter((d) => d.kind === "teas")
+    .flatMap((d) => d.exams ?? [])
+    .filter(
+      (e) =>
+        e.score >= 0 &&
+        e.score <= 100 &&
+        /^\d{4}-\d{2}-\d{2}$/.test(e.date) &&
+        Number.isFinite(Date.parse(e.date)) &&
+        new Date(e.date).toISOString().startsWith(e.date) &&
+        !!window &&
+        e.date <= window.closesOn,
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const exam =
+    threshold === undefined
+      ? undefined
+      : exams.find((e) => e.score >= threshold);
+  const method = ofKind(path, "selection")[0]?.value;
+  const factors = ofKind(path, "factor");
+  const valid =
+    path.code === "adn" &&
+    !!method?.maxPoints &&
+    method.method !== "lottery" &&
+    method.maxPoints === factors.reduce((s, f) => s + f.value.max, 0);
+  const supplementCodes: Record<string, string> = {
+    "LAHC:BIOLOGY 033": "Medical terminology",
+    "LBCC:READ 84": "READ 84",
+  };
+  const psychologyLink = (a: Found) =>
+    catalog && a.campus !== "LBCC"
+      ? lookup(catalog, a.campus, lbcc, a.code, a.term, "points-development")
+      : undefined;
+  const supplement = (a: Found) => {
+    if (a.source === "schedule") return undefined;
+    const reported = answerFor(notes, "points-courses", a)?.supplement;
+    if (reported) return reported;
+    return supplementCodes[a.campus + ":" + a.code];
+  };
+  // This is an explicit, inspectable planning scenario. No inference from
+  // transcript totals, grades, titles or the number of credits transferred.
+  const mappedSupplements = courses.filter(
+    (a) =>
+      supplement(a) &&
+      factors.some(
+        (f) =>
+          f.key === "points-courses" &&
+          f.value.bands.some((b) => b.label === supplement(a)),
+      ),
+  );
+  function estimatedRanking() {
+    if (!catalog) return null;
+    const included = matches.flatMap((m) =>
+      m.attempt && (usable(m) || m.lowGradeMatch) ? [m.attempt] : [],
+    );
+    // A second attempt for the same supplemental item needs a repeat rule.
+    const selectionNames = mappedSupplements
+      .filter((a) => !!a.grade)
+      .map(supplement);
+    if (new Set(selectionNames).size !== selectionNames.length) return null;
+    const attempts = [...new Set([...included, ...mappedSupplements])].filter(
+      (a) =>
+        a.source !== "schedule" &&
+        !!a.grade &&
+        a.units > 0 &&
+        !(
+          a.rankingCategory &&
+          (genericNotes.ranking.exclude.some((c) => c === a.rankingCategory) ||
+            notes?.rankingExclusions.includes(a.rankingCategory))
+        ),
+    );
+    const seen = new Set<string>();
+    const items = [];
+    for (const a of attempts) {
+      const key = a.campus + "|" + a.code;
+      if (seen.has(key) || !a.grade || !Object.hasOwn(valuePoint, a.grade))
+        return null;
+      seen.add(key);
+      const d = transcripts.find((t) => t.kind === a.source);
+      if (!d) return null;
+      const units = asSemester(d, a.units);
+      items.push({
+        units,
+        points: units * valuePoint[a.grade],
+        ref:
+          a.code +
+          " · " +
+          a.campus +
+          " · " +
+          a.grade +
+          " · " +
+          formatGPA(units) +
+          " units · p. " +
+          a.page,
+      });
+    }
+    if (
+      matches.some((m) =>
+        ["Multiple attempts", "Shared course", "Check credit"].includes(
+          m.reason,
+        ),
+      )
+    )
+      return null;
+    const total = weighted(items);
+    return total && { ...total, items };
+  }
+  const results = factors.map((row): FactorResult => {
+    const f = row.value;
+    const answer = (
+      points: number | null,
+      summary: string,
+      why: string,
+      references: string[] = [],
+    ): FactorResult => ({ row, points, summary, why, references });
+    const numeric = (
+      n: number,
+      summary: string,
+      why: string,
+      refs: string[],
+    ) => {
+      const s = scoreBand(f, String(n));
+      return answer(
+        s.points,
+        summary,
+        [s.note, why].filter(Boolean).join(" "),
+        refs,
+      );
+    };
+    if (!valid)
+      return answer(
+        null,
+        "Rubric under review",
+        "The current criteria do not reconcile to a published total.",
+      );
+    switch (row.key) {
+      case "points-overall": {
+        const refs = transcripts.flatMap((d) =>
+          d.total ? [sourceLine(d.kind, d.total.page)] : [],
+        );
+        const ranking = scoped(f);
+        if (!ranking) {
+          const relevant = f.gpaScope === "programRelevant";
+          const estimate =
+            relevant && !f.gpaCourseKeys?.length ? estimatedRanking() : null;
+          if (estimate) {
+            const { value, units, points, items } = estimate;
+            return {
+              ...numeric(
+                value,
+                formatGPA(value) + " GPA · " + items.length + " courses",
+                formatGPA(points) +
+                  " grade points ÷ " +
+                  formatGPA(units) +
+                  " units. " +
+                  genericNotes.ranking.basis +
+                  ". " +
+                  "Language, literature, accounting and advanced statistics are excluded. " +
+                  (incomplete ? "An original transcript is missing. " : "") +
+                  "LBCC has not published the full course list. This estimate does not change your cumulative GPA.",
+                items.map((i) => i.ref),
+              ),
+              provisional: true,
+              question:
+                "Which prerequisites, supplemental classes and electives count toward the relevant coursework GPA? How does LBCC handle repeats and quarter units?",
+            };
+          }
+          return {
+            ...answer(
+              null,
+              relevant
+                ? "Course list pending"
+                : incomplete
+                  ? "Transcript needed"
+                  : "Scope needs review",
+              relevant
+                ? rankingNote(notes) +
+                    (notes?.rankingExclusions.length
+                      ? "The eligible course list, repeat policy and quarter-unit rules still need confirmation."
+                      : "LBCC scores relevant coursework separately from the all-college minimum. Its worksheet does not list the exact courses. Electives need a confirmed policy before they can affect ranking.") +
+                    (incomplete ? " Reconcile the missing records first." : "")
+                : "Confirm the program’s course list and all required transcripts before estimating these points.",
+              refs,
+            ),
+            question: relevant
+              ? notes?.rankingExclusions.length
+                ? "Is there a list of electives that count toward the relevant coursework GPA for selection points? How does LBCC handle repeated courses and convert quarter units for that calculation?"
+                : "Which courses count toward the Generic ADN relevant-coursework GPA for points? How do you treat electives, repeated courses and quarter units?"
+              : undefined,
+          };
+        }
+        return numeric(
+          ranking.value,
+          formatGPA(ranking.value) + " GPA",
+          formatGPA(ranking.points) +
+            " grade points ÷ " +
+            formatGPA(ranking.units) +
+            " semester-equivalent units under the ranking rule.",
+          refs,
+        );
+      }
+      case "points-science": {
+        const refs = graded.map(
+          (m) =>
+            m.attempt!.code +
+            " · " +
+            m.attempt!.grade +
+            " · " +
+            m.attempt!.units +
+            " units · " +
+            cite(m.attempt!),
+        );
+        const current = scoped(f);
+        if (!current)
+          return answer(
+            null,
+            "No usable grades",
+            "Waiting for a graded science course that matches a listed requirement.",
+            refs,
+          );
+        const partial = !scienceReady;
+        return {
+          ...numeric(
+            current.value,
+            formatGPA(current.value) +
+              " · " +
+              graded.length +
+              " of " +
+              science.length +
+              " sciences",
+            "Weighted by the completed courses shown below. " +
+              (partial
+                ? "Provisional points include likely matches. Final grades and required transfer and lab checks can change this score."
+                : "All three courses match the program requirements."),
+            refs,
+          ),
+          provisional: partial,
+        };
+      }
+      case "points-teas": {
+        if (!window)
+          return answer(
+            null,
+            "Check application dates",
+            "The program deadline is needed to check exam dates.",
+          );
+        if (!exam)
+          return answer(
+            null,
+            exams.length ? "Passing result needed" : "Report needed",
+            threshold === undefined
+              ? "The exam rule needs confirmation."
+              : "A qualifying TEAS 7 attempt is required. Practice tests do not count.",
+          );
+        return numeric(
+          exam.score,
+          exam.score + "% · " + exam.date,
+          "Earliest passing TEAS 7 result in the supplied report. Confirm that no earlier passing attempt exists. Practice scores are excluded.",
+          [sourceLine("teas", exam.page)],
+        );
+      }
+      case "points-courses": {
+        const label = supplement;
+        const reported = (a: Found) =>
+          a.source === "schedule"
+            ? undefined
+            : answerFor(notes, row.key, a)?.supplement;
+
+        const completed = courses.filter(
+          (a) => label(a) && a.grade && /^[ABC]$/.test(a.grade) && a.units > 0,
+        );
+        const indexes = [
+          ...new Set(
+            completed
+              .map((a) => f.bands.findIndex((b) => b.label === label(a)))
+              .filter((i) => i >= 0),
+          ),
+        ];
+        const psychology = courses.filter(
+          (a) =>
+            (a.code === "PSYCH 041" || psychologyLink(a)?.kind === "shared") &&
+            !reported(a),
+        );
+        const pending = courses
+          .filter((a) => !a.grade && reported(a))
+          .map((a) => f.bands.find((b) => b.label === reported(a)))
+          .filter((b) => b && !indexes.includes(f.bands.indexOf(b)));
+        const reportedCourses = courses.filter((a) => reported(a));
+        const pendingText = [
+          ...new Set(
+            pending.map(
+              (b) => b!.label + " · " + b!.points + " pts pending grade",
+            ),
+          ),
+        ].join(", ");
+        const note = psychology.length
+          ? " Life-Span Psychology needs " +
+            (psychology.some((a) => a.grade) ? "" : "a posted grade and ") +
+            "confirmation as developmental psychology. It contributes no points yet."
+          : "";
+        const summary = indexes
+          .map((i) => f.bands[i].label + " +" + f.bands[i].points)
+          .join(", ");
+        const breakdown = indexes.map(
+          (i) => f.bands[i].label + " · " + f.bands[i].points + " pts",
+        );
+        return {
+          ...answer(
+            indexes.length ? tally(f, indexes) : null,
+            [summary, pendingText].filter(Boolean).join(" · ") ||
+              "No confirmed courses",
+            (f.bands.length &&
+            f.bands.every((b) => b.points === f.bands[0].points)
+              ? f.bands[0].points + " points per distinct course, up to "
+              : "Each course counts once, up to ") +
+              f.max +
+              " points. " +
+              (reportedCourses.length
+                ? "Your course match is used for planning. Only a posted grade of C or better contributes to this estimate."
+                : "Outside coursework needs confirmation.") +
+              note,
+            [
+              ...breakdown,
+              ...[
+                ...new Set([...completed, ...psychology, ...reportedCourses]),
+              ].map(
+                (a) =>
+                  a.code +
+                  (psychologyLink(a)?.kind === "shared"
+                    ? " · PSY 180 → CDECE 47"
+                    : "") +
+                  " · " +
+                  cite(a),
+              ),
+            ],
+          ),
+          question: psychology.length
+            ? "Does " +
+              psychology[0].code +
+              " at " +
+              psychology[0].campus +
+              " (" +
+              psychology[0].term +
+              ") count as Developmental Psychology for supplemental points once a final grade is posted?"
+            : undefined,
+        };
+      }
+      case "points-degree": {
+        const posted = transcripts.flatMap((d) =>
+          (d.awards ?? []).map((a) => ({ ...a, source: d.kind })),
+        );
+        const recognized = posted.filter(
+          (a) =>
+            window &&
+            /^\d{4}-\d{2}(-\d{2})?$/.test(a.date) &&
+            a.date <= window.closesOn &&
+            (f.awardScope === "anyField" ||
+              (f.awardScope === "healthcare" && a.field === "healthcare")),
+        );
+        const indexes = recognized
+          .map((a) =>
+            f.bands.findIndex((b) =>
+              a.level === "certificate"
+                ? /certification/i.test(b.label)
+                : b.label.split(" ").at(-1) === a.level,
+            ),
+          )
+          .filter((i) => i >= 0);
+        const degreeCount = posted.filter(
+          (a) => a.level !== "certificate",
+        ).length;
+        const credentialCount = (
+          [
+            ["degree", degreeCount],
+            ["certificate", posted.length - degreeCount],
+          ] as const
+        )
+          .flatMap(([kind, n]) =>
+            n ? [n + " " + kind + (n === 1 ? "" : "s")] : [],
+          )
+          .join(" · ");
+        const refs = [
+          ...posted.map(
+            (a) =>
+              (a.level === "certificate"
+                ? "Certificate posted · "
+                : "Degree conferred · ") +
+              a.title +
+              " · " +
+              a.date +
+              " · " +
+              sourceLine(a.source, a.page),
+          ),
+          ...transcripts.flatMap((d) =>
+            d.noAwardPage
+              ? ["No award posted · " + sourceLine(d.kind, d.noAwardPage)]
+              : d.checkAwardPage
+                ? [
+                    "Check award details · " +
+                      sourceLine(d.kind, d.checkAwardPage),
+                  ]
+                : [],
+          ),
+        ];
+        const policy =
+          f.awardScope === "healthcare"
+            ? "Only a health care degree or health care certification can score. "
+            : "";
+        return answer(
+          indexes.length
+            ? tally(f, indexes)
+            : catalog &&
+                f.awardScope === "healthcare" &&
+                posted.length > 0 &&
+                posted.every((a) => a.field === "other") &&
+                !transcripts.some((d) => d.checkAwardPage)
+              ? 0
+              : null,
+          indexes.length
+            ? "Qualifying award · check proof"
+            : posted.length
+              ? credentialCount +
+                " posted · " +
+                (f.awardScope === "healthcare" &&
+                posted.every((a) => a.field === "other")
+                  ? "Outside health care"
+                  : "Eligibility unconfirmed")
+              : transcripts.some((d) => d.checkAwardPage)
+                ? "Check award details"
+                : "No qualifying award shown",
+          policy +
+            (posted.length
+              ? "One qualifying degree or certification earns up to " +
+                f.max +
+                " points. Additional credentials can change this estimate."
+              : "We look for a conferred degree on your transcript. A declared major or expected graduation cannot earn points. " +
+                f.proof),
+          refs,
+        );
+      }
+    }
+    return answer(null, "No evidence", f.proof);
+  });
+  const scored = results.filter((f) => f.points !== null);
+  const subtotal = scored.length
+    ? scored.reduce((s, r) => s + r.points!, 0)
+    : null;
+  return {
+    revision: path.digest,
+    cohort: path.cohort,
+    included: docs.length,
+    absent,
+    uncovered,
+    incomplete,
+    matches,
+    overall,
+    knownOverall: showKnown ? knownOverall : null,
+    scienceReady,
+    transferGaps: transferOrigins
+      .filter((x) => !covered.has(x.campus))
+      .map((x) => ({ campus: x.campus, ref: sourceLine(x.source, x.page) })),
+    transcriptLines: transcripts.flatMap((d) =>
+      d.total
+        ? [
+            sourceLine(d.kind, d.total.page) +
+              " · " +
+              d.total.points +
+              " grade points / " +
+              d.total.units +
+              (d.unitSystem === "quarter"
+                ? " quarter units"
+                : " semester units"),
+          ]
+        : [],
+    ),
+    hasQuarter: transcripts.some((d) => d.unitSystem === "quarter"),
+    hasRepeat: transcripts.some((d) => d.repeatPage),
+    scienceGPA,
+    showRankingGpa: factors.some((f) => f.value.gpaScope === "programRelevant"),
+    graded: graded.length,
+    scienceCount: science.length,
+    exam,
+    exams,
+    minimum: {
+      teas: threshold,
+      overall: min("gpa-cumulative"),
+      science: min("gpa-life"),
+    },
+    results,
+    subtotal,
+    possible: valid ? method?.maxPoints : undefined,
+    scored: scored.length,
+  };
+}
+export type ComparisonResult = ReturnType<typeof evaluate>;

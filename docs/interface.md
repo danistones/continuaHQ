@@ -71,3 +71,33 @@ Use the [Axon review queue](https://ingotui.com/systems/axon) and permissions vi
 The marketing page keeps the campus illustration, Geist for navigation and controls, and a more open Newsreader italic for headline emphasis. Its blues follow student access. The [Axon tabs](https://ingotui.com/components/axon-tabs-73237429) inform the segmented treatment in the interactive preview. The existing Ingot Tabs retain their keyboard navigation, panels and focus behavior. The sample label uses Badge. Student account links sit together in the header on wide screens and move into the menu on phones.
 
 Check the demo switcher, queue filters, review dialog, scripted questions, correction sequence, FAQ, mobile menu, and both student links before release. The public demo continues to use fictional records. The landing palette extends to its open dialogs and dropdowns and leaves the student workspace unchanged.
+
+### Internal program review
+
+Use the [program review workflow](lbcc-program-review.md) for the standalone development shell. Keep the program page and founder operations separate. The Loopo [data table](https://ingotui.com/components/data-table) supplies the row pattern. Keep course, alternatives, grade, recency and lab visible together. A course check opens an Ingot dialog. The selection view shows every band, optional criteria and evidence with the advisory subtotal. Use separate entry pathways rather than overlaying one scoring method on another. Preserve source links and hold disputed rules for review.
+
+For the Generic ADN pilot, order the tabs Prerequisites, Selection, Application, Comparison, Details and Articulation. Keep one course checker and a compact course table. Keep the worksheet in Selection. Adapt the Ingot Vigil tray checklist with Loopo Checkbox, PillMeter and Badge for the application steps. Group optional and conditional checks separately. Adding a program saves a local draft. Keep submission on the college portal.
+
+Group links in Details. Promote the official portal and science equivalency form and keep full citation lists in founder review. Use the existing EmptyState and Select components for signed-out, missing documents, awaiting confirmation and synthetic comparison views. Provide no personal admission forecast.
+
+### Academic comparison
+
+Adapt the [Axon workflows table](https://ingotui.com/components/axon-workflows-table-73237151) with semantic row headers, a transcript column and filters. Put unmet or missing courses first, followed by planned courses, review items and matches. Pair tints with icons and words. Green indicates a passing grade or matched rule, blue a planned attempt, red an absent match or an unmet rule, amber an unresolved decision. A passing transfer grade can appear in a review row. Open a row to see the evidence page and what would resolve it.
+
+The read-only matrix and auto-scored factors use one evaluation result. Never let a manual Selection scenario, application task or profile field change that result. Preview controls model missing files and account states. Check that turning off one file withdraws its matches and points, that a missing transcript holds overall GPA and that restoring sources restores the estimate. Check keyboard disclosure, narrow layouts, the empty filter and all files removed. Student Record will show detailed chronology separately.
+
+Show current science points with the number of graded courses and a provisional label. Keep the cumulative minimum, the ranking course list and the worksheet subtotal distinct. Show the source of a missing transcript even if all uploaded files are selected. A completed qualification can be visible without earning points. Show both the supplemental course and its point value. Test the fictional Approved transfer state independently from real evidence. Review and copy draft questions in the comparison without sending them.
+
+Keep Questions for LBCC in a single 44 px summary row. Show a preview of the full email on expansion. Group unresolved lab checks, omit answered questions and offer an optional signature that lasts only in the current view. Copy email includes the subject and body. When clipboard permission is unavailable, select the draft for manual copying. No delivery occurs.
+
+Use the existing Ingot select and panels for the articulation preview. Separate alternatives from all-required sequences. Label missing catalog coverage explicitly. A shared descriptor gives evidence of a course match. It cannot verify a particular student's grade or lab attendance.
+
+### Course lookup
+
+Put Articulation after Details. The integrated view includes the comparison table, school notes and coverage. Keep the technical rollout plan in the separate research file. On narrow screens the six program tabs use two rows. Check a course opens from both Prerequisites and Articulation, carrying over the selected sending college. The receiving selector defaults to LBCC Generic ADN. Choosing a college alone switches to a catalog-only lookup and hides admission conditions. A changed college or requirement clears the previous inputs.
+
+Exercise a matching source and receiving designation, a term before the catalog record, an unknown campus, an incomplete sequence, a combined science, an online lab, and a private exception. Check records with no earned credentials separately from those with a posted non-health degree. Provisional GPA rows list the units and grades used. A below-minimum grade cannot be silently dropped from an otherwise matched course to improve ranking.
+
+### School guide
+
+Use the selected school's existing queue row for one link to its verified route. Preserve the current tab and the draft. Reuse the same link in the saved profile. The public guide has no reviewer controls, demo records or account messages. It reads PDFs only after explicit selection. Check that the course dialog shows one option per college first, keeps sequences together and expands alternatives. Count a grade- and term-qualified course as met while keeping any pending lab proof visible. Keep transcript totals collapsed inside the GPA explanation.

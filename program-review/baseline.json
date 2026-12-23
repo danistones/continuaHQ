@@ -1,0 +1,42 @@
+{
+  "brn": {
+    "url": "https://www.rn.ca.gov/education/passrates.shtml",
+    "hash": "85d53e3d9eece8a84b80bc7445e77b8e286744b7fe24a980751b0b9a9b97be54"
+  },
+  "rn": {
+    "url": "https://www.lbcc.edu/rn",
+    "hash": "e1936394a37573b12d5a4509ece66d9eedf444d851d56d40040d0aa8a64c83f3"
+  },
+  "adn": {
+    "url": "https://www.lbcc.edu/pod/adn-application-info",
+    "hash": "11a8dcd4284528384874deeb3aa4d0312ffcfb0f34a37e754ea498958c9028f8"
+  },
+  "portal": {
+    "url": "https://app.lbcc.edu/Adn/",
+    "hash": "874e8dc51ef8c6c3fbd4e995fb44ab5c78d22033f432bd9ec4c6d7a626bf329d"
+  },
+  "sessions": {
+    "url": "https://www.lbcc.edu/pod/mandatory-information-sessions",
+    "hash": "a648380646c9ef1086ce10e10ec172f0314fc9374fcc86234ec240b7e6b5ab21"
+  },
+  "bridge": {
+    "url": "https://www.lbcc.edu/pod/lvn-rn-application-info",
+    "hash": "5f76f15e053a5ad3d4c16a365f2297a882e09ab7a480df4d9d75c3c00dfa6220"
+  },
+  "points": {
+    "url": "https://www.lbcc.edu/pod/multicriteria-worksheet",
+    "hash": "5e8413c1c8eb1e33cc1f2efa4d353030f6db6d52d70fb560b7cfa1ed2838fda7"
+  },
+  "equivalence": {
+    "url": "https://www.lbcc.edu/sites/main/files/file-attachments/life-science-equivalency-form.pdf",
+    "hash": "2f42120e215e5fe161d945064c9cfe7e307a6ed8b308eb861ee6f6e96355f0b3"
+  },
+  "military": {
+    "url": "https://www.lbcc.edu/sites/main/files/file-attachments/policy-award-credit-military-personnel.pdf",
+    "hash": "ccc7b2f3c76f4ad1249ab21b456a50f9ca89093099bf5a0b6734fe88eb58f3fc"
+  },
+  "archive": {
+    "url": "https://www.lbcc.edu/sites/main/files/file-attachments/adn-application.pdf",
+    "hash": "4e149fc9bcb1dde58aab4fbadf11faea2aed93f2a6288e001996b3ec172f268b"
+  }
+}

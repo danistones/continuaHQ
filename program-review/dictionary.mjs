@@ -1,0 +1,489 @@
+// Descriptions are editorial. Columns, optionality, IDs, choices and indexes come
+// from the actual validators. Fail the build on unexplained fields.
+import schema, { catalogTables } from "./tables.ts";
+const address = {
+  street: "Street number and street name.",
+  unit: "Apartment, suite or unit when provided.",
+  city: "City used for the address.",
+  state: "Two-letter US state or territory code.",
+  zip: "US ZIP or ZIP+4.",
+};
+const file = {
+  storageId:
+    "Private file reference in Convex storage. The file bytes live separately.",
+  name: "Original upload name shown in the document list.",
+  size: "File size in bytes for validation and display.",
+  uploadedAt: "Upload time in milliseconds since the Unix epoch.",
+};
+const evidence = {
+  evidence: "One or more citations for this record.",
+  "evidence[].versionId": "Exact captured version supporting this claim.",
+  "evidence[].locator":
+    "Section, table row or PDF page where a reviewer can verify it.",
+};
+const owner = "Profile that owns this private record.";
+const catalog = {
+  institutions: [
+    "College",
+    "One institution per stable directory code. Interest selections can resolve to this record without creating an application.",
+    {
+      name: "Official display name on program pages.",
+      code: "Stable school slug shared with the school picker.",
+      active:
+        "Whether the institution is active. Local imports start inactive.",
+    },
+  ],
+  programs: [
+    "Program",
+    "A department or training program at one institution. Several entry pathways can share a program.",
+    {
+      institutionId: "College responsible for the program.",
+      name: "Program title, such as Registered Nursing.",
+      code: "Short identifier unique within this college by convention.",
+      active: "Whether this program is enabled. Draft imports start inactive.",
+    },
+  ],
+  programPathways: [
+    "Entry pathway",
+    "A specific route to a credential, such as Generic ADN.",
+    {
+      programId: "Parent program.",
+      code: "Stable route code under the program, such as adn.",
+      name: "Pathway label shown to applicants.",
+      credential: "Award that completing this route leads to.",
+    },
+  ],
+  admissionCycles: [
+    "Entry cohort",
+    "One intake for one pathway. The dates used to apply are kept in versioned window entries.",
+    {
+      pathwayId: "Pathway receiving this cohort.",
+      cohort: "Term of entry, such as Fall 2027.",
+      timeZone:
+        "IANA zone used to interpret local deadlines and session times.",
+    },
+  ],
+  programSources: [
+    "Source register",
+    "One canonical source for a program. The contents can change while its URL stays the same.",
+    {
+      programId: "Program that uses this source.",
+      url: "Canonical location of the source.",
+      title: "Short label used in resource lists and review.",
+      kind: "Web, PDF or future staff-provided evidence.",
+      use: "Candidate evidence, context only or archived. Only candidate material supports current entries.",
+    },
+  ],
+  sourceVersions: [
+    "Evidence capture",
+    "An immutable capture of one source. Repeated captures with identical bytes reuse the existing row in the local importer.",
+    {
+      sourceId: "Source that was read.",
+      capturedAt: "Time this copy was retrieved in epoch milliseconds.",
+      rawHash:
+        "SHA-256 digest of the retrieved bytes for identity and deduplication.",
+      textHash:
+        "SHA-256 digest of normalized text, used to flag content changes.",
+      artifact:
+        "Optional stored original. This pilot keeps raw captures on disk.",
+    },
+  ],
+  programRevisions: [
+    "Program draft",
+    "Pins a pathway, optional intake and its full set of program entries to a content version.",
+    {
+      pathwayId: "Pathway described by this draft.",
+      cycleId: "Target intake, omitted when no confirmed cohort is available.",
+      digest:
+        "Fingerprint of program identity, scoped content and source text. Review packets must match it.",
+      capturedAt:
+        "Time the importer created this revision, separate from source retrieval.",
+      previousId:
+        "Earlier revision within the same pathway and cycle, if one exists.",
+      gaps: "Missing or unverified sections blocking a complete review.",
+    },
+  ],
+  programEntries: [
+    "Program content",
+    "One reviewable fact under a revision. Each row uses exactly one of nine typed value formats.",
+    {
+      revisionId: "Draft that owns the entry.",
+      key: "Stable topic within that revision, for example math.",
+      title: "Human-readable label used in the program page or review queue.",
+      value:
+        "Typed requirement, rule, event, outcome or other detail. Expand its formats below.",
+      issue:
+        "A specific unresolved question. A disputed entry cannot be confirmed.",
+      ...evidence,
+    },
+  ],
+  courseArticulations: [
+    "Transfer equivalencies",
+    "A general decision for courses at a sending college. An individual student's exception must stay private.",
+    {
+      entryId:
+        "Version-specific requirement this mapping satisfies or addresses.",
+      fromInstitutionId: "College where the outside courses were taken.",
+      fromCodes:
+        "Sending course codes covered by the decision, including combinations.",
+      catalogYear: "Catalog version to which the decision applies.",
+      validThrough: "Optional end date for relying on the mapping.",
+      decision:
+        "Whether the combination counts, does not count or needs review.",
+      ...evidence,
+    },
+  ],
+  entryReviews: [
+    "Review history",
+    "One reviewer action against one precise entry. The preview exports local history for test replay. School decisions are reserved for later.",
+    {
+      entryId: "Entry under review.",
+      reviewerId:
+        "Identity responsible for the decision. Local replay uses a synthetic operator.",
+      stage: "Founder or school review. This field alone grants no privileges.",
+      decision: "Confirm the item, request correction or place it on hold.",
+      note: "Reviewer explanation, required by the preview for a correction.",
+      reviewedAt: "Timestamp of this individual decision.",
+    },
+  ],
+  programReleases: [
+    "Publication history",
+    "Reserved for a future approved release. No catalog publication is enabled in this build.",
+    {
+      revisionId: "Exact immutable version to publish.",
+      cycleId: "Intake this publication governs. Must match the revision.",
+      reviewIds:
+        "List of supporting approval decisions, to be checked by the future release service.",
+      publishedBy: "Authorized user responsible for publication.",
+      publishedAt: "Publication timestamp.",
+      supersedes:
+        "Prior release replaced by this version. Preserve it for historical evaluations.",
+    },
+  ],
+  users: [
+    "Account identity",
+    "One identity per person. Sign-in comes from Clerk. Public registration creates a student account.",
+    {
+      tokenIdentifier:
+        "Issuer-qualified authentication identity used to locate this account.",
+      clerkUserId: "Clerk subject used for account synchronization.",
+      email: "Verified email supplied by Clerk. A legacy record may have none.",
+      role: "Selects the student or staff experience. Detailed staff permissions come from memberships.",
+      status: "Account access state, independent of school admissions.",
+      createdAt: "Recorded account creation time.",
+      updatedAt: "Last local change to the account record.",
+      lastSignInAt: "Most recent known sign-in time from Clerk.",
+      clerkUpdatedAt:
+        "Latest source update seen from Clerk, used to prevent stale updates.",
+    },
+  ],
+  programMemberships: [
+    "Program staff",
+    "Links a staff user to a program with a scoped role. No program access follows from a student saving the school.",
+    {
+      userId: "Staff account receiving the assignment.",
+      programId: "Program governed by the assignment.",
+      role: "Program-specific responsibility used for role checks.",
+      updatedAt: "Last time the assignment was written.",
+    },
+  ],
+  students: [
+    "Student profile",
+    "One profile per student account. Supports partial autosaves while onboarding is in progress.",
+    {
+      userId: "Owner in the identity table.",
+      schemaVersion: "Profile format version. Current format is 3.",
+      revision: "Edit counter for detecting conflicting saves.",
+      currentStep: "Step to resume during onboarding.",
+      completedAt: "When the student finished setup.",
+      contactConsent: "Explicit permission to make contact by email or phone.",
+      contactConsentAt: "Time consent was recorded.",
+      firstName: "Legal given name.",
+      lastName: "Legal surname.",
+      preferredFirstName: "Name to use when addressing the student.",
+      phone: "Contact phone number, normalized when complete.",
+      dateOfBirth: "Birth date entered in personal information.",
+      mailing: "Mail delivery address.",
+      physical: "Home address. A null value means use the mailing address.",
+      schools:
+        "Private school interest codes. No application is created by selecting one.",
+      pathways:
+        "Current pathway interest codes, stored separately from school selections.",
+      ...Object.fromEntries(
+        ["mailing", "physical"].flatMap((k) =>
+          Object.entries(address).map(([a, b]) => [k + "." + a, b]),
+        ),
+      ),
+    },
+  ],
+  transcripts: [
+    "College records",
+    "A school attended can be saved before a transcript arrives. No extracted classes are stored here.",
+    {
+      studentId: owner,
+      school:
+        "Name of the institution attended, independent of saved interests.",
+      file: "Optional PDF metadata for the current transcript.",
+    },
+  ],
+  teasTranscripts: [
+    "Exam reports",
+    "Stores the student's TEAS file independently of the attended school list.",
+    {
+      studentId: owner,
+      file: "Metadata for the current TEAS report. A verified numeric result needs a separate record.",
+    },
+  ],
+  supplementalDocuments: [
+    "Supporting files",
+    "Student-owned evidence such as certificates and letters.",
+    {
+      studentId: owner,
+      label: "Student-provided title distinguishing supporting documents.",
+      file: "Metadata for this supporting document.",
+    },
+  ],
+  studentEmails: [
+    "Onboarding messages",
+    "Scheduled delivery state for account and onboarding messages.",
+    {
+      studentId: owner,
+      kind: "The welcome, checklist or reminder template.",
+      channel: "Whether the job previews content or can send live mail.",
+      status:
+        "Progress of the job, including skipped, previewed and failed cases.",
+      dueAt: "Earliest scheduled processing time.",
+      attempts: "Recorded processing attempts used for retry decisions.",
+      step: "Onboarding step selected for the message link when processed.",
+    },
+  ],
+};
+for (const name of ["transcripts", "teasTranscripts", "supplementalDocuments"])
+  for (const [key, description] of Object.entries(file))
+    catalog[name][2]["file." + key] = description;
+const formats = {
+  course: {
+    group: "Where the rule belongs in the academic plan.",
+    rule: "All options, any one option or a qualifying GE area.",
+    options: "Course alternatives, examples or recommendations.",
+    "options[].code": "Catalog course identifier.",
+    "options[].title": "Course name shown beside its code.",
+    "options[].relation":
+      "Distinguishes a listing, example, recommendation or approved alternative.",
+    "options[].minUnits": "Minimum acceptable units for this option.",
+    area: "General education designation when applicable.",
+    grade: "Minimum grade for the course.",
+    years: "Maximum years before the deadline when a recency rule applies.",
+    lab: "Lab format required, allowed, absent or unconfirmed.",
+    due: "When completion is needed.",
+    advice: "Planning guidance for the student.",
+    transfer: "How to verify outside credit.",
+    restrictions: "Specific exceptions and exclusions such as online labs.",
+  },
+  selection: {
+    method: "Program-wide selection model.",
+    stages: "Ordered steps in selection.",
+    "stages[].method": "Mechanism for the current step.",
+    "stages[].description": "How this step is performed.",
+    "stages[].minimumPoints":
+      "Cutoff to enter or pass the step, when specified.",
+    "stages[].seatShare": "Percentage of seats allocated to this group.",
+    maxPoints: "Worksheet maximum when points apply.",
+    tieBreak: "Documented policy for tied applicants.",
+    drawRules: "Rules governing random selection, when used.",
+    summary: "Student-facing explanation of the selection process.",
+  },
+  factor: {
+    gpaScope:
+      "Coursework used for points. All college grades, relevant coursework, life sciences or an explicit selection. Independent of admission minimums.",
+    gpaCourseKeys:
+      "Requirement keys in this revision for an explicit GPA or a confirmed relevant-course list. Never infer the list from titles.",
+    awardScope:
+      "Whether credentials must be in health care or any field can qualify. The award must be posted and documented.",
+    max: "Point ceiling for a single criterion.",
+    calculation: "How to award points within the criterion.",
+    bands: "Numeric ranges or selectable options.",
+    "bands[].label": "Range or option as displayed.",
+    "bands[].points": "Points awarded when matched.",
+    "bands[].low": "Lower boundary for a numeric band.",
+    "bands[].high": "Upper boundary for a numeric band.",
+    "bands[].excludeLow": "True makes the lower boundary exclusive.",
+    "bands[].excludeHigh": "True makes the upper boundary exclusive.",
+    proof: "Supporting evidence required for these points.",
+    guidance: "How to interpret or document the criterion.",
+    optional: "Whether the student can choose to pursue these points.",
+    unit: "Unit for numeric inputs.",
+    upperLimit: "Highest valid input, such as 4.0 for GPA.",
+  },
+  condition: {
+    gpaScope:
+      "Coursework for this eligibility threshold. The ranking factor has its own scope.",
+    gpaCourseKeys:
+      "Course requirements in this revision that determine a defined eligibility GPA.",
+    applicability:
+      "Required, conditional or recommended. An absent value means the rule still needs classification.",
+    due: "When the condition must be met.",
+    category: "Type of admission or enrollment check.",
+    minimum: "Published minimum, if numeric.",
+    scope: "Which coursework or population the rule includes.",
+    guidance: "What the student needs to do.",
+  },
+  window: {
+    opensOn: "First local application date.",
+    closesOn: "Last local application date.",
+    opensAtLocal: "Opening time, if explicitly published.",
+    closesAtLocal:
+      "Closing time, if explicitly published. Missing does not imply midnight.",
+  },
+  session: {
+    date: "Calendar day of this session.",
+    starts: "Scheduled local start time.",
+    ends: "Scheduled local end time.",
+    location: "Campus, room or virtual meeting description.",
+    mode: "Attendance format.",
+    registrationUrl:
+      "Verified event-specific registration link, when available.",
+  },
+  detail: {
+    category: "Section where the content belongs.",
+    text: "Display copy for a resource, contact or program detail.",
+    link: "Direct action URL, when available. Evidence citations are stored separately.",
+  },
+  cost: {
+    currency: "Currency used for the estimate.",
+    min: "Lower cost estimate.",
+    max: "Upper cost estimate.",
+    note: "Scope and components of the quoted cost.",
+  },
+  outcome: {
+    period: "Reporting year or period.",
+    sample: "Number of people represented by the measure.",
+    percent:
+      "Published percentage for that group, never the applicant's admission odds.",
+  },
+};
+const indexNotes = {
+  by_code: "Resolve a school code.",
+  by_institution_code: "Find one program within a school.",
+  by_program_code: "Find a route within a program.",
+  by_pathway_cohort: "Find the selected intake.",
+  by_program_url: "Avoid duplicate source locations.",
+  by_source_hash: "Reuse an identical source capture.",
+  by_capture: "List a source's history in time order.",
+  by_pathway_digest: "Reuse an unchanged draft.",
+  by_scope: "List versions for one pathway and cohort.",
+  by_revision_key: "Retrieve a particular fact or list a revision's entries.",
+  by_requirement_school:
+    "Check the sending college and catalog year for a requirement.",
+  by_entry_stage: "Read chronologically ordered decisions for a review stage.",
+  by_cycle: "Find releases for the cohort in publication order.",
+  by_revision: "Locate releases using this revision.",
+  by_token: "Resolve the current authenticated identity.",
+  by_clerk: "Locate a synchronized Clerk account.",
+  by_email:
+    "Look up accounts by verified email. Email is not an ownership key.",
+  by_program_user: "Check a staff assignment within a program.",
+  by_user: "Look up the user's linked records.",
+  by_student_school: "Find the transcript for one attended school.",
+  by_student: "Retrieve a student's exam report.",
+  by_student_label: "Find a supporting file by student and title.",
+  by_student_kind: "Locate a scheduled message by student and template.",
+};
+function describe(t) {
+  switch (t.type) {
+    case "id":
+      return "ID → " + t.tableName;
+    case "literal":
+      return String(t.value);
+    case "object":
+      return "Object";
+    case "array":
+      return "List of " + describe(t.value);
+    case "union":
+      return t.value
+        .map((x) =>
+          x.type === "object" && x.value.kind
+            ? x.value.kind.fieldType.value
+            : describe(x),
+        )
+        .join(" / ");
+    default:
+      return t.type;
+  }
+}
+function fields(obj, notes) {
+  const rows = [];
+  function visit(items, prefix = "") {
+    for (const [key, { fieldType: t, optional }] of Object.entries(items)) {
+      const name = prefix + key,
+        usage = notes[name];
+      if (!usage) throw Error("Unmapped field " + name);
+      const item = t.type === "array" ? t.value : t;
+      rows.push({
+        name,
+        type: describe(t),
+        optional,
+        usage,
+        target: item.type === "id" ? item.tableName : undefined,
+      });
+      if (item.type === "object")
+        visit(item.value, name + (t.type === "array" ? "[]." : "."));
+      else if (item.type === "union" && name !== "value") {
+        for (const child of item.value)
+          if (child.type === "object") visit(child.value, name + ".");
+      }
+    }
+  }
+  visit(obj);
+  if (rows.length !== Object.keys(notes).length)
+    throw Error("Stale field documentation");
+  return rows;
+}
+export function dictionary() {
+  if (Object.keys(schema.tables).length !== Object.keys(catalog).length)
+    throw Error("Table map mismatch");
+  return Object.entries(catalog).map(([name, [label, description, notes]]) => {
+    const t = schema.tables[name],
+      obj = t.validator.json.value;
+    const indexes = t.indexes.map((i) => {
+      const usage = indexNotes[i.indexDescriptor];
+      if (!usage) throw Error("Missing index description");
+      return { name: i.indexDescriptor, columns: i.fields, usage };
+    });
+    const variants =
+      name === "programEntries"
+        ? obj.value.fieldType.value.map((v) => {
+            const kind = v.value.kind.fieldType.value;
+            return {
+              kind,
+              rows: fields(v.value, {
+                kind: "Selects the " + kind + " format for this entry.",
+                ...formats[kind],
+              }),
+            };
+          })
+        : [];
+    const group = [
+      "institutions",
+      "programs",
+      "programPathways",
+      "admissionCycles",
+    ].includes(name)
+      ? "Program structure"
+      : name in catalogTables
+        ? "Evidence & policy"
+        : ["users", "programMemberships", "students"].includes(name)
+          ? "People & access"
+          : "Files & messages";
+    return {
+      name,
+      label,
+      group,
+      description,
+      local: name in catalogTables,
+      rows: fields(obj, notes),
+      indexes,
+      variants,
+    };
+  });
+}

@@ -15,7 +15,7 @@ import {
 } from "../../convex/setup";
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
-import { SchoolPicker } from "./SchoolPicker";
+import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
 import { Documents } from "./Documents";
 import { portal, authOrigin } from "../authTarget";
 import "./student.css";
@@ -135,7 +135,10 @@ function Summary({
             selectedSchools(d.schools).map((s) => (
               <div className="flex items-center gap-3 mt-3" key={s.id}>
                 <Tile icon="BuildingBankBulk" />
-                {s.name}
+                <div>
+                  {s.name}
+                  <SchoolGuide school={s} />
+                </div>
               </div>
             ))
           ) : (

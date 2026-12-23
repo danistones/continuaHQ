@@ -1,0 +1,284 @@
+.cid main {
+  padding-bottom: 60px;
+}
+.cid .intro p {
+  margin-top: 5px;
+}
+.cidGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 325px;
+  gap: 20px;
+  align-items: start;
+}
+.cidGrid .stack {
+  align-content: start;
+  min-width: 0;
+}
+.cid .lookup {
+  padding: 0;
+}
+.cidInputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 17px;
+  padding: 20px 22px;
+  align-items: center;
+  border-bottom: 1px solid var(--fu-line);
+}
+.cidInputs small {
+  margin-bottom: 6px;
+  font-weight: 530;
+}
+.cidInputs > svg {
+  margin-top: 22px;
+  color: var(--fu-muted);
+}
+.cidInputs b {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+}
+.cidInputs [role="combobox"] {
+  min-height: 38px;
+  height: auto;
+  padding-block: 6px;
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+}
+[role="listbox"][aria-label="Sending college"] {
+  overflow: auto;
+  max-height: min(375px, var(--available-height));
+  max-width: calc(100vw - 24px);
+  min-width: min(var(--anchor-width), calc(100vw - 24px));
+}
+.cidHead {
+  padding: 20px 22px 15px;
+}
+.cidHead > span {
+  color: var(--fu-muted);
+  font-size: 13px;
+}
+.cidLine {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr 1fr 112px;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  line-height: 1.45;
+}
+.cidLine > span:not(:first-child) > small {
+  display: none;
+}
+.cidColumns {
+  background: var(--fu-sunken);
+  padding: 10px 47px 10px 22px;
+  color: var(--fu-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.cidRow {
+  padding: 0;
+  margin: 0;
+  font-size: 13px;
+}
+.cidRow summary {
+  padding: 14px 22px;
+  font-weight: 460;
+  outline-offset: -3px;
+}
+.cidRow summary:hover,
+.cidRow[open] summary {
+  background: #f5faff;
+}
+.cidRow summary small {
+  margin-top: 2px;
+}
+.cidDetail {
+  padding: 2px 22px 16px;
+  background: #f5faff;
+}
+.cid .cidRow p,
+.cid .cidHelp,
+.cid .steps p,
+.cid .audit p {
+  font-size: 13px;
+  margin-top: 0;
+}
+.cidRow p {
+  color: var(--fu-body);
+  margin-bottom: 10px;
+}
+.cidDetail .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 12px 0;
+}
+.cidDetail h3 {
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.approval {
+  margin-top: 10px;
+}
+.approval span,
+.approval .hold {
+  margin-left: 6px;
+  color: var(--fu-warning-text);
+  font-size: 12px;
+}
+.cidHelp {
+  padding: 16px 22px;
+  border-top: 1px solid var(--fu-line);
+}
+.cid .stats {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  margin: 16px 0;
+}
+.stats b {
+  font-size: 23px;
+  letter-spacing: -0.04em;
+}
+.cid .checked {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--fu-positive-text);
+  font-weight: 540;
+  margin-bottom: 8px;
+}
+.audit > small {
+  margin-top: 12px;
+}
+.steps li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 15px;
+}
+.steps li > span {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--fu-accent-text);
+  background: var(--fu-accent-soft);
+  border-radius: 50%;
+  width: 22px;
+  text-align: center;
+  line-height: 22px;
+  flex-shrink: 0;
+}
+.steps li b {
+  display: block;
+  margin-bottom: 3px;
+}
+.rollout p {
+  margin-top: 10px;
+}
+.rollout details:last-child {
+  padding-bottom: 0;
+}
+.rollout code {
+  display: inline;
+  margin: 0;
+  color: var(--fu-ink);
+  font-size: 12px;
+}
+.rollout h2 {
+  scroll-margin-top: 22px;
+}
+.read a {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+@media (max-width: 1060px) {
+  .cidGrid {
+    grid-template-columns: 1fr;
+  }
+  .cidGrid aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .steps {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+}
+@media (max-width: 740px) {
+  .cidGrid aside,
+  .cidInputs,
+  .cidDetail .pair {
+    grid-template-columns: 1fr;
+  }
+  .cidInputs > svg,
+  .cidColumns {
+    display: none;
+  }
+  .steps {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .cidInputs b {
+    min-height: 0;
+  }
+  .cidInputs,
+  .cidRow summary,
+  .cidHead,
+  .cidHelp,
+  .cidDetail {
+    padding-inline: 15px;
+  }
+  .cidInputs {
+    gap: 12px;
+  }
+  .cidInputs small {
+    margin-bottom: 4px;
+  }
+  .cidRow summary {
+    position: relative;
+    padding-right: 15px;
+  }
+  .cidRow summary:after {
+    position: absolute;
+    right: 14px;
+    top: 22px;
+  }
+  .cidLine {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .cidLine > span:not(:first-child) > small {
+    display: block;
+    margin-top: 0;
+  }
+  .cidLine > span:nth-child(4) {
+    grid-area: 1/2;
+    justify-self: end;
+    padding-right: 17px;
+  }
+  .cid .brand span {
+    display: none;
+  }
+  .cidRow summary {
+    font-size: 12.5px;
+  }
+  .cid .intro {
+    margin: 24px 0 18px;
+  }
+  .cidRow summary small {
+    font-size: 11.5px;
+  }
+  .cidInputs [role="combobox"] {
+    font-size: 13px;
+  }
+  .cidRow .cidDetail p {
+    font-size: 12.5px;
+  }
+  .cid .cidGrid {
+    gap: 14px;
+  }
+}

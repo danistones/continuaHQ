@@ -15,6 +15,7 @@ export interface SelectProps {
   onValueChange?: (value: string) => void;
   className?: string;
   ariaLabel?: string;
+  portalContainer?: React.RefObject<HTMLElement | null>;
 }
 
 export function Select({
@@ -25,6 +26,7 @@ export function Select({
   onValueChange,
   className,
   ariaLabel,
+  portalContainer,
 }: SelectProps) {
   return (
     <S.Root
@@ -48,13 +50,16 @@ export function Select({
           <Icon name="chevron-down" size={14} />
         </S.Icon>
       </S.Trigger>
-      <S.Portal>
+      <S.Portal container={portalContainer}>
         <S.Positioner
           sideOffset={6}
           alignItemWithTrigger={false}
           className="z-50"
         >
-          <S.Popup className="min-w-[var(--anchor-width)] origin-[var(--transform-origin)] rounded-fu-md border border-fu-line bg-fu-surface p-1 shadow-fu-overlay outline-none transition-[opacity,transform] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0">
+          <S.Popup
+            aria-label={ariaLabel}
+            className="min-w-[var(--anchor-width)] origin-[var(--transform-origin)] rounded-fu-md border border-fu-line bg-fu-surface p-1 shadow-fu-overlay outline-none transition-[opacity,transform] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0"
+          >
             {options.map((o) => (
               <S.Item
                 key={o.value}

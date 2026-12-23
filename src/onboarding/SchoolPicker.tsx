@@ -98,7 +98,7 @@ export function SchoolPicker({ selected, onChange }: Props) {
             Selected schools <Badge tone="accent">{chosen.length}</Badge>
           </h2>
           {/* Ingot UI Spendix Queue list (3632222). Keep the tile, title and
-              one action. Leave out the detail rows until we have program data. */}
+              one action. Only schools with a published guide get a program link. */}
           <ul data-slot="queue-list" className="flex flex-col gap-2.5">
             {chosen.map((school) => (
               <li
@@ -108,6 +108,7 @@ export function SchoolPicker({ selected, onChange }: Props) {
                 <Tile icon="BuildingBankBulk" />
                 <span className="min-w-0 flex-1 text-sm font-medium leading-[18px]">
                   {school.name}
+                  <SchoolGuide school={school} />
                 </span>
                 <Button
                   type="button"
@@ -127,5 +128,21 @@ export function SchoolPicker({ selected, onChange }: Props) {
         </section>
       )}
     </div>
+  );
+}
+
+export function SchoolGuide({ school }: { school: School }) {
+  return (
+    school.id === "long-beach-city-college" && (
+      <a
+        className="school-guide"
+        href="/programs/lbcc/adn/"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="View LBCC Generic ADN program (opens in a new tab)"
+      >
+        View Generic ADN <Icon name="arrow-up-right" size={14} />
+      </a>
+    )
   );
 }

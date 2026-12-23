@@ -1,0 +1,36 @@
+.studentSources {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.studentSources p {
+  margin-top: 4px;
+  color: var(--fu-body);
+  font-size: 14px;
+}
+.studentSources p[role="alert"] {
+  color: #9c2938;
+}
+.studentSources small {
+  display: block;
+  margin: 3px 0;
+}
+.studentSources .fileRow {
+  border-top: 1px solid var(--fu-line);
+  padding-top: 12px;
+}
+.studentSources .between {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.studentSources .buttons {
+  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+}
+.studentSources .between > div {
+  min-width: 0;
+}
+.studentGuide .brand::after {
+  content: none;
+}

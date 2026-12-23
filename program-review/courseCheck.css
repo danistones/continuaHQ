@@ -1,0 +1,332 @@
+.integratedCatalog .cidIntro {
+  margin: 3px 0 20px;
+}
+.integratedCatalog .cidIntro h2 {
+  font-size: 21px;
+}
+.integratedCatalog .cidIntro p {
+  margin-top: 5px;
+}
+.integratedCatalog .cidHead .buttons {
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.cidHead [role="status"] {
+  font-size: 13px;
+  color: var(--fu-muted);
+}
+.integratedCatalog .cidGrid {
+  grid-template-columns: minmax(0, 1fr) 313px;
+}
+.integratedCatalog .policyNotes > div {
+  margin-top: 16px;
+}
+.integratedCatalog .policyNotes p {
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--fu-body);
+}
+.integratedCatalog .policyNotes > small {
+  border-top: 1px solid var(--fu-line);
+  padding-top: 14px;
+  margin-top: 16px;
+}
+.integratedCatalog .audit p + p {
+  margin-top: 8px;
+}
+.integratedCatalog .cidRow .cidDetail > small {
+  margin-top: 9px;
+}
+.integratedCatalog .cidRow .cidDetail p {
+  margin-bottom: 0;
+}
+.courseChecker.advisor {
+  width: min(572px, calc(100% - 24px));
+  min-width: 0;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 23px;
+}
+.courseChecker .courseForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.courseForm > div:first-child {
+  position: absolute;
+}
+.courseForm .pairFields,
+.courseForm .codeTerm,
+.courseForm .checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.courseForm .codeTerm {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.courseForm .checks {
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+}
+.courseForm .field,
+.courseForm .codeTerm > div {
+  min-width: 0;
+}
+.courseForm .field > span,
+.courseForm label {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 550;
+}
+.courseForm .field [role="combobox"] {
+  font-size: 13px;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+  min-height: 40px;
+  height: auto;
+  padding-block: 6px;
+  justify-content: space-between;
+  white-space: normal;
+  line-height: 1.35;
+}
+.courseForm [role="listbox"] {
+  overflow-y: auto;
+  max-height: min(var(--available-height), 280px);
+  max-width: min(345px, calc(100vw - 48px));
+  min-width: min(var(--anchor-width), calc(100vw - 48px));
+  background-color: white;
+}
+.courseForm [role="option"] {
+  font-size: 13px;
+}
+.courseForm [role="option"][data-highlighted] {
+  background: var(--fu-hover);
+}
+.courseForm .courseSuggestions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -4px;
+}
+.courseSuggestions button {
+  font-size: 12px;
+  height: 28px;
+}
+.checkResult {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  border: 1px solid #d2e8fc;
+}
+.checkResult.neutral {
+  border-color: var(--fu-line);
+  background: var(--fu-sunken);
+  color: var(--fu-muted);
+}
+.checkResult.attention {
+  border-color: #ffe6b4;
+  background: #fff9eb;
+  color: #724312;
+}
+.checkResult.denied {
+  border-color: #ffdad9;
+  background: #fff5f5;
+  color: #8e2524;
+}
+.checkResult .between b,
+.checkResult p,
+.checkResult p strong,
+.checkResult small {
+  color: inherit;
+}
+.checkResult p,
+.checkResult ul {
+  margin-top: 6px;
+}
+.checkResult.neutral p {
+  margin: 0;
+}
+.checkResult small {
+  margin-top: 5px;
+}
+.recordComparison .matchRow .academic .matchBasis {
+  display: block;
+  font-weight: 530;
+  color: var(--fu-accent-text);
+  margin-top: 1px;
+  font-size: 12px;
+}
+@media (max-width: 1070px) {
+  .integratedCatalog .cidGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 580px) {
+  .courseChecker.advisor {
+    padding: 16px;
+    max-height: 94dvh;
+  }
+  .courseForm .pairFields,
+  .courseForm .checks {
+    grid-template-columns: 1fr;
+  }
+  .courseForm .codeTerm {
+    grid-template-columns: 1fr 1fr;
+  }
+  .courseForm .codeTerm > div:first-child {
+    grid-column: 1/-1;
+  }
+  .courseForm .checks {
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  }
+  .courseForm .field button,
+  .courseForm .field label {
+    font-size: 13px;
+  }
+  .courseChecker .courseForm {
+    gap: 11px;
+  }
+  .courseForm input {
+    font-size: 16px;
+  }
+  .integratedCatalog .cidHead .buttons {
+    justify-content: space-between;
+    gap: 8px;
+    flex: 1 1 auto;
+  }
+  .shell [role="tablist"][aria-label="Program sections"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 4px;
+    overflow: visible;
+  }
+  .shell [role="tablist"][aria-label="Program sections"] > span {
+    display: none;
+  }
+  .shell [role="tablist"][aria-label="Program sections"] [role="tab"] {
+    font-size: clamp(12px, 3.4vw, 14px);
+    height: 38px;
+  }
+  .shell
+    [role="tablist"][aria-label="Program sections"]
+    [aria-selected="true"] {
+    box-shadow: inset 0 -2px var(--fu-accent);
+    background: var(--fu-accent-soft);
+    border-radius: 7px 7px 0 0;
+  }
+}
+
+.ageReadout {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-weight: 500 !important;
+  color: var(--fu-body) !important;
+}
+.courseChecker.advisor {
+  width: min(644px, calc(100% - 24px));
+}
+.courseContext {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fu-body);
+}
+.courseContext p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.catalogPair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  border: 1px solid var(--fu-line);
+  border-radius: 11px;
+  background: var(--fu-sunken);
+  overflow: hidden;
+}
+.catalogPair > div {
+  padding: 12px 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.catalogPair > div + div {
+  border-left: 1px solid var(--fu-line);
+}
+.catalogPair h3 {
+  margin: 0 0 6px;
+  color: var(--fu-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.catalogPair small {
+  display: block;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fu-muted);
+}
+.catalogPair summary {
+  color: var(--fu-accent-text);
+  font-size: 12px;
+  cursor: pointer;
+  margin-top: 5px;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 550;
+}
+.catalogPair details {
+  margin: 4px 0 0;
+  padding: 0;
+  border: none;
+}
+.catalogPair summary {
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+.gpaBreakdown .gpaSources {
+  padding: 0;
+  border: none;
+}
+.gpaBreakdown .gpaSources:not([open]) > summary::after {
+  transform: rotate(45deg);
+}
+.catalogPair details[open] .choiceLine {
+  border-top: 1px solid var(--fu-line);
+  padding: 6px 0;
+}
+.choiceLine b,
+.choiceLine button {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--fu-ink);
+}
+.choiceLine button {
+  cursor: pointer;
+  color: var(--fu-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.choiceLine button[aria-pressed="true"] {
+  text-decoration: none;
+}
+.choiceLine .courseNote {
+  color: #8a4d00;
+  font-weight: 550;
+}
+@media (max-width: 480px) {
+  .catalogPair > div + div {
+    border: 0;
+    border-top: 1px solid var(--fu-line);
+  }
+}
+.gpaBreakdown .gpaSources {
+  margin-top: 8px;
+}
+.gpaBreakdown .gpaSources summary {
+  font-size: 13px;
+}

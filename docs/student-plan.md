@@ -65,7 +65,17 @@ The updated landing page is live. The three [student emails](student-email.md) h
 
 Personal details and the school picker use the same Axon palette as sign-in. Explicit contact consent is required to advance from personal details. Students can browse or search, save multiple ADN interests and edit the list from their profile.
 
-Next collect official program pages for each ADN campus, starting with Long Beach City College. Review the sources, program identifiers, pathways and application windows before importing into Convex. Keep dates out of the picker until verified. Follow with pathway selection, document management and the student profile. For each step, check partial saves, resume, validation, editing after completion and isolation between students. Keep testing on localhost before each release.
+Personal details and Schools of interest are usable in production as of December 20, 2026. Keep the existing directory and saved interests. The next pilot covers Long Beach City College only. Do not add another school's program data until the LBCC workflow is complete.
+
+The [Generic ADN comparison](lbcc-program-review.md) now has a local record evaluator and a reusable read-only view. It compares classes, academic minimums and selection evidence. The default explorer is fictional. A separate private preview can read a limited set of text PDFs. Neither is a live student data service. The manual Selection calculator, Application checklist and Details remain independent. The local comparison now separates ranking and eligibility GPA scopes, detects missing transfer sources, reads posted credentials and estimates science points from completed work. Catalog agreements can resolve matches by school and term. Open questions copy as a complete email. Private answers narrow the draft and label provisional matches without changing the program catalog. The [C-ID pilot](lbcc-program-review.md#course-articulation-pilot) now powers Check a course, the Articulation tab after Details and the private comparison. The college page includes draft Generic ADN notes for combined anatomy and physiology and a campus-specific microbiology match. Estimate the selection GPA from posted prerequisite and supplemental grades, show the included courses and preserve the original all-college minimum. The pilot has no live program decisions. Continue with student onboarding before expanding the college directory.
+
+The LBCC school entry and profile open the [Generic ADN guide](/programs/lbcc/adn/) in a separate tab. The guide can read supported PDFs in memory for a student-reviewed estimate. It has no access to the student account or stored uploads. Keep academic matches distinct from lab documentation and institutional approval.
+
+1. Finish Pathways of interest for the LBCC pilot. Keep the existing directory, optional choices and resume behavior. Surface the exact pathway and cohort.
+2. Finish onboarding uploads and review. Reconcile attendance with transcript coverage across campuses, partial uploads and replacements. Show extracted coursework, terms, labs and exam attempts for correction and confirmation. Test saves, resume, editing and isolation between students in development.
+3. Finish Student Profile for personal information, preferences and interests. Build a separate Student Record for academic history, institution, term, course, units, grade, lab, evidence, corrections and repeat attempts. Feed confirmed records into the same comparison for students and authorized admissions staff.
+4. Confirm which courses count toward LBCC ranking GPA, how repeats are counted and which documented equivalencies apply to which terms. Build a school question bank with student review before any delivery. Confirm the Generic ADN page and database map. Resolve scoring and official-record questions before publishing. Once approved, turn the 30-minute interview outline into a prefilled founder and staff form. Store reviews in development, limit staff to their program and keep the two approvals separate.
+5. Use the reviewed LBCC program for the application and staff workflow before expanding to another school.
 
 ### California school directory
 
@@ -73,7 +83,7 @@ The [BRN NCLEX-RN pass rates](https://www.rn.ca.gov/education/passrates.shtml) t
 
 The browser and Convex validator use the same IDs. Review changes against the BRN table, keep IDs stable across name changes and handle retired choices explicitly. The six former sample IDs are omitted when reading a draft and disappear on its next save. No fictional selection is mapped to a real school. School interests remain independent of transcript records.
 
-For release, publish the Convex update and the matching frontend together. A client with the previous directory must reload to see the new choices.
+For directory ID changes, publish the Convex update and the matching frontend together. A client with the previous directory must reload to see the new choices.
 
 ## Deferred work
 

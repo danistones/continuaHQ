@@ -1,0 +1,671 @@
+/* Axon Workflows table (73237151) adapted to semantic headers and expandable
+   evidence rows. Completion of a class and satisfaction of a rule are separate. */
+.recordComparison,
+.sourcePicker {
+  --record-green: #06734f;
+  --record-red: #ae2633;
+  --record-blue: #075fae;
+  --record-amber: #8b5107;
+  --record-line: #e0e7ef;
+  --record-text: #485b72;
+  font-variant-numeric: tabular-nums;
+}
+.recordHead {
+  margin: 2px 0 18px;
+}
+.recordHead h2 {
+  font-size: 21px;
+}
+.recordHead small {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.recordActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.recordActions button {
+  height: 36px;
+  font-size: 13px;
+}
+.recordActions [role="combobox"] {
+  justify-content: space-between;
+  min-width: 160px;
+}
+.sourcePicker {
+  max-height: 90dvh;
+  overflow: auto;
+}
+.sourcePicker .docRow {
+  padding: 13px 0;
+}
+.sourcePicker .docRow small {
+  margin: 3px 0 0 29px;
+}
+.sourcePicker .extraCollege {
+  border-top: 1px solid var(--record-line);
+  margin-top: 5px;
+}
+.sourcePicker p {
+  font-size: 13px;
+}
+.sourcePicker .between {
+  margin-top: 18px;
+}
+.compareGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(348px, 33%);
+  gap: 20px;
+  align-items: start;
+}
+.recordTable.panel,
+.recordScore.panel {
+  overflow: hidden;
+  padding: 0;
+}
+.matrixHead {
+  padding: 19px 22px 12px;
+}
+.matrixHead h2,
+.recordScore h2,
+.thresholds h2 {
+  font-size: 17px;
+  letter-spacing: -0.024em;
+}
+.matrixHead small {
+  font-weight: 540;
+}
+.matrixFilters {
+  display: flex;
+  gap: 7px;
+  padding: 0 22px 16px;
+  flex-wrap: wrap;
+}
+.matrixFilters button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--record-line);
+  color: var(--fu-body);
+  background: white;
+}
+.matrixFilters button i {
+  height: 7px;
+  width: 7px;
+  display: block;
+  border-radius: 50%;
+  background: var(--signal);
+}
+.matrixFilters button b {
+  font-size: 12px;
+  font-weight: 600;
+}
+.matrixFilters button:hover {
+  background: var(--fu-sunken);
+}
+.matrixFilters [aria-pressed="true"] {
+  background: #ebf5ff;
+  color: #0659a2;
+  border-color: #9ccafa;
+  font-weight: 550;
+}
+.matrixFilters [aria-pressed="true"] b {
+  color: inherit;
+}
+.recordComparison .met {
+  --signal: var(--record-green);
+  --pale: #e0f5eb;
+  --tint: #f7fcf9;
+  --edge: #51b690;
+}
+.recordComparison .review {
+  --signal: var(--record-amber);
+  --pale: #ffefcc;
+  --tint: #fffdf7;
+  --edge: #e9ac48;
+}
+.recordComparison .planned {
+  --signal: var(--record-blue);
+  --pale: #deefff;
+  --tint: #f4f9ff;
+  --edge: #519ce6;
+}
+.recordComparison :is(.missing, .unmet) {
+  --signal: var(--record-red);
+  --pale: #ffe5e7;
+  --tint: #fff7f7;
+  --edge: #e9848e;
+}
+.recordTable table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+.recordTable thead th {
+  background: #f6f8fb;
+  border-top: 1px solid var(--record-line);
+  color: var(--fu-muted);
+  font-weight: 520;
+  font-size: 12px;
+  padding: 10px 12px;
+}
+.recordTable thead th:first-child {
+  width: 40%;
+  padding-left: 22px;
+}
+.recordTable thead th:last-child {
+  width: 29%;
+}
+.recordTable .matchRow {
+  position: relative;
+  cursor: pointer;
+  background: var(--tint);
+  font-size: 13.5px;
+}
+.recordTable tbody th,
+.recordTable tbody td {
+  border-top: 1px solid var(--record-line);
+  padding: 14px 12px;
+  vertical-align: middle;
+  text-align: left;
+}
+.recordTable tbody th {
+  padding-left: 22px;
+  box-shadow: inset 3px 0 var(--edge);
+}
+.matchRow:hover,
+.matchRow:focus-within {
+  background: color-mix(in srgb, var(--pale) 48%, white);
+}
+.recordTable th button {
+  text-align: left;
+  font-weight: 580;
+  letter-spacing: -0.009em;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.recordTable th button:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.recordTable .matchRow small {
+  margin-top: 4px;
+  font-weight: 430;
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--record-text);
+}
+.recordTable .academic > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-weight: 540;
+}
+.recordTable .academic b {
+  font-size: 12px;
+  border-radius: 5px;
+  display: inline-flex;
+  background: #def5e8;
+  color: var(--record-green);
+  padding: 1px 6px;
+}
+.recordTable .academic .inProgress {
+  color: var(--record-blue);
+  background: #dfedff;
+  font-weight: 500;
+  font-size: 11px;
+}
+.recordTable .academic .unconfirmed {
+  color: var(--record-amber);
+  background: #ffefcc;
+}
+.recordTable .academic .below {
+  color: var(--record-red);
+  background: #ffeaed;
+}
+.recordTable .decisionCell {
+  padding-right: 29px;
+}
+.decisionCell .disclose {
+  position: absolute;
+  right: 13px;
+  top: calc(50% - 8px);
+  color: var(--fu-muted);
+}
+.resultTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--pale);
+  color: var(--signal);
+  font-weight: 580;
+  padding: 3px 9px;
+  border-radius: 100px;
+  font-size: 12px;
+}
+.recordTable .sourceLine td {
+  background: white;
+  padding: 15px 22px;
+}
+.recordTable .sourceLine p {
+  color: var(--fu-body);
+}
+.sourceLine small,
+.sourceLine a {
+  margin-top: 6px;
+}
+.matrixNote {
+  padding: 14px 22px;
+  border-top: 1px solid var(--record-line);
+  line-height: 1.55;
+}
+.noRows {
+  padding: 40px 22px;
+  text-align: center;
+}
+.noRows button {
+  margin-top: 12px;
+}
+.recordScore .scoreLead {
+  background: linear-gradient(130deg, #edf6ff, #fafdff 84%);
+  padding: 19px 21px 16px;
+}
+.recordTotal {
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+  margin: 9px 0 11px;
+  color: var(--fu-muted);
+  font-size: 17px;
+  font-weight: 480;
+}
+.recordTotal strong {
+  color: var(--record-blue);
+  font-size: 42px;
+  letter-spacing: -0.055em;
+  line-height: 1.14;
+  font-weight: 630;
+}
+.recordBar {
+  display: flex;
+  align-items: stretch;
+  background: #dfebf8;
+  height: 7px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.recordBar i {
+  background: #1778d5;
+  border-right: 2px solid white;
+}
+.recordBar i:nth-child(2n) {
+  background: #4697e8;
+}
+.scoreLead p {
+  font-size: 12px;
+  margin-top: 9px;
+}
+.scoreRows {
+  padding: 0 21px;
+}
+.scoreRows details {
+  padding: 0;
+  margin: 0;
+  border-color: var(--record-line);
+}
+.scoreRows summary {
+  padding: 14px 1px;
+  gap: 10px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  font-size: 13.5px;
+}
+.scoreRows summary:after {
+  width: 6px;
+  height: 6px;
+  color: var(--fu-muted);
+}
+.autoFactor summary b {
+  font-weight: 550;
+}
+.autoFactor summary small {
+  font-size: 12px;
+  font-weight: 430;
+  margin-top: 3px;
+}
+.autoFactor .earned {
+  margin-left: auto;
+  white-space: nowrap;
+  font-weight: 610;
+  font-size: 15px;
+}
+.autoFactor .earned small {
+  display: inline;
+  font-size: 13px;
+}
+.autoFactor > div {
+  padding: 0 0 13px;
+}
+.autoFactor > div p {
+  color: var(--fu-body);
+  font-size: 13px;
+  margin: 0;
+}
+.autoFactor > div small {
+  margin-top: 5px;
+}
+.moreCriteria > summary {
+  color: var(--fu-accent-text);
+}
+.pointNote {
+  padding: 13px 0 17px;
+  border-top: 1px solid var(--record-line);
+}
+.thresholds.panel {
+  padding: 19px 22px;
+}
+.limits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.limits > div {
+  border-left: 1px solid var(--record-line);
+  padding: 0 16px;
+}
+.limits > div:first-child {
+  border: 0;
+  padding-left: 0;
+}
+.limits > div:last-child {
+  padding-right: 0;
+}
+.limits strong {
+  display: block;
+  letter-spacing: -0.03em;
+  font-size: 21px;
+  line-height: 1.5;
+  color: var(--signal, var(--fu-ink));
+}
+.evidenceGap {
+  display: flex;
+  align-items: start;
+  gap: 9px;
+  padding: 12px 16px;
+  background: #fff7f6;
+  border: 1px solid #f9d1d1;
+  color: var(--record-red);
+  border-radius: 12px;
+  margin: 0 0 15px;
+  font-size: 13px;
+}
+.evidenceGap b {
+  color: var(--record-red);
+}
+.evidenceGap p {
+  color: #6a383e;
+  margin-top: 1px;
+}
+@media (max-width: 1140px) {
+  .compareGrid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 14px;
+  }
+  .recordTable thead th:first-child {
+    width: 37%;
+  }
+  .recordTable thead th:last-child {
+    width: 30%;
+  }
+  .matrixFilters button {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+}
+@media (max-width: 970px) {
+  .compareGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recordHead {
+    gap: 14px;
+  }
+  .recordScore .scoreLead {
+    padding: 18px;
+  }
+  .scoreRows {
+    padding: 0 18px;
+  }
+  .recordActions {
+    gap: 8px;
+  }
+}
+@media (max-width: 665px) {
+  .recordHead h2 {
+    font-size: 19px;
+  }
+  .recordHead small {
+    font-size: 12px;
+  }
+  .recordActions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .recordActions button {
+    font-size: 12px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .recordActions [role="combobox"] {
+    min-width: 0;
+    flex: 1;
+  }
+  .matrixHead {
+    padding: 16px 14px 10px;
+  }
+  .matrixHead h2 {
+    font-size: 16px;
+  }
+  .matrixFilters {
+    padding: 0 13px 12px;
+    gap: 5px;
+  }
+  .matrixFilters button {
+    font-size: 11.5px;
+    padding: 5px 7px;
+    min-height: 32px;
+  }
+  .matrixFilters button b {
+    font-size: 11px;
+  }
+  .matrixFilters button i {
+    width: 5px;
+    height: 5px;
+  }
+  .matrixFilters [aria-pressed="false"] i {
+    display: none;
+  }
+  .recordTable table,
+  .recordTable tbody,
+  .sourceLine,
+  .sourceLine td {
+    width: 100%;
+    display: block;
+  }
+  .recordTable thead {
+    position: absolute;
+    clip-path: inset(100%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  .recordTable .matchRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 95px;
+    align-items: center;
+    padding: 13px 14px;
+    gap: 7px 6px;
+    border-top: 1px solid var(--record-line);
+    box-shadow: inset 3px 0 var(--edge);
+  }
+  .recordTable .matchRow th,
+  .recordTable .matchRow td {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+  .recordTable .matchRow small {
+    font-size: 11.5px;
+    margin-top: 3px;
+  }
+  .recordTable .academic > span {
+    font-size: 12.5px;
+  }
+  .recordTable .decisionCell {
+    grid-row: 1/3;
+    grid-column: 2;
+    align-self: start;
+    text-align: right;
+  }
+  .decisionCell .disclose {
+    top: auto;
+    bottom: 12px;
+  }
+  .resultTag {
+    font-size: 11.5px;
+    padding: 3px 7px;
+  }
+  .matrixNote,
+  .recordTable .sourceLine td {
+    padding: 12px 14px;
+  }
+  .thresholds.panel {
+    padding: 16px 14px;
+  }
+  .limits {
+    display: block;
+  }
+  .limits > div,
+  .limits > div:first-child {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    border: 0;
+    padding: 8px 0;
+    border-top: 1px solid var(--record-line);
+  }
+  .limits strong {
+    font-size: 16px;
+  }
+  .limits > div small:last-child {
+    grid-column: 1/-1;
+  }
+  .compareGrid .stack {
+    gap: 14px;
+  }
+  .sourcePicker .between {
+    flex-wrap: wrap;
+  }
+}
+
+.recordComparison .gpaBreakdown {
+  margin-top: 16px;
+  border-top: 1px solid var(--record-line);
+}
+.recordComparison .gpaBreakdown summary,
+.recordComparison .draftQuestions summary {
+  color: var(--fu-accent-text);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.45;
+}
+.recordComparison .gpaBreakdown summary {
+  padding: 14px 0 0;
+}
+.recordComparison .draftQuestions.panel {
+  padding: 0;
+}
+.recordComparison .draftQuestions details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.recordComparison .draftQuestions summary {
+  padding: 0 16px;
+  min-height: 44px;
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+.recordComparison .draftQuestions details > div {
+  border-top: 1px solid var(--record-line);
+  padding: 12px 16px;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.recordComparison .draftQuestions .mailPreview p {
+  white-space: pre-line;
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.recordComparison .draftQuestions .between {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gpaBreakdown p {
+  margin-top: 7px;
+  font-size: 13px;
+  color: var(--fu-body);
+  line-height: 1.55;
+}
+.gpaBreakdown small {
+  margin-top: 4px;
+}
+.recordComparison .provisionalPoints {
+  color: var(--record-amber);
+  font-weight: 550;
+}
+.evidenceGap > svg {
+  flex-shrink: 0;
+}
+.evidenceGap p strong {
+  font-weight: 650;
+  color: inherit;
+}
+.limits .pending strong {
+  color: var(--record-amber);
+}
+.draftQuestions textarea {
+  width: calc(100% - 32px);
+  margin-inline: 16px;
+  border: 1px solid var(--record-line);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+.draftQuestions summary:after,
+.gpaBreakdown summary:after {
+  width: 6px;
+  height: 6px;
+}
+
+.recordComparison .mailPreview .mailName {
+  max-width: 240px;
+  margin-top: 6px;
+}
+.recordComparison .mailName > div {
+  height: 34px;
+}
+.recordComparison .mailName input::placeholder {
+  color: var(--fu-muted);
+}

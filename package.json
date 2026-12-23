@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "lbcc:publish-data": "node --experimental-strip-types program-review/preview.mjs --publish-data",
+    "lbcc:collect": "python3 program-review/collect.py",
+    "lbcc:review": "tsc -p program-review && node --experimental-strip-types program-review/preview.mjs",
     "local": "bash scripts/local.sh",
     "dev": "bash scripts/dev.sh",
     "demo": "vite --host 127.0.0.1 --port 3000 --strictPort",
@@ -20,6 +23,7 @@
     "@fontsource-variable/geist": "^5.2.0",
     "@fontsource-variable/newsreader": "^5.2.0",
     "convex": "1.52.0",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
