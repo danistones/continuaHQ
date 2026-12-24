@@ -262,6 +262,8 @@ export const saveCourse = mutation({
       term: course.term,
       campus: school,
     });
+    if (!key)
+      throw new ConvexError("Enter a specific college, course code and term.");
     const [plans, docs] = await Promise.all([
       plansFor(ctx, s),
       documentsFor(ctx, s, true, true),

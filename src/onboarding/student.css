@@ -184,17 +184,11 @@ main.student-setup {
   margin-top: 24px;
   padding-top: 22px;
 }
-.setup-footer,
-.setup-doc-summary {
+.setup-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-}
-.setup-doc-summary {
-  flex-wrap: wrap;
-  border-top: 1px solid var(--fu-line);
-  padding: 13px 0;
 }
 .setup-option,
 .setup-file {
@@ -682,6 +676,7 @@ button.source-info:is(:hover, :focus-visible, [data-popup-open]) {
   background: var(--fu-accent-soft);
 }
 .source-popup {
+  white-space: pre-line;
   width: max-content;
   max-width: min(295px, calc(100vw - 32px));
   overflow-wrap: anywhere;

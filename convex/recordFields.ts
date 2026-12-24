@@ -1,6 +1,6 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Reading } from "./readings.ts";
-import { college, normalize } from "../program-review/transfer.ts";
+import { attemptKey } from "../program-review/courseIdentity.ts";
 
 export const courseRef = v.union(
   v.object({ manualId: v.id("recordCourses"), updatedAt: v.number() }),
@@ -255,13 +255,7 @@ export function cleanCourse(input: Coursework) {
   return { ...input, code, title };
 }
 export function courseKey(c: Values) {
-  return [
-    college(c.campus ?? "")
-      .toLowerCase()
-      .trim(),
-    (c.term ?? "").toLowerCase().trim(),
-    normalize(c.code ?? ""),
-  ].join("|");
+  return attemptKey(c);
 }
 export function correction(
   item: RecordItem,

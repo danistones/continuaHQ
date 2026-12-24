@@ -12,7 +12,15 @@ type FileInfo = NonNullable<Profile["documents"][number]["file"]>;
 type Course = NonNullable<Reading["record"]>["courses"][number];
 
 // Keep provenance available on touch and keyboard as well as pointer hover.
-export function SourceInfo({ label, text }: { label: string; text: string }) {
+export function SourceInfo({
+  label,
+  text,
+  change,
+}: {
+  label: string;
+  text: string;
+  change?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -34,9 +42,9 @@ export function SourceInfo({ label, text }: { label: string; text: string }) {
         render={
           <IconButton
             type="button"
-            icon="InfoCircle"
+            icon={change ? "Edit" : "InfoCircle"}
             size="sm"
-            className="source-info"
+            className={change ? "source-info sr-marker" : "source-info"}
             label={label}
           />
         }

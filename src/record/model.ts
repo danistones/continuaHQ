@@ -7,11 +7,13 @@ import {
   type RecordItem,
   type Values,
 } from "../../convex/recordFields.ts";
+import { campusNames, termIndex } from "../../program-review/transfer.ts";
 import {
-  campusNames,
-  college,
-  termIndex,
-} from "../../program-review/transfer.ts";
+  academicTerm,
+  postedGrade,
+  subjectKey,
+  teachingCollege,
+} from "../../program-review/courseIdentity.ts";
 import { recordLinks } from "../../program-review/record.ts";
 import type { Guide } from "../../program-review/useGuide";
 
@@ -74,6 +76,10 @@ export type ClassRow = {
   status: string;
   links: ReturnType<typeof recordLinks>;
   reading?: ReadingRow;
+  sources: ReadingRow[];
+  manualSources: Plan[];
+  conflicts: string[];
+  attempts?: { index: number; terms: string[] };
   plan?: Plan;
 };
 const campusCodes = Object.entries(campusNames);
@@ -105,41 +111,73 @@ export function currentStatus(status: string, term: string, now: Date) {
 }
 export function rowsFor(data: StudentData, guide?: Guide, now = new Date()) {
   const rows: ClassRow[] = [];
-  const known = new Set<string>();
+  const known = new Map<string, ReadingRow[]>();
   function add(
     id: string,
     values: Values,
     status: string,
-    reading?: ReadingRow,
-    plan?: Plan,
+    sources: ReadingRow[],
+    manualSources: Plan[],
   ) {
-    const school = college(values.campus || "Unknown college");
+    const reading = sources[0];
+    const plan = reading ? undefined : manualSources[0];
+    const observations = reading
+      ? sources.map((r) => r.item.values)
+      : manualSources.map(manualValues);
+    const conflicts: string[] = [];
+    // A contradictory report never supplies a winning grade, credit or lab.
+    for (const field of ["grade", "units", "unitSystem", "lab"] as const) {
+      const distinct = new Set(
+        observations
+          .map((observation) => {
+            const value = observation[field];
+            return field === "grade"
+              ? postedGrade(value)
+              : value === "Unknown"
+                ? undefined
+                : value;
+          })
+          .filter(Boolean),
+      );
+      if (distinct.size > 1) {
+        conflicts.push(field);
+        values = { ...values, [field]: "" };
+      }
+    }
+    const school = teachingCollege(values.campus) || "Unknown college";
     const campus =
       campusCodes.find(
         ([, n]) => n.toLowerCase() === school.toLowerCase(),
       )?.[0] ?? school;
-    const term = values.term || "Unknown term";
-    const links = guide
-      ? recordLinks(guide.program.paths[0], guide.catalog, {
-          code: values.code ?? "",
-          title: values.title,
-          campus,
-          term,
-          grade: values.grade === "IP" ? undefined : values.grade || undefined,
-          units: Number(values.units),
-          page: Number(values.page ?? 1),
-          inPersonLab:
-            values.lab === "In person"
-              ? true
-              : values.lab === "Online" || values.lab === "No lab"
-                ? false
-                : undefined,
-        })
-      : [];
+    const term = academicTerm(values.term) || "Unknown term";
+    const links =
+      guide && !conflicts.length
+        ? recordLinks(guide.program.paths[0], guide.catalog, {
+            code: values.code ?? "",
+            title: values.title,
+            campus,
+            term,
+            grade:
+              values.grade === "IP" ? undefined : values.grade || undefined,
+            units: Number(values.units),
+            page: Number(values.page ?? 1),
+            inPersonLab:
+              values.lab === "In person"
+                ? true
+                : values.lab === "Online" || values.lab === "No lab"
+                  ? false
+                  : undefined,
+          })
+        : [];
     rows.push({
       id,
       values,
-      status: currentStatus(status, term, now),
+      status: conflicts.length
+        ? "Check sources"
+        : currentStatus(status, term, now),
+      sources,
+      manualSources,
+      conflicts,
       links,
       reading,
       plan,
@@ -151,15 +189,27 @@ export function rowsFor(data: StudentData, guide?: Guide, now = new Date()) {
     for (const item of doc.items) {
       if (!item.key.startsWith("course-")) continue;
       const v = item.values;
-      known.add(courseKey(v));
-      add(docKey(doc) + ":" + item.key, v, statusFor(v.grade), { doc, item });
+      // Unknown terms or campuses cannot establish the same attempt.
+      const key = courseKey(v) ?? docKey(doc) + ":" + item.key;
+      const group = known.get(key) ?? [];
+      group.push({ doc, item });
+      known.set(key, group);
     }
-  const reconciled: Plan[] = [];
-  for (const plan of data.plans) {
-    const { code, title, term, units, grade, status, lab, unitSystem } =
-      plan.course;
-    const v = {
-      campus: plan.school,
+  // Prefer posted transcript evidence over a schedule or an empty grade.
+  // A manual correction cannot silently outrank a posted grade in another file.
+  function priority(r: ReadingRow) {
+    return (
+      Number(r.doc.target.kind === "school") * 16 +
+      Number(!!postedGrade(r.item.original.grade)) * 8 +
+      Number(!!postedGrade(r.item.values.grade)) * 4 +
+      Number(!!r.item.change) * 2 +
+      Number(!!r.item.values.grade)
+    );
+  }
+  function manualValues({ school, course }: Plan): Values {
+    const { code, title, term, units, grade, lab, unitSystem } = course;
+    return {
+      campus: school,
       code,
       title,
       term,
@@ -168,17 +218,70 @@ export function rowsFor(data: StudentData, guide?: Guide, now = new Date()) {
       lab,
       unitSystem,
     };
-    if (known.has(courseKey(v))) {
-      reconciled.push(plan);
-      continue;
-    }
+  }
+  // Older saved plans can predate the normalized uniqueness check.
+  const manual = new Map<string, Plan[]>();
+  for (const plan of data.plans) {
+    const key = courseKey(manualValues(plan)) ?? plan.id;
+    const group = manual.get(key) ?? [];
+    group.push(plan);
+    manual.set(key, group);
+  }
+  const reconciled: Plan[] = [];
+  for (const [key, group] of known) {
+    group.sort(
+      (a, b) =>
+        priority(b) - priority(a) ||
+        (b.doc.uploadedAt ?? 0) - (a.doc.uploadedAt ?? 0),
+    );
+    const { doc, item } = group[0];
+    const plans = manual.get(key) ?? [];
+    manual.delete(key);
+    reconciled.push(...plans);
+    add(
+      docKey(doc) + ":" + item.key,
+      item.values,
+      statusFor(item.values.grade),
+      group,
+      plans,
+    );
+  }
+  for (const plans of manual.values()) {
+    plans.sort(
+      (a, b) =>
+        Number(!!postedGrade(b.course.grade)) -
+          Number(!!postedGrade(a.course.grade)) || b.updatedAt - a.updatedAt,
+    );
+    const plan = plans[0];
+    const { grade, status } = plan.course;
+    reconciled.push(...plans.slice(1));
     add(
       plan.id,
-      v,
+      manualValues(plan),
       status === "Completed" ? statusFor(grade) : status,
-      undefined,
-      plan,
+      [],
+      plans,
     );
+  }
+  // Number attempts before filtering so searching one term retains context.
+  const bySubject = new Map<string, ClassRow[]>();
+  for (const row of rows) {
+    if (row.status === "Planned") continue;
+    const key = subjectKey(row.values);
+    if (!key || termIndex(row.term) === null) continue;
+    const group = bySubject.get(key) ?? [];
+    group.push(row);
+    bySubject.set(key, group);
+  }
+  for (const group of bySubject.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => termIndex(a.term)! - termIndex(b.term)!);
+    const terms = group.map(
+      (row) => row.term + " · " + (row.values.grade || row.status),
+    );
+    group.forEach((row, index) => {
+      row.attempts = { index: index + 1, terms };
+    });
   }
   return { rows, reconciled };
 }
@@ -210,6 +313,8 @@ export function groupRows(rows: ClassRow[], fitFirst = false) {
               (fitFirst
                 ? Number(!!b.links.length) - Number(!!a.links.length)
                 : 0) ||
+              Number(b.status === "Check sources") -
+                Number(a.status === "Check sources") ||
               Number(b.status === "Grade pending") -
                 Number(a.status === "Grade pending") ||
               (a.values.code ?? "").localeCompare(

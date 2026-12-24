@@ -37,8 +37,8 @@ export default function Points({
   if (!result)
     return (
       <p className="setup-info">
-        Multiple reports cover the same institution or district. Check for
-        duplicates before estimating points.
+        Check your files for overlapping reports or conflicting course details
+        before estimating points.
       </p>
     );
   const score = reviewEstimate(result, choices);

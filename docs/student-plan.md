@@ -120,12 +120,21 @@ After setup, **Student record** opens the separate record at `/student/record` l
 - **Coursework** groups attempts by teaching college, then by newest term. Program filters use the selected pathway’s published requirements, course mappings and C-ID catalog. A program label shows relevance for planning. Only the LBCC Generic ADN guide currently provides matching rules. Other pathways display an unavailable state.
 - **Add course** uses a directory selection and stores student-reported coursework separately. Planned and in-progress attempts have no final grade. A transcript row with the same college, normalized course code and term takes priority in the table. The student can still edit or remove the earlier entry. Different terms stay separate.
 - The pencil and “No transcript yet” identify manual entries. An explicit IP mark or reported enrollment counts as in progress within the term window. In the absence of exact section dates these windows use January–March for winter, January–June for spring, May–September for summer and August–December for fall. Earlier IP rows need a grade. Future IP rows are planned. A blank grade alone is insufficient to infer enrollment.
+- **Attempt reconciliation** groups known teaching college, course code and academic term. Standard spacing, case and numeric padding are normalized. Distinct campuses, lab and honors suffixes and different terms stay separate. Incomplete identities stay separate too. The table numbers repeated attempts in chronological order, excluding future plans. A matching manual entry stays accessible under Matching sources. No files, corrections or earlier attempts are deleted by grouping.
+- **Check sources** opens when readings disagree on grades, units, unit system or lab format. Conflicting values remain blank and the program match is withheld. The student can inspect and correct individual readings. The counselor can inspect the same sources. Estimates use the original documents, collapse identical reports and matching rows, and pause for overlapping issuers or incompatible details. The college still sets the repeat policy.
 - **Course history** records owner, actor, source, action, time and before/after fields in `recordHistory` within the edit transaction. Restore original writes a new event. Removing a manual attempt preserves its history. The student can inspect earlier versions in Corrections. These audit entries start with the rollout.
-- **Course syllabi** use `courseSyllabi` and private file storage. Upload through Correct course or Edit course, independently of a grade change. The existing document permission and Reducto checks apply. Each syllabus is bound to a manual attempt or a specific transcript version and row. A saved PDF remains in Documents if its source is removed or replaced. Students manage downloads and deletion. Counselors see metadata only.
-- **Documents** shows transcript, test and supporting evidence with page references. **Corrections** shows the original values, current changes, date and optional note. Each file can carry a `corrections` array keyed by reading item. The server checks ownership, upload timestamp and last edit. Restore clears the active correction. Replacing or removing the file retires its corrections. Student entries and edits never modify the extraction or the documented points.
+- **Course syllabi** use `courseSyllabi` and private file storage. Upload through Correct course or Edit course, independently of a grade change. The existing document permission and Reducto checks apply. Each syllabus is bound to a manual attempt or a specific transcript version and row. A saved PDF remains in the profile’s Documents section if its source is removed or replaced. Students manage downloads and deletion. Counselors see metadata only.
+- **Student profile** groups transcripts, exam reports, supporting files and course syllabi in Documents. View courses opens the record filtered to that transcript. Next steps separates immediate actions, pending transcript grades, future college review and matched evidence. College review here describes checks that will happen after applying. No submission or college response is inferred.
+- **Student record** contains Coursework and Corrections. A pencil beside an edited value opens the original, current value and date on hover, tap or keyboard activation. A lab change appears beside the lab format. **Corrections** shows the original values, current changes, date and optional note. Each file can carry a `corrections` array keyed by reading item. The server checks ownership, upload timestamp and last edit. Restore clears the active correction. Replacing or removing the file retires its corrections. Student entries and edits never modify the extraction or the documented points.
 - **Record access** starts private. The student can explicitly share the live record with an active workspace for a selected program. Staff see the student's name, all academic rows, corrections and document labels and extracted details, including sensitive supporting evidence and subsequent uploads. They do not receive storage references, original filenames, the name read from the document, contact details or PDF access. Removing the selection, withdrawing permission or stopping sharing revokes the grant. See [portal access](portal-access.md).
 
-### Next student work
+### Next development sequence
+
+1. Build staff workspaces and assignments with read-only counselor access, program setup and evidence verification. Keep the remaining LBCC rules below open for confirmation.
+2. Let students apply to a program using a reviewed record and a specific application cycle. Capture an explicit submission and its evidence versions.
+3. Return to the staff workflow for application queues, requests for information and decisions. Use actual submission and review events for student-facing statuses.
+
+### Remaining student and program work
 
 Student access uses custom Clerk email and verification forms with Axon blue styling and shared Ingot controls. The synthetic gallery has separate sign-in, sign-up and code states. See [interface decisions and acceptance checks](interface.md) for the interactive preview and the controls selected for each student step.
 
@@ -141,7 +150,7 @@ Comparison uses current server-checked readings from the signed-in student. With
 
 1. Validate more layouts against redacted ground truth and reconcile transcript coverage, missing institutions and overlapping reports. Verify proposed corrections against source pages and rescan existing files with permission.
 2. Confirm remaining LBCC evidence rules and add staff verification and counselor assignments backed by scoped access. Pin comparisons to a reviewed cohort.
-3. Finish Student Profile for personal information, preferences and interests. Extend Student Record with repeat handling and verification history. Feed confirmed records into the same comparison for students and authorized admissions staff.
+3. Finish Student Profile for personal information, preferences and interests. Confirm how each program treats repeated attempts and add staff verification history. Feed confirmed records into the same comparison for students and authorized admissions staff.
 4. Confirm which courses count toward LBCC ranking GPA, how repeats are counted and which documented equivalencies apply to which terms. Build a school question bank with student review before any delivery. Confirm the Generic ADN page and database map. Resolve scoring and official-record questions before publishing. Once approved, turn the 30-minute interview outline into a prefilled founder and staff form. Store reviews in development, limit staff to their program and keep the two approvals separate.
 5. Use the reviewed LBCC program for the application and staff workflow before expanding to another school.
 
@@ -162,7 +171,7 @@ For directory ID changes, publish the Convex update and the matching frontend to
 | Supplemental questions | Ask for hardship explanations and extra supporting documents when a specific application requires them. |
 | Full student dashboard | Replace the basic profile with progress by program, outstanding tasks, reminders, requirements and application status as those features become available. |
 
-Build student tools first, then colleges and program pages, then student applications, then school staff review and decisions. Keep stored feature-map stages and manual completion marks independent.
+Keep stored feature-map stages and manual completion marks independent.
 
 ## Local onboarding review
 
@@ -178,8 +187,8 @@ Clerk authenticates the session. Convex stores the student, progress, interest I
 | /student/onboarding/pathways | Choose available tracks for each college |
 | /student/onboarding/documents | Upload transcripts, confirm coverage, meet program requirements and review automatic checks |
 | /student/onboarding/review | Confirm personal information, colleges, pathways and documents. Select Complete to finish. |
-| /student/home | Completed onboarding, including legacy profiles with outstanding evidence |
-| /student/record | View coursework, documents and corrections, plan classes and manage staff access |
+| /student/home | Profile, next steps, documents and program estimates after onboarding |
+| /student/record | View coursework and corrections, compare attempts, plan classes and manage staff access |
 | /student/profile | Edit personal information |
 | /student/interests#colleges or #pathways | Edit saved interests |
 | /student/documents | Add, replace or remove documents |

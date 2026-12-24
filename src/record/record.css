@@ -125,7 +125,7 @@
   color: var(--fu-accent-text);
 }
 .sr-main [role="tab"]:focus-visible,
-.student-record summary:focus-visible {
+:is(.student-record, .profile-files) summary:focus-visible {
   outline: 2px solid var(--fu-accent);
   outline-offset: 2px;
   border-radius: 6px;
@@ -169,7 +169,7 @@
 .sr-change {
   margin-top: 14px;
 }
-.student-record summary {
+:is(.student-record, .profile-files) summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -178,14 +178,14 @@
   min-height: 40px;
   padding: 8px 14px;
 }
-.student-record summary::-webkit-details-marker {
+:is(.student-record, .profile-files) summary::-webkit-details-marker {
   display: none;
 }
-.student-record summary > svg {
+:is(.student-record, .profile-files) summary > svg {
   flex-shrink: 0;
   color: var(--fu-muted);
 }
-.student-record details:not([open]) > summary > svg {
+:is(.student-record, .profile-files) details:not([open]) > summary > svg {
   transform: rotate(-90deg);
 }
 .sr-school > summary {
@@ -324,8 +324,7 @@
 .sr-roster p,
 .sr-roster .sr-entry,
 .sr-grant,
-.sr-message,
-.sr-reconciled {
+.sr-message {
   margin-top: 14px;
 }
 .sr-delta {
@@ -641,4 +640,151 @@ body:has(.sr-dialog) .school-options {
 }
 .sr-dialog .sr-form-end {
   flex-wrap: wrap;
+}
+.profile-files {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile-files h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.profile-files h3 span {
+  font-weight: 400;
+  color: var(--fu-muted);
+  margin-left: 4px;
+}
+.profile-files .sr-file + .sr-file {
+  margin-top: 6px;
+}
+.profile-files .sr-file summary {
+  padding: 11px 14px;
+  font-size: 0.88rem;
+}
+.profile-files .sr-file[open] summary {
+  background: var(--fu-sunken);
+  border-radius: 12px 12px 0 0;
+}
+.profile-files .sr-file-body {
+  font-size: 14px;
+}
+.profile-files .sr-file summary > div {
+  min-width: min(100%, 140px);
+}
+.profile-files .sr-split {
+  min-width: 0;
+}
+.profile-files .sr-file-body .sr-entry:first-child {
+  border: 0;
+}
+.profile-files .sr-change {
+  margin-top: 0;
+}
+.sr-main .sr-table button.sr-marker,
+button.source-info.sr-marker {
+  width: 24px;
+  height: 24px;
+  margin-inline: 3px;
+  background: var(--fu-warning-soft);
+  color: var(--fu-warning-text);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+button.source-info.sr-marker svg {
+  width: 15px;
+  height: 15px;
+}
+.sr-main
+  .sr-table
+  button.sr-marker:is(:hover, :focus-visible, [data-popup-open]),
+button.sr-marker[data-popup-open] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.sr-legend,
+.sr-lab,
+.sr-attempt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fu-muted);
+  font-size: 12px;
+}
+.sr-lab {
+  margin-top: 2px;
+  color: var(--fu-body);
+  font-weight: 500;
+}
+.sr-legend {
+  margin-block: 8px 12px;
+  gap: 6px;
+}
+.sr-legend svg {
+  color: var(--fu-warning-text);
+  flex-shrink: 0;
+}
+.sr-attempt {
+  display: inline-flex;
+  gap: 0;
+}
+.sr-overlaps {
+  border: 1px solid var(--fu-line);
+  border-radius: 10px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+.sr-overlaps summary {
+  font-weight: 600;
+}
+.sr-overlaps[open] {
+  padding: 0 14px 14px;
+}
+.sr-overlaps[open] summary {
+  padding-inline: 0;
+}
+.sr-overlaps .sr-entry {
+  overflow-wrap: anywhere;
+  margin-top: 10px;
+}
+.sr-table tr[data-state="Check sources"] {
+  background: var(--fu-warning-soft);
+}
+.sr-table tr[data-state="Check sources"] td:first-child {
+  box-shadow: inset 3px 0 var(--fu-warning);
+}
+@media (min-width: 946px) {
+  .sr-table th:nth-child(2) {
+    width: 10%;
+  }
+  .sr-table th:nth-child(3) {
+    width: 8%;
+  }
+  .sr-table th:nth-child(5) {
+    width: 19%;
+  }
+  .sr-table :is(th, td):first-child {
+    width: 26%;
+  }
+}
+.profile-file-actions,
+.profile-history {
+  width: 100%;
+}
+.profile-files .profile-history summary {
+  padding: 4px 0;
+  background: transparent;
+  color: var(--fu-muted);
+  font-weight: 500;
+}
+.profile-files .sr-file[open] .profile-history summary {
+  background: transparent;
+}
+.profile-pathways > span {
+  height: auto;
+  min-height: 24px;
+  padding-block: 4px;
+  line-height: 1.35;
+  white-space: normal;
 }

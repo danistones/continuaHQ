@@ -156,7 +156,10 @@ export function CourseHistory() {
               <Icon name="chevron-down" size={16} />
               <div>
                 <b>
-                  {current.code} · {action}
+                  {current.code} ·{" "}
+                  {action === "Corrected" || action === "Edited"
+                    ? fields.map((k) => labels[k] ?? k).join(", ") || action
+                    : action}
                 </b>
                 <div className="sr-desc">
                   {current.campus} · {current.term}

@@ -437,10 +437,12 @@ test("course plans respect directory IDs, ownership, current versions, repeat te
     { units: 0 },
     { status: "Completed" },
     { code: "anatomy1", term: "Fall 2026" },
+    { code: "ANATOMY-001", term: "Fall 2026" },
   ])
     await assert.rejects(create(change));
   const id = await create({});
   await assert.rejects(create({ code: "math3" }), /already/);
+  await assert.rejects(create({ code: "MATH 003" }), /already/);
   const { updatedAt } = (await mine()).plans[0];
   const args = {
     id,

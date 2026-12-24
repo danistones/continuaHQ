@@ -386,3 +386,34 @@
     margin-top: 21px;
   }
 }
+.profile-actions .evidence-review {
+  margin: 0;
+}
+.profile-actions details.evidence-set {
+  padding-block: 0;
+}
+.profile-actions .evidence-set:first-child {
+  margin-top: 0;
+}
+.profile-actions .evidence-set summary {
+  cursor: pointer;
+}
+.profile-actions .evidence-set p {
+  margin-bottom: 6px;
+}
+.profile-actions .profile-clear {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fu-positive-text);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.setup-summary > .review-score {
+  margin: 0;
+  padding: var(--pad);
+  border: 1px solid var(--fu-line);
+  border-radius: var(--fu-radius-lg);
+  background: var(--fu-surface);
+  box-shadow: var(--fu-shadow-card);
+}

@@ -47,7 +47,7 @@ function Results({ guide, files, choices, open }: Props & { guide: Guide }) {
           <small>
             {result
               ? "Based on your uploaded records."
-              : "Multiple reports cover the same institution. Check for duplicates."}
+              : "Check your files for overlapping reports or conflicting course details."}
           </small>
         </div>
         <Button size="sm" variant="secondary" onClick={open}>

@@ -1,4 +1,5 @@
-import { reviewGroup } from "./reviewEvidence";
+import { checkedReports } from "./reports";
+import { awaitingTranscriptGrades, reviewGroup } from "./reviewEvidence";
 import {
   facts,
   fileSource,
@@ -6,14 +7,14 @@ import {
   ReadingCheck,
   SourceInfo,
 } from "./DocumentReading";
-import { waitingForGrade } from "../../convex/evidence";
+import { missingEvidence, waitingForGrade } from "../../convex/evidence";
 
 import { confirmedRecords } from "./confirmed";
 import { lazy, Suspense } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
-import { generic } from "../../convex/intake";
-import { Button, Dialog, Icon, Badge, type IconName } from "../ui";
+import { generic, selectedPlans } from "../../convex/intake";
+import { Button, Dialog, Icon, Badge, Panel, type IconName } from "../ui";
 
 const Points = lazy(() => import("./Points"));
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
@@ -231,23 +232,103 @@ function evidenceMessage(c: Check) {
 export function Findings({
   profile,
   openDocuments,
+  profileView = false,
 }: {
   profile: Profile;
   openDocuments: () => void;
+  profileView?: boolean;
 }) {
   const flags = profile.documents.flatMap((row) =>
     documentNotes(row).map((note) => ({ title: documentTitle(row), note })),
   );
-  if (!profile.checks.length && !flags.length) return null;
-  return (
+  if (profileView && !checkedReports(confirmedRecords(profile).files)) {
+    flags.push({
+      title: "Overlapping records",
+      note: "Check duplicate reports or conflicting course details. Your points estimate is paused.",
+    });
+  }
+  const missing = profileView
+    ? missingEvidence(
+        profile.draft,
+        profile.documents,
+        profile.requests,
+        profile.coverage,
+      )
+    : [];
+  const missingTargets = new Set(missing.map((m) => m.target));
+  const proofs = new Map(
+    selectedPlans(profile.draft).flatMap((plan) =>
+      plan.questions.flatMap((q) =>
+        q.options.map((o) => [plan.id + ":" + o.id, o.proof] as const),
+      ),
+    ),
+  );
+  for (const { target, message } of missing) {
+    if (
+      target.startsWith("school:") &&
+      flags.some((f) => f.title === target.slice(7))
+    )
+      continue;
+    const title = target.startsWith("proof:")
+      ? target.slice(6)
+      : target === "teas"
+        ? "ATI TEAS"
+        : target === "coverage" || target === "transcripts"
+          ? "College transcripts"
+          : "Course evidence";
+    if (!flags.some((f) => f.title === title && f.note === message))
+      flags.push({ title, note: message });
+  }
+  const pending = profileView
+    ? awaitingTranscriptGrades(
+        profile.documents.flatMap(({ file }) =>
+          file?.checkedKind === "school"
+            ? (file.reading?.record?.courses ?? [])
+            : [],
+        ),
+      )
+    : [];
+  if (!profileView && !profile.checks.length && !flags.length) return null;
+  const content = (
     <section className="evidence-review">
-      <h2>Evidence check</h2>
+      {!profileView && <h2>Evidence check</h2>}
       {groups.map(([group, title, icon]) => {
-        const checks = profile.checks.filter((c) => reviewGroup(c) === group);
-        const count = checks.length + (group === "student" ? flags.length : 0);
-        if (!count) return null;
+        const checks = profile.checks.filter((c) => {
+          if (reviewGroup(c) !== group) return false;
+          // Profile shows actual course attempts, instead of one pending row per selected requirement.
+          if (group === "grade" && pending.length) return false;
+          if (!profileView || c.status !== "missing") return true;
+          const id = c.program + ":" + c.key;
+          const proof = proofs.get(id);
+          return (
+            !missingTargets.has(id) &&
+            !(proof && missingTargets.has("proof:" + proof))
+          );
+        });
+        const count =
+          checks.length +
+          (group === "student"
+            ? flags.length
+            : group === "grade"
+              ? pending.length
+              : 0);
+        if (!count && !(profileView && group === "student")) return null;
+        if (profileView && group === "student" && !count)
+          return (
+            <div key={group} className="profile-clear">
+              <Icon name="CircleCheckBulk" size={18} /> No document actions
+              needed right now.
+            </div>
+          );
         const items = (
           <ul>
+            {group === "grade" &&
+              pending.map((course, i) => (
+                <li key={i}>
+                  <strong>{course.code}</strong> · {course.campus} ·{" "}
+                  {course.term}
+                </li>
+              ))}
             {group === "student" &&
               flags.map(({ title, note }) => (
                 <li key={title + note}>
@@ -274,9 +355,36 @@ export function Findings({
         const heading = (
           <>
             <Icon name={icon} size={18} />
-            {title} <span>{count}</span>
+            {profileView && group === "student"
+              ? "Your actions"
+              : profileView && group === "college"
+                ? "College review when you apply"
+                : title}{" "}
+            <span>{count}</span>
           </>
         );
+        if (profileView && group !== "student")
+          return (
+            <details className="evidence-set" data-group={group} key={group}>
+              <summary>
+                {heading}
+                <Icon name="chevron-right" size={16} />
+              </summary>
+              {group === "grade" && (
+                <p>
+                  Upload an updated transcript when grades post. Grades you
+                  enter in your record stay separate.
+                </p>
+              )}
+              {group === "college" && (
+                <p>
+                  The college decides eligibility after you apply. Nothing has
+                  been submitted through Continua.
+                </p>
+              )}
+              {items}
+            </details>
+          );
         return group === "matched" ? (
           <details key={group} className="evidence-set" data-group={group}>
             <summary>
@@ -314,6 +422,13 @@ export function Findings({
         );
       })}
     </section>
+  );
+  return profileView ? (
+    <Panel cls="profile-actions" title="Next steps">
+      {content}
+    </Panel>
+  ) : (
+    content
   );
 }
 

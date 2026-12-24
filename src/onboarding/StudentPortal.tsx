@@ -18,18 +18,15 @@ import { Personal, Pathways } from "./Fields";
 import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
 import { Review, reviewCount } from "./Review";
 import { Estimate, Findings } from "./RecordDetails";
-import {
-  degreeShown,
-  hasCertificate,
-  missingEvidence,
-} from "../../convex/evidence";
-import { selectedPlans, evidence, pathwayGap } from "../../convex/intake";
+import { missingEvidence } from "../../convex/evidence";
+import { selectedPlans, pathwayGap } from "../../convex/intake";
 import { Documents, focusEvidence } from "./Documents";
 import { portal, authOrigin, localStudent } from "../authTarget";
 import "./student.css";
 import "./review.css";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
+const ProfileDocuments = lazy(() => import("../record/ProfileDocuments"));
 const StudentRecord = lazy(() => import("../record/StudentRecord"));
 const titles = {
   record: "Student record",
@@ -95,7 +92,7 @@ function Summary({
   welcome,
 }: {
   profile: Profile;
-  open: (s: Step | "record") => void;
+  open: (s: Step | "record", file?: string) => void;
   welcome: boolean;
 }) {
   const d = profile.draft;
@@ -109,22 +106,6 @@ function Summary({
     >
       {label}
     </Button>
-  );
-  const docs = profile.documents;
-  const needed = evidence(
-    selectedPlans(d),
-    d.responses ?? [],
-    profile.requests,
-    hasCertificate(profile.documents),
-    degreeShown(profile.documents),
-  );
-  const row = (name: string, added: boolean, key = name) => (
-    <div className="setup-doc-summary" key={key}>
-      <span>{name}</span>
-      <Badge tone={added ? "positive" : "neutral"}>
-        {added ? "File added" : "Missing"}
-      </Badge>
-    </div>
   );
   return (
     <div className="setup-summary">
@@ -141,6 +122,11 @@ function Summary({
         </div>
         <RecordButton onClick={() => open("record")} />
       </div>
+      <Findings
+        profile={profile}
+        openDocuments={() => open("documents")}
+        profileView
+      />
       <Panel
         title="Personal information"
         action={edit("personal-information", "Edit profile")}
@@ -201,7 +187,7 @@ function Summary({
           )}
         </Panel>
         <Panel title="Pathways" action={edit("pathways")}>
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex gap-2 flex-wrap profile-pathways">
             {d.pathways.length ? (
               selectedPlans(d).map((p) => (
                 <Badge tone="accent" key={p.id}>
@@ -215,35 +201,11 @@ function Summary({
         </Panel>
       </div>
       <Panel title="Documents" action={edit("documents", "Manage files")}>
-        {docs.some((r) => r.target.kind === "school")
-          ? docs.map(
-              ({ target, file }) =>
-                target.kind === "school" &&
-                row(target.school, !!file, "school:" + target.school),
-            )
-          : row("School transcripts", false)}
-        {(needed.teas || docs.some((r) => r.target.kind === "teas")) &&
-          row(
-            "TEAS transcript",
-            docs.some((r) => r.target.kind === "teas" && !!r.file),
-          )}
-        {docs.map(
-          ({ target, file }) =>
-            target.kind === "supplemental" &&
-            row(target.label, !!file, "extra:" + target.label),
-        )}
-        {[...needed.assigned, ...needed.labels]
-          .filter(
-            (l) =>
-              !docs.some(
-                (r) => r.target.kind === "supplemental" && r.target.label === l,
-              ),
-          )
-          .map((l) => row(l, false, "needed:" + l))}
-        <Findings profile={profile} openDocuments={() => open("documents")} />
-        <Estimate profile={profile} />
-        <small>Private copies only. No application has been submitted.</small>
+        <Suspense fallback={<Skeleton rows={3} />}>
+          <ProfileDocuments show={(key) => open("record", key)} />
+        </Suspense>
       </Panel>
+      <Estimate profile={profile} />
     </div>
   );
 }
@@ -700,6 +662,7 @@ export function StudentPortal() {
   const { signOut } = useClerk();
   const [signOutError, setSignOutError] = useState(false);
   const [, refresh] = useState(0);
+  const [sourceFile, setSourceFile] = useState<string>();
   const initial = useRef<Profile["step"] | "record" | undefined>(undefined);
   const view = profile ? currentView(profile) : undefined;
   const url =
@@ -722,7 +685,8 @@ export function StudentPortal() {
     document.title = titles[view] + " | Continua";
     window.scrollTo(0, 0);
   }, [url, view]);
-  function open(s: Step | "home" | "record") {
+  function open(s: Step | "home" | "record", file?: string) {
+    setSourceFile(file);
     history.pushState(null, "", routes[s]);
     refresh((n) => n + 1);
   }
@@ -753,7 +717,7 @@ export function StudentPortal() {
             >
               <StudentRecord
                 home={() => open("home")}
-                documents={() => open("documents")}
+                initialFile={sourceFile}
               />
             </Suspense>
           ) : (
