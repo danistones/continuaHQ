@@ -28,3 +28,10 @@ export function recordDestination(
     return prefix + "/onboarding/personal-information";
   return prefix + "/onboarding/documents";
 }
+
+// A single allowlisted view survives the email challenge. No caller-supplied URLs.
+export function studentReturnPath(search: string) {
+  return new URLSearchParams(search).get("view") === "record"
+    ? "/student/record"
+    : "/student" + comparisonIntent(search);
+}

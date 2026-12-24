@@ -22,6 +22,8 @@ The [student schema](../convex/schema.ts) remains version 3. The directory, sour
 | `transcripts` | `studentId`, `collegeId` (IPEDS UnitID), `school`, optional `awardExpected` and optional `file`. One transcript per attended college. Legacy rows need a directory match. |
 | `teasTranscripts` | `studentId`, `file`. One current exam PDF per student. |
 | `supplementalDocuments` | `studentId`, `label`, `file` and optional `requirement` with a program and key. Covers all other supporting PDFs, including high school evidence. |
+| `recordCourses` | Student owner, IPEDS college ID, server-resolved college name, course code and title, term, units and system, lab format, status, self-reported grade and last update. |
+| `recordShares` | Student owner, program workspace, exact selected pathway and time of the explicit sharing grant. |
 | `studentEmails` | One welcome, a five-minute checklist and one consent-based reminder after 48 hours of inactivity. Finishing setup cancels pending follow-ups. See [student email](student-email.md). |
 
 Convex supplies each row’s ID and creation time. Each file stores `storageId`, `name`, `size` and `uploadedAt`. New files include `checkedKind` and structured `reading`. The optional `confirmedAt` belongs to the earlier manual workflow. Current observations use `uploadedAt` for version tracking. The server derives ownership from the authenticated session. `documentsDeferred` is a legacy field cleared on save.
@@ -110,6 +112,19 @@ This section applies to older databases that still have version 1 data. Never de
 3. Run `npx convex run migrateV3:run '{}'` on the same deployment. The internal migration keeps the existing IDs and registration times, renames personal fields and moves TEAS references without copying the stored bytes. Unfinished students return to personal details to grant consent. Completed students keep their existing home route. Verify all ownership, file references and completion times and confirm that repeating the migration changes zero rows.
 4. Deploy the strict version 3 backend from this checkout to the same development target. The temporary migration must disappear. For the shared development deployment, run `clerkSync:refresh` once and verify counts. Test the returning student flow in the browser. No production migration is included.
 
+### Student Record
+
+After setup, **Student record** opens the separate record at `/student/record` locally or `/record` on the student host. **Student profile** returns to the profile overview at `/home` on the student host. The personal information editor at `/profile` also links directly to the record and prompts before discarding unsaved changes. The public demo has no access to these queries.
+
+- The overview identifies the student by legal name. **Select program** compares one college and pathway without changing interests or granting access. With no selection or guide, fit is N/A. The student and authorized counselor use the same table. Staff are read-only and scoped to their workspace. In development only, the student can open the record from a direct link during setup. Onboarding remains at its saved step and sharing is disabled until completion.
+- **Coursework** groups attempts by teaching college, then by newest term. Program filters use the selected pathway’s published requirements, course mappings and C-ID catalog. A program label shows relevance for planning. Only the LBCC Generic ADN guide currently provides matching rules. Other pathways display an unavailable state.
+- **Add course** uses a directory selection and stores student-reported coursework separately. Planned and in-progress attempts have no final grade. A transcript row with the same college, normalized course code and term takes priority in the table. The student can still edit or remove the earlier entry. Different terms stay separate.
+- The pencil and “No transcript yet” identify manual entries. An explicit IP mark or reported enrollment counts as in progress within the term window. In the absence of exact section dates these windows use January–March for winter, January–June for spring, May–September for summer and August–December for fall. Earlier IP rows need a grade. Future IP rows are planned. A blank grade alone is insufficient to infer enrollment.
+- **Course history** records owner, actor, source, action, time and before/after fields in `recordHistory` within the edit transaction. Restore original writes a new event. Removing a manual attempt preserves its history. The student can inspect earlier versions in Corrections. These audit entries start with the rollout.
+- **Course syllabi** use `courseSyllabi` and private file storage. Upload through Correct course or Edit course, independently of a grade change. The existing document permission and Reducto checks apply. Each syllabus is bound to a manual attempt or a specific transcript version and row. A saved PDF remains in Documents if its source is removed or replaced. Students manage downloads and deletion. Counselors see metadata only.
+- **Documents** shows transcript, test and supporting evidence with page references. **Corrections** shows the original values, current changes, date and optional note. Each file can carry a `corrections` array keyed by reading item. The server checks ownership, upload timestamp and last edit. Restore clears the active correction. Replacing or removing the file retires its corrections. Student entries and edits never modify the extraction or the documented points.
+- **Record access** starts private. The student can explicitly share the live record with an active workspace for a selected program. Staff see the student's name, all academic rows, corrections and document labels and extracted details, including sensitive supporting evidence and subsequent uploads. They do not receive storage references, original filenames, the name read from the document, contact details or PDF access. Removing the selection, withdrawing permission or stopping sharing revokes the grant. See [portal access](portal-access.md).
+
 ### Next student work
 
 Student access uses custom Clerk email and verification forms with Axon blue styling and shared Ingot controls. The synthetic gallery has separate sign-in, sign-up and code states. See [interface decisions and acceptance checks](interface.md) for the interactive preview and the controls selected for each student step.
@@ -124,9 +139,9 @@ The [Generic ADN guide](/programs/lbcc/adn/) now uses a Convex public guide and 
 
 Comparison uses current server-checked readings from the signed-in student. With no usable readings, the student returns to Documents. A new account first needs personal information and both permissions. Finished students edit documents without restarting setup. Selection remains a manual scenario. Its color scale represents a fraction of possible points and has no admission thresholds. The Notes tab follows Articulation and groups pathway-specific guidance and unresolved questions. The guide also shows supplemental subjects in Articulation and Check a course. A missing equivalency stays open for review.
 
-1. Validate more layouts against redacted ground truth and reconcile transcript coverage, missing institutions and overlapping reports. Add field corrections and rescan existing files with permission.
+1. Validate more layouts against redacted ground truth and reconcile transcript coverage, missing institutions and overlapping reports. Verify proposed corrections against source pages and rescan existing files with permission.
 2. Confirm remaining LBCC evidence rules and add staff verification and counselor assignments backed by scoped access. Pin comparisons to a reviewed cohort.
-3. Finish Student Profile for personal information, preferences and interests. Build a separate Student Record for academic history, institution, term, course, units, grade, lab, evidence, corrections and repeat attempts. Feed confirmed records into the same comparison for students and authorized admissions staff.
+3. Finish Student Profile for personal information, preferences and interests. Extend Student Record with repeat handling and verification history. Feed confirmed records into the same comparison for students and authorized admissions staff.
 4. Confirm which courses count toward LBCC ranking GPA, how repeats are counted and which documented equivalencies apply to which terms. Build a school question bank with student review before any delivery. Confirm the Generic ADN page and database map. Resolve scoring and official-record questions before publishing. Once approved, turn the 30-minute interview outline into a prefilled founder and staff form. Store reviews in development, limit staff to their program and keep the two approvals separate.
 5. Use the reviewed LBCC program for the application and staff workflow before expanding to another school.
 
@@ -142,7 +157,7 @@ For directory ID changes, publish the Convex update and the matching frontend to
 
 | Work | What to add in a later build |
 | --- | --- |
-| Transcript extraction | Expand the pilot beyond supported formats, reconcile incomplete records and let students correct the confirmed records. Preserve official and unofficial distinctions. |
+| Transcript extraction | Expand the pilot beyond supported formats and reconcile incomplete records. Preserve official and unofficial distinctions. |
 | Requirement evaluation | After college and program pages, load versioned requirements by school, pathway and cycle. Explain missing prerequisites, deadlines and points. Distinguish readiness, eligibility and selection. |
 | Supplemental questions | Ask for hardship explanations and extra supporting documents when a specific application requires them. |
 | Full student dashboard | Replace the basic profile with progress by program, outstanding tasks, reminders, requirements and application status as those features become available. |
@@ -151,7 +166,7 @@ Build student tools first, then colleges and program pages, then student applica
 
 ## Local onboarding review
 
-Test each of the four steps and Review with fictional information and synthetic PDFs. Try adding up to 40 attended colleges, one PDF per college, one TEAS PDF and up to 40 supporting PDFs. Try advancing with missing evidence, then supply it and finish. Replacing a file deletes the previous copy. Document history, full previews and individual corrections remain future work.
+Test each of the four steps and Review with fictional information and synthetic PDFs. Try adding up to 40 attended colleges, one PDF per college, one TEAS PDF and up to 40 supporting PDFs. Try advancing with missing evidence, then supply it and finish. Replacing a file deletes the previous copy. Full document version history and PDF previews remain future work.
 
 Clerk authenticates the session. Convex stores the student, progress, interest IDs, attended schools and uploaded files. The server resolves ownership on every request. Sign out saves the latest onboarding edits before ending the session. A returning student without saved progress starts at personal information. A finished student can edit their profile without starting onboarding again.
 
@@ -164,6 +179,7 @@ Clerk authenticates the session. Convex stores the student, progress, interest I
 | /student/onboarding/documents | Upload transcripts, confirm coverage, meet program requirements and review automatic checks |
 | /student/onboarding/review | Confirm personal information, colleges, pathways and documents. Select Complete to finish. |
 | /student/home | Completed onboarding, including legacy profiles with outstanding evidence |
+| /student/record | View coursework, documents and corrections, plan classes and manage staff access |
 | /student/profile | Edit personal information |
 | /student/interests#colleges or #pathways | Edit saved interests |
 | /student/documents | Add, replace or remove documents |

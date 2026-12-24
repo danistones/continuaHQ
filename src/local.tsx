@@ -40,7 +40,7 @@ import { StaffPortal } from "./StaffPortal";
 import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
 import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
 
-import { comparisonIntent } from "./guideRoutes";
+import { comparisonIntent, studentReturnPath } from "./guideRoutes";
 const CompareRoute = lazy(() => import("./onboarding/CompareRoute"));
 const intentQuery = () => comparisonIntent(location.search);
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -323,7 +323,17 @@ function Routes({ page }: { page: string }) {
   if (!isLoaded) return <Waiting />;
   if (!isSignedIn) {
     if (page === "student" || page === "staff")
-      return <Redirect to={signInPath + intentQuery()} />;
+      return (
+        <Redirect
+          to={
+            signInPath +
+            (location.pathname.replace(/\/$/, "") ===
+            (portal === "student" ? "/record" : "/student/record")
+              ? "?view=record"
+              : intentQuery())
+          }
+        />
+      );
     return (
       <Status>
         <h1>Local testing</h1>
@@ -371,7 +381,7 @@ function Access({ intent }: { intent: Intent }) {
     const timer = setTimeout(() => setSlow(true), 15000);
     return () => clearTimeout(timer);
   }, [isLoaded]);
-  if (isSignedIn) return <Redirect to={studentPath + intentQuery()} />;
+  if (isSignedIn) return <Redirect to={studentReturnPath(location.search)} />;
   return (
     <AccessFrame
       intent={intent}
@@ -385,7 +395,15 @@ function Access({ intent }: { intent: Intent }) {
         slow={slow}
         email={email}
         changeEmail={changeEmail}
-        switchMode={(next) => pushRoute("/" + next + intentQuery())}
+        switchMode={(next) =>
+          pushRoute(
+            "/" +
+              next +
+              (studentReturnPath(location.search) === "/student/record"
+                ? "?view=record"
+                : intentQuery()),
+          )
+        }
         challenge={intent === "sign-up" && <div id="clerk-captcha" />}
       />
     </AccessFrame>

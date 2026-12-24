@@ -461,6 +461,8 @@ test("attempted and earned columns preserve final grades, pending rows and insti
       ["Lifespan", undefined, 3],
     ],
   );
+  assert.equal(r.record.courses[3].inProgress, true);
+  assert.equal(r.record.courses[2].inProgress, undefined);
   assert.deepEqual(r.record.total, { page: 1, units: 7, points: 13.2 });
 });
 

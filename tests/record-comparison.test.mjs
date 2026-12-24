@@ -864,3 +864,32 @@ test("a transcript can report a health degree and a separate certification, scor
     ["AS", "certificate"],
   );
 });
+
+test("record labels use pathway rules for planned, graded and supplemental attempts without assigning points", async () => {
+  const { recordLinks } = await import("../program-review/record.ts");
+  const rules = { index: {}, school: lbcc };
+  const c = {
+    campus: "LBCC",
+    term: "Spring 2026",
+    units: 4,
+    page: 1,
+    code: "ANATOMY1",
+  };
+  assert.equal(recordLinks(path, rules, c)[0].kind, "Prerequisite");
+  assert.equal(
+    recordLinks(path, rules, { ...c, grade: "F" })[0].caution,
+    "Grade below C",
+  );
+  assert.equal(
+    recordLinks(path, rules, {
+      ...c,
+      code: "PSY 40",
+      title: "Developmental Psychology",
+    })[0].kind,
+    "Supplemental",
+  );
+  assert.deepEqual(
+    recordLinks(path, rules, { ...c, code: "ART 101", title: "Drawing" }),
+    [],
+  );
+});

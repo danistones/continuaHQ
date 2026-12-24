@@ -1,5 +1,5 @@
 import { BrandMark } from "../BrandMark";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useClerk } from "@clerk/react";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
@@ -25,18 +25,20 @@ import {
 } from "../../convex/evidence";
 import { selectedPlans, evidence, pathwayGap } from "../../convex/intake";
 import { Documents, focusEvidence } from "./Documents";
-import { portal, authOrigin } from "../authTarget";
+import { portal, authOrigin, localStudent } from "../authTarget";
 import "./student.css";
 import "./review.css";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
+const StudentRecord = lazy(() => import("../record/StudentRecord"));
 const titles = {
+  record: "Student record",
   "personal-information": "Personal information",
   colleges: "Colleges",
   pathways: "Pathways",
   documents: "Documents",
   review: "Review",
-  home: "Student home",
+  home: "Student profile",
 };
 const short = {
   "personal-information": "Personal",
@@ -47,6 +49,7 @@ const short = {
 };
 const prefix = portal === "student" ? "" : "/student";
 const routes = {
+  record: prefix + "/record",
   home: prefix + "/home",
   "personal-information": prefix + "/profile",
   colleges: prefix + "/interests#colleges",
@@ -56,7 +59,9 @@ const routes = {
 };
 const path = () => location.pathname.replace(/\/$/, "") + location.hash;
 function currentView(profile: Profile) {
+  if (localStudent && path() === routes.record) return "record";
   if (profile.step !== "home") return canonicalStep(profile.step);
+  if (path() === routes.record) return "record";
   if (
     path() === prefix + "/interests" ||
     path() === prefix + "/interests#schools"
@@ -71,13 +76,26 @@ function message(error: unknown) {
   return "We couldn’t finish that request. Check your connection and try again.";
 }
 
+function RecordButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      className="sm:ml-auto"
+      leading={<Icon name="BookBulk" size={18} />}
+      onClick={onClick}
+    >
+      Student record
+    </Button>
+  );
+}
+
 function Summary({
   profile,
   open,
   welcome,
 }: {
   profile: Profile;
-  open: (s: Step) => void;
+  open: (s: Step | "record") => void;
   welcome: boolean;
 }) {
   const d = profile.draft;
@@ -110,7 +128,7 @@ function Summary({
   );
   return (
     <div className="setup-summary">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <span className="setup-avatar">
           {name[0]}
           {d.lastName.trim()[0]}
@@ -121,6 +139,7 @@ function Summary({
           </h1>
           <p className="setup-hint">Your student profile</p>
         </div>
+        <RecordButton onClick={() => open("record")} />
       </div>
       <Panel
         title="Personal information"
@@ -264,10 +283,12 @@ function Editor({
   profile,
   step,
   home,
+  record,
 }: {
   profile: Profile;
   step: Step;
   home: () => void;
+  record: () => void;
 }) {
   const editing = profile.step === "home";
   const [confirmed, setConfirmed] = useState(0);
@@ -278,7 +299,9 @@ function Editor({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
-  const [confirmExit, setConfirmExit] = useState(false);
+  const [confirmExit, setConfirmExit] = useState<"signOut" | "record" | null>(
+    null,
+  );
   const timer = useRef<number | undefined>(undefined);
   const revision = useRef(profile.revision);
   const latest = useRef(data);
@@ -423,28 +446,39 @@ function Editor({
             : status || (!editing && profile.revision ? "Saved" : "")
         }
         disabled={busy}
-        exit={() => (editing && status ? setConfirmExit(true) : submit("exit"))}
+        exit={() =>
+          editing && status ? setConfirmExit("signOut") : submit("exit")
+        }
       />
       <Dialog
-        open={confirmExit}
-        onOpenChange={setConfirmExit}
-        title="Sign out without saving?"
+        open={confirmExit !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmExit(null);
+        }}
+        title={
+          confirmExit === "record"
+            ? "Open student record without saving?"
+            : "Sign out without saving?"
+        }
         description="Your unsaved profile changes will be discarded."
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmExit(false)}>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmExit(null)}>
               Keep editing
             </Button>
             <Button
               variant="danger"
               onClick={() => {
-                setConfirmExit(false);
-                submit("exit");
+                setConfirmExit(null);
+                if (confirmExit === "record") record();
+                else submit("exit");
               }}
             >
-              Discard and sign out
+              {confirmExit === "record"
+                ? "Discard and open record"
+                : "Discard and sign out"}
             </Button>
-          </>
+          </div>
         }
       />
       <div className={editing ? "setup-edit" : "setup-workspace"}>
@@ -457,7 +491,18 @@ function Editor({
             }}
           >
             <fieldset disabled={busy}>
-              <h1>{titles[step]}</h1>
+              {editing && step === "personal-information" ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1>{titles[step]}</h1>
+                  <RecordButton
+                    onClick={() =>
+                      status ? setConfirmExit("record") : record()
+                    }
+                  />
+                </div>
+              ) : (
+                <h1>{titles[step]}</h1>
+              )}
               {permissionNeeded ? (
                 <section className="setup-part">
                   <h2>Document permission needed</h2>
@@ -655,11 +700,11 @@ export function StudentPortal() {
   const { signOut } = useClerk();
   const [signOutError, setSignOutError] = useState(false);
   const [, refresh] = useState(0);
-  const initial = useRef<Profile["step"] | undefined>(undefined);
+  const initial = useRef<Profile["step"] | "record" | undefined>(undefined);
   const view = profile ? currentView(profile) : undefined;
   const url =
     profile && view
-      ? profile.step === "home"
+      ? profile.step === "home" || view === "record"
         ? routes[view]
         : prefix + "/onboarding/" + view
       : null;
@@ -677,14 +722,14 @@ export function StudentPortal() {
     document.title = titles[view] + " | Continua";
     window.scrollTo(0, 0);
   }, [url, view]);
-  function open(s: Step | "home") {
+  function open(s: Step | "home" | "record") {
     history.pushState(null, "", routes[s]);
     refresh((n) => n + 1);
   }
   if (!profile || !view) return <StudentLoading />;
   return (
     <main aria-label="Student" className="student-setup">
-      {view === "home" ? (
+      {view === "home" || view === "record" ? (
         <>
           <Header
             exit={() =>
@@ -698,13 +743,30 @@ export function StudentPortal() {
               Couldn’t sign out. Try again.
             </p>
           )}
-          <Summary
-            profile={profile}
-            open={open}
-            welcome={
-              initial.current !== undefined && initial.current !== "home"
-            }
-          />
+          {view === "record" ? (
+            <Suspense
+              fallback={
+                <p className="setup-summary" role="status">
+                  Loading student record…
+                </p>
+              }
+            >
+              <StudentRecord
+                home={() => open("home")}
+                documents={() => open("documents")}
+              />
+            </Suspense>
+          ) : (
+            <Summary
+              profile={profile}
+              open={open}
+              welcome={
+                initial.current !== undefined &&
+                initial.current !== "home" &&
+                initial.current !== "record"
+              }
+            />
+          )}
         </>
       ) : (
         <Editor
@@ -720,6 +782,7 @@ export function StudentPortal() {
           profile={profile}
           step={view}
           home={() => open("home")}
+          record={() => open("record")}
         />
       )}
     </main>

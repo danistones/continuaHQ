@@ -98,6 +98,8 @@ const db = () =>
         "onboarding",
         "transcripts",
         "documentReader",
+        "records",
+        "syllabi",
         "collegeDirectory",
         "_generated/server",
       ].map((n) => [
@@ -1356,4 +1358,52 @@ test("only a server-side directory entry can supply an alternate institution hea
     (await modern(u)).courseIndex[0].title,
     "Developmental psychology",
   );
+});
+
+test("a syllabus stays tied to the source row without creating a correction or replacing the transcript", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await completeFiles(u);
+  await save(u, (await read(u)).revision);
+  await save(u, (await read(u)).revision, "finish");
+  const mine = () => u.query(api.records.mine, {});
+  const doc = (await mine()).documents.find((d) => d.target.kind === "school");
+  const course = {
+    school,
+    key: "course-0",
+    uploadedAt: doc.uploadedAt,
+    previous: null,
+  };
+  const syllabus = (bytes, previous = null) =>
+    u.action(api.syllabi.upload, { course, bytes, previous });
+  const baseline = (await files(t)).length;
+  await assert.rejects(syllabus(extraPDF), /syllabus/);
+  await assert.rejects(syllabus(schoolPDF), /transcripts/);
+  assert.equal((await files(t)).length, baseline);
+  const bytes = pdf(
+    "READ 84 Course Syllabus",
+    "Instructor and Office Hours",
+    "Weekly Assignments",
+  );
+  await syllabus(bytes);
+  const saved = (await mine()).syllabi[0];
+  assert.equal(saved.code, "READ 84");
+  assert.deepEqual(
+    (await mine()).documents.find((d) => d.target.kind === "school"),
+    doc,
+  );
+  assert.equal((await files(t)).length, baseline + 1);
+  await assert.rejects(syllabus(bytes), /changed/);
+  await syllabus(
+    pdf("READ 84 Course Outline", "Grading policy"),
+    saved.uploadedAt,
+  );
+  assert.equal((await files(t)).length, baseline + 1);
+  const next = (await mine()).syllabi[0];
+  assert.ok(next.uploadedAt > saved.uploadedAt);
+  await u.mutation(api.syllabi.remove, {
+    id: next.id,
+    uploadedAt: next.uploadedAt,
+  });
+  assert.equal((await files(t)).length, baseline);
 });

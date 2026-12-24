@@ -18,6 +18,7 @@ import {
   statusText,
   guidanceFor,
   supplementalMatch,
+  normalize,
   type Catalog,
 } from "./transfer.ts";
 import { compareCourse } from "./comparison.ts";
@@ -1148,3 +1149,52 @@ export function evaluate(
   };
 }
 export type ComparisonResult = ReturnType<typeof evaluate>;
+
+// Per-attempt relevance for the student record. Keep repeated attempts visible.
+// This view never calculates points or declares a requirement satisfied.
+export function recordLinks(path: Path, catalog: Catalog, course: Course) {
+  const deadline = ofKind(path, "window")[0]?.value.closesOn;
+  const links = ofKind(path, "course").flatMap((row) => {
+    const code =
+      course.campus === guidanceFor(catalog).shortName
+        ? (row.value.options.find(
+            (o) => normalize(o.code) === normalize(course.code),
+          )?.code ?? course.code)
+        : course.code;
+    const result = match(
+      row,
+      [{ ...course, code, source: `college:${course.campus}` }],
+      path.digest,
+      [],
+      deadline,
+      undefined,
+      catalog,
+    );
+    if (!result.attempt) return [];
+    const caution =
+      result.status === "unmet"
+        ? result.reason
+        : result.status === "review" && !result.courseMatched
+          ? "Check fit"
+          : "";
+    return [
+      {
+        kind: "Prerequisite",
+        title: row.title,
+        caution,
+        detail: result.detail,
+      },
+    ];
+  });
+  const supplement = supplementalMatch(course, guidanceFor(catalog), catalog);
+  if (supplement)
+    links.push({
+      kind: "Supplemental",
+      title: supplement.title,
+      caution: "",
+      detail:
+        supplement.descriptor ??
+        "Potential supplemental credit. Final grade and program approval required.",
+    });
+  return links;
+}

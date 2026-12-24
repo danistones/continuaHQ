@@ -1,4 +1,4 @@
-import { comparisonIntent } from "../guideRoutes.ts";
+import { studentReturnPath } from "../guideRoutes.ts";
 import { isClerkAPIResponseError } from "@clerk/react/errors";
 import type { useSignIn, useSignUp } from "@clerk/react";
 import type { EmailCodeClient, Intent } from "./emailCode";
@@ -60,7 +60,7 @@ export function clerkEmail(
         attempt.finalize({
           navigate: ({ session, decorateUrl }) => {
             if (session.currentTask) throw { code: "additional_step" };
-            onComplete(decorateUrl("/student" + comparisonIntent(search)));
+            onComplete(decorateUrl(studentReturnPath(search)));
           },
         }),
       );

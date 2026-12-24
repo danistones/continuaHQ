@@ -21,7 +21,7 @@ const target = v.union(
   v.object({ kind: v.literal("teas") }),
   v.object({ kind: v.literal("supplemental"), label: v.string() }),
 );
-const slot = { target, uploadedAt: v.union(v.number(), v.null()) };
+export const slot = { target, uploadedAt: v.union(v.number(), v.null()) };
 async function owner(ctx: QueryCtx) {
   const student = await currentStudent(ctx);
   if (student.completedAt === undefined && student.currentStep !== "documents")
@@ -29,7 +29,7 @@ async function owner(ctx: QueryCtx) {
   return student._id;
 }
 
-async function find(
+export async function find(
   ctx: QueryCtx,
   which: Infer<typeof target>,
   expected: number | null,

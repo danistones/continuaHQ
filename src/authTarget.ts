@@ -1,7 +1,22 @@
 import { hostPortal, primary } from "./portalRoutes";
+const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(
+  location.hostname,
+);
+// Opt-in review builds have the same development account flow as npm run dev.
+// Never enable local access on the public demo or a production origin.
+const review =
+  import.meta.env.MODE === "record-review" &&
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.startsWith("pk_test_") &&
+  import.meta.env.VITE_CONVEX_URL ===
+    "https://abundant-crocodile-963.convex.cloud";
 export const localStudent =
-  import.meta.env.DEV &&
-  ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  (import.meta.env.DEV && loopback) ||
+  (review &&
+    (loopback ||
+      (location.protocol === "https:" &&
+        /^continuahq-[a-z0-9-]+-continuahq\.vercel\.app$/.test(
+          location.hostname,
+        ))));
 
 // Keep preview builds, the legacy demo and local credentials separate.
 // Production authentication always runs on the Clerk application's primary domain.

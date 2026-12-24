@@ -41,7 +41,7 @@ function row(doc, page, campus, course, when, units, grade, rules = [], title) {
     term: when[2] + " " + when[1],
     units: Number(units),
     page,
-    ...(grade ? { grade } : {}),
+    ...(grade === "IP" ? { inProgress: true } : grade ? { grade } : {}),
   });
 }
 function totals(doc, page, units, points, gpa) {
@@ -190,7 +190,7 @@ function university(pages, full) {
         if (season) when = [null, season[2], season[1]];
         if (/^(UNDERGRADUATE Totals|Memorandum)/i.test(line)) when = undefined;
         const m = line.match(
-          /^(.+?) ([A-Z]{2,}) ([A-Z]?\d+[A-Z]*) (\d+\.\d+) \d+\.\d+ ([ABCDF][+-]?|P|NP|I)$/,
+          /^(.+?) ([A-Z]{2,}) ([A-Z]?\d+[A-Z]*) (\d+\.\d+) \d+\.\d+ ([ABCDF][+-]?|P|NP|IP|I)$/,
         );
         if (m && when)
           row(
@@ -263,7 +263,7 @@ function lbcc(pages, full) {
         if (/^20\d\d (Spring|Summer|Fall|Winter)$/.test(l))
           when = l.match(term);
         const m = l.match(
-          /^([A-Z]+) ([A-Z]?\d+[A-Z]?) (.+?) (\d+\.\d+) \d+\.\d+ ([A-Z][+-]?) \d+\.\d+$/,
+          /^([A-Z]+) ([A-Z]?\d+[A-Z]?) (.+?) (\d+\.\d+) \d+\.\d+ (IP|[A-Z][+-]?) \d+\.\d+$/,
         );
         if (m) {
           // LBCC wraps long titles under the description, aligned with its
@@ -397,7 +397,7 @@ function district(pages, rules, catalog, full) {
       const m = l
         .trim()
         .match(
-          /^([A-Z]+(?:\s*&[A-Z]+)?)\s+([A-Z]?\d+[A-Z]*)\s+(ELAC|LACC|LAHC|LAVC|LAPC|LAMC|WLAC|LASC|LATTC)\s+(.+?)\s+(\d+\.\d+)\s+\d+\.\d+\s+(?:([A-Z][+-]?)\s+)?[\d.]+(?:\s+.*)?$/,
+          /^([A-Z]+(?:\s*&[A-Z]+)?)\s+([A-Z]?\d+[A-Z]*)\s+(ELAC|LACC|LAHC|LAVC|LAPC|LAMC|WLAC|LASC|LATTC)\s+(.+?)\s+(\d+\.\d+)\s+\d+\.\d+\s+(?:(IP|[A-Z][+-]?)\s+)?[\d.]+(?:\s+.*)?$/,
         );
       if (m) {
         campuses.add(m[3]);
@@ -570,7 +570,7 @@ function collegeRecord(pages) {
             code(course[1], course[2]),
             when,
             course[4],
-            course[6] === "IP" ? undefined : course[6],
+            course[6],
             [],
             course[3],
           );
@@ -587,17 +587,7 @@ function collegeRecord(pages) {
         !/^(?:[ABCDF][+-]?|P|NP|I|IP|W|CR|NC)$/.test(grade)
       )
         continue;
-      row(
-        doc,
-        i + 1,
-        school,
-        code(m[1], m[2]),
-        when,
-        units,
-        grade === "IP" ? undefined : grade,
-        [],
-        m[3],
-      );
+      row(doc, i + 1, school, code(m[1], m[2]), when, units, grade, [], m[3]);
     }
     // Use institutional GPA units only, excluding transfer and combined totals.
     const career = page.match(

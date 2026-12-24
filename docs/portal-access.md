@@ -1,6 +1,6 @@
 # One sign-in for students and college staff
 
-**Scope.** Shared email-code sign-in, public student signup, private student records and manually assigned program workspaces. Staff can see their own program memberships and switch programs. Application access, counselor sharing and admissions decisions are future work. On localhost use /student and /staff. The existing /student link continues to resolve saved progress.
+**Scope.** Shared email-code sign-in, public student signup, private student records and manually assigned program workspaces. Staff can see their own program memberships and switch programs. An assigned staff member can read student records explicitly shared with their program. Profile navigation and edits are available only to the student. Applications and admissions decisions remain separate. On localhost use /student and /staff. The existing /student link continues to resolve saved progress.
 
 ## Where people land
 
@@ -10,7 +10,7 @@ Use one application, one Clerk instance per environment and one Convex deploymen
 | --- | --- | --- |
 | `continua.sh/sign-up` | Create a student account | Public. No role or college fields. |
 | `continua.sh/sign-in` | Sign in with an email code | Shared by existing students and manually provisioned staff. No role picker. |
-| `student.continua.sh` | Onboarding, profile, documents and later applications | Active student. Resolve the latest saved step or open home. |
+| `student.continua.sh` | Onboarding, profile, student record, documents and later applications | Active student. Resolve the latest saved step or open home. |
 | `staff.continua.sh` | Program workspaces | Active staff with a current membership. Select a program if there are several. |
 
 A student who follows a staff link returns to their student area without seeing staff content. Staff who open a student link return to their workspace without creating a student profile. For an unverified, inactive or unassigned account, show the appropriate verification or access message with a way to sign out. Never send an unauthorized user back and forth between portals.
@@ -29,6 +29,12 @@ A student who follows a staff link returns to their student area without seeing 
 - Resolve the institution from the authorized program. Scope every query, mutation, export, file link and background task to the permitted resource and action. Validate the resource’s program even when a caller supplies a valid ID. Follow [Convex function authentication](https://docs.convex.dev/auth/functions-auth).
 - Saving a college, selecting a pathway or uploading a document shares nothing with staff. Contact permission for account messages is separate from permission to see records. Grant a counselor access only to an explicitly shared scope. Give reviewers the application snapshot submitted to their program, never the student’s entire private vault by default.
 - Keep domain registration, email routing and permissions independent. Restrict production Clerk to [allowed app subdomains](https://clerk.com/docs/guides/dashboard/dns-domains/subdomain-allowlist). A sending domain grants no portal access. Existing email links at `continua.sh/student` resolve the current role after sign-in.
+
+## Student-initiated sharing
+
+Match the institution code to the directory school ID and the program code to the pathway suffix. For example, the Generic ADN pathway uses `long-beach-city-college` and `adn`. A different code, an inactive program or an inactive college cannot receive a new grant. Membership checks apply to the roster and every individual record read. The server verifies the student's active account, document consent, selected pathway and grant on each read.
+
+Use Student record → Record access to share or revoke. This grants all assigned staff of the chosen program read-only access to the live record described in [Student build plan](student-plan.md#student-record). No documents or notifications are sent. Test with fictional accounts only. Confirm that stopping sharing clears an open staff view, and a member of a sibling program cannot open the same share ID.
 
 ## Manual staff setup
 

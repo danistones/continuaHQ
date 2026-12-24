@@ -45,7 +45,12 @@ export async function currentStudent(ctx: QueryCtx) {
   return student;
 }
 
-async function documentsFor(ctx: QueryCtx, s: Doc<"students">, version = true) {
+export async function documentsFor(
+  ctx: QueryCtx,
+  s: Doc<"students">,
+  version = true,
+  withCorrections = false,
+) {
   const transcripts = await ctx.db
     .query("transcripts")
     .withIndex("by_student_school", (q) => q.eq("studentId", s._id))
@@ -67,6 +72,7 @@ async function documentsFor(ctx: QueryCtx, s: Doc<"students">, version = true) {
       uploadedAt: file.uploadedAt,
       ...(version
         ? {
+            ...(withCorrections ? { corrections: file.corrections } : {}),
             checkedKind: file.checkedKind,
             nameMatch: matchHolder(s, file.reading?.holder),
             reading: file.reading,
@@ -104,7 +110,7 @@ async function documentsFor(ctx: QueryCtx, s: Doc<"students">, version = true) {
     })),
   ];
 }
-async function guideFor(ctx: QueryCtx, s: Doc<"students">) {
+export async function guideFor(ctx: QueryCtx, s: Doc<"students">) {
   if (!qualify(s.schools ?? [], s.pathways ?? []).includes(generic)) return;
   const row = await ctx.db
     .query("programGuides")
@@ -365,6 +371,16 @@ export const save = mutation({
       currentStep: completedAt === undefined ? next : undefined,
       completedAt,
     });
+    if (finished) {
+      const paths = qualify(draft.schools, draft.pathways);
+      const shares = await ctx.db
+        .query("recordShares")
+        .withIndex("by_student_program", (q) => q.eq("studentId", s._id))
+        .collect();
+      for (const share of shares)
+        if (!draft.documentConsent || !paths.includes(share.pathway))
+          await ctx.db.delete(share._id);
+    }
     if (!finished) await recordProgress(ctx, s._id, completedAt !== undefined);
     return revision + 1;
   },

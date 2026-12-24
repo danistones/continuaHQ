@@ -155,11 +155,15 @@ test("ownership follows the verified identity even if emails change or match", a
 test("accounts are retired and files are separated by purpose", () => {
   assert.deepEqual(Object.keys(schema.tables).sort(), [
     "collegeDirectory",
+    "courseSyllabi",
     "guideCatalogs",
     "institutions",
     "programGuides",
     "programMemberships",
     "programs",
+    "recordCourses",
+    "recordHistory",
+    "recordShares",
     "studentEmails",
     "students",
     "supplementalDocuments",

@@ -22,6 +22,7 @@ const academic = v.object({
       term: v.string(),
       units: v.number(),
       grade: v.optional(v.string()),
+      inProgress: v.optional(v.boolean()),
       page,
     }),
   ),

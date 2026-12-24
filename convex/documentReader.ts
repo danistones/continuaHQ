@@ -86,6 +86,7 @@ export const inspect = internalAction({
     consent: v.object({ version: v.literal("account-v2"), at: v.number() }),
     school: v.optional(v.string()),
     campusName: v.optional(v.string()),
+    syllabus: v.optional(v.boolean()),
     slot: v.union(
       v.literal("school"),
       v.literal("teas"),
@@ -93,7 +94,10 @@ export const inspect = internalAction({
     ),
   },
   returns: reading,
-  handler: async (_ctx, { bytes, slot, school, campusName, consent }) => {
+  handler: async (
+    _ctx,
+    { bytes, slot, school, campusName, consent, syllabus },
+  ) => {
     if (bytes.byteLength > maxBytes)
       throw new ConvexError("Choose a PDF up to 5 MB.");
     const count = await pageCount(bytes).catch(() => {
@@ -107,6 +111,23 @@ export const inspect = internalAction({
       );
     });
     const result = classify(pages, interpret(pages, slot, false), slot);
+    if (syllabus) {
+      const text = pages.join(" ").replace(/\s+/g, " ");
+      if (
+        slot !== "supplemental" ||
+        result.record ||
+        !(
+          /\b(?:syllab(?:us|i)|course outline|course guide)\b/i.test(text) ||
+          (/\b(?:course description|learning (?:objectives|outcomes))\b/i.test(
+            text,
+          ) &&
+            /\b(?:grading|assignments|instructor|office hours)\b/i.test(text))
+        )
+      )
+        throw new ConvexError(
+          "Choose a course syllabus or course outline PDF.",
+        );
+    }
     result.method = "reducto";
     result.consent = consent;
     if (slot !== "school") return result;

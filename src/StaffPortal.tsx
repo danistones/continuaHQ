@@ -1,11 +1,14 @@
 import { BrandMark } from "./BrandMark";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useClerk } from "@clerk/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import { Badge, Button, Panel, Tile } from "./ui";
 import { authOrigin } from "./authTarget";
 
+const StaffRecords = lazy(() =>
+  import("./record/StudentRecord").then((m) => ({ default: m.StaffRecords })),
+);
 type Workspace = Extract<
   FunctionReturnType<typeof api.portals.session>,
   { kind: "staff" }
@@ -43,7 +46,7 @@ export function StaffPortal({ workspaces }: { workspaces: Workspace[] }) {
           Sign out
         </Button>
       </header>
-      <div className="setup-summary">
+      <div className="setup-summary staff-records">
         {failed && (
           <p role="alert">
             Sign-out failed. Check your connection and try again.
@@ -51,33 +54,29 @@ export function StaffPortal({ workspaces }: { workspaces: Workspace[] }) {
         )}
         {selected ? (
           <>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
               <Tile icon="BuildingBankBulk" />
-              <div>
+              <div className="flex-1">
                 <p className="setup-hint">{selected.institution}</p>
                 <h1>{selected.program}</h1>
               </div>
-            </div>
-            <Panel
-              title="Program access"
-              action={
-                workspaces.length > 1 ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setChoice(undefined)}
-                  >
-                    Switch program
-                  </Button>
-                ) : undefined
-              }
-            >
               <Badge tone="accent">{roles[selected.role]}</Badge>
-              <p className="mt-4 text-fu-muted">
-                Your program membership is active. Applicant review and student
-                records are not available in this workspace yet.
-              </p>
-            </Panel>
+              {workspaces.length > 1 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setChoice(undefined)}
+                >
+                  Switch program
+                </Button>
+              )}
+            </div>
+            <Suspense fallback={<p role="status">Loading shared records…</p>}>
+              <StaffRecords
+                key={selected.programId}
+                programId={selected.programId}
+              />
+            </Suspense>
           </>
         ) : (
           <>

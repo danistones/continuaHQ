@@ -56,6 +56,8 @@ const file = {
       "courses[].title": "Course title to check against the worksheet.",
       "courses[].term": "Term and year of attendance.",
       "courses[].units": "Credit units as printed.",
+      "courses[].inProgress":
+        "Explicit IP designation, separate from a final grade.",
       "courses[].grade": "Posted letter grade, absent for unfinished work.",
       "courses[].page": "Source page for the attempt.",
       campuses: "Campus codes covered by this record.",
@@ -83,6 +85,12 @@ const file = {
     }).map(([k, v]) => ["reading.record." + k, v]),
   ),
 
+  corrections:
+    "Student changes for the current upload only. The source reading remains unchanged.",
+  "corrections[].key": "Stable item key within this file version.",
+  "corrections[].values": "Changed fields and their student-reported values.",
+  "corrections[].note": "Optional explanation for staff and the student.",
+  "corrections[].at": "Last edit time used to reject stale saves.",
   storageId:
     "Private file reference in Convex storage. The file bytes live separately.",
   name: "Server-assigned filename using last name, first initial and document type. Older files retain their original name.",
@@ -482,6 +490,68 @@ const catalog = {
       file: "Metadata for this supporting document.",
     },
   ],
+  recordCourses: [
+    "Student coursework",
+    "Courses added separately from the uploaded record.",
+    {
+      studentId: owner,
+      course: "One student-reported attempt.",
+      "course.collegeId": "IPEDS UnitID from the directory.",
+      "course.term": "Season and year used to group attempts.",
+      "course.code": "Course identifier for program matching.",
+      "course.title": "Student-entered catalog title.",
+      "course.units": "Credit value in the chosen unit system.",
+      "course.unitSystem": "Semester or quarter units.",
+      "course.lab": "Lab format when known.",
+      "course.status": "Planned, in progress or completed.",
+      "course.grade": "Self-reported grade, blank until completion.",
+      school: "College name resolved by the server.",
+      updatedAt: "Last save time in milliseconds for concurrent edit checks.",
+    },
+  ],
+  courseSyllabi: [
+    "Course syllabi",
+    "Student-owned supporting PDFs attached to specific attempts.",
+    {
+      studentId: owner,
+      anchor: "Stable manual course ID or transcript, upload time and row key.",
+      code: "Course code when attached.",
+      school: "Teaching college when attached.",
+      term: "Term when attached.",
+      uploadedAt: "Upload timestamp and replacement version.",
+      storageId: "Private PDF in Convex Storage.",
+      size: "File size in bytes.",
+      consentAt: "Document processing permission used for this upload.",
+    },
+  ],
+  recordHistory: [
+    "Course history",
+    "Append-only audit of edits to coursework and plans.",
+    {
+      studentId: owner,
+      actorId: "User who made this change.",
+      at: "Time the edit was saved in milliseconds.",
+      source: "The specific manual attempt or document row changed.",
+      "source.manualId": "ID of the manual attempt, retained after removal.",
+      "source.documentId": "Source document row at the time of the change.",
+      "source.uploadedAt": "Version of the extracted document.",
+      "source.key": "Stable course index within that file.",
+      action: "Type of change, including removal and restoration.",
+      before: "Previous course fields including the prior note.",
+      after: "Resulting fields including the correction note.",
+    },
+  ],
+  recordShares: [
+    "Record access",
+    "Revocable student permission for a program’s staff to read the live record.",
+    {
+      studentId: owner,
+      programId: "Authorized program workspace.",
+      pathway:
+        "Selected college and pathway checked against both workspace codes.",
+      sharedAt: "Time the student granted access, in milliseconds.",
+    },
+  ],
   studentEmails: [
     "Onboarding messages",
     "Scheduled delivery state for account and onboarding messages.",
@@ -627,8 +697,12 @@ const indexNotes = {
     "Look up accounts by verified email. Email is not an ownership key.",
   by_program_user: "Check a staff assignment within a program.",
   by_user: "Look up the user's linked records.",
+  by_student_anchor:
+    "Retrieve the owner’s syllabus for one attempt or document row.",
   by_student_school: "Find the transcript for one attended school.",
-  by_student: "Retrieve a student's exam report.",
+  by_student: "Load the student's records in this table.",
+  by_student_program: "Find grants from one student to a program.",
+  by_program: "List sharing grants in an authorized program.",
   by_student_label: "Find a supporting file by student and title.",
   by_student_kind: "Locate a scheduled message by student and template.",
 };
@@ -638,6 +712,8 @@ function describe(t) {
       return "ID → " + t.tableName;
     case "literal":
       return String(t.value);
+    case "record":
+      return "Field map";
     case "object":
       return "Object";
     case "array":
@@ -722,7 +798,14 @@ export function dictionary() {
       ? "Program structure"
       : name in catalogTables
         ? "Evidence & policy"
-        : ["users", "programMemberships", "students"].includes(name)
+        : [
+              "users",
+              "programMemberships",
+              "students",
+              "recordShares",
+              "recordCourses",
+              "recordHistory",
+            ].includes(name)
           ? "People & access"
           : "Files & messages";
     return {

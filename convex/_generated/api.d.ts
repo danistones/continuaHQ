@@ -27,8 +27,11 @@ import type * as names from "../names.js";
 import type * as onboarding from "../onboarding.js";
 import type * as portals from "../portals.js";
 import type * as readings from "../readings.js";
+import type * as recordFields from "../recordFields.js";
+import type * as records from "../records.js";
 import type * as setup from "../setup.js";
 import type * as students from "../students.js";
+import type * as syllabi from "../syllabi.js";
 import type * as transcripts from "../transcripts.js";
 import type * as users from "../users.js";
 
@@ -58,8 +61,11 @@ declare const fullApi: ApiFromModules<{
   onboarding: typeof onboarding;
   portals: typeof portals;
   readings: typeof readings;
+  recordFields: typeof recordFields;
+  records: typeof records;
   setup: typeof setup;
   students: typeof students;
+  syllabi: typeof syllabi;
   transcripts: typeof transcripts;
   users: typeof users;
 }>;

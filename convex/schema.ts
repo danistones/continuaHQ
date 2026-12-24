@@ -1,3 +1,4 @@
+import { coursework, edit } from "./recordFields.ts";
 import { guideTables } from "./guideSchema.ts";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -11,6 +12,7 @@ export const staffRole = v.union(
   v.literal("counselor"),
 );
 export const documentFile = v.object({
+  corrections: v.optional(v.array(edit)),
   checkedKind: v.optional(
     v.union(v.literal("school"), v.literal("teas"), v.literal("supplemental")),
   ),
@@ -68,6 +70,54 @@ export default defineSchema({
     .index("by_unit", ["unit"])
     .index("by_name", ["name"])
     .searchIndex("by_text", { searchField: "search" }),
+  recordCourses: defineTable({
+    studentId: v.id("students"),
+    course: coursework,
+    school: v.string(),
+    updatedAt: v.number(),
+  }).index("by_student", ["studentId"]),
+  // Course changes are append-only, even after a file is replaced or an entry removed.
+  recordHistory: defineTable({
+    studentId: v.id("students"),
+    actorId: v.id("users"),
+    at: v.number(),
+    source: v.union(
+      v.object({ manualId: v.id("recordCourses") }),
+      v.object({
+        documentId: v.string(),
+        uploadedAt: v.number(),
+        key: v.string(),
+      }),
+    ),
+    action: v.union(
+      v.literal("Added"),
+      v.literal("Edited"),
+      v.literal("Removed"),
+      v.literal("Corrected"),
+      v.literal("Restored"),
+    ),
+    before: v.record(v.string(), v.string()),
+    after: v.record(v.string(), v.string()),
+  }).index("by_student", ["studentId"]),
+  courseSyllabi: defineTable({
+    studentId: v.id("students"),
+    anchor: v.string(),
+    code: v.string(),
+    school: v.string(),
+    term: v.string(),
+    uploadedAt: v.number(),
+    storageId: v.id("_storage"),
+    size: v.number(),
+    consentAt: v.number(),
+  }).index("by_student_anchor", ["studentId", "anchor"]),
+  recordShares: defineTable({
+    studentId: v.id("students"),
+    programId: v.id("programs"),
+    pathway: v.string(),
+    sharedAt: v.number(),
+  })
+    .index("by_student_program", ["studentId", "programId"])
+    .index("by_program", ["programId"]),
   studentEmails: defineTable({
     studentId: v.id("students"),
     kind: v.union(
