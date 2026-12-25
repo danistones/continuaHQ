@@ -11,6 +11,14 @@ const address = {
 const file = {
   checkedKind:
     "Document category checked on the server before storing the original PDF.",
+  "reading.regions":
+    "Optional bounded source locations from the document reader.",
+  "reading.regions[].term": "Search term from an existing structured fact.",
+  "reading.regions[].page": "Source page starting at one.",
+  "reading.regions[].top": "Top offset as a fraction of page height.",
+  "reading.regions[].left": "Left offset as a fraction of page width.",
+  "reading.regions[].width": "Source width as a fraction of page width.",
+  "reading.regions[].height": "Source height as a fraction of page height.",
   "reading.holder": "Name printed on the document, when labeled.",
   "reading.alternateName":
     "Student acknowledged a different name for this version.",
@@ -172,6 +180,21 @@ const catalog = {
       "sources[].url": "Official link.",
       "sources[].capturedAt": "Capture time.",
       guidance: "Program-specific advising rules.",
+      "guidance.scoring": "Versioned estimation rules for this pathway.",
+      "guidance.scoring.revision": "Rule release identifier.",
+      "guidance.scoring.scienceKeys": "Required course keys for science GPA.",
+      "guidance.scoring.quarterRatio":
+        "Quarter to semester unit conversion multiplier.",
+      "guidance.scoring.gradeScale": "Posted grade weights.",
+      "guidance.scoring.gradeScale[].grade": "Transcript grade.",
+      "guidance.scoring.gradeScale[].points": "Grade points per unit.",
+      "guidance.scoring.partialScience":
+        "Allow provisional incomplete science GPA.",
+      "guidance.scoring.teasMonths": "Exam lookback in calendar months.",
+      "guidance.scoring.teasAttempt": "Attempt selection rule.",
+      "guidance.scoring.remediationReview":
+        "Require review of retakes after a failure.",
+      "guidance.scoring.volunteerAggregate": "Multiple letter policy.",
       "guidance.shortName": "College abbreviation.",
       "guidance.defaultSender": "Initial sending college.",
       "guidance.numberingUrl": "Official course numbering reference.",
@@ -457,9 +480,11 @@ const catalog = {
   ],
   transcripts: [
     "College records",
-    "One attended college and current transcript per student.",
+    "Transcript versions and additional files grouped by student and attended college.",
     {
       studentId: owner,
+      fileKey:
+        "Stable key within one upload group. Absent on the original file.",
       collegeId:
         "IPEDS UnitID. Older free-text rows require a directory match.",
       school:
@@ -473,6 +498,8 @@ const catalog = {
     "Stores the student's TEAS file independently of the attended school list.",
     {
       studentId: owner,
+      fileKey:
+        "Stable key within one upload group. Absent on the original file.",
       file: "Metadata for the current TEAS report. A verified numeric result needs a separate record.",
     },
   ],
@@ -481,6 +508,8 @@ const catalog = {
     "Student-owned evidence such as certificates and letters.",
     {
       studentId: owner,
+      fileKey:
+        "Stable key within one upload group. Absent on the original file.",
       label: "Title of the evidence slot or additional document.",
       requirement:
         "Optional link from an additional file to a program requirement.",

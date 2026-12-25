@@ -6,6 +6,23 @@ const text = v.string(),
   texts = v.array(text);
 const guidance = v.object({
   shortName: text,
+  scoring: v.optional(
+    v.object({
+      revision: text,
+      scienceKeys: texts,
+      quarterRatio: v.number(),
+      gradeScale: v.array(v.object({ grade: text, points: v.number() })),
+      partialScience: v.boolean(),
+      teasMonths: v.number(),
+      teasAttempt: v.union(
+        v.literal("firstPassing"),
+        v.literal("first"),
+        v.literal("highest"),
+      ),
+      remediationReview: v.boolean(),
+      volunteerAggregate: v.union(v.literal("review"), v.literal("largest")),
+    }),
+  ),
   numberingUrl: v.optional(text),
   courseMappings: v.optional(
     v.array(

@@ -64,7 +64,7 @@ function documentNotes(row: DocumentRow) {
 export function StudentNotes({ profile }: { profile: Profile }) {
   const docs = profile.documents.map((row) => ({
     row,
-    title: documentTitle(row),
+    title: documentTitle(row) + (row.target.fileKey ? " · Additional PDF" : ""),
     notes: documentNotes(row),
     pending: row.file?.reading?.record?.courses.filter(waitingForGrade) ?? [],
   }));
@@ -103,7 +103,9 @@ export function StudentNotes({ profile }: { profile: Profile }) {
               <h3>Needs attention</h3>
             </div>
             {actions.map(({ row, title, notes, pending }) => (
-              <section key={row.target.kind + title}>
+              <section
+                key={row.target.kind + title + (row.target.fileKey ?? "")}
+              >
                 <h4>{title}</h4>
                 {notes.map((note) => (
                   <p key={note}>{note}</p>
@@ -148,7 +150,9 @@ export function StudentNotes({ profile }: { profile: Profile }) {
                 r = file.reading!;
               const awards = r.record?.awards?.length ?? 0;
               return (
-                <details key={row.target.kind + title}>
+                <details
+                  key={row.target.kind + title + (row.target.fileKey ?? "")}
+                >
                   <summary>{title}</summary>
                   <div className="doc-identity">
                     {holderStatus(file)}
@@ -239,7 +243,11 @@ export function Findings({
   profileView?: boolean;
 }) {
   const flags = profile.documents.flatMap((row) =>
-    documentNotes(row).map((note) => ({ title: documentTitle(row), note })),
+    documentNotes(row).map((note) => ({
+      title:
+        documentTitle(row) + (row.target.fileKey ? " · Additional PDF" : ""),
+      note,
+    })),
   );
   if (profileView && !checkedReports(confirmedRecords(profile).files)) {
     flags.push({

@@ -29,8 +29,10 @@ export function recordDestination(
   return prefix + "/onboarding/documents";
 }
 
-// A single allowlisted view survives the email challenge. No caller-supplied URLs.
+// An allowlisted view survives the email challenge. No caller-supplied URLs.
 export function studentReturnPath(search: string) {
+  if (new URLSearchParams(search).get("view") === "points")
+    return "/student/points";
   return new URLSearchParams(search).get("view") === "record"
     ? "/student/record"
     : "/student" + comparisonIntent(search);

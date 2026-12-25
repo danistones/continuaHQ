@@ -41,7 +41,7 @@ async function destination(
   } else {
     const { row } = await find(
       ctx,
-      { kind: "school", school: ref.school },
+      { kind: "school", school: ref.school, fileKey: ref.fileKey },
       ref.uploadedAt,
     );
     const f = row?.file;

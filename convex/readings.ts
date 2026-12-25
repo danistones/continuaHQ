@@ -73,6 +73,18 @@ export const reading = v.object({
   ),
   pages: v.number(),
   issuer: v.optional(v.string()),
+  regions: v.optional(
+    v.array(
+      v.object({
+        page,
+        term: v.string(),
+        top: v.number(),
+        left: v.number(),
+        width: v.number(),
+        height: v.number(),
+      }),
+    ),
+  ),
   holder: v.optional(v.string()),
   alternateName: v.optional(v.boolean()),
   history: v.optional(
@@ -167,6 +179,18 @@ export function validateReading(r: Reading, slot: string) {
   check(observations);
   if (
     JSON.stringify(r).length > 60000 ||
+    (r.regions &&
+      (r.regions.length > 100 ||
+        r.regions.some(
+          (b) =>
+            !(
+              b.height > 0 &&
+              b.height < 0.38 &&
+              b.width > 0 &&
+              b.top + b.height <= 1 &&
+              b.left + b.width <= 1
+            ),
+        ))) ||
     a?.courses.some(
       (c) =>
         !inRange(c.units, 50) ||

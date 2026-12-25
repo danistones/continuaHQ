@@ -17,9 +17,17 @@ import { currentStudent, validLink } from "./onboarding.ts";
 import { cleanText, maxBytes } from "./setup.ts";
 
 const target = v.union(
-  v.object({ kind: v.literal("school"), school: v.string() }),
-  v.object({ kind: v.literal("teas") }),
-  v.object({ kind: v.literal("supplemental"), label: v.string() }),
+  v.object({
+    fileKey: v.optional(v.string()),
+    kind: v.literal("school"),
+    school: v.string(),
+  }),
+  v.object({ fileKey: v.optional(v.string()), kind: v.literal("teas") }),
+  v.object({
+    fileKey: v.optional(v.string()),
+    kind: v.literal("supplemental"),
+    label: v.string(),
+  }),
 );
 export const slot = { target, uploadedAt: v.union(v.number(), v.null()) };
 async function owner(ctx: QueryCtx) {
@@ -35,31 +43,39 @@ export async function find(
   expected: number | null,
 ) {
   const studentId = await owner(ctx);
-  const row =
+  const group =
     which.kind === "school"
       ? await ctx.db
           .query("transcripts")
           .withIndex("by_student_school", (q) =>
             q.eq("studentId", studentId).eq("school", which.school),
           )
-          .unique()
+          .collect()
       : which.kind === "teas"
         ? await ctx.db
             .query("teasTranscripts")
             .withIndex("by_student", (q) => q.eq("studentId", studentId))
-            .unique()
+            .collect()
         : await ctx.db
             .query("supplementalDocuments")
             .withIndex("by_student_label", (q) =>
               q.eq("studentId", studentId).eq("label", cleanText(which.label)),
             )
-            .unique();
+            .collect();
+  const row = group.find((r) => r.fileKey === which.fileKey);
+  const primary = group.find((r) => !r.fileKey);
+  if (which.fileKey !== undefined) {
+    if (!/^[a-f0-9-]{36}$/.test(which.fileKey) || !primary?.file)
+      throw new ConvexError("Upload the first document before adding another.");
+    if (!row && group.length >= 8)
+      throw new ConvexError("Up to 8 PDFs per requirement.");
+  }
   if (
-    (which.kind === "school" && !row) ||
+    (which.kind === "school" && !primary) ||
     (row?.file?.uploadedAt ?? null) !== expected
   )
     throw new ConvexError("This document changed. Check it and try again.");
-  return { studentId, row };
+  return { studentId, row, primary, group };
 }
 export const addSchool = mutation({
   args: { collegeId: v.string(), legacySchool: v.optional(v.string()) },
@@ -74,6 +90,7 @@ export const addSchool = mutation({
     const rows = await ctx.db
       .query("transcripts")
       .withIndex("by_student_school", (q) => q.eq("studentId", studentId))
+      .filter((q) => q.eq(q.field("fileKey"), undefined))
       .collect();
     const legacy = rows.find((r) => !r.collegeId && r.school === legacySchool);
     if (legacySchool !== undefined && !legacy)
@@ -107,6 +124,7 @@ export const setCoverage = mutation({
     const rows = await ctx.db
       .query("transcripts")
       .withIndex("by_student_school", (q) => q.eq("studentId", studentId))
+      .filter((q) => q.eq(q.field("fileKey"), undefined))
       .collect();
     const verified = rows.filter(
       (r) =>
@@ -207,7 +225,7 @@ export const cancelName = mutation({
 export const authorizeUpload = internalQuery({
   args: slot,
   handler: async (ctx, { target, uploadedAt }) => {
-    const { row } = await find(ctx, target, uploadedAt);
+    const { primary: row } = await find(ctx, target, uploadedAt);
     if (
       target.kind === "school" &&
       (!row || !("collegeId" in row) || !row.collegeId)
@@ -231,7 +249,10 @@ export const authorizeUpload = internalQuery({
     return {
       campusName,
       grant,
-      name: documentName(grant, target),
+      name: documentName(grant, target).replace(
+        /\.pdf$/i,
+        target.fileKey ? " - " + target.fileKey.slice(0, 8) + ".pdf" : ".pdf",
+      ),
       pending: (await currentStudent(ctx)).pendingName,
     };
   },
@@ -259,7 +280,11 @@ export const attach = internalMutation({
       grantIdentity,
     },
   ) => {
-    const { studentId, row } = await find(ctx, target, uploadedAt);
+    const { studentId, row, primary, group } = await find(
+      ctx,
+      target,
+      uploadedAt,
+    );
     const fresh = await accountGrant(ctx);
     if (
       identityVersion(fresh) !== grantIdentity ||
@@ -275,13 +300,27 @@ export const attach = internalMutation({
       await ctx.db.patch(studentId, { pendingName: undefined });
     }
     checkProof(target, requirement, reading);
-    if (target.kind === "school" && row?.file?.checkedKind !== "school")
+    if (
+      !target.fileKey &&
+      target.kind === "school" &&
+      row?.file?.checkedKind !== "school"
+    )
       await ctx.db.patch(studentId, { transcriptCoverage: undefined });
     if (requirement) {
       if (target.kind !== "supplemental")
         throw new ConvexError("Only supporting files can be linked.");
       await validLink(ctx, requirement.program, requirement.key);
     }
+    if (
+      target.kind === "supplemental" &&
+      primary &&
+      "label" in primary &&
+      (primary.requirement?.key !== requirement?.key ||
+        primary.requirement?.program !== requirement?.program)
+    )
+      throw new ConvexError(
+        "The linked requirement changed. Refresh and try again.",
+      );
     const metadata = await ctx.db.system.get("_storage", storageId);
     if (
       !metadata ||
@@ -289,6 +328,13 @@ export const attach = internalMutation({
       metadata.contentType !== "application/pdf"
     )
       throw new ConvexError("Choose a PDF up to 5 MB.");
+    for (const sibling of group) {
+      if (sibling.file && sibling.fileKey !== target.fileKey) {
+        const old = await ctx.db.system.get("_storage", sibling.file.storageId);
+        if (old?.sha256 === metadata.sha256)
+          throw new ConvexError("This PDF is already in this section.");
+      }
+    }
     validateReading(reading, target.kind);
     const file = {
       reading,
@@ -302,8 +348,25 @@ export const attach = internalMutation({
       if (row.file) await ctx.storage.delete(row.file.storageId);
       if ("label" in row) await ctx.db.patch(row._id, { file, requirement });
       else await ctx.db.patch(row._id, { file });
+    } else if (
+      target.kind === "school" &&
+      target.fileKey &&
+      primary &&
+      "school" in primary
+    ) {
+      await ctx.db.insert("transcripts", {
+        studentId,
+        school: primary.school,
+        collegeId: primary.collegeId,
+        fileKey: target.fileKey,
+        file,
+      });
     } else if (target.kind === "teas") {
-      await ctx.db.insert("teasTranscripts", { studentId, file });
+      await ctx.db.insert("teasTranscripts", {
+        studentId,
+        fileKey: target.fileKey,
+        file,
+      });
     } else if (target.kind === "supplemental") {
       const label = cleanText(target.label);
       if (!label || label.length > 160)
@@ -312,7 +375,10 @@ export const attach = internalMutation({
         .query("supplementalDocuments")
         .withIndex("by_student_label", (q) => q.eq("studentId", studentId))
         .collect();
-      if (rows.some((r) => r.label.toLowerCase() === label.toLowerCase()))
+      if (
+        !target.fileKey &&
+        rows.some((r) => r.label.toLowerCase() === label.toLowerCase())
+      )
         throw new ConvexError(
           "Choose a different title or replace the existing file.",
         );
@@ -322,6 +388,7 @@ export const attach = internalMutation({
         );
       await ctx.db.insert("supplementalDocuments", {
         studentId,
+        fileKey: target.fileKey,
         label,
         file,
         requirement,
@@ -445,12 +512,14 @@ export const upload = action({
 export const remove = mutation({
   args: slot,
   handler: async (ctx, { target, uploadedAt }) => {
-    const { studentId, row } = await find(ctx, target, uploadedAt);
+    const { studentId, row, group } = await find(ctx, target, uploadedAt);
+    if (!target.fileKey && group.length > 1)
+      throw new ConvexError("Remove the additional PDFs first.");
     if (!row) throw new ConvexError("Document not found.");
     if (row.file) await ctx.storage.delete(row.file.storageId);
-    if ("school" in row)
+    if (!target.fileKey && "school" in row)
       await ctx.db.patch(studentId, { transcriptCoverage: undefined });
-    if (row.file && "school" in row)
+    if (!target.fileKey && row.file && "school" in row)
       await ctx.db.patch(row._id, { file: undefined });
     else await ctx.db.delete(row._id);
     await recordProgress(ctx, studentId);
@@ -477,12 +546,61 @@ export const confirm = mutation({
 export const link = mutation({
   args: { ...slot, requirement: v.optional(requirementLink) },
   handler: async (ctx, { target, uploadedAt, requirement }) => {
-    const { row } = await find(ctx, target, uploadedAt);
+    const { row, group } = await find(ctx, target, uploadedAt);
+    if (target.fileKey)
+      throw new ConvexError("Update the requirement on the primary document.");
     if (!row || !("label" in row))
       throw new ConvexError("Select a supplemental document.");
     if (requirement) await validLink(ctx, requirement.program, requirement.key);
-    checkProof(target, requirement, row.file.reading);
-    await ctx.db.patch(row._id, { requirement });
+    for (const sibling of group) {
+      if (!("label" in sibling))
+        throw new ConvexError("Choose a supporting file.");
+      checkProof(target, requirement, sibling.file.reading);
+      await ctx.db.patch(sibling._id, { requirement });
+    }
     await recordProgress(ctx, row.studentId);
+  },
+});
+
+// Resolve a versioned slot through the signed-in student on every read.
+// The browser never receives a reusable storage URL or chooses a storage ID.
+export const previewSource = internalQuery({
+  args: slot,
+  handler: async (ctx, { target, uploadedAt }) => {
+    const { row } = await find(ctx, target, uploadedAt);
+    const f = row?.file;
+    if (
+      !f?.reading ||
+      !uploadedAt ||
+      f.checkedKind !== target.kind ||
+      (target.kind === "school" && !matchesIssuer(target.school, f.reading))
+    )
+      throw new ConvexError("File unavailable.");
+    const m = await ctx.db.system.get("_storage", f.storageId);
+    if (
+      !m ||
+      m.size !== f.size ||
+      m.contentType !== "application/pdf" ||
+      m.size > maxBytes
+    )
+      throw new ConvexError("Check the uploaded file.");
+    return { id: f.storageId, hash: m.sha256 };
+  },
+});
+export const preview = action({
+  args: slot,
+  handler: async (ctx, args): Promise<ArrayBuffer> => {
+    const ref = internal.transcripts.previewSource;
+    const source = await ctx.runQuery(ref, args);
+    const file = await ctx.storage.get(source.id);
+    if (!file) throw new ConvexError("File unavailable.");
+    const bytes = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    if (
+      btoa(String.fromCharCode(...new Uint8Array(digest))) !== source.hash ||
+      (await ctx.runQuery(ref, args)).id !== source.id
+    )
+      throw new ConvexError("File changed. Refresh your record.");
+    return bytes;
   },
 });

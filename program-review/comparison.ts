@@ -19,6 +19,7 @@ export function compareCourse(
   entry: Entry<"course">,
   attempt: Attempt | undefined,
   deadline?: string,
+  weights?: Record<string, number>,
 ) {
   const r = entry.value;
   if (entry.issue) return review("The college needs to clarify this rule.");
@@ -47,11 +48,17 @@ export function compareCourse(
     return review("Confirm the unit and course restrictions.");
   if (
     !r.grade ||
-    !/^[ABCDF]$/.test(r.grade) ||
-    !/^[ABCDF]$/.test(attempt.grade)
+    (weights
+      ? !Object.hasOwn(weights, r.grade) ||
+        !Object.hasOwn(weights, attempt.grade)
+      : !/^[ABCDF]$/.test(r.grade) || !/^[ABCDF]$/.test(attempt.grade))
   )
     return review("Confirm the final grade.");
-  if (attempt.grade > r.grade)
+  if (
+    weights
+      ? weights[attempt.grade] < weights[r.grade]
+      : attempt.grade > r.grade
+  )
     return review(
       "Below the minimum grade of " +
         r.grade +

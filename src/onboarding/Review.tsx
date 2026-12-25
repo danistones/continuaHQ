@@ -100,7 +100,10 @@ function SectionContents({ step, profile }: { step: Edit; profile: Profile }) {
         const { target, file } = r;
         const title = documentTitle(r);
         return (
-          <li key={target.kind + title} className="confirm-file">
+          <li
+            key={target.kind + title + (target.fileKey ?? "")}
+            className="confirm-file"
+          >
             <Icon
               name={file?.checkedKind ? "FileTypePdfBulk" : "AlertTriangleBulk"}
               size={17}
@@ -108,6 +111,7 @@ function SectionContents({ step, profile }: { step: Edit; profile: Profile }) {
             <span>
               {title}
               {target.kind === "school" ? " transcript" : ""}
+              {target.fileKey && <small>{file?.name}</small>}
               {!file?.checkedKind && (
                 <small>
                   {file

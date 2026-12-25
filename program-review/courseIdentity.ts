@@ -59,19 +59,65 @@ export function reconcileReports(reports: SourceDoc[]) {
   for (const report of reports) {
     if (report.kind === "schedule") continue;
     if (report.kind === "teas") {
-      if (docs.has(report.kind)) return null;
-      docs.set(report.kind, report);
+      const existing = docs.get(report.kind);
+      if (!existing) {
+        const attempts = report.exams ?? [];
+        if (
+          attempts.some((exam, i) =>
+            attempts
+              .slice(0, i)
+              .some((e) => e.date === exam.date && e.score !== exam.score),
+          )
+        )
+          return null;
+        docs.set(report.kind, report);
+      } else {
+        const attempts = [...(existing.exams ?? [])];
+        const original = attempts.length;
+        for (const exam of report.exams ?? []) {
+          const known = attempts.find((e) => e.date === exam.date);
+          if (known && known.score !== exam.score) return null;
+          if (!known) attempts.push(exam);
+        }
+        if (
+          original === attempts.length &&
+          original === (report.exams ?? []).length
+        )
+          return null;
+        docs.set(report.kind, { ...existing, exams: attempts });
+      }
       continue;
     }
     const previous = docs.get(report.kind);
     if (previous) {
-      // Only collapse identical reports. A different release can have
-      // additional work, amended grades or different GPA totals.
+      // A second PDF is never a second cumulative GPA. Only combine compatible
+      // reports. Each attempt retains its own file and page after reconciliation.
       if (
         !report.courses.length ||
-        JSON.stringify(previous) !== JSON.stringify(report)
+        !previous.courses.length ||
+        previous.unitSystem !== report.unitSystem ||
+        previous.total?.points !== report.total?.points ||
+        previous.total?.units !== report.total?.units ||
+        (!!previous.noAwardPage && report.awards?.length) ||
+        (!!report.noAwardPage && previous.awards?.length)
       )
         return null;
+      const courses = [...previous.courses, ...report.courses];
+      if (courses.some((c) => !attemptKey(c))) return null;
+      docs.set(report.kind, {
+        ...previous,
+        courses,
+        awards: [...(previous.awards ?? []), ...(report.awards ?? [])],
+        transfers: [...(previous.transfers ?? []), ...(report.transfers ?? [])],
+        campuses: [
+          ...new Set([
+            ...(previous.campuses ?? []),
+            ...(report.campuses ?? []),
+            ...courses.map((c) => c.campus),
+          ]),
+        ],
+        repeatPage: previous.repeatPage ?? report.repeatPage,
+      });
       continue;
     }
     docs.set(report.kind, report);

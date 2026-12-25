@@ -1106,3 +1106,12 @@ button.source-info:is(:hover, :focus-visible, [data-popup-open]) {
     padding-top: 12px;
   }
 }
+
+.setup-files {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.setup-files > button {
+  justify-self: start;
+}

@@ -13,6 +13,7 @@ import {
   type Draft,
   type Step,
 } from "../../convex/setup";
+import { TrackButton } from "../points/TrackButton";
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
 import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
@@ -27,8 +28,10 @@ import "./review.css";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
 const ProfileDocuments = lazy(() => import("../record/ProfileDocuments"));
+const PointTracker = lazy(() => import("../points/PointTracker"));
 const StudentRecord = lazy(() => import("../record/StudentRecord"));
 const titles = {
+  points: "Point tracker",
   record: "Student record",
   "personal-information": "Personal information",
   colleges: "Colleges",
@@ -46,6 +49,7 @@ const short = {
 };
 const prefix = portal === "student" ? "" : "/student";
 const routes = {
+  points: prefix + "/points",
   record: prefix + "/record",
   home: prefix + "/home",
   "personal-information": prefix + "/profile",
@@ -58,6 +62,7 @@ const path = () => location.pathname.replace(/\/$/, "") + location.hash;
 function currentView(profile: Profile) {
   if (localStudent && path() === routes.record) return "record";
   if (profile.step !== "home") return canonicalStep(profile.step);
+  if (path() === routes.points) return "points";
   if (path() === routes.record) return "record";
   if (
     path() === prefix + "/interests" ||
@@ -92,7 +97,7 @@ function Summary({
   welcome,
 }: {
   profile: Profile;
-  open: (s: Step | "record", file?: string) => void;
+  open: (s: Step | "points" | "record", file?: string) => void;
   welcome: boolean;
 }) {
   const d = profile.draft;
@@ -120,6 +125,7 @@ function Summary({
           </h1>
           <p className="setup-hint">Your student profile</p>
         </div>
+        <TrackButton onClick={() => open("points")} />
         <RecordButton onClick={() => open("record")} />
       </div>
       <Findings
@@ -663,7 +669,9 @@ export function StudentPortal() {
   const [signOutError, setSignOutError] = useState(false);
   const [, refresh] = useState(0);
   const [sourceFile, setSourceFile] = useState<string>();
-  const initial = useRef<Profile["step"] | "record" | undefined>(undefined);
+  const initial = useRef<Profile["step"] | "points" | "record" | undefined>(
+    undefined,
+  );
   const view = profile ? currentView(profile) : undefined;
   const url =
     profile && view
@@ -685,7 +693,7 @@ export function StudentPortal() {
     document.title = titles[view] + " | Continua";
     window.scrollTo(0, 0);
   }, [url, view]);
-  function open(s: Step | "home" | "record", file?: string) {
+  function open(s: Step | "home" | "points" | "record", file?: string) {
     setSourceFile(file);
     history.pushState(null, "", routes[s]);
     refresh((n) => n + 1);
@@ -693,7 +701,7 @@ export function StudentPortal() {
   if (!profile || !view) return <StudentLoading />;
   return (
     <main aria-label="Student" className="student-setup">
-      {view === "home" || view === "record" ? (
+      {view === "home" || view === "points" || view === "record" ? (
         <>
           <Header
             exit={() =>
@@ -707,7 +715,21 @@ export function StudentPortal() {
               Couldn’t sign out. Try again.
             </p>
           )}
-          {view === "record" ? (
+          {view === "points" ? (
+            <Suspense
+              fallback={
+                <p className="setup-summary" role="status">
+                  Loading program points…
+                </p>
+              }
+            >
+              <PointTracker
+                profile={profile}
+                home={() => open("home")}
+                documents={() => open("documents")}
+              />
+            </Suspense>
+          ) : view === "record" ? (
             <Suspense
               fallback={
                 <p className="setup-summary" role="status">
@@ -727,6 +749,7 @@ export function StudentPortal() {
               welcome={
                 initial.current !== undefined &&
                 initial.current !== "home" &&
+                initial.current !== "points" &&
                 initial.current !== "record"
               }
             />

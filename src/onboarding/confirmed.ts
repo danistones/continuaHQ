@@ -11,6 +11,9 @@ export function confirmedRecords(
       ? [
           {
             reading: file.reading,
+            name: file.name,
+            target,
+            nameMatch: file.nameMatch,
             // Only include an external match for the selected source and exact current PDF.
             externalCourses:
               target.kind === "supplemental"

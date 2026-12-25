@@ -134,7 +134,7 @@ export function scoreBand(f: Value<"factor">, input: string) {
         : "No published band. Check with the program.",
       points: null,
     };
-  return { note: "", points: matches[0].points };
+  return { note: "", points: matches[0].points, band: matches[0].label };
 }
 export function tally(f: Value<"factor">, indexes: number[]) {
   const selected = [...new Set(indexes)].map((i) => f.bands[i]?.points ?? 0);

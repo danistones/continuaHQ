@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
@@ -61,7 +61,60 @@ export function focusEvidence(target: string) {
 }
 
 type Target = Rows[number]["target"];
-function FileRow({
+const FileGroup = createContext<Rows>([]);
+function FileRow(props: Parameters<typeof SingleFile>[0]) {
+  const rows = useContext(FileGroup);
+  const [next, add] = useState("");
+  const { target, file } = props.row;
+  const extras = rows.filter(
+    ({ target: t }) =>
+      t.fileKey &&
+      (target.kind === "school"
+        ? t.kind === "school" && t.school === target.school
+        : target.kind === "teas"
+          ? t.kind === "teas"
+          : t.kind === "supplemental" && t.label === target.label),
+  );
+  return (
+    <div className="setup-files">
+      <SingleFile {...props} />
+      {extras.map((r) => (
+        <SingleFile
+          key={r.target.fileKey}
+          run={props.run}
+          row={r}
+          requirement={"requirement" in r ? r.requirement : undefined}
+        />
+      ))}
+      {file &&
+        (next && !extras.some((r) => r.target.fileKey === next) ? (
+          <>
+            <SingleFile
+              key={next}
+              run={props.run}
+              row={{ target: { ...target, fileKey: next }, file: null }}
+              requirement={props.requirement}
+              added={() => add("")}
+            />
+            <Button type="button" variant="secondary" onClick={() => add("")}>
+              Cancel additional PDF
+            </Button>
+          </>
+        ) : (
+          extras.length < 7 && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => add(crypto.randomUUID())}
+            >
+              Add another PDF
+            </Button>
+          )
+        ))}
+    </div>
+  );
+}
+function SingleFile({
   row,
   run,
   added,
@@ -150,7 +203,10 @@ function FileRow({
       <Tile icon={file ? "FileTypePdfBulk" : "FileUpload"} />
       <div className="grow">
         <div className="file-title">
-          <strong>{title}</strong>
+          <strong>
+            {title}
+            {target.fileKey ? " · Additional PDF" : ""}
+          </strong>
           {state === "saved" && (
             <Badge tone="positive">
               <Icon name="CircleCheckBulk" size={14} />{" "}
@@ -170,6 +226,7 @@ function FileRow({
             />
           )}
         </div>
+        {file && target.fileKey && <small>{file.name}</small>}
         {!file && <small>PDF · Up to 5 MB</small>}
       </div>
       <Dialog
@@ -356,7 +413,9 @@ function Directory({
   const add = useMutation(api.transcripts.addSchool);
   const items = useQuery(api.collegeDirectory.search, { text: query });
   const chosen = rows.flatMap((r) =>
-    r.target.kind === "school" && r.target.school !== legacy
+    !r.target.fileKey &&
+    r.target.kind === "school" &&
+    r.target.school !== legacy
       ? [{ id: r.collegeId ?? "", name: r.target.school }]
       : [],
   );
@@ -456,7 +515,9 @@ export function Documents({
     profile.courseIndex,
     profile.providers,
   );
-  const schools = rows.filter((r) => r.target.kind === "school");
+  const schools = rows.filter(
+    (r) => !r.target.fileKey && r.target.kind === "school",
+  );
   const outstanding = schools.filter((r) => r.file?.checkedKind !== "school");
   const hasTranscript = schools.length > outstanding.length;
   const covered = !!(
@@ -470,12 +531,12 @@ export function Documents({
       setAdding(false);
     });
   }
-  const colleges = rows.flatMap((r) =>
+  const colleges = schools.flatMap((r) =>
     r.target.kind === "school" && r.collegeId
       ? [{ value: r.collegeId, label: r.target.school }]
       : [],
   );
-  const teas = rows.find((r) => r.target.kind === "teas");
+  const teas = rows.find((r) => !r.target.fileKey && r.target.kind === "teas");
   const degree = degreeShown(rows),
     certificate = hasCertificate(rows);
   const displayed = new Set<string>();
@@ -807,6 +868,7 @@ export function Documents({
     );
   const others = rows.filter(
     (r) =>
+      !r.target.fileKey &&
       r.target.kind === "supplemental" &&
       (!displayed.has(r.target.label) ||
         proofFor(plans, rows, r.target.label) !== r),
@@ -820,7 +882,7 @@ export function Documents({
     </section>
   );
   return (
-    <>
+    <FileGroup.Provider value={rows}>
       <StudentNotes profile={{ ...profile, checks }} />
       <p className="setup-hint">
         Use fictional PDFs for this pilot. Reducto checks each upload
@@ -1113,6 +1175,6 @@ export function Documents({
           </details>
         </div>
       )}
-    </>
+    </FileGroup.Provider>
   );
 }

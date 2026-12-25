@@ -328,9 +328,12 @@ function Routes({ page }: { page: string }) {
           to={
             signInPath +
             (location.pathname.replace(/\/$/, "") ===
-            (portal === "student" ? "/record" : "/student/record")
-              ? "?view=record"
-              : intentQuery())
+            (portal === "student" ? "/points" : "/student/points")
+              ? "?view=points"
+              : location.pathname.replace(/\/$/, "") ===
+                  (portal === "student" ? "/record" : "/student/record")
+                ? "?view=record"
+                : intentQuery())
           }
         />
       );
@@ -399,9 +402,11 @@ function Access({ intent }: { intent: Intent }) {
           pushRoute(
             "/" +
               next +
-              (studentReturnPath(location.search) === "/student/record"
-                ? "?view=record"
-                : intentQuery()),
+              (studentReturnPath(location.search) === "/student/points"
+                ? "?view=points"
+                : studentReturnPath(location.search) === "/student/record"
+                  ? "?view=record"
+                  : intentQuery()),
           )
         }
         challenge={intent === "sign-up" && <div id="clerk-captcha" />}

@@ -1,4 +1,40 @@
 {
+  "scoring": {
+    "revision": "2026-12-25.1",
+    "scienceKeys": [
+      "science-anatomy",
+      "science-physiology",
+      "science-biology"
+    ],
+    "quarterRatio": 0.6666666666666666,
+    "gradeScale": [
+      {
+        "grade": "A",
+        "points": 4
+      },
+      {
+        "grade": "B",
+        "points": 3
+      },
+      {
+        "grade": "C",
+        "points": 2
+      },
+      {
+        "grade": "D",
+        "points": 1
+      },
+      {
+        "grade": "F",
+        "points": 0
+      }
+    ],
+    "partialScience": true,
+    "teasMonths": 12,
+    "teasAttempt": "firstPassing",
+    "remediationReview": true,
+    "volunteerAggregate": "review"
+  },
   "shortName": "LBCC",
   "defaultSender": "East Los Angeles College",
   "subjects": [

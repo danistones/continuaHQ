@@ -116,14 +116,20 @@ const groups: Group[] = [
     ],
   },
   {
-    title: "Do any other criteria apply?",
-    note: "LBCC checks eligibility and the supporting documents.",
+    title: "Do you have volunteer hours?",
+    note: "Upload a letter on each site’s letterhead showing dates, location and total hours. Include each period once.",
     options: [
       {
         id: "hours",
         label: "Volunteer service in an underserved area (up to 5)",
         proof: "Volunteer site letter with hours on letterhead",
       },
+    ],
+  },
+  {
+    title: "Do any other criteria apply?",
+    note: "LBCC checks eligibility and the supporting documents.",
+    options: [
       {
         id: "language",
         label: "Fluent in another language in healthcare (1)",

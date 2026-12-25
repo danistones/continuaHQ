@@ -59,7 +59,7 @@ export async function documentsFor(
     ctx.db
       .query("teasTranscripts")
       .withIndex("by_student", (q) => q.eq("studentId", s._id))
-      .unique(),
+      .collect(),
     ctx.db
       .query("supplementalDocuments")
       .withIndex("by_student_label", (q) => q.eq("studentId", s._id))
@@ -82,30 +82,41 @@ export async function documentsFor(
     };
   }
   return [
-    ...transcripts.map(({ school, file, collegeId, awardExpected }) => ({
-      awardExpected,
-      collegeId,
-      target: { kind: "school" as const, school },
-      file: file
-        ? {
-            ...metadata(file),
-            ...(!file.reading || !matchesIssuer(school, file.reading)
-              ? {
-                  checkedKind: undefined,
-                  nameMatch: undefined,
-                  reading: undefined,
-                  confirmedAt: undefined,
-                }
-              : {}),
-          }
-        : null,
+    ...transcripts.map(
+      ({ school, file, collegeId, awardExpected, fileKey }) => ({
+        awardExpected,
+        collegeId,
+        target: {
+          kind: "school" as const,
+          school,
+          ...(fileKey ? { fileKey } : {}),
+        },
+        file: file
+          ? {
+              ...metadata(file),
+              ...(!file.reading || !matchesIssuer(school, file.reading)
+                ? {
+                    checkedKind: undefined,
+                    nameMatch: undefined,
+                    reading: undefined,
+                    confirmedAt: undefined,
+                  }
+                : {}),
+            }
+          : null,
+      }),
+    ),
+    ...teas.map(({ fileKey, file }) => ({
+      target: { kind: "teas" as const, ...(fileKey ? { fileKey } : {}) },
+      file: metadata(file),
     })),
-    ...(teas
-      ? [{ target: { kind: "teas" as const }, file: metadata(teas.file) }]
-      : []),
-    ...supplements.map(({ label, file, requirement }) => ({
+    ...supplements.map(({ label, file, requirement, fileKey }) => ({
       requirement,
-      target: { kind: "supplemental" as const, label },
+      target: {
+        kind: "supplemental" as const,
+        label,
+        ...(fileKey ? { fileKey } : {}),
+      },
       file: metadata(file),
     })),
   ];

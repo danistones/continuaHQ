@@ -1,0 +1,305 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readRelease } from "../scripts/import-guide.mjs";
+import { compareSaved } from "../src/onboarding/estimate.ts";
+import { reviewEstimate } from "../src/onboarding/reviewEstimate.ts";
+import { locateRow } from "../src/points/highlight.ts";
+import { studentReturnPath } from "../src/guideRoutes.ts";
+import { offerings, lbccId, generic } from "../convex/intake.ts";
+
+const { guide } = await readRelease();
+const { pathway, guidance } = guide;
+const catalog = { guidance, index: {}, school: guide.school };
+const source = (record) => ({ reading: { record, clues: [] }, uploadedAt: 1 });
+const exam = (date, score) =>
+  source({ kind: "teas", courses: [], exams: [{ date, score, page: 2 }] });
+function score(key, docs, choices = [], overrides = {}, path = pathway) {
+  const result = compareSaved(path, docs, choices, {
+    ...catalog,
+    guidance: { ...guidance, scoring: { ...guidance.scoring, ...overrides } },
+  });
+  assert.ok(result);
+  return result.results.find((r) => r.row.key === "points-" + key);
+}
+const code = (code, grade, page) => ({
+  campus: "LBCC",
+  code,
+  grade,
+  page,
+  term: "Fall 2026",
+  completed: "2026-12-01",
+  units: 4,
+  inPersonLab: true,
+});
+const academic = source({
+  kind: "lbcc",
+  total: { units: 12, points: 32, page: 4 },
+  courses: [
+    code("ANATOMY 1", "A", 2),
+    code("PHYSIOLOGY 1", "B", 3),
+    code("ACCT 1", "D", 4),
+  ],
+  awards: [
+    {
+      page: 1,
+      title: "Associate of Science — Communications",
+      field: "other",
+      level: "AS",
+      date: "2026-06-15",
+    },
+  ],
+});
+test("course arithmetic and excluded subjects retain the correct file and page", () => {
+  const files = [exam("2026-06-22", 82), academic];
+  const r = score("overall", files);
+  assert.equal(r.points, 10);
+  assert.equal(r.trace.length, 3);
+  assert.deepEqual(
+    r.trace.map((t) => [t.search, t.fileIndex, t.page, t.usage]),
+    [
+      ["ANATOMY 1", 1, 2, "basis"],
+      ["PHYSIOLOGY 1", 1, 3, "basis"],
+      ["ACCT 1", 1, 4, "excluded"],
+    ],
+  );
+  assert.match(r.why, /28.00 grade points ÷ 8.00 units/);
+  const s = score("science", files);
+  assert.equal(s.points, 20);
+  assert.equal(s.provisional, true);
+  assert.equal(
+    score("science", files, [], { partialScience: false }).points,
+    null,
+  );
+  assert.equal(
+    score("science", files, [], { scienceKeys: ["science-anatomy"] }).points,
+    25,
+  );
+  const explicit = structuredClone(pathway);
+  const f = explicit.entries.find((e) => e.key === "points-overall").value;
+  f.gpaScope = "explicit";
+  f.gpaCourseKeys = ["science-anatomy"];
+  const scoped = score("overall", files, [], {}, explicit);
+  assert.equal(scoped.points, 15);
+  assert.equal(scoped.trace[0].search, "ANATOMY 1");
+});
+test("award exclusion differs from a missing record and from a projection", () => {
+  const record = compareSaved(pathway, [academic], ["degree"], catalog);
+  const award = score("degree", [academic]);
+  assert.equal(award.points, 0);
+  assert.equal(award.trace[0].usage, "excluded");
+  assert.equal(award.trace[0].page, 1);
+  assert.equal(score("degree", []).points, null);
+  const row = reviewEstimate(record, ["degree"]).rows.find(
+    (r) => r.key === "points-degree",
+  );
+  assert.deepEqual([row.documented, row.projected], [0, 5]);
+  const other = structuredClone(pathway);
+  other.entries.find((e) => e.key === "points-degree").value.awardScope =
+    "anyField";
+  assert.equal(score("degree", [academic], [], {}, other).points, 5);
+});
+test("TEAS is ordered across files. No score shopping or automatic remediation approval", () => {
+  const higher = exam("2026-11-01", 97),
+    lower = exam("2026-06-06", 74),
+    fail = exam("2026-04-20", 53);
+  const r = score("teas", [higher, lower]);
+  assert.equal(r.points, 20);
+  assert.equal(r.trace.find((t) => t.usage === "basis").fileIndex, 1);
+  assert.equal(
+    score("teas", [higher, lower], [], { teasAttempt: "highest" }).points,
+    30,
+  );
+  const held = score("teas", [higher, fail]);
+  assert.equal(held.points, null);
+  assert.match(held.why, /remediation/i);
+  assert.equal(
+    score("teas", [higher, fail], [], { teasAttempt: "first" }).points,
+    null,
+  );
+  assert.equal(
+    score("teas", [higher, fail], [], { remediationReview: false }).points,
+    30,
+  );
+  assert.equal(score("teas", [higher, exam("2025-05-14", 77)]).points, 30);
+  assert.equal(score("teas", [exam("2025-05-14", 77)]).points, null);
+  assert.equal(
+    compareSaved(pathway, [lower, exam("2026-06-06", 72)], [], catalog),
+    null,
+  );
+});
+test("letters resolve to their own pages and ambiguous or duplicated hours never stack", () => {
+  const label = offerings([lbccId])
+    .find((p) => p.id === generic)
+    .questions.flatMap((q) => q.options)
+    .find((o) => o.id === "hours").proof;
+  const doc = (hours) => ({
+    uploadedAt: 1,
+    label,
+    reading: { clues: [{ kind: "hours", hours, page: 3 }] },
+  });
+  const row = score("hours", [doc(155)], ["hours"]);
+  assert.equal(row.points, 2);
+  assert.equal(row.trace[0].page, 3);
+  assert.equal(score("hours", [doc(100)], ["hours"]).points, null);
+  assert.equal(score("hours", [doc(155), doc(240)], ["hours"]).points, null);
+  assert.equal(
+    score("hours", [doc(155), doc(240)], ["hours"], {
+      volunteerAggregate: "largest",
+    }).points,
+    3,
+  );
+  assert.equal(score("hours", [doc(155)], []).points, null);
+  const letter = {
+    uploadedAt: 1,
+    requirement: { program: generic, key: "language" },
+    reading: { clues: [{ kind: "language", page: 1 }] },
+  };
+  const language = score("language", [letter], ["language"]);
+  assert.equal(language.points, null);
+  assert.equal(language.trace[0].usage, "review");
+});
+test("highlight only a unique row on a cited page and retain the allowlisted route", () => {
+  const run = (str, y) => ({
+    str,
+    transform: [12, 0, 0, 12, 30, y],
+    height: 12,
+    width: 32,
+  });
+  assert.equal(locateRow([run("1450 hours", 15)], "450"), undefined);
+  assert.equal(
+    locateRow([run("ANATOMY", 15), run("1", 15)], "ANATOMY 1").str,
+    "ANATOMY",
+  );
+  assert.equal(
+    locateRow([run("BIO 1", 1), run("BIO 1", 11)], "BIO 1"),
+    undefined,
+  );
+  assert.equal(studentReturnPath("?view=points"), "/student/points");
+  assert.equal(studentReturnPath("?view=points/other"), "/student");
+});
+
+test("scan coordinates keep only uniquely located structured facts, never OCR text", async () => {
+  const { evidenceRegions } =
+    await import("../program-review/evidenceRegions.ts");
+  const box = { page: 3, top: 0.3, left: 0.08, width: 0.6, height: 0.05 };
+  const block = {
+    type: "Text",
+    content: "Private unrelated text. Volunteer hours: 125.",
+    bbox: box,
+  };
+  const read = { clues: [{ kind: "hours", hours: 125, page: 3 }] };
+  assert.deepEqual(evidenceRegions(read, [{ blocks: [block] }]), [
+    { ...box, term: "125" },
+  ]);
+  assert.deepEqual(evidenceRegions(read, [{ blocks: [block, block] }]), []);
+  assert.deepEqual(
+    evidenceRegions(read, [
+      { blocks: [{ ...block, bbox: { ...box, top: 0.99 } }] },
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    evidenceRegions(read, [{ blocks: [{ ...block, content: "1250 hours" }] }]),
+    [],
+  );
+});
+
+test("program grade weights and quarter unit ratios affect the trace and its score together", () => {
+  const revised = structuredClone(academic);
+  revised.reading.record.courses[0].grade = "A-";
+  revised.reading.record.unitSystem = "quarter";
+  const scale = [...guidance.scoring.gradeScale, { grade: "A-", points: 3.7 }];
+  const row = score("science", [revised], [], {
+    gradeScale: scale,
+    quarterRatio: 0.5,
+  });
+  assert.match(row.formula, /13.40 grade points ÷ 4.00 units = 3.35 GPA/);
+  assert.equal(row.points, 20);
+  assert.match(row.trace[0].detail, /2.00 units × 3.7/);
+});
+
+test("the same course on two files counts once, but conflicting grades halt the estimate", () => {
+  const updated = structuredClone(academic);
+  updated.reading.record.courses.push(code("BIOLOGY 2", "A", 5));
+  const result = score("science", [academic, updated]);
+  assert.equal(result.trace.filter((t) => t.usage === "basis").length, 3);
+  assert.equal(result.trace.find((t) => t.search === "BIOLOGY 2").fileIndex, 1);
+  updated.reading.record.courses[0].grade = "D";
+  assert.equal(compareSaved(pathway, [academic, updated], [], catalog), null);
+});
+
+test("a remediation attachment is visible without authorizing a passing retake", () => {
+  const letter = {
+    uploadedAt: 1,
+    requirement: { program: generic, key: "teas-remediation" },
+    reading: { clues: [] },
+  };
+  const held = score("teas", [
+    exam("2026-03-01", 52),
+    letter,
+    exam("2026-06-18", 93),
+  ]);
+  assert.equal(held.points, null);
+  assert.equal(held.trace.find((t) => t.fileIndex === 1).usage, "review");
+});
+
+test("a repeated title highlights the posted award only in an explicit award block", () => {
+  const run = (str, y) => ({
+    str,
+    transform: [11, 0, 0, 11, 40, y],
+    height: 11,
+    width: 100,
+  });
+  const title = "Associate in Science";
+  const declared = run(title + " concentration", 660);
+  const posted = run(title, 565);
+  const header = run("Degrees Awarded", 600);
+  const lines = [posted, declared, header];
+  assert.equal(locateRow(lines, title), undefined);
+  assert.equal(locateRow(lines, title, "awards"), posted);
+  assert.equal(
+    locateRow([...lines, run(title, 542)], title, "awards"),
+    undefined,
+  );
+  assert.equal(
+    locateRow(
+      [declared, header, run("Program history", 585), posted],
+      title,
+      "awards",
+    ),
+    undefined,
+  );
+  assert.equal(score("degree", [academic]).trace[0].section, "awards");
+});
+
+test("an unverified course certificate opens the matching page without earning points", () => {
+  const file = {
+    uploadedAt: 1,
+    requirement: { program: generic, key: "course-2" },
+    reading: {
+      clues: [],
+      completion: { page: 1 },
+      certificates: [{ page: 3, course: "Pharmacology" }],
+    },
+  };
+  const r = score("courses", [file], ["course-2"]);
+  assert.equal(r.points ?? 0, 0);
+  const fact = r.trace.find((t) => t.fileIndex === 0);
+  assert.equal(fact.page, 3);
+  assert.equal(fact.search, "Pharmacology");
+  assert.equal(fact.usage, "review");
+  assert.match(fact.detail, /provider/);
+  const empty = score(
+    "hours",
+    [
+      {
+        uploadedAt: 1,
+        requirement: { program: generic, key: "hours" },
+        reading: { clues: [] },
+      },
+    ],
+    ["hours"],
+  );
+  assert.equal(empty.points, null);
+  assert.match(empty.trace[0].detail, /volunteer total/);
+});

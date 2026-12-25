@@ -1407,3 +1407,77 @@ test("a syllabus stays tied to the source row without creating a correction or r
   });
   assert.equal((await files(t)).length, baseline);
 });
+
+test("student preview resolves only the signed-in owner's exact slot and rejects stale files", async () => {
+  const t = db(),
+    u = await start(t, maya, 3),
+    stranger = await start(t, other, 3);
+  await completeFiles(u);
+  const row = (await read(u)).documents.find((r) => r.target.kind === "school");
+  const slot = { target: row.target, uploadedAt: row.file.uploadedAt };
+  assert.deepEqual(
+    new Uint8Array(await u.action(api.transcripts.preview, slot)),
+    new Uint8Array(schoolPDF),
+  );
+  await assert.rejects(t.action(api.transcripts.preview, slot));
+  await assert.rejects(stranger.action(api.transcripts.preview, slot));
+  await u.action(api.transcripts.upload, { ...transcript, ...slot });
+  await assert.rejects(u.action(api.transcripts.preview, slot));
+});
+test("additional PDF keys isolate files, reject duplicates and preserve the primary after removal", async () => {
+  const t = db(),
+    u = await start(t, maya, 3);
+  await completeFiles(u);
+  const letter = proof(
+    "Volunteer site letter with hours on letterhead",
+    pdf("Volunteer total hours: 120"),
+  );
+  await u.action(api.transcripts.upload, letter);
+  for (const [original, bytes] of [
+    [
+      transcript,
+      pdf(
+        school,
+        "Unofficial Transcript",
+        "2025 Spring",
+        "READ 84 Analytical Reading 3.00 3.00 B 9.00",
+      ),
+    ],
+    [upload, pdf("ATI TEAS Version 7 09/09/2026 77%")],
+    [letter, pdf("Volunteer total hours: 241")],
+  ]) {
+    const target = { ...original.target, fileKey: crypto.randomUUID() };
+    await assert.rejects(
+      u.action(api.transcripts.upload, { ...original, target }),
+      /already/,
+    );
+    await u.action(api.transcripts.upload, { ...original, target, bytes });
+    const rows = (await read(u)).documents;
+    const extra = rows.find((r) => r.target.fileKey === target.fileKey);
+    assert.ok(extra);
+    const primary = rows.find(
+      (r) => JSON.stringify(r.target) === JSON.stringify(original.target),
+    );
+    assert.ok(primary);
+    const slot = { target, uploadedAt: extra.file.uploadedAt };
+    const first = {
+      target: primary.target,
+      uploadedAt: primary.file.uploadedAt,
+    };
+    assert.notEqual(extra.file.name, primary.file.name);
+    await assert.rejects(
+      u.mutation(api.transcripts.remove, first),
+      /additional/,
+    );
+    assert.deepEqual(
+      new Uint8Array(await u.action(api.transcripts.preview, slot)),
+      new Uint8Array(bytes),
+    );
+    await u.mutation(api.transcripts.remove, slot);
+    await assert.rejects(u.action(api.transcripts.preview, slot));
+    assert.deepEqual(
+      new Uint8Array(await u.action(api.transcripts.preview, first)),
+      new Uint8Array(original.bytes),
+    );
+  }
+});

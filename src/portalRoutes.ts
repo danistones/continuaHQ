@@ -22,7 +22,7 @@ export function destination(
   if (kind === "student" && page === "student") {
     const route = path.replace(/^\/student\/?/, "/");
     if (
-      /^\/(home|profile|record|documents|interests|onboarding\/(personal-information|colleges|personal|schools|pathways|documents|review))$/.test(
+      /^\/(home|profile|record|points|documents|interests|onboarding\/(personal-information|colleges|personal|schools|pathways|documents|review))$/.test(
         route,
       )
     )

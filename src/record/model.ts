@@ -33,7 +33,12 @@ export function docLabel({ target }: DocumentRow) {
       : target.label;
 }
 export function docKey(doc: DocumentRow) {
-  return doc.target.kind + ":" + docLabel(doc);
+  return (
+    doc.target.kind +
+    ":" +
+    docLabel(doc) +
+    (doc.target.fileKey ? ":" + doc.target.fileKey : "")
+  );
 }
 export function source({ doc, item }: ReadingRow) {
   return [
@@ -89,6 +94,7 @@ export function linkedCourse({ doc, item }: ReadingRow): CourseRef | undefined {
     item.key.startsWith("course-")
     ? {
         school: doc.target.school,
+        ...(doc.target.fileKey ? { fileKey: doc.target.fileKey } : {}),
         uploadedAt: doc.uploadedAt,
         key: item.key,
         previous: item.change?.at ?? null,

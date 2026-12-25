@@ -4,6 +4,7 @@ import "reductoai/shims/web";
 import Reducto, { toFile } from "reductoai";
 import { v, ConvexError } from "convex/values";
 import { internalAction } from "./_generated/server.js";
+import { evidenceRegions } from "../program-review/evidenceRegions.ts";
 import { reductoPages } from "../program-review/reducto.mjs";
 import { interpret } from "../src/onboarding/interpret.ts";
 import { reading } from "./readings.ts";
@@ -65,13 +66,16 @@ async function read(bytes: ArrayBuffer, count: number) {
       if (!response.ok) throw Error();
       result = await response.json();
     }
-    const pages: string[] = reductoPages(
-      Array.isArray(result) ? result : "chunks" in result ? result.chunks : [],
-    );
+    const chunks = Array.isArray(result)
+      ? result
+      : "chunks" in result
+        ? result.chunks
+        : [];
+    const pages: string[] = reductoPages(chunks);
     if (pages.length > count || pages.join("").length > 1024 * 1024)
       throw Error();
     while (pages.length < count) pages.push("");
-    return pages;
+    return { pages, chunks };
   } finally {
     // Deletion depends on the vendor plan. Disclose possible retention before consent.
     await client
@@ -105,7 +109,7 @@ export const inspect = internalAction({
         "Couldn’t open this PDF. Use an unlocked PDF with up to 40 pages.",
       );
     });
-    const pages = await read(bytes, count).catch(() => {
+    const { pages, chunks } = await read(bytes, count).catch(() => {
       throw new ConvexError(
         "Reducto couldn’t process this PDF. Nothing was saved in Continua. Try again later.",
       );
@@ -130,6 +134,9 @@ export const inspect = internalAction({
     }
     result.method = "reducto";
     result.consent = consent;
+    const regions = evidenceRegions(result, chunks);
+    if (regions.length && JSON.stringify({ ...result, regions }).length < 59000)
+      result.regions = regions;
     if (slot !== "school") return result;
     if (!school) throw new ConvexError("Select an issuing college.");
     return checkIssuer(school, pages, result, campusName);

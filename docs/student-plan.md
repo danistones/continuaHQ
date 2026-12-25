@@ -19,9 +19,9 @@ The [student schema](../convex/schema.ts) remains version 3. The directory, sour
 | `programMemberships` | `userId`, `programId`, `role`, `updatedAt`. Roles are `program_director`, `program_coordinator` or `counselor`. |
 | `students` | `userId`, `schemaVersion`, `firstName`, `lastName`, `preferredFirstName`, optional `otherNames` (first and last name pairs), `dateOfBirth`, `phone`, `mailing`, `physical`, `contactConsent`, `contactConsentAt`, `documentConsent`, `documentConsentAt`, `transcriptCoverage`, `pendingName`, `schools`, `pathways`, `responses`, `documentRequests`, `documentsDeferred`, `currentStep`, `revision`, `completedAt`. |
 | `collegeDirectory` | Public IPEDS `unit`, canonical `name`, optional `campusName` and indexed `search` text. An attended college can be outside the ADN directory. |
-| `transcripts` | `studentId`, `collegeId` (IPEDS UnitID), `school`, optional `awardExpected` and optional `file`. One transcript per attended college. Legacy rows need a directory match. |
-| `teasTranscripts` | `studentId`, `file`. One current exam PDF per student. |
-| `supplementalDocuments` | `studentId`, `label`, `file` and optional `requirement` with a program and key. Covers all other supporting PDFs, including high school evidence. |
+| `transcripts` | `studentId`, `collegeId` (IPEDS UnitID), `school`, optional `awardExpected` and optional `file`. Each attended college has a primary slot and optional additional PDFs with a stable `fileKey`. Legacy rows need a directory match. |
+| `teasTranscripts` | `studentId`, `file`. One primary exam report and additional reports with a stable `fileKey`. |
+| `supplementalDocuments` | `studentId`, `label`, `file` and optional `requirement` with a program and key. Additional files in a group have a stable `fileKey`. Covers all other supporting PDFs, including high school evidence. |
 | `recordCourses` | Student owner, IPEDS college ID, server-resolved college name, course code and title, term, units and system, lab format, status, self-reported grade and last update. |
 | `recordShares` | Student owner, program workspace, exact selected pathway and time of the explicit sharing grant. |
 | `studentEmails` | One welcome, a five-minute checklist and one consent-based reminder after 48 hours of inactivity. Finishing setup cancels pending follow-ups. See [student email](student-email.md). |
@@ -128,6 +128,16 @@ After setup, **Student record** opens the separate record at `/student/record` l
 - **Student record** contains Coursework and Corrections. A pencil beside an edited value opens the original, current value and date on hover, tap or keyboard activation. A lab change appears beside the lab format. **Corrections** shows the original values, current changes, date and optional note. Each file can carry a `corrections` array keyed by reading item. The server checks ownership, upload timestamp and last edit. Restore clears the active correction. Replacing or removing the file retires its corrections. Student entries and edits never modify the extraction or the documented points.
 - **Record access** starts private. The student can explicitly share the live record with an active workspace for a selected program. Staff see the student's name, all academic rows, corrections and document labels and extracted details, including sensitive supporting evidence and subsequent uploads. They do not receive storage references, original filenames, the name read from the document, contact details or PDF access. Removing the selection, withdrawing permission or stopping sharing revokes the grant. See [portal access](portal-access.md).
 
+### Point tracker
+
+The **Track points** button beside the profile greeting opens `/student/points` locally or `/points` on the student host. Choose a saved college and pathway to start, even when there is just one. Only LBCC Generic ADN currently has an integrated points guide. Review, profile, Comparison and the tracker share the calculation. The tracker shows the published range, selected inputs and excluded evidence. Files is the default. Projected adds potential points without treating selections as proof.
+
+**Review files** lists every checked upload, including documents without a scoring criterion. It shows where each file contributed and where further review is needed. A title recognized on a certificate does not establish provider approval. Repeated award titles can be highlighted when one match appears in a clearly labeled award section.
+
+The split viewer resolves only the current student’s active file and upload timestamp. It checks the storage digest on open, keeps the bytes in memory and loads the PDF renderer only when needed. It highlights unique text rows, falls back to a bounded Reducto region when available and otherwise shows the referenced page. Matching an issuer heading or stored digest cannot prove issuance. Counselors have no new document access. The reusable review component accepts a separate authorized loader.
+
+The Documents step includes a volunteer section. Students can add up to eight PDFs per group one at a time, keeping the existing file size, page and supplemental limits. Remove additional files before deleting the primary. Each replacement invalidates the old preview reference. Inconsistent readings pause the estimate. [LBCC settings and unresolved questions](lbcc-scoring-parameters.md) cover all 11 criteria. The guide must be republished with the new scoring revision when releasing this change.
+
 ### Next development sequence
 
 1. Build staff workspaces and assignments with read-only counselor access, program setup and evidence verification. Keep the remaining LBCC rules below open for confirmation.
@@ -175,7 +185,7 @@ Keep stored feature-map stages and manual completion marks independent.
 
 ## Local onboarding review
 
-Test each of the four steps and Review with fictional information and synthetic PDFs. Try adding up to 40 attended colleges, one PDF per college, one TEAS PDF and up to 40 supporting PDFs. Try advancing with missing evidence, then supply it and finish. Replacing a file deletes the previous copy. Full document version history and PDF previews remain future work.
+Test each of the four steps and Review with fictional information and synthetic PDFs. Try adding up to 40 attended colleges, up to eight PDFs per group, multiple TEAS reports and up to 40 supporting PDFs overall. Try advancing with missing evidence, then supply it and finish. Replacing a file deletes the previous copy. Full document version history remains future work.
 
 Clerk authenticates the session. Convex stores the student, progress, interest IDs, attended schools and uploaded files. The server resolves ownership on every request. Sign out saves the latest onboarding edits before ending the session. A returning student without saved progress starts at personal information. A finished student can edit their profile without starting onboarding again.
 
@@ -188,6 +198,7 @@ Clerk authenticates the session. Convex stores the student, progress, interest I
 | /student/onboarding/documents | Upload transcripts, confirm coverage, meet program requirements and review automatic checks |
 | /student/onboarding/review | Confirm personal information, colleges, pathways and documents. Select Complete to finish. |
 | /student/home | Profile, next steps, documents and program estimates after onboarding |
+| /student/points | Choose a saved program and inspect each estimate and its supporting files |
 | /student/record | View coursework and corrections, compare attempts, plan classes and manage staff access |
 | /student/profile | Edit personal information |
 | /student/interests#colleges or #pathways | Edit saved interests |

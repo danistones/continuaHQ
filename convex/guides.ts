@@ -42,6 +42,34 @@ export const publish = internalMutation({
   args: { ...guideFields, colleges: v.array(v.string()) },
   handler: async (ctx, { colleges, ...data }) => {
     const { pathway, slug, catalogVersion, guidance, sources } = data;
+    const policy = guidance.scoring;
+    if (policy) {
+      distinct(policy.scienceKeys);
+      distinct(policy.gradeScale.map((g) => g.grade));
+      if (
+        !policy.revision.trim() ||
+        !policy.scienceKeys.length ||
+        policy.scienceKeys.some(
+          (key) =>
+            !pathway.entries.some(
+              (e) =>
+                e.key === key &&
+                e.value.kind === "course" &&
+                e.value.due === "application",
+            ),
+        ) ||
+        !(policy.quarterRatio > 0 && policy.quarterRatio <= 1) ||
+        !policy.gradeScale.length ||
+        policy.gradeScale.some(
+          (g) =>
+            !(/^[A-F][+-]?$/.test(g.grade) && g.points >= 0 && g.points <= 4),
+        ) ||
+        !Number.isInteger(policy.teasMonths) ||
+        policy.teasMonths < 1 ||
+        policy.teasMonths > 120
+      )
+        throw Error("Invalid scoring policy");
+    }
     distinct(colleges);
     distinct(pathway.entries.map((e) => e.key));
     distinct(sources.map((s) => s.key));
@@ -86,6 +114,13 @@ export const publish = internalMutation({
       .query("programGuides")
       .withIndex("by_slug", (q) => q.eq("slug", slug))
       .unique();
+    if (
+      old?.guidance.scoring &&
+      (!policy ||
+        (policy.revision === old.guidance.scoring.revision &&
+          JSON.stringify(old.guidance.scoring) !== JSON.stringify(policy)))
+    )
+      throw Error("Use a new scoring revision");
     const row = { ...data, publishedAt: Date.now() };
     if (old) await ctx.db.replace(old._id, row);
     else await ctx.db.insert("programGuides", row);

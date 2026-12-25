@@ -162,6 +162,7 @@ export default defineSchema({
     .index("by_user", ["userId"]),
   students: defineTable(studentFields).index("by_user", ["userId"]),
   transcripts: defineTable({
+    fileKey: v.optional(v.string()),
     studentId: v.id("students"),
     school: v.string(),
     collegeId: v.optional(v.string()),
@@ -169,10 +170,12 @@ export default defineSchema({
     file: v.optional(documentFile),
   }).index("by_student_school", ["studentId", "school"]),
   teasTranscripts: defineTable({
+    fileKey: v.optional(v.string()),
     studentId: v.id("students"),
     file: documentFile,
   }).index("by_student", ["studentId"]),
   supplementalDocuments: defineTable({
+    fileKey: v.optional(v.string()),
     studentId: v.id("students"),
     label: v.string(),
     requirement: v.optional(requirementLink),

@@ -26,10 +26,11 @@ type FileInfo = {
   uploadedAt: number;
 };
 type Document = {
-  target:
+  target: { fileKey?: string } & (
     | { kind: "school"; school: string }
     | { kind: "teas" }
-    | { kind: "supplemental"; label: string };
+    | { kind: "supplemental"; label: string }
+  );
   collegeId?: string;
   requirement?: RequirementLink;
   file: FileInfo | null;
@@ -146,6 +147,7 @@ export function proofFor<T extends Document>(
   rows: T[],
   label: string,
 ) {
+  rows = rows.filter((r) => !r.target.fileKey);
   const direct = rows.find(
     (r) => r.target.kind === "supplemental" && r.target.label === label,
   );
@@ -179,7 +181,9 @@ export function missingEvidence(
   const missing: { message: string; target: string }[] = [];
   const add = (target: string, message: string) =>
     missing.push({ target, message });
-  const colleges = rows.filter((r) => r.target.kind === "school");
+  const colleges = rows.filter(
+    (r) => !r.target.fileKey && r.target.kind === "school",
+  );
   const verified = colleges.filter(
     (r) => r.collegeId && r.file?.checkedKind === "school",
   ).length;
@@ -252,6 +256,9 @@ export function requirements(
 ) {
   return selectedPlans(data).flatMap((p) => {
     const entries = [
+      ...(p.teas
+        ? [{ key: "teas-remediation", title: "TEAS remediation approval" }]
+        : []),
       ...p.required.map((label) => ({
         key: "proof:" + label,
         title: label === schoolProof ? "High school completion" : label,
@@ -285,7 +292,14 @@ export function supplementaryIndex(
       ? (r.file?.reading?.record?.courses ?? []).flatMap((c, index) => {
           const match = supplementalMatch(c, guidance, catalog);
           return match
-            ? [{ collegeId: r.collegeId, index, title: match.title }]
+            ? [
+                {
+                  collegeId: r.collegeId,
+                  ...(r.target.fileKey ? { fileKey: r.target.fileKey } : {}),
+                  index,
+                  title: match.title,
+                },
+              ]
             : [];
         })
       : [],
@@ -380,7 +394,10 @@ export function evidenceChecks(
                 ).entries()) {
                   const match = courseIndex
                     ? courseIndex.find(
-                        (x) => x.collegeId === r.collegeId && x.index === index,
+                        (x) =>
+                          x.collegeId === r.collegeId &&
+                          x.fileKey === r.target.fileKey &&
+                          x.index === index,
                       )
                     : guidance && supplementalMatch(c, guidance, catalog);
                   if (match?.title !== o.label) continue;

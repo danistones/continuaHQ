@@ -26,6 +26,7 @@ import { ofKind, scoreBand, tally, type Entry, type Path } from "./model.ts";
 export type FileKind =
   `college:${string}` | "ucla" | "lbcc" | "district" | "teas" | "schedule";
 export type Course = {
+  fileIndex?: number;
   code: string;
   title?: string;
   campus: string;
@@ -38,8 +39,9 @@ export type Course = {
   completed?: string;
   inPersonLab?: boolean;
 };
-type Exam = { date: string; score: number; page: number };
+type Exam = { fileIndex?: number; date: string; score: number; page: number };
 export type SourceDoc = {
+  fileIndex?: number;
   kind: FileKind;
   courses: Course[];
   campuses?: string[];
@@ -50,6 +52,7 @@ export type SourceDoc = {
   noAwardPage?: number;
   checkAwardPage?: number;
   awards?: {
+    fileIndex?: number;
     title: string;
     field: "other" | "unknown" | "healthcare";
     level: "MS" | "BS" | "AS" | "certificate" | "other";
@@ -96,7 +99,19 @@ export type Match = {
   usableForEstimate?: boolean;
   lowGradeMatch?: boolean;
 };
+export type ProofFact = {
+  section?: "awards";
+  fileIndex?: number;
+  page?: number;
+  label: string;
+  detail: string;
+  search?: string;
+  usage: "basis" | "excluded" | "review";
+};
 export type FactorResult = {
+  trace?: ProofFact[];
+  band?: string;
+  formula?: string;
   // Keep counted subjects available for deduplication with questionnaire choices.
   countedBands?: number[];
   row: Entry<"factor">;
@@ -113,6 +128,12 @@ const sourceLine = (key: FileKind, page: number) =>
   page;
 export const cite = (a: Found) => sourceLine(a.source, a.page);
 const valuePoint: Record<string, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
+function gradeWeights(catalog?: Catalog): Record<string, number> {
+  const scale = catalog?.guidance?.scoring?.gradeScale;
+  return scale
+    ? Object.fromEntries(scale.map((g) => [g.grade, g.points]))
+    : valuePoint;
+}
 
 function match(
   row: Entry<"course">,
@@ -218,7 +239,12 @@ function match(
             ? " The college also needs to review the outside course and lab."
             : " The college also needs to review the outside course."),
     };
-  if (!/^[ABCDF]$/.test(a.grade) || a.units <= 0)
+  const weights = gradeWeights(catalog);
+  if (
+    !Object.hasOwn(weights, a.grade) ||
+    (rule.grade && !Object.hasOwn(weights, rule.grade)) ||
+    a.units <= 0
+  )
     return {
       ...base,
       status: "review",
@@ -232,12 +258,7 @@ function match(
     a,
     deadline,
   );
-  if (
-    rule.grade &&
-    a.grade in valuePoint &&
-    rule.grade in valuePoint &&
-    valuePoint[a.grade] < valuePoint[rule.grade]
-  )
+  if (rule.grade && weights[a.grade] < weights[rule.grade])
     return {
       ...base,
       status: "unmet",
@@ -286,7 +307,7 @@ function match(
         (rule.years === undefined || year > end - rule.years));
   const meetsAcademicRules =
     !!a.grade &&
-    /^[ABCDF]$/.test(rule.grade ?? "") &&
+    Object.hasOwn(weights, rule.grade ?? "") &&
     withinWindow &&
     !row.issue &&
     !rule.restrictions.length &&
@@ -407,6 +428,7 @@ function match(
         completionYear: year,
       },
       deadline,
+      weights,
     );
     const met = report.state === "Looks aligned";
     const lab = rule.lab === "inPerson" && a.inPersonLab === undefined;
@@ -441,6 +463,7 @@ function match(
       confirmedArea: area,
     },
     deadline,
+    weights,
   );
   if (result.state !== "Looks aligned") {
     const labPending =
@@ -522,6 +545,8 @@ export function evaluate(
 ) {
   if (!catalog?.guidance && path.code !== "adn") catalog = undefined;
   const guidance = guidanceFor(catalog);
+  const policy = catalog?.guidance?.scoring;
+  const weights = gradeWeights(catalog);
   const docs = record.docs.filter((d) => !excluded.includes(d.kind));
   if (new Set(docs.map((d) => d.kind)).size !== docs.length)
     throw Error("Duplicate sources need reconciliation.");
@@ -578,9 +603,13 @@ export function evaluate(
       courseStatus:
         m.courseMatched && m.status === "review" ? ("met" as const) : m.status,
     }));
-  const science = matches.filter((m) => m.row.key.startsWith("science-"));
+  const science = matches.filter((m) =>
+    policy
+      ? policy.scienceKeys.includes(m.row.key)
+      : m.row.key.startsWith("science-"),
+  );
   const asSemester = (d: SourceDoc, n: number) =>
-    d.unitSystem === "quarter" ? (n * 2) / 3 : n;
+    d.unitSystem === "quarter" ? n * (policy?.quarterRatio ?? 2 / 3) : n;
   const knownOverall = weighted(
     transcripts.flatMap((d) =>
       d.total
@@ -602,17 +631,29 @@ export function evaluate(
     return weighted(
       attempts.flatMap((a) => {
         const doc = transcripts.find((d) => d.kind === a.source);
-        if (!doc || !a.grade || !(a.grade in valuePoint) || a.units <= 0)
+        if (
+          !doc ||
+          !a.grade ||
+          !Object.hasOwn(weights, a.grade) ||
+          a.units <= 0
+        )
           return [];
         const units = asSemester(doc, a.units);
-        return [{ units, points: valuePoint[a.grade] * units }];
+        return [{ units, points: weights[a.grade] * units }];
       }),
     );
   };
-  const graded = science.filter(usable);
+  const graded = science.filter(
+    (m) =>
+      usable(m) &&
+      m.attempt?.grade &&
+      Object.hasOwn(weights, m.attempt.grade) &&
+      m.attempt.units > 0,
+  );
   const scienceGPA = courseAverage(science);
   const scienceReady =
-    science.length === 3 &&
+    science.length === (policy?.scienceKeys.length ?? 3) &&
+    graded.length === science.length &&
     science.every((m) => m.status === "met") &&
     !!scienceGPA;
   const scoped = (policy?: { gpaScope?: string; gpaCourseKeys?: string[] }) => {
@@ -668,10 +709,46 @@ export function evaluate(
         e.date <= window.closesOn,
     )
     .sort((a, b) => a.date.localeCompare(b.date));
-  const exam =
-    threshold === undefined
-      ? undefined
-      : exams.find((e) => e.score >= threshold);
+  const earliest =
+    window && policy ? new Date(window.closesOn + "T00:00:00Z") : null;
+  if (earliest && policy) {
+    const day = earliest.getUTCDate();
+    earliest.setUTCMonth(earliest.getUTCMonth() - policy.teasMonths, 1);
+    earliest.setUTCDate(
+      Math.min(
+        day,
+        new Date(
+          Date.UTC(earliest.getUTCFullYear(), earliest.getUTCMonth() + 1, 0),
+        ).getUTCDate(),
+      ),
+    );
+  }
+  const inWindow = exams.filter(
+    (e) => !earliest || e.date >= earliest.toISOString().slice(0, 10),
+  );
+  const expired = !!exams.length && !inWindow.length;
+  const passing = inWindow.filter(
+    (e) => threshold !== undefined && e.score >= threshold,
+  );
+  const selected =
+    policy?.teasAttempt === "first"
+      ? passing.includes(inWindow[0])
+        ? inWindow[0]
+        : undefined
+      : policy?.teasAttempt === "highest"
+        ? [...passing].sort((a, b) => b.score - a.score)[0]
+        : passing[0];
+  const needsRemediation = !!(
+    selected &&
+    policy?.remediationReview &&
+    exams.some(
+      (e) =>
+        e.date < selected.date &&
+        threshold !== undefined &&
+        e.score < threshold,
+    )
+  );
+  const exam = needsRemediation || expired ? undefined : selected;
   const method = ofKind(path, "selection")[0]?.value;
   const factors = ofKind(path, "factor");
   const valid =
@@ -723,7 +800,7 @@ export function evaluate(
     const items = [];
     for (const a of attempts) {
       const key = a.campus + "|" + a.code;
-      if (seen.has(key) || !a.grade || !Object.hasOwn(valuePoint, a.grade))
+      if (seen.has(key) || !a.grade || !Object.hasOwn(weights, a.grade))
         return null;
       seen.add(key);
       const d = transcripts.find((t) => t.kind === a.source);
@@ -731,7 +808,8 @@ export function evaluate(
       const units = asSemester(d, a.units);
       items.push({
         units,
-        points: units * valuePoint[a.grade],
+        points: units * weights[a.grade],
+        attempt: a,
         ref:
           a.code +
           " · " +
@@ -757,12 +835,92 @@ export function evaluate(
   }
   const results = factors.map((row): FactorResult => {
     const f = row.value;
+    const trace: ProofFact[] = [];
+    let formula: string | undefined;
+    function equation(gpa: { points: number; units: number; value: number }) {
+      formula =
+        formatGPA(gpa.points) +
+        " grade points ÷ " +
+        formatGPA(gpa.units) +
+        " units = " +
+        formatGPA(gpa.value) +
+        " GPA";
+    }
+    function course(a: Found, detail?: string, used = true) {
+      const doc = transcripts.find((d) => d.kind === a.source);
+      const units = doc ? asSemester(doc, a.units) : a.units;
+      const grade =
+        a.grade && Object.hasOwn(weights, a.grade)
+          ? weights[a.grade]
+          : undefined;
+      trace.push({
+        fileIndex: a.fileIndex,
+        page: a.page,
+        search: a.code,
+        label: a.code + " · " + a.campus,
+        detail: [
+          a.term,
+          a.grade || "Awaiting grade",
+          detail ??
+            (grade !== undefined && used
+              ? formatGPA(units) +
+                " units × " +
+                grade +
+                " = " +
+                formatGPA(units * grade)
+              : "Excluded"),
+        ].join(" · "),
+        usage: used ? "basis" : "excluded",
+      });
+    }
+    function gpaFacts() {
+      if (f.gpaScope === "allCollege") {
+        for (const d of transcripts)
+          if (d.total)
+            trace.push({
+              fileIndex: d.fileIndex,
+              page: d.total.page,
+              label: "Posted college total",
+              detail:
+                formatGPA(asSemester(d, d.total.points)) +
+                " points / " +
+                formatGPA(asSemester(d, d.total.units)) +
+                " units",
+              usage: "basis",
+            });
+      } else
+        for (const m of f.gpaScope === "lifeScience"
+          ? science
+          : matched.filter((m) => f.gpaCourseKeys?.includes(m.row.key))) {
+          if (m.attempt) {
+            const ok =
+              usable(m) &&
+              !!m.attempt.grade &&
+              Object.hasOwn(weights, m.attempt.grade) &&
+              m.attempt.units > 0;
+            course(m.attempt, ok ? undefined : m.reason, !!ok);
+          } else
+            trace.push({
+              label: m.row.title,
+              detail: "No matching course",
+              usage: "review",
+            });
+        }
+    }
     const answer = (
       points: number | null,
       summary: string,
       why: string,
       references: string[] = [],
-    ): FactorResult => ({ row, points, summary, why, references });
+    ): FactorResult => ({
+      row,
+      points,
+      summary,
+      why,
+      references,
+      ...(formula ? { formula } : {}),
+      ...(trace.length ? { trace } : {}),
+    });
     const numeric = (
       n: number,
       summary: string,
@@ -770,12 +928,15 @@ export function evaluate(
       refs: string[],
     ) => {
       const s = scoreBand(f, String(n));
-      return answer(
-        s.points,
-        summary,
-        [s.note, why].filter(Boolean).join(" "),
-        refs,
-      );
+      return {
+        ...answer(
+          s.points,
+          summary,
+          [s.note, why].filter(Boolean).join(" "),
+          refs,
+        ),
+        ...(s.band ? { band: s.band } : {}),
+      };
     };
     if (!valid)
       return answer(
@@ -795,6 +956,18 @@ export function evaluate(
             relevant && !f.gpaCourseKeys?.length ? estimatedRanking() : null;
           if (estimate) {
             const { value, units, points, items } = estimate;
+            equation(estimate);
+            for (const item of items) course(item.attempt);
+            for (const a of courses)
+              if (
+                a.source !== "schedule" &&
+                !items.some((i) => i.attempt === a)
+              )
+                course(
+                  a,
+                  !a.grade ? "No final grade" : "Outside matched coursework",
+                  false,
+                );
             return {
               ...numeric(
                 value,
@@ -805,7 +978,15 @@ export function evaluate(
                   " units. " +
                   guidance.ranking.basis +
                   ". " +
-                  "Language, literature, accounting and advanced statistics are excluded. " +
+                  (guidance.ranking.exclude.length
+                    ? "Excluded categories include " +
+                      guidance.ranking.exclude
+                        .map((c) =>
+                          c.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(),
+                        )
+                        .join(", ") +
+                      ". "
+                    : "") +
                   (incomplete ? "An original transcript is missing. " : "") +
                   guidance.shortName +
                   " has not published the full course list. This estimate does not change your cumulative GPA.",
@@ -845,6 +1026,8 @@ export function evaluate(
               : undefined,
           };
         }
+        gpaFacts();
+        equation(ranking);
         return numeric(
           ranking.value,
           formatGPA(ranking.value) + " GPA",
@@ -866,7 +1049,19 @@ export function evaluate(
             " units · " +
             cite(m.attempt!),
         );
+        gpaFacts();
         const current = scoped(f);
+        if (
+          f.gpaScope === "lifeScience" &&
+          !scienceReady &&
+          policy?.partialScience === false
+        )
+          return answer(
+            null,
+            "Final science grades needed",
+            "All science courses must qualify before this program awards points.",
+            refs,
+          );
         if (!current)
           return answer(
             null,
@@ -874,26 +1069,67 @@ export function evaluate(
             "Waiting for a graded science course that matches a listed requirement.",
             refs,
           );
-        const partial = !scienceReady;
+        equation(current);
+        const partial = f.gpaScope === "lifeScience" && !scienceReady;
         return {
           ...numeric(
             current.value,
             formatGPA(current.value) +
               " · " +
-              graded.length +
-              " of " +
-              science.length +
-              " sciences",
-            "Weighted by the completed courses shown below. " +
-              (partial
-                ? "Provisional points include likely matches. Final grades and required transfer and lab checks can change this score."
-                : "All three courses match the program requirements."),
+              (f.gpaScope === "lifeScience"
+                ? graded.length + " of " + science.length + " sciences"
+                : "Selected coursework"),
+            formatGPA(current.points) +
+              " grade points ÷ " +
+              formatGPA(current.units) +
+              " units. " +
+              (f.gpaScope !== "lifeScience"
+                ? "Program GPA policy."
+                : partial
+                  ? "Provisional points include likely matches. Final grades and required transfer and lab checks can change this score."
+                  : "All required courses match the program requirements."),
             refs,
           ),
           provisional: partial,
         };
       }
       case "points-teas": {
+        for (const e of docs.flatMap((d) =>
+          d.kind === "teas" ? (d.exams ?? []) : [],
+        )) {
+          trace.push({
+            fileIndex: e.fileIndex,
+            page: e.page,
+            search: String(e.score),
+            label: e.score + "% · " + e.date,
+            detail:
+              e === exam
+                ? "Selected attempt"
+                : e === selected
+                  ? "Eligibility unresolved"
+                  : !inWindow.includes(e)
+                    ? "Outside application dates"
+                    : !passing.includes(e)
+                      ? "Below minimum"
+                      : "Not the selected attempt",
+            usage:
+              e === exam ? "basis" : e === selected ? "review" : "excluded",
+          });
+        }
+        if (expired)
+          return answer(
+            null,
+            "Result outside date range",
+            "Reports predate " +
+              earliest!.toISOString().slice(0, 10) +
+              ". Confirm eligibility with the program.",
+          );
+        if (needsRemediation)
+          return answer(
+            null,
+            "Remediation review needed",
+            "An earlier score was below the minimum. The program must confirm remediation approval before this retake can count.",
+          );
         if (!window)
           return answer(
             null,
@@ -911,7 +1147,12 @@ export function evaluate(
         return numeric(
           exam.score,
           exam.score + "% · " + exam.date,
-          "Earliest passing TEAS 7 result in the supplied report. Confirm that no earlier passing attempt exists. Practice scores are excluded.",
+          (policy?.teasAttempt === "highest"
+            ? "Highest passing"
+            : policy?.teasAttempt === "first"
+              ? "First"
+              : "Earliest passing") +
+            " TEAS 7 result in the supplied reports. Confirm that your attempt history is complete. Practice scores are excluded.",
           [sourceLine("teas", exam.page)],
         );
       }
@@ -940,6 +1181,23 @@ export function evaluate(
           .filter((a) => !a.grade && label(a))
           .map((a) => f.bands.find((b) => b.label === label(a)))
           .filter((b) => b && !indexes.includes(f.bands.indexOf(b)));
+        const credited = new Set<string>();
+        for (const a of courses) {
+          const name = label(a);
+          if (!name || !f.bands.some((b) => b.label === name)) continue;
+          const counts = completed.includes(a) && !credited.has(name);
+          course(
+            a,
+            name +
+              (counts
+                ? ""
+                : credited.has(name)
+                  ? " · Already counted"
+                  : " · Needs a passing grade"),
+            counts,
+          );
+          if (counts) credited.add(name);
+        }
         const reportedCourses = courses.filter((a) => reported(a));
         const pendingText = [
           ...new Set(
@@ -1019,6 +1277,43 @@ export function evaluate(
             ),
           )
           .filter((i) => i >= 0);
+        for (const a of posted) {
+          const level = f.bands.some((b) =>
+            a.level === "certificate"
+              ? /certification/i.test(b.label)
+              : b.label.split(" ").at(-1) === a.level,
+          );
+          const counts = recognized.includes(a) && level;
+          trace.push({
+            fileIndex: a.fileIndex,
+            page: a.page,
+            label: a.title,
+            search: a.title,
+            section: "awards",
+            detail:
+              a.date +
+              " · " +
+              (counts
+                ? "Qualifying award"
+                : !level
+                  ? "Degree level outside the rubric"
+                  : f.awardScope === "healthcare" && a.field !== "healthcare"
+                    ? "Healthcare field not established"
+                    : "Award date needs review"),
+            usage: counts ? "basis" : "excluded",
+          });
+        }
+        for (const d of transcripts)
+          if (!d.awards?.length)
+            trace.push({
+              fileIndex: d.fileIndex,
+              page: d.noAwardPage ?? d.checkAwardPage,
+              label: d.noAwardPage
+                ? "No award posted"
+                : "No conferred award identified",
+              detail: "Program history alone cannot establish a degree.",
+              usage: "review",
+            });
         const degreeCount = posted.filter(
           (a) => a.level !== "certificate",
         ).length;

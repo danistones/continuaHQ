@@ -176,3 +176,35 @@ test("Guide and onboarding estimate use one set of confirmed evidence and scorin
   const dup = compareSaved(guide.pathway, [...files, files[1]], [], catalog);
   assert.equal(dup, null);
 });
+
+test("a program can revise scoring inputs, but invalid thresholds and course references never replace its policy", async () => {
+  const t = db();
+  await publish(t);
+  const { guide } = await readRelease();
+  const current = guide.guidance.scoring;
+  const edit = (patch) =>
+    t.mutation(internal.guides.publish, {
+      ...guide,
+      guidance: { ...guide.guidance, scoring: { ...current, ...patch } },
+    });
+  for (const bad of [
+    { scienceKeys: ["nonexistent"] },
+    { quarterRatio: 0 },
+    { teasMonths: -1 },
+    { gradeScale: [{ grade: "A", points: 9 }] },
+  ])
+    await assert.rejects(edit(bad), /Invalid scoring/);
+  const get = async () =>
+    (await t.query(api.guides.get, { slug: guide.slug })).guidance.scoring;
+  await assert.rejects(
+    edit({ teasAttempt: "highest" }),
+    /new scoring revision/,
+  );
+  assert.deepEqual(await get(), current);
+  await edit({
+    revision: "synthetic-2",
+    teasAttempt: "first",
+    partialScience: false,
+  });
+  assert.equal((await get()).teasAttempt, "first");
+});

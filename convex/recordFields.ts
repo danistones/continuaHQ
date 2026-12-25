@@ -6,6 +6,7 @@ export const courseRef = v.union(
   v.object({ manualId: v.id("recordCourses"), updatedAt: v.number() }),
   v.object({
     school: v.string(),
+    fileKey: v.optional(v.string()),
     uploadedAt: v.number(),
     key: v.string(),
     previous: v.union(v.number(), v.null()),
@@ -15,7 +16,12 @@ export type CourseRef = Infer<typeof courseRef>;
 export function courseAnchor(ref: CourseRef) {
   return "manualId" in ref
     ? "manual:" + ref.manualId
-    : JSON.stringify([ref.school, ref.uploadedAt, ref.key]);
+    : JSON.stringify([
+        ref.school,
+        ref.uploadedAt,
+        ref.key,
+        ...(ref.fileKey ? [ref.fileKey] : []),
+      ]);
 }
 
 export const edit = v.object({
