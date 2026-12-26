@@ -199,9 +199,8 @@ export function Cohorts({ data, commands, preview, notify }: Props) {
           </Button>
         )}
       </header>
-      {(!owner || !ready || preview) && (
+      {((owner && !ready) || preview) && (
         <div className="pc-banner">
-          {!owner && <p>Only the owner can change dates and seats.</p>}
           {owner && !ready && (
             <p>
               Save requirements and scoring criteria in Program rules to enable
