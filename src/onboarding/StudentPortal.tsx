@@ -1,5 +1,7 @@
+import { needsPilotGuide, publishedProfile } from "./publishedProfile";
+import { pilotSlug } from "../guideRoutes";
 import { BrandMark } from "../BrandMark";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useClerk } from "@clerk/react";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
@@ -674,7 +676,12 @@ export function StudentLoading() {
   );
 }
 export function StudentPortal() {
-  const profile = useQuery(api.onboarding.get, { version: 2 });
+  const data = useQuery(api.onboarding.get, { version: 2 });
+  const guide = useQuery(
+    api.guides.get,
+    needsPilotGuide(data) ? { slug: pilotSlug } : "skip",
+  );
+  const profile = useMemo(() => publishedProfile(data, guide), [data, guide]);
   const { signOut } = useClerk();
   const [signOutError, setSignOutError] = useState(false);
   const [, refresh] = useState(0);

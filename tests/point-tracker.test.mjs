@@ -361,3 +361,65 @@ test("the published minimum grade controls supplemental course points", () => {
   assert.equal(points("B"), 2);
   assert.equal(points("C") ?? 0, 0);
 });
+
+test("the prior onboarding response can use the matching public guide during a rolling release", async () => {
+  const { publishedProfile, needsPilotGuide } =
+    await import("../src/onboarding/publishedProfile.ts");
+  const { selectedPlans } = await import("../convex/intake.ts");
+  const { guideCriteria } = await import("../convex/poolModel.ts");
+  const { guideRequirements } = await import("../convex/programPolicy.ts");
+  const bridge = lbccId + ":lvn-rn";
+  const before = {
+    draft: { schools: [lbccId], pathways: [generic, bridge] },
+    programRules: [
+      {
+        id: generic,
+        revision: 0,
+        criteria: guideCriteria(pathway.entries),
+        requirements: guideRequirements(pathway.entries),
+      },
+      { id: bridge, revision: 0, criteria: [], requirements: [] },
+    ],
+    providers: ["example"],
+    courseIndex: [{ file: 1 }],
+    documents: [academic],
+  };
+  const live = { program: { schoolCode: lbccId, paths: [pathway] }, guidance };
+  assert.equal(needsPilotGuide(before), true);
+  assert.equal(publishedProfile(before, undefined), undefined);
+  const view = publishedProfile(before, live);
+  const [adn, other] = selectedPlans(view.draft, view.programRules);
+  assert.equal(adn.digest, pathway.digest);
+  assert.equal(adn.guideSlug, guide.slug);
+  assert.equal(adn.method, "points");
+  assert.equal(
+    adn.window.closes,
+    pathway.entries.find((e) => e.value.kind === "window").value.closesOn,
+  );
+  assert.equal(other.guideSlug, undefined);
+  assert.equal(other.method, "gpa");
+  assert.equal(view.evidenceByProgram[0].courseIndex, before.courseIndex);
+  assert.deepEqual(view.evidenceByProgram[1].courseIndex, []);
+  assert.equal(view.documents, before.documents);
+  assert.equal(before.programRules[0].guideSlug, undefined);
+  assert.equal(
+    publishedProfile(before, null).programRules[0].guideSlug,
+    undefined,
+  );
+  const mismatched = structuredClone(live);
+  mismatched.program.paths[0].digest += "-rules-2";
+  assert.equal(
+    publishedProfile(before, mismatched).programRules[0].guideSlug,
+    undefined,
+  );
+  mismatched.program.paths[0].digest = pathway.digest;
+  mismatched.program.schoolCode = "different-school";
+  assert.equal(
+    publishedProfile(before, mismatched).programRules[0].guideSlug,
+    undefined,
+  );
+  assert.equal(needsPilotGuide(view), false);
+  assert.equal(publishedProfile(view, mismatched), view);
+  const unconfigured = { ...before, programRules: [], evidenceByProgram: [] };
+  assert.equal(publishedProfile(unconfigured, live), unconfigured);
+});
