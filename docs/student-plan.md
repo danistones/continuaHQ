@@ -17,6 +17,7 @@ The [student schema](../convex/schema.ts) remains version 3. The directory, sour
 | `institutions` | Unique code, name and active status for a college. |
 | `programs` | Institution ID, code unique within the college, name and active status. |
 | `programMemberships` | One staff membership per pathway. A shared `groupProgramId` links the pathways in a single assignment. Roles are `program_administrator`, `program_director`, `program_co_director`, `program_coordinator` or `counselor`. |
+| `ownerAccess` | One expiring dashboard session digest and failed attempt times. Owner access is independent of Clerk student and staff identities. |
 | `staffInvitations` | Recipient, college, program, reviewed pathways, role, provider reference, expiry and acceptance or cancellation state. Clerk handles the ticket. |
 | `students` | `userId`, `schemaVersion`, `firstName`, `lastName`, `preferredFirstName`, optional `otherNames` (first and last name pairs), `dateOfBirth`, `phone`, `mailing`, `physical`, `contactConsent`, `contactConsentAt`, `documentConsent`, `documentConsentAt`, `transcriptCoverage`, `pendingName`, `schools`, `pathways`, `responses`, `documentRequests`, `documentsDeferred`, `currentStep`, `revision`, `completedAt`. |
 | `collegeDirectory` | Public IPEDS `unit`, canonical `name`, optional `campusName` and indexed `search` text. An attended college can be outside the ADN directory. |
@@ -53,7 +54,7 @@ The student portal requests version 2 of the onboarding view over the existing v
 
 Students select at least one college and one pathway per college. Removing a track drops its answers and hides its requests. Uploaded PDFs remain privately manageable. Continue from Documents and Complete on Review both check the current requirements on the server. Comparison cannot bypass previous steps. Drafts still autosave and sign-out preserves progress. Only Complete on Review finishes onboarding. It does not submit an application.
 
-Only available tracks can be selected. The LBCC LVN to RN option is visible and disabled. In Documents, start with college transcripts. After the first verified transcript, students confirm coverage or identify all remaining colleges in the directory. Each missing record has its own transcript row. Adding, removing or filling a slot prompts a new coverage check. A student may finish with explicitly outstanding colleges.
+Students can select LBCC Generic ADN, LVN to RN or both. The bridge has its own [public requirements](/programs/lbcc/lvn-rn/) and license checklist. It does not use the Generic ADN points rubric. In Documents, start with college transcripts. After the first verified transcript, students confirm coverage or identify all remaining colleges in the directory. Each missing record has its own transcript row. Adding, removing or filling a slot prompts a new coverage check. A student may finish with explicitly outstanding colleges.
 
 Next comes the pathway’s TEAS requirement. For [LBCC Generic ADN](https://www.lbcc.edu/pod/adn-application-info), an associate degree or higher on a verified transcript makes high school proof optional. Only posted degrees can do this. The program questionnaire and other evidence follow. Each selected supplemental course records its own source under `responses[].sources`. A college selection points to a specific transcript by UnitID. External courses each request a certificate. Supporting uploads appear below the matching choice. Students can link other evidence to a program requirement or leave it unassigned.
 
@@ -178,7 +179,7 @@ For directory ID changes, publish the Convex update and the matching frontend to
 | Work | What to add in a later build |
 | --- | --- |
 | Transcript extraction | Expand the pilot beyond supported formats and reconcile incomplete records. Preserve official and unofficial distinctions. |
-| Requirement evaluation | After college and program pages, load versioned requirements by school, pathway and cycle. Explain missing prerequisites, deadlines and points. Distinguish readiness, eligibility and selection. |
+| Requirement evaluation | Extend published pathway rules to application review using each cohort’s saved version. Explain missing prerequisites, deadlines and points. Distinguish readiness, eligibility and selection. |
 | Supplemental questions | Ask for hardship explanations and extra supporting documents when a specific application requires them. |
 | Full student dashboard | Replace the basic profile with progress by program, outstanding tasks, reminders, requirements and application status as those features become available. |
 

@@ -256,8 +256,7 @@ export const recoverSignups = internalAction({
       if (
         user.private_metadata?.role ||
         user.public_metadata?.role ||
-        user.public_metadata?.continuaStaffInvite ||
-        user.id === env.CONTINUA_OWNER_CLERK_ID
+        user.public_metadata?.continuaStaffInvite
       )
         return [];
       const record = verifiedRecord(user);
@@ -294,7 +293,7 @@ export const activateSignup = action({
     const user = (await clerkUsers(key, url)).find(
       (u) => u.id === auth.subject,
     );
-    if (!user || auth.subject === env.CONTINUA_OWNER_CLERK_ID) return false;
+    if (!user) return false;
     const record = verifiedRecord(user);
     const email = record?.email.trim().toLowerCase();
     if (!record || !email || email !== auth.email.trim().toLowerCase())

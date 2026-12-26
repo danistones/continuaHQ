@@ -8,7 +8,7 @@ Use one application, one Clerk instance per environment and one Convex deploymen
 
 | Address | Purpose | Entry rule |
 | --- | --- | --- |
-| `continua.sh/admin` | Owner-only staff directory and program configuration | Server-verified owner identity. |
+| `continua.sh/admin` | Owner-only staff directory and program configuration | A separate 16-character owner code. Changes require the code again. |
 | `continua.sh/sign-up` | Register a student or accept a Clerk invitation | The invitation path uses a Clerk ticket. Ordinary registration has no role or college fields. |
 | `continua.sh/sign-in` | Sign in with an email code | Shared by existing students and invited staff. No role picker. |
 | `student.continua.sh` | Onboarding, profile, student record, documents and later applications | Active student. Resolve the latest saved step or open home. |

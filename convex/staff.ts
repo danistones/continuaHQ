@@ -1,3 +1,4 @@
+import { scopedRead, scopedWrite } from "./ownerGate.ts";
 import {
   recordRelease,
   checkRules,
@@ -25,12 +26,12 @@ import {
   query,
   mutation,
   internalMutation,
+  internalQuery,
   type QueryCtx,
 } from "./_generated/server.js";
 import {
   requireProgram,
   configurationAccess,
-  requireOwner,
   activeProgram,
 } from "./portals.ts";
 import { authorized, studentName } from "./records.ts";
@@ -71,8 +72,8 @@ async function baseGuide(ctx: QueryCtx, key: string) {
 async function liveGuide(ctx: QueryCtx, key: string) {
   return effectiveGuide(ctx, await baseGuide(ctx, key));
 }
-async function ruleEditor(ctx: QueryCtx, id: Id<"programs">) {
-  const me = await configurationAccess(ctx, id);
+async function ruleEditor(ctx: QueryCtx, id: Id<"programs">, owner: boolean) {
+  const me = await configurationAccess(ctx, id, owner);
   if (
     me.membershipId !== "owner" &&
     (!("role" in me) || me.role !== "program_director")
@@ -82,10 +83,10 @@ async function ruleEditor(ctx: QueryCtx, id: Id<"programs">) {
     );
   return me;
 }
-export const board = query({
+const boardSpec = scopedRead({
   args: { programId },
-  handler: async (ctx, { programId }) => {
-    const me = await configurationAccess(ctx, programId);
+  handler: async (ctx, { programId }, owner) => {
+    const me = await configurationAccess(ctx, programId, owner);
     const program = await ctx.db.get(programId),
       school = await ctx.db.get(me.institutionId);
     const [members, checks, events, draft, guide, cohorts] = await Promise.all([
@@ -173,16 +174,22 @@ export const board = query({
     };
   },
 });
+export const board = query(boardSpec(false));
+export const ownerBoard = internalQuery(boardSpec(true));
 
-export const saveRules = mutation({
+const saveRulesSpec = scopedWrite({
   args: {
     programId,
     revision,
     criteria: v.array(criterion),
     requirements: v.optional(v.array(requirement)),
   },
-  handler: async (ctx, { programId, revision, criteria, requirements }) => {
-    const me = await ruleEditor(ctx, programId);
+  handler: async (
+    ctx,
+    { programId, revision, criteria, requirements },
+    owner,
+  ) => {
+    const me = await ruleEditor(ctx, programId, owner);
     const program = await activeProgram(ctx, programId);
     const error =
       criteria.length || program.code !== "lvn-rn" ? ruleError(criteria) : "";
@@ -223,6 +230,8 @@ export const saveRules = mutation({
     });
   },
 });
+export const saveRules = mutation(saveRulesSpec(false));
+export const ownerSaveRules = internalMutation(saveRulesSpec(true));
 
 // Existing selections are intentionally anonymous absent a record grant.
 export const backfillInterests = internalMutation({
@@ -465,7 +474,7 @@ export const pool = query({
     return { ...batch, page: page.flat() };
   },
 });
-export const updateCheck = mutation({
+const updateCheckSpec = scopedWrite({
   args: {
     programId,
     item: v.string(),
@@ -478,8 +487,12 @@ export const updateCheck = mutation({
     reference: v.string(),
     revision,
   },
-  handler: async (ctx, { programId, item, state, reference, revision }) => {
-    const me = await configurationAccess(ctx, programId);
+  handler: async (
+    ctx,
+    { programId, item, state, reference, revision },
+    owner,
+  ) => {
+    const me = await configurationAccess(ctx, programId, owner);
     const definition = assessments
       .flatMap((a) => [...a.items])
       .find(([key]) => key === item);
@@ -514,12 +527,13 @@ export const updateCheck = mutation({
     });
   },
 });
+export const updateCheck = mutation(updateCheckSpec(false));
+export const ownerUpdateCheck = internalMutation(updateCheckSpec(true));
 
-export const saveCohort = mutation({
+export const saveCohort = internalMutation({
   args: { programId, revision, ruleRevision: v.number(), settings },
   handler: async (ctx, a) => {
-    await requireOwner(ctx);
-    const me = await configurationAccess(ctx, a.programId);
+    const me = await configurationAccess(ctx, a.programId, true);
     const error = cohortError(a.settings);
     if (error) throw new ConvexError(error);
     const key = termKey(a.settings.name);
@@ -603,10 +617,10 @@ export const saveCohort = mutation({
   },
 });
 
-export const confirmRules = mutation({
+const confirmRulesSpec = scopedWrite({
   args: { programId, revision },
-  handler: async (ctx, { programId, revision }) => {
-    const me = await ruleEditor(ctx, programId);
+  handler: async (ctx, { programId, revision }, owner) => {
+    const me = await ruleEditor(ctx, programId, owner);
     const program = await activeProgram(ctx, programId);
     const draft = await ctx.db
       .query("rubricDrafts")
@@ -635,3 +649,5 @@ export const confirmRules = mutation({
     });
   },
 });
+export const confirmRules = mutation(confirmRulesSpec(false));
+export const ownerConfirmRules = internalMutation(confirmRulesSpec(true));

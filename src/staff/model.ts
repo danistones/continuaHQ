@@ -1,12 +1,12 @@
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
-import type { api } from "../../convex/_generated/api";
+import type { api, internal } from "../../convex/_generated/api";
 import type { Applicant } from "../../convex/poolModel.ts";
 export type Board = FunctionReturnType<typeof api.staff.board>;
 export type Check = Board["checks"][number];
 export type Commands = {
   confirmRules?: (revision: number) => Promise<unknown>;
   saveCohort: (
-    args: Omit<FunctionArgs<typeof api.staff.saveCohort>, "programId">,
+    args: Omit<FunctionArgs<typeof internal.staff.saveCohort>, "programId">,
   ) => Promise<unknown>;
   updateCheck: (
     args: Omit<FunctionArgs<typeof api.staff.updateCheck>, "programId">,

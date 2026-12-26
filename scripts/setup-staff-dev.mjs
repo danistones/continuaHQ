@@ -1,5 +1,4 @@
-// Operator-only. Connect an existing, verified development Clerk subject to the
-// local owner portal. Never read provider secrets, impersonate a user or send mail.
+// Preserve the existing development entry point. Ignore legacy Clerk owner settings.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -31,21 +30,18 @@ for (const vars of [
 const file = ".env.staff.local";
 if (!existsSync(file))
   stop(
-    "Set CONTINUA_OWNER_CLERK_ID, STAFF_EMAIL_TEST_TO and STAFF_EMAIL_FROM in .env.staff.local first.",
+    "Set STAFF_EMAIL_TEST_TO and STAFF_EMAIL_FROM in .env.staff.local first.",
   );
 const input = readFileSync(file, "utf8");
-const settings = parseEnv(input);
+const { STAFF_EMAIL_FROM, STAFF_EMAIL_TEST_TO } = parseEnv(input);
+const settings = { STAFF_EMAIL_FROM, STAFF_EMAIL_TEST_TO };
 const email = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 if (
-  !/^user_[a-zA-Z0-9]+$/.test(settings.CONTINUA_OWNER_CLERK_ID ?? "") ||
   !email.test(settings.STAFF_EMAIL_TEST_TO ?? "") ||
   !email.test(settings.STAFF_EMAIL_FROM ?? "") ||
-  !settings.STAFF_EMAIL_FROM.endsWith("@mail.continua.sh") ||
-  Object.keys(settings).length !== 3
+  !settings.STAFF_EMAIL_FROM.endsWith("@mail.continua.sh")
 )
-  stop(
-    "Check the owner subject, staff test address and sender at mail.continua.sh.",
-  );
+  stop("Check the staff test address and sender at mail.continua.sh.");
 function convex(args, stdin) {
   const child = spawnSync(
     process.execPath,
@@ -73,7 +69,7 @@ if (!names.includes("RESEND_API_KEY"))
     "The Resend key is missing. Email delivery will remain disabled.",
   );
 console.log(
-  "Verified the development target. Applying the three staff settings without overwriting conflicting values.",
+  "Verified the development target. Applying the two staff email settings without overwriting conflicting values.",
 );
 convex(
   ["env", "set"],
@@ -81,16 +77,9 @@ convex(
     .map(([k, v]) => k + "=" + v)
     .join("\n") + "\n",
 );
-console.log("Syncing only the development schema and functions.");
-const status = JSON.parse(
-  convex(["run", "admin:developmentStatus", "{}", "--push"]),
+const result = spawnSync(
+  process.execPath,
+  ["scripts/owner-access.mjs", "--development"],
+  { stdio: "inherit" },
 );
-if (status.ownerVerified !== true)
-  stop("Could not verify the development owner.");
-convex(["run", "admin:initializePrograms", "{}"]);
-console.log("Owner verified · http://localhost:3000/admin");
-console.log(
-  status.mailConfigured
-    ? "Ready to test an invitation. No email sent."
-    : "Mail is disabled. Check the development Resend settings.",
-);
+process.exitCode = result.status ?? 1;

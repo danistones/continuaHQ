@@ -1,3 +1,4 @@
+import { isPage } from "./pagePaths";
 import { authOrigin, portal, localStudent, liveStudent } from "./authTarget";
 
 const privateRoute = /^\/(student|staff|admin|sign-in|sign-up)(\/|$)/.test(
@@ -16,7 +17,17 @@ if (!portal && artwork && !location.hash.startsWith("#/")) {
   preload.href = artwork;
   document.head.append(preload);
 }
-if (/^\/principles\/?$/.test(location.pathname)) {
+if (!isPage(location.pathname, portal === "student", localStudent)) {
+  void import("./notFound");
+} else if (/^\/admin\/?$/.test(location.pathname)) {
+  if (
+    location.origin === "https://continua.sh" ||
+    (import.meta.env.DEV && localStudent)
+  )
+    void import("./staff/OwnerPortal");
+  else if (liveStudent) location.replace(authOrigin + "/admin");
+  else void import("./notFound");
+} else if (/^\/principles\/?$/.test(location.pathname)) {
   void import("./principlesPage");
 } else if (portal && !/^\/(sign-in|sign-up)(\/|$)/.test(location.pathname)) {
   void import("./local");

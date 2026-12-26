@@ -5,15 +5,14 @@ import type { Id } from "./_generated/dataModel";
 import {
   type QueryCtx,
   type MutationCtx,
-  action,
+  internalQuery,
   env,
   internalMutation,
   internalAction,
-  mutation,
-  query,
 } from "./_generated/server.js";
 import { staffRole } from "./schema.ts";
-import { requireOwner, activeProgram, departmentFor } from "./portals.ts";
+import { configured } from "./ownerGate.ts";
+import { activeProgram, departmentFor } from "./portals.ts";
 import { byToken } from "./users.ts";
 import { logStaff } from "./staffAccess.ts";
 import { clerkKey } from "./clerkSync.ts";
@@ -42,13 +41,15 @@ async function programGroup(ctx: QueryCtx, id: Id<"programs">) {
   return { school, department, institutionId: p.institutionId, paths };
 }
 function mailConfig(key?: string) {
-  const from = (env.STAFF_EMAIL_FROM ?? env.STUDENT_EMAIL_FROM)?.trim();
+  const from = env.STAFF_EMAIL_FROM?.trim();
   const recipient = env.STAFF_EMAIL_TEST_TO?.trim().toLowerCase();
   const apiKey = env.RESEND_API_KEY?.trim();
   if (
     !key ||
     !apiKey?.startsWith("re_") ||
     !from ||
+    (env.CONVEX_CLOUD_URL === "https://kindred-shark-107.convex.cloud" &&
+      from !== "staff@mail.continua.sh") ||
     !/^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$/.test(from) ||
     (key.startsWith("sk_test_") && !recipient)
   )
@@ -68,10 +69,9 @@ const details = {
   role: staffRole,
 };
 const inviteId = v.id("staffInvitations");
-export const directory = query({
+export const directory = internalQuery({
   args: {},
   handler: async (ctx) => {
-    await requireOwner(ctx);
     const schools = await ctx.db.query("institutions").collect();
     const programs = (await ctx.db.query("programs").collect()).flatMap((p) => {
       const school = schools.find((c) => c._id === p.institutionId);
@@ -225,10 +225,9 @@ async function seedPilot(ctx: MutationCtx) {
   }
   return programId;
 }
-export const setupPilot = mutation({
+export const setupPilot = internalMutation({
   args: {},
   handler: async (ctx) => {
-    await requireOwner(ctx);
     return seedPilot(ctx);
   },
 });
@@ -243,7 +242,6 @@ export const initializePrograms = internalMutation({
 export const reserve = internalMutation({
   args: details,
   handler: async (ctx, fields) => {
-    await requireOwner(ctx);
     const a = normalizeInvite(fields),
       error = inviteError(a);
     if (error) throw new ConvexError(error);
@@ -361,7 +359,7 @@ async function revokeAtClerk(key: string, providerId: string) {
     return false;
   }
 }
-export const invite = action({
+export const invite = internalAction({
   args: details,
   handler: async (ctx, fields): Promise<void> => {
     const key = clerkKey();
@@ -490,7 +488,6 @@ export const invite = action({
 export const invalidate = internalMutation({
   args: { id: inviteId },
   handler: async (ctx, { id }) => {
-    await requireOwner(ctx);
     const i = await ctx.db.get(id);
     if (!i || i.state === "accepted")
       throw new ConvexError(
@@ -521,7 +518,7 @@ export const cancelled = internalMutation({
       await ctx.db.patch(id, { revocationPending: false });
   },
 });
-export const cancel = action({
+export const cancel = internalAction({
   args: { id: inviteId },
   handler: async (ctx, { id }): Promise<boolean> => {
     const providerId: string | null = await ctx.runMutation(
@@ -548,8 +545,7 @@ export const accept = internalMutation({
       auth.subject !== a.subject ||
       auth.tokenIdentifier !== auth.issuer + "|" + a.subject ||
       auth.emailVerified !== true ||
-      auth.email?.trim().toLowerCase() !== a.email ||
-      a.subject === env.CONTINUA_OWNER_CLERK_ID
+      auth.email?.trim().toLowerCase() !== a.email
     )
       return false;
     const id = ctx.db.normalizeId("staffInvitations", a.marker);
@@ -619,7 +615,7 @@ export const accept = internalMutation({
   },
 });
 
-export const manage = mutation({
+export const manage = internalMutation({
   args: {
     id: v.id("programMemberships"),
     revision: v.number(),
@@ -633,7 +629,6 @@ export const manage = mutation({
     programId: v.id("programs"),
   },
   handler: async (ctx, a) => {
-    await requireOwner(ctx);
     const m = await ctx.db.get(a.id);
     if (!m || (m.revision ?? 0) !== a.revision)
       throw new ConvexError(
@@ -709,8 +704,7 @@ export const manage = mutation({
   },
 });
 
-// Deployment operator diagnostic. The development subject is configured using
-// the verified Clerk dashboard record, never an email sent by the client.
+// Diagnostic for a signed-in deployment operator. The owner has no Clerk profile dependency.
 export const developmentStatus = internalAction({
   args: {},
   handler: async () => {
@@ -719,41 +713,9 @@ export const developmentStatus = internalAction({
     return verifyOwner();
   },
 });
-async function verifyOwner() {
-  const key = clerkKey();
-  const owner = env.CONTINUA_OWNER_CLERK_ID;
-  if (!key || !owner || !/^user_[a-zA-Z0-9]+$/.test(owner))
-    throw new ConvexError(
-      "Check the issuer, Clerk key and owner configuration.",
-    );
-  const result = await fetch(
-    "https://api.clerk.com/v1/users/" + encodeURIComponent(owner),
-    {
-      headers: { Authorization: "Bearer " + key },
-      redirect: "error",
-    },
-  );
-  if (!result.ok)
-    throw new ConvexError("Clerk did not confirm the configured owner.");
-  const user = await result.json();
-  const primary = user.email_addresses?.find(
-    (a: { id: string }) => a.id === user.primary_email_address_id,
-  );
-  if (
-    user.id !== owner ||
-    user.locked ||
-    user.deprovisioned ||
-    user.banned ||
-    primary?.verification?.status !== "verified" ||
-    !primary.email_address?.trim()
-  )
-    throw new ConvexError("Check the active owner and verified primary email.");
-  if (
-    primary.email_address.trim().toLowerCase() ===
-    env.STAFF_EMAIL_TEST_TO?.trim().toLowerCase()
-  )
-    throw new ConvexError("Use a separate address for the staff test.");
-  return { ownerVerified: true, mailConfigured: !!mailConfig(key) };
+function verifyOwner() {
+  if (!configured()) throw new ConvexError("Configure a generated owner code.");
+  return { ownerVerified: true, mailConfigured: !!mailConfig(clerkKey()) };
 }
 export const prepareProduction = internalAction({
   args: {},

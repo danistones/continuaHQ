@@ -1,0 +1,137 @@
+import { httpRouter } from "convex/server";
+import { ConvexError } from "convex/values";
+import { internal } from "./_generated/api.js";
+import { env, httpAction } from "./_generated/server.js";
+import { configured, lifetime } from "./ownerGate.ts";
+
+const router = httpRouter();
+const live = "https://kindred-shark-107.convex.cloud";
+const development = "https://abundant-crocodile-963.convex.cloud";
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+async function digest(value: string) {
+  return hex(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+    ),
+  );
+}
+
+// No cookies, redirects or Clerk tokens. Accept only the owner app. Pass
+// digests to the serialized rate limiter and only validated business data
+// to the fixed set of internal functions below.
+const owner = httpAction(async (ctx, request): Promise<Response> => {
+  const origin = request.headers.get("Origin");
+  const allowed =
+    env.CONVEX_CLOUD_URL === live
+      ? origin === "https://continua.sh"
+      : env.CONVEX_CLOUD_URL === development &&
+        (origin === "http://localhost:3000" ||
+          origin === "http://127.0.0.1:3000");
+  if (!origin || !allowed) return new Response(null, { status: 403 });
+  const headers = {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    Vary: "Origin",
+  };
+  const reply = (status: number, data: unknown = null) =>
+    Response.json(data ?? null, { status, headers });
+  if (request.method === "OPTIONS")
+    return new Response(null, { status: 204, headers });
+  if (!configured()) return reply(503);
+  if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
+    return reply(415);
+  if (Number(request.headers.get("content-length")) > 300000) return reply(413);
+  const raw = await request.text();
+  if (raw.length > 300000) return reply(413);
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return reply(400);
+  }
+  if (!input || typeof input.op !== "string") return reply(400);
+  const { op, args = {}, code, session } = input;
+  if (!args || typeof args !== "object" || Array.isArray(args))
+    return reply(400);
+  const operation =
+    op === "open" || op === "lock"
+      ? op
+      : op === "directory" || op === "board"
+        ? "read"
+        : "confirm";
+  const token =
+    operation === "open"
+      ? hex(crypto.getRandomValues(new Uint8Array(32)))
+      : session;
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
+    return reply(401);
+  const sessionHash = await digest(
+    "session:" + token + ":" + env.CONTINUA_OWNER_CODE_HASH,
+  );
+  const secret =
+    typeof code === "string"
+      ? code.trim().toUpperCase().replaceAll("-", "")
+      : "";
+  const candidate = /^[A-HJ-NP-Z2-9]{16}$/.test(secret)
+    ? await digest("continua-owner-v1:" + env.CONVEX_CLOUD_URL + ":" + secret)
+    : "";
+  const status = await ctx.runMutation(internal.ownerGate.authorize, {
+    operation,
+    sessionHash,
+    candidate,
+  });
+  if (status !== 200) return reply(status);
+  try {
+    switch (op) {
+      case "open":
+        return reply(200, { session: token, lifetime });
+      case "lock":
+        return reply(200);
+      case "directory":
+        return reply(200, await ctx.runQuery(internal.admin.directory, {}));
+      case "board":
+        return reply(200, await ctx.runQuery(internal.staff.ownerBoard, args));
+      case "setupPilot":
+        return reply(200, await ctx.runMutation(internal.admin.setupPilot, {}));
+      case "invite":
+        return reply(200, await ctx.runAction(internal.admin.invite, args));
+      case "cancel":
+        return reply(200, await ctx.runAction(internal.admin.cancel, args));
+      case "manage":
+        return reply(200, await ctx.runMutation(internal.admin.manage, args));
+      case "saveRules":
+        return reply(
+          200,
+          await ctx.runMutation(internal.staff.ownerSaveRules, args),
+        );
+      case "saveCohort":
+        return reply(
+          200,
+          await ctx.runMutation(internal.staff.saveCohort, args),
+        );
+      case "updateCheck":
+        return reply(
+          200,
+          await ctx.runMutation(internal.staff.ownerUpdateCheck, args),
+        );
+      case "confirmRules":
+        return reply(
+          200,
+          await ctx.runMutation(internal.staff.ownerConfirmRules, args),
+        );
+      default:
+        return reply(400);
+    }
+  } catch (error) {
+    if (error instanceof ConvexError && typeof error.data === "string")
+      return reply(409, { message: error.data });
+    return reply(400);
+  }
+});
+router.route({ path: "/owner", method: "POST", handler: owner });
+router.route({ path: "/owner", method: "OPTIONS", handler: owner });
+export default router;

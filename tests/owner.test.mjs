@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from "node:crypto";
+import * as admin from "../convex/admin.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
@@ -25,7 +27,7 @@ async function setup(t) {
     STAFF_EMAIL_FROM: "no-reply@continua.example",
     RESEND_API_KEY: "re_test_stub",
     STAFF_EMAIL_TEST_TO: invitee.email,
-    CONTINUA_OWNER_CLERK_ID: "user_Owner",
+    CONTINUA_OWNER_CODE_HASH: "a".repeat(64),
   };
   const original = { ...process.env },
     fetch = globalThis.fetch;
@@ -41,6 +43,8 @@ async function setup(t) {
     [
       "users",
       "admin",
+      "http",
+      "ownerGate",
       "guides",
       "onboarding",
       "portals",
@@ -61,14 +65,14 @@ async function setup(t) {
       email: invitee.email,
       ...extras,
     });
-  const owner = as("user_Owner", { email: "owner@continua.example" });
-  const programId = await owner.mutation(api.admin.setupPilot, {});
-  const directory = await owner.query(api.admin.directory, {});
+  const owner = db;
+  const programId = await owner.mutation(internal.admin.setupPilot, {});
+  const directory = await owner.query(internal.admin.directory, {});
   const pathwayIds = directory.programs.map((p) => p.id);
   const fields = { ...invitee, programId, pathwayIds };
   const staff = as("user_Staff");
-  const get = () => owner.query(api.admin.directory, {});
-  const send = (a = fields) => owner.action(api.admin.invite, a);
+  const get = () => owner.query(internal.admin.directory, {});
+  const send = (a = fields) => owner.action(internal.admin.invite, a);
   const accept = (client = staff) =>
     client.action(api.clerkSync.activateSignup, {});
   const mock = {
@@ -138,32 +142,38 @@ async function setup(t) {
   return { db, as, owner, programId, fields, staff, get, send, accept, mock };
 }
 
-test("only the configured verified owner can see staff or grant access, with no automatic applicant access", async (t) => {
-  const { db, owner, as, programId, get, fields, mock } = await setup(t);
-  assert.deepEqual(await owner.query(api.portals.session, {}), {
-    kind: "owner",
-  });
-  assert.equal((await get()).programs[0].id, programId);
-  await assert.rejects(
-    owner.query(api.staff.pool, {
-      programId,
-      paginationOpts: { numItems: 5, cursor: null },
-    }),
-    /Program access/,
-  );
-  for (const actor of [
-    db,
-    as("user_Unknown", { role: "owner", email: "owner@continua.example" }),
-    as("user_Owner", { emailVerified: false }),
-    as("user_Owner", { issuer: "https://wrong.example" }),
+test("owner handlers are internal, Clerk claims do not authorize configuration or applicant access", async (t) => {
+  const { db, as, programId, get, mock } = await setup(t);
+  for (const name of [
+    "directory",
+    "invite",
+    "cancel",
+    "manage",
+    "setupPilot",
+    "reserve",
+    "invalidate",
   ]) {
-    await assert.rejects(actor.query(api.admin.directory, {}));
-    await assert.rejects(actor.action(api.admin.invite, fields));
-    await assert.rejects(actor.mutation(api.admin.setupPilot, {}));
+    assert.equal(admin[name].isInternal, true);
+    assert.ok(!admin[name].isPublic);
+  }
+  assert.equal((await get()).programs[0].id, programId);
+  for (const client of [
+    db,
+    as("user_Owner", { role: "owner" }),
+    as("user_Unknown", { email: "owner@continua.example" }),
+  ]) {
+    await assert.rejects(client.query(api.staff.board, { programId }));
+    await assert.rejects(
+      client.query(api.staff.pool, {
+        programId,
+        paginationOpts: { numItems: 5, cursor: null },
+      }),
+    );
+    await assert.rejects(
+      client.query(api.staff.board, { programId, owner: true }),
+    );
   }
   assert.equal(mock.posted.length, 0);
-  delete process.env.CONTINUA_OWNER_CLERK_ID;
-  await assert.rejects(get());
 });
 
 test("Clerk invitation links once to a verified staff identity and the exact selected program", async (t) => {
@@ -236,9 +246,9 @@ test("Clerk invitation links once to a verified staff identity and the exact sel
     (await db.run((ctx) => ctx.db.query("students").collect())).length,
     0,
   );
-  await assert.rejects(staff.query(api.admin.directory, {}));
+  assert.equal(admin.directory.isInternal, true);
   await assert.rejects(staff.mutation(api.users.ensure, {}));
-  await assert.rejects(owner.action(api.admin.cancel, { id: row.id }));
+  await assert.rejects(owner.action(internal.admin.cancel, { id: row.id }));
   await assert.rejects(send(), /Already on staff/);
 });
 
@@ -247,12 +257,12 @@ test("revocation takes effect before delivery provider cancellation and remains 
   await send();
   const { id } = (await get()).rows[0];
   mock.failRevoke = true;
-  await assert.rejects(staff.action(api.admin.cancel, { id }));
-  assert.equal(await owner.action(api.admin.cancel, { id }), false);
+  assert.equal(admin.cancel.isInternal, true);
+  assert.equal(await owner.action(internal.admin.cancel, { id }), false);
   assert.equal((await get()).rows[0].revocationPending, true);
   assert.equal(await accept(), false);
   mock.failRevoke = false;
-  assert.equal(await owner.action(api.admin.cancel, { id }), true);
+  assert.equal(await owner.action(internal.admin.cancel, { id }), true);
   assert.equal((await get()).rows[0].state, "revoked");
   assert.equal((await get()).rows[0].revocationPending, false);
   assert.equal(await accept(), false);
@@ -315,14 +325,14 @@ test("role updates and revocation are revision checked and scoped by program", a
   });
   const { id, revision } = (await get()).rows[0];
   const manage = (operation, version, program = programId, client = owner) =>
-    client.mutation(api.admin.manage, {
+    client.mutation(internal.admin.manage, {
       id,
       revision: version,
       operation,
       programId: program,
       role: "program_director",
     });
-  await assert.rejects(manage("add", revision, second, staff));
+  assert.equal(admin.manage.isInternal, true);
   await assert.rejects(manage("add", revision, second), /Publish requirements/);
   const sample = {
     programId: second,
@@ -346,8 +356,8 @@ test("role updates and revocation are revision checked and scoped by program", a
       },
     ],
   };
-  await owner.mutation(api.staff.saveRules, sample);
-  await owner.mutation(api.staff.confirmRules, {
+  await owner.mutation(internal.staff.ownerSaveRules, sample);
+  await owner.mutation(internal.staff.ownerConfirmRules, {
     programId: second,
     revision: 1,
   });
@@ -367,7 +377,8 @@ test("role updates and revocation are revision checked and scoped by program", a
     (await staff.query(api.portals.workspace, { programId })).role,
     "program_director",
   );
-  const events = (await owner.query(api.staff.board, { programId })).events;
+  const events = (await owner.query(internal.staff.ownerBoard, { programId }))
+    .events;
   assert.ok(
     events.some((e) => e.actor === "owner" && e.action.includes("Revoked")),
   );
@@ -379,20 +390,23 @@ test("owner confirms the ADN configuration, newer drafts leave the active versio
   await send();
   await accept();
   const read = () => staff.query(api.staff.board, { programId });
-  const { rules } = await owner.query(api.staff.board, { programId });
+  const { rules } = await owner.query(internal.staff.ownerBoard, { programId });
   assert.equal(rules.criteria.length, 11);
   assert.equal(rules.requirements.length, 15);
   const args = { programId, revision: rules.revision };
   await assert.rejects(staff.mutation(api.staff.confirmRules, args));
-  await owner.mutation(api.staff.confirmRules, args);
-  await owner.mutation(api.staff.saveRules, {
+  await owner.mutation(internal.staff.ownerConfirmRules, args);
+  await owner.mutation(internal.staff.ownerSaveRules, {
     ...args,
     requirements: rules.requirements,
     criteria: rules.criteria.slice(0, 2),
   });
-  await assert.rejects(owner.mutation(api.staff.confirmRules, args), /changed/);
+  await assert.rejects(
+    owner.mutation(internal.staff.ownerConfirmRules, args),
+    /changed/,
+  );
   const settings = { ...seed(0).cohorts[0].settings };
-  await owner.mutation(api.staff.saveCohort, {
+  await owner.mutation(internal.staff.saveCohort, {
     settings,
     revision: 0,
     ruleRevision: rules.revision,
@@ -402,7 +416,8 @@ test("owner confirms the ADN configuration, newer drafts leave the active versio
   assert.equal(edited.rules.criteria.length, 11);
   assert.equal(edited.rules.library.length, 0);
   assert.equal(
-    (await owner.query(api.staff.board, { programId })).rules.criteria.length,
+    (await owner.query(internal.staff.ownerBoard, { programId })).rules.criteria
+      .length,
     2,
   );
   assert.equal(edited.cohorts[0].snapshot.criteria.length, 11);
@@ -492,7 +507,7 @@ test("only reviewed pathways in the same college can be granted and inactive pat
     code: "adn",
     name: "Generic ADN",
   });
-  assert.equal(await owner.mutation(api.admin.setupPilot, {}), programId);
+  assert.equal(await owner.mutation(internal.admin.setupPilot, {}), programId);
   assert.equal((await get()).programs.length, 3);
   await assert.rejects(
     send({ ...fields, pathwayIds: [programId] }),
@@ -517,7 +532,7 @@ test("only reviewed pathways in the same college can be granted and inactive pat
   );
   const row = (await get()).rows[0];
   const manage = (operation, revision) =>
-    owner.mutation(api.admin.manage, {
+    owner.mutation(internal.admin.manage, {
       operation,
       role: "counselor",
       id: row.id,
@@ -568,51 +583,35 @@ test("a previously registered development owner keeps their existing student rec
       updatedAt: 1,
     }),
   );
-  assert.deepEqual(await owner.query(api.portals.session, {}), {
-    kind: "owner",
-    ownStudentProfile: true,
+  const student = as("user_Owner", { email });
+  assert.deepEqual(await student.query(api.portals.session, {}), {
+    kind: "student",
   });
-  assert.deepEqual(await owner.query(api.users.me, {}), { createdAt: 1 });
+  assert.deepEqual(await student.query(api.users.me, {}), { createdAt: 1 });
   await assert.rejects(
-    as("user_Different", { email }).query(api.admin.directory, {}),
+    student.query(api.staff.board, { programId: fields.programId }),
   );
   process.env.STAFF_EMAIL_TEST_TO = email;
-  await assert.rejects(send({ ...fields, email }), /separate work address/);
+  await assert.rejects(send({ ...fields, email }), /separate staff email/);
   assert.equal(mock.posted.length, 0);
   assert.equal((await db.run((ctx) => ctx.db.get(id))).role, "student");
   await db.run((ctx) => ctx.db.patch(id, { status: "suspended" }));
-  await assert.rejects(owner.query(api.admin.directory, {}));
+  assert.deepEqual(await student.query(api.portals.session, {}), {
+    kind: "blocked",
+  });
 });
-
-test("development setup checks the actual verified Clerk subject and refuses other deployments without sending", async (t) => {
+test("development setup checks the code verifier and never reads a Clerk owner profile", async (t) => {
   const { db } = await setup(t);
   const check = () => db.action(internal.admin.developmentStatus, {});
-  let calls = 0;
-  globalThis.fetch = async (url, options) => {
-    calls++;
-    assert.equal(url, "https://api.clerk.com/v1/users/user_Owner");
-    assert.equal(options.headers.Authorization, "Bearer sk_test_stub");
-    return Response.json({
-      id: "user_Owner",
-      primary_email_address_id: "email_primary",
-      email_addresses: [
-        {
-          id: "email_primary",
-          email_address: "owner@continua.example",
-          verification: { status: "verified" },
-        },
-      ],
-    });
-  };
+  globalThis.fetch = async () => assert.fail("unexpected provider call");
   assert.deepEqual(await check(), {
     ownerVerified: true,
     mailConfigured: true,
   });
-  process.env.STAFF_EMAIL_TEST_TO = "owner@continua.example";
-  await assert.rejects(check(), /separate address/);
+  delete process.env.CONTINUA_OWNER_CODE_HASH;
+  await assert.rejects(check(), /owner code/);
   process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
   await assert.rejects(check(), /Only available/);
-  assert.equal(calls, 2);
 });
 
 test("a failed Resend delivery can be revoked again if Clerk was temporarily unavailable", async (t) => {
@@ -624,7 +623,7 @@ test("a failed Resend delivery can be revoked again if Clerk was temporarily una
   assert.equal(row.state, "failed");
   assert.equal(await accept(), false);
   mock.failRevoke = false;
-  assert.equal(await owner.action(api.admin.cancel, { id: row.id }), true);
+  assert.equal(await owner.action(internal.admin.cancel, { id: row.id }), true);
   assert.equal((await get()).rows[0].revocationPending, false);
   assert.equal(mock.revokes, 2);
   assert.equal(mock.mail.length, 1);
@@ -633,7 +632,7 @@ test("a failed Resend delivery can be revoked again if Clerk was temporarily una
 test("cancelling during provider creation blocks access and allows provider cancellation to be retried", async (t) => {
   const { owner, db, fields, get } = await setup(t);
   const { id } = await owner.mutation(internal.admin.reserve, fields);
-  await owner.action(api.admin.cancel, { id });
+  await owner.action(internal.admin.cancel, { id });
   assert.equal(
     await db.mutation(internal.admin.delivered, {
       id,
@@ -645,7 +644,7 @@ test("cancelling during provider creation blocks access and allows provider canc
   const [r] = (await get()).rows;
   assert.equal(r.state, "revoked");
   assert.equal(r.revocationPending, true);
-  assert.equal(await owner.action(api.admin.cancel, { id }), true);
+  assert.equal(await owner.action(internal.admin.cancel, { id }), true);
   assert.equal((await get()).rows[0].revocationPending, false);
 });
 
@@ -713,7 +712,7 @@ test("the published director revision drives the live guide, intake, points and 
   assert.equal(rules.criteria.length, 11);
   assert.equal(rules.revision, 0);
   const settings = { ...seed(0).cohorts[0].settings };
-  await owner.mutation(api.staff.saveCohort, {
+  await owner.mutation(internal.staff.saveCohort, {
     programId,
     settings,
     revision: 0,
@@ -746,7 +745,10 @@ test("the published director revision drives the live guide, intake, points and 
     ),
     false,
   );
-  await assert.rejects(owner.mutation(api.staff.saveRules, draft), /changed/);
+  await assert.rejects(
+    owner.mutation(internal.staff.ownerSaveRules, draft),
+    /changed/,
+  );
   await staff.mutation(api.staff.confirmRules, { programId, revision: 1 });
   const current = await path();
   assert.notEqual(current.digest, old.digest);
@@ -784,7 +786,7 @@ test("the published director revision drives the live guide, intake, points and 
     ).maximum,
     30,
   );
-  await owner.mutation(api.staff.saveCohort, {
+  await owner.mutation(internal.staff.saveCohort, {
     programId,
     settings: { ...settings, name: "Next class" },
     revision: 0,
@@ -797,7 +799,7 @@ test("the published director revision drives the live guide, intake, points and 
     26,
   );
   const [active] = (await get()).rows;
-  await owner.mutation(api.admin.manage, {
+  await owner.mutation(internal.admin.manage, {
     id: active.id,
     revision: active.revision,
     operation: "role",
@@ -828,21 +830,9 @@ test("production setup verifies the live owner and guide, is idempotent, and nev
   process.env.CLERK_SECRET_KEY = "sk_live_synthetic";
   await assert.rejects(prepare(), /production/);
   delete process.env.STAFF_EMAIL_TEST_TO;
-  globalThis.fetch = async (url, opts) => {
-    assert.equal(url, "https://api.clerk.com/v1/users/user_Owner");
-    assert.equal(opts.headers.Authorization, "Bearer sk_live_synthetic");
-    return Response.json({
-      id: "user_Owner",
-      primary_email_address_id: "primary",
-      email_addresses: [
-        {
-          id: "primary",
-          email_address: "owner@college.example",
-          verification: { status: "verified" },
-        },
-      ],
-    });
-  };
+  globalThis.fetch = async () => assert.fail("no owner lookup");
+  await assert.rejects(prepare(), /sender/);
+  process.env.STAFF_EMAIL_FROM = "staff@mail.continua.sh";
   await assert.rejects(prepare(), /public.*guide|published LBCC/);
   const { publish } = await import("../scripts/import-guide.mjs");
   await publish(db);
@@ -860,4 +850,148 @@ test("production setup verifies the live owner and guide, is idempotent, and nev
     ),
   );
   assert.deepEqual(counts, [0, 2, 2, 0, 0]);
+});
+
+async function gate(t) {
+  const { db, fields, mock } = await setup(t);
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const code = Array.from(randomBytes(16), (b) => alphabet[b % 32]).join("");
+  const configure = (value) =>
+    (process.env.CONTINUA_OWNER_CODE_HASH = createHash("sha256")
+      .update("continua-owner-v1:" + process.env.CONVEX_CLOUD_URL + ":" + value)
+      .digest("hex"));
+  configure(code);
+  const request = (body, origin = "http://localhost:3000", method = "POST") =>
+    db.fetch("/owner", {
+      method,
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
+    });
+  return { db, fields, mock, code, configure, request };
+}
+
+test("owner code opens a revocable session without Clerk and rechecks every write including the actual invite", async (t) => {
+  const { request, code, fields, mock, db } = await gate(t);
+  assert.equal(
+    (await request({ op: "open", code }, "https://continua.sh")).status,
+    403,
+  );
+  assert.equal(
+    (await request({ op: "open", code }, "http://localhost:3000", "OPTIONS"))
+      .status,
+    204,
+  );
+  assert.equal((await request({ op: "directory" })).status, 401);
+  const opened = await request({
+    op: "open",
+    code: code.match(/.{4}/g).join("-").toLowerCase(),
+  });
+  assert.equal(opened.status, 200);
+  assert.equal(opened.headers.get("cache-control"), "private, no-store");
+  const { session, lifetime } = await opened.json();
+  assert.equal(session.length, 64);
+  assert.equal(lifetime, 1200000);
+  const row = await db.run((ctx) => ctx.db.query("ownerAccess").unique());
+  assert.ok(
+    !JSON.stringify(row).includes(session) &&
+      !JSON.stringify(row).includes(code),
+  );
+  assert.equal(
+    (await (await request({ op: "directory", session })).json()).programs
+      .length,
+    2,
+  );
+  assert.equal(
+    (
+      await (
+        await request({
+          op: "board",
+          args: { programId: fields.programId },
+          session,
+        })
+      ).json()
+    ).me,
+    "owner",
+  );
+  for (const op of [
+    "invite",
+    "cancel",
+    "manage",
+    "saveCohort",
+    "confirmRules",
+    "saveRules",
+    "updateCheck",
+    "setupPilot",
+  ]) {
+    assert.equal((await request({ op, session, args: fields })).status, 403);
+    assert.equal(
+      (await request({ op, session, code: "bad", args: fields })).status,
+      403,
+    );
+    assert.equal((await request({ op: "pool", session, code })).status, 400);
+  }
+  assert.equal(mock.posted.length, 0);
+  assert.equal(
+    (await request({ op: "invite", session, code, args: fields })).status,
+    200,
+  );
+  assert.equal(mock.mail.length, 1);
+  assert.match(mock.mail[0].body.from, /no-reply@continua.example/);
+  assert.equal((await request({ op: "lock", session })).status, 200);
+  assert.equal((await request({ op: "directory", session })).status, 401);
+});
+test("owner code rotation, replacement, expiration, bad attempts and missing configuration fail closed", async (t) => {
+  const { request, code, configure, db } = await gate(t);
+  const open = async () => (await request({ op: "open", code })).json();
+  const one = await open(),
+    two = await open();
+  const read = ({ session }) => request({ op: "directory", session });
+  assert.equal((await read(one)).status, 401);
+  assert.equal((await read(two)).status, 200);
+  await db.run(async (ctx) =>
+    ctx.db.patch((await ctx.db.query("ownerAccess").unique())._id, {
+      expiresAt: Date.now() - 1,
+    }),
+  );
+  assert.equal((await read(two)).status, 401);
+  const three = await open();
+  configure("rotated");
+  assert.equal((await read(three)).status, 401);
+  configure(code);
+  for (let i = 0; i < 5; i++)
+    assert.equal((await request({ op: "open", code: "wrong" })).status, 403);
+  assert.equal((await request({ op: "open", code })).status, 429);
+  delete process.env.CONTINUA_OWNER_CODE_HASH;
+  assert.equal((await request({ op: "open", code })).status, 503);
+});
+
+test("release checks only the two LBCC pathways when a different college also offers ADN", async (t) => {
+  const { pilotPathways } = await import("../scripts/owner-pathways.mjs");
+  const { db, request, code } = await gate(t);
+  const institutionId = await db.mutation(internal.portals.addInstitution, {
+    code: "another-college",
+    name: "Another college",
+  });
+  await db.mutation(internal.portals.addProgram, {
+    code: "adn",
+    name: "ADN",
+    institutionId,
+  });
+  const { session } = await (await request({ op: "open", code })).json();
+  const { programs } = await (
+    await request({ op: "directory", session })
+  ).json();
+  assert.equal(programs.length, 3);
+  const paths = pilotPathways(programs);
+  assert.equal(paths.length, 2);
+  assert.throws(() =>
+    pilotPathways(programs.filter((p) => p.code !== "lvn-rn")),
+  );
+  for (const p of paths) {
+    const r = await (
+      await request({ op: "board", session, args: { programId: p.id } })
+    ).json();
+    assert.equal(r.me, "owner");
+    assert.ok(r.activeRules.requirements.length);
+  }
 });

@@ -28,7 +28,6 @@ function make(t) {
     CLERK_JWT_ISSUER_DOMAIN: issuer,
     CONVEX_CLOUD_URL: "https://abundant-crocodile-963.convex.cloud",
     CLERK_SECRET_KEY: "sk_test_stub",
-    CONTINUA_OWNER_CLERK_ID: "user_Owner",
     STUDENT_EMAIL_MODE: "off",
   };
   Object.assign(process.env, values);
@@ -874,8 +873,8 @@ test("application steps, submission and post-submission statuses use trusted eve
   await assert.rejects(change(4, 1));
 });
 test("only the owner and assigned program director can read and write drafts", async (t) => {
-  const { clients, programId, first, other, user } = await poolSetup(t);
-  const owner = user("user_Owner");
+  const { clients, programId, first, other, db } = await poolSetup(t);
+  const owner = db;
   const criteria = [
     {
       title: "Coursework",
@@ -886,7 +885,10 @@ test("only the owner and assigned program director can read and write drafts", a
     },
   ];
   const save = (actor, revision, id = programId) =>
-    actor.mutation(api.staff.saveRules, { programId: id, revision, criteria });
+    actor.mutation(
+      actor === owner ? internal.staff.ownerSaveRules : api.staff.saveRules,
+      { programId: id, revision, criteria },
+    );
   await assert.rejects(save(first, 0));
   await assert.rejects(save(clients[0], 0, other));
   for (const [i, client] of clients.entries()) {
@@ -911,7 +913,8 @@ test("only the owner and assigned program director can read and write drafts", a
     3,
   );
   assert.equal(
-    (await owner.query(api.staff.board, { programId })).rules.revision,
+    (await owner.query(internal.staff.ownerBoard, { programId })).rules
+      .revision,
     3,
   );
   assert.deepEqual(board.rules.published, []);
@@ -991,7 +994,7 @@ test("Clerk staff linking requires a matching active verified identity and a man
 test("only the owner creates intakes, preserving snapshots for seat and attendance events", async (t) => {
   const { clients, programId, other, first, db, id, pool, backfill, user } =
     await poolSetup(t);
-  const owner = user("user_Owner");
+  const owner = db;
   const settings = {
     name: "Fall 2027",
     seats: 4,
@@ -1003,7 +1006,7 @@ test("only the owner creates intakes, preserving snapshots for seat and attendan
     location: "Sample classroom",
   };
   const make = (who, args = {}) =>
-    who.mutation(api.staff.saveCohort, {
+    who.mutation(internal.staff.saveCohort, {
       programId,
       revision: 0,
       ruleRevision: 1,
@@ -1040,11 +1043,12 @@ test("only the owner creates intakes, preserving snapshots for seat and attendan
       },
     ],
   };
-  await owner.mutation(api.staff.saveRules, rules);
-  await assert.rejects(make(first));
-  for (const client of clients)
-    await assert.rejects(make(client), /Owner access/);
-  await assert.rejects(make(clients[0], { programId: other }));
+  await owner.mutation(internal.staff.ownerSaveRules, rules);
+  const staffFunctions = await import("../convex/staff.ts");
+  assert.equal(staffFunctions.saveCohort.isInternal, true);
+  assert.ok(!staffFunctions.saveCohort.isPublic);
+  assert.equal(staffFunctions.ownerSaveRules.isInternal, true);
+  assert.equal(staffFunctions.ownerBoard.isInternal, true);
   await assert.rejects(
     make(owner, { settings: { ...settings, seats: 0 } }),
     /seats/,
@@ -1055,7 +1059,7 @@ test("only the owner creates intakes, preserving snapshots for seat and attendan
     make(owner, { settings: { ...settings, name: " fall  2027  " } }),
     /already/,
   );
-  await owner.mutation(api.staff.saveRules, {
+  await owner.mutation(internal.staff.ownerSaveRules, {
     ...rules,
     revision: 1,
     requirements: [{ ...rules.requirements[0], minimum: 3.1 }],
@@ -1065,8 +1069,8 @@ test("only the owner creates intakes, preserving snapshots for seat and attendan
   const board = () => clients[0].query(api.staff.board, { programId });
   const view = await board();
   assert.equal(
-    (await owner.query(api.staff.board, { programId })).rules.requirements[0]
-      .minimum,
+    (await owner.query(internal.staff.ownerBoard, { programId })).rules
+      .requirements[0].minimum,
     3.1,
   );
   assert.equal(view.rules.requirements.length, 0);

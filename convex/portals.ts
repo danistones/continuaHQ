@@ -1,10 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import {
-  env,
-  internalMutation,
-  query,
-  type QueryCtx,
-} from "./_generated/server.js";
+import { internalMutation, query, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
 import { logStaff } from "./staffAccess.ts";
 import { byToken, identity, requiresRegistration } from "./users.ts";
@@ -121,27 +116,6 @@ async function scope(ctx: QueryCtx, m: Doc<"programMemberships">) {
   };
 }
 
-// The sole bootstrap authority is deployment configuration, never a client
-// role, email domain, invitation attribute or the first person to register.
-export async function isOwner(ctx: QueryCtx) {
-  const subject = env.CONTINUA_OWNER_CLERK_ID?.trim();
-  if (!subject || !/^user_[a-zA-Z0-9]+$/.test(subject)) return false;
-  const auth = await ctx.auth.getUserIdentity();
-  if (
-    !auth?.emailVerified ||
-    auth.emailVerified !== true ||
-    !auth.email?.trim() ||
-    auth.issuer !== env.CLERK_JWT_ISSUER_DOMAIN ||
-    auth.subject !== subject ||
-    auth.tokenIdentifier !== auth.issuer + "|" + subject
-  )
-    return false;
-  const user = await byToken(ctx, auth.tokenIdentifier);
-  return !user || (user.status === "active" && user.clerkUserId === subject);
-}
-export async function requireOwner(ctx: QueryCtx) {
-  if (!(await isOwner(ctx))) throw new ConvexError("Owner access required.");
-}
 export async function activeProgram(ctx: QueryCtx, id: Id<"programs">) {
   const p = await ctx.db.get(id);
   if (!p?.active || !(await ctx.db.get(p.institutionId))?.active)
@@ -152,8 +126,9 @@ export async function activeProgram(ctx: QueryCtx, id: Id<"programs">) {
 export async function configurationAccess(
   ctx: QueryCtx,
   programId: Id<"programs">,
+  owner: boolean,
 ) {
-  if (await isOwner(ctx)) {
+  if (owner) {
     const p = await activeProgram(ctx, programId);
     return { membershipId: "owner" as const, institutionId: p.institutionId };
   }
@@ -175,14 +150,6 @@ async function account(ctx: QueryCtx) {
 export const session = query({
   args: {},
   handler: async (ctx) => {
-    if (await isOwner(ctx)) {
-      // A configured owner may already have their own student profile.
-      const identity = await ctx.auth.getUserIdentity();
-      const user = identity && (await byToken(ctx, identity.tokenIdentifier));
-      if (user?.role === "student" && user.status === "active")
-        return { kind: "owner" as const, ownStudentProfile: true as const };
-      return { kind: "owner" as const };
-    }
     const result = await account(ctx);
     if (result.kind !== "staff") return result;
     const memberships = await ctx.db

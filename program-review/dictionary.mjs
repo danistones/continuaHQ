@@ -405,6 +405,15 @@ const catalog = {
         "Latest source update seen from Clerk, used to prevent stale updates.",
     },
   ],
+  ownerAccess: [
+    "Owner access",
+    "One time-limited dashboard session and its verification attempt history.",
+    {
+      sessionHash: "Digest of the active session bound to the current code verifier.",
+      expiresAt: "Time when the dashboard locks, in milliseconds.",
+      failures: "Recent failed attempts within the ten-minute window.",
+    },
+  ],
   staffInvitations: [
     "Staff invitations",
     "Owner-only invitation and provider delivery state. No sign-in ticket is retained.",
@@ -1026,6 +1035,7 @@ export function dictionary() {
         : [
               "users",
               "programMemberships",
+              "ownerAccess",
               "staffInvitations",
               "students",
               "recordShares",

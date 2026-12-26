@@ -66,6 +66,11 @@ export const studentFields = {
 };
 
 export default defineSchema({
+  ownerAccess: defineTable({
+    sessionHash: v.string(),
+    expiresAt: v.number(),
+    failures: v.array(v.number()),
+  }),
   ...guideTables,
   collegeDirectory: defineTable({
     unit: v.string(),

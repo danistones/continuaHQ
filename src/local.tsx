@@ -37,7 +37,6 @@ import { clerkEmail } from "./auth/clerkEmail";
 import type { Intent } from "./auth/emailCode";
 import { destination } from "./portalRoutes";
 import { StaffInvitation } from "./auth/StaffInvitation";
-import { OwnerPortal } from "./staff/OwnerPortal";
 import { StaffPortal } from "./StaffPortal";
 import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
 import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
@@ -277,33 +276,6 @@ function PortalRoute({ page }: { page: string }) {
     return <Waiting />;
   if (identity.kind === "unlinked" && activation === "failed")
     return <Failure />;
-  if (identity.kind === "owner") {
-    const ownStudent = identity.ownStudentProfile === true;
-    if (
-      ownStudent &&
-      page === "student" &&
-      (portal === "student" ||
-        location.pathname.startsWith("/student/") ||
-        intentQuery())
-    ) {
-      const target = destination(
-        "student",
-        page,
-        location.origin,
-        liveStudent,
-        location.pathname,
-        location.hash,
-      );
-      return target ? (
-        <Redirect to={target + intentQuery()} />
-      ) : (
-        <Student page={page} />
-      );
-    }
-    if (page !== "admin" || portal)
-      return <Redirect to={authOrigin + "/admin"} />;
-    return <OwnerPortal ownStudent={ownStudent} />;
-  }
   if (identity.kind === "staff" || identity.kind === "student") {
     const target = destination(
       identity.kind,
@@ -351,7 +323,7 @@ function Routes({ page }: { page: string }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
   if (!isLoaded) return <Waiting />;
   if (!isSignedIn) {
-    if (page === "student" || page === "staff" || page === "admin")
+    if (page === "student" || page === "staff")
       return (
         <Redirect
           to={
@@ -455,7 +427,6 @@ function Pages() {
       "sign-up": "Sign up",
       student: "Student",
       staff: "Staff",
-      admin: "Owner portal",
     }[page];
     document.title = (title || "Local testing") + " | Continua";
   }, [page]);
@@ -476,8 +447,7 @@ function Pages() {
       </ClerkLoading>
     </>
   );
-  if (page === "student" || page === "staff" || page === "admin")
-    return content;
+  if (page === "student" || page === "staff") return content;
   return (
     <main
       style={{ margin: 0 }}

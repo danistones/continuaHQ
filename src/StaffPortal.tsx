@@ -150,7 +150,6 @@ function ProgramBoard({
     if (status === "CanLoadMore") loadMore(12);
   }, [status, loadMore]);
   const updateCheck = useMutation(api.staff.updateCheck),
-    saveCohort = useMutation(api.staff.saveCohort),
     confirmRules = useMutation(api.staff.confirmRules),
     saveRules = useMutation(api.staff.saveRules);
   if (
@@ -176,7 +175,9 @@ function ProgramBoard({
       rows={results}
       loading={status !== "Exhausted"}
       commands={{
-        saveCohort: (args) => saveCohort({ ...args, programId }),
+        saveCohort: async () => {
+          throw new Error("Owner access required.");
+        },
         saveRules: (args) => saveRules({ ...args, programId }),
         ...(role === "program_director"
           ? {

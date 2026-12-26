@@ -1,150 +1,370 @@
-import { useState } from "react";
-import { useClerk } from "@clerk/react";
-import { useAction, useMutation, useQuery } from "convex/react";
-import type { Id } from "../../convex/_generated/dataModel";
-import { api } from "../../convex/_generated/api";
-import { authOrigin } from "../authTarget";
-import { Button, Skeleton } from "../ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import type { FunctionReturnType } from "convex/server";
+import { ConvexError } from "convex/values";
+import type { internal } from "../../convex/_generated/api";
+import { Button, Dialog, Input, Skeleton } from "../ui";
+import { FormSurface, FormIntro, FormAction } from "../patterns/Form";
+import { AccessFrame } from "../auth/AccessFrame";
+import { localStudent } from "../authTarget";
 import { Workspace } from "./Workspace";
+import type { Board } from "./model";
+import "../app.css";
 
-export function OwnerPortal({ ownStudent = false }: { ownStudent?: boolean }) {
-  const { signOut, user } = useClerk();
-  const [selected, choose] = useState<string>(),
-    [error, fail] = useState("");
-  const [tab, switchTab] = useState("Staff");
-  const dir = useQuery(api.admin.directory);
-  const program =
-    dir?.programs.find((p) => p.id === selected) ?? dir?.programs[0];
-  const programId = program?.id;
-  const data = useQuery(api.staff.board, programId ? { programId } : "skip");
-  const setup = useMutation(api.admin.setupPilot),
-    invite = useAction(api.admin.invite),
-    cancel = useAction(api.admin.cancel),
-    manage = useMutation(api.admin.manage);
-  const saveRules = useMutation(api.staff.saveRules),
-    saveCohort = useMutation(api.staff.saveCohort),
-    updateCheck = useMutation(api.staff.updateCheck),
-    confirm = useMutation(api.staff.confirmRules);
-  const lbcc = dir?.programs.filter(
-    (p) => p.schoolCode === "long-beach-city-college",
+type Directory = FunctionReturnType<typeof internal.admin.directory>;
+function currentProgram(
+  directory: Directory | undefined,
+  id: string | undefined,
+) {
+  return (
+    directory?.programs.find((p) => p.id === id) ??
+    directory?.programs.find(
+      (p) => p.schoolCode === "long-beach-city-college" && p.code === "adn",
+    ) ??
+    directory?.programs[0]
   );
-  const incomplete =
-    lbcc?.some((p) => p.code === "adn") &&
-    !lbcc.some((p) => p.code === "lvn-rn");
+}
+type Session = { session: string; lifetime: number };
+const tasks = {
+  invite: "Send invitation",
+  cancel: "Revoke invitation",
+  manage: "Change staff access",
+  setupPilot: "Set up Nursing",
+  saveRules: "Save rule draft",
+  confirmRules: "Publish program rules",
+  saveCohort: "Save cohort",
+  updateCheck: "Save assessment",
+};
+type Task = keyof typeof tasks;
+const endpoint = localStudent
+  ? "https://abundant-crocodile-963.convex.site/owner"
+  : "https://kindred-shark-107.convex.site/owner";
+class Locked extends Error {}
+class InvalidCode extends Error {}
+async function request<T>(
+  op: Task | "open" | "lock" | "board" | "directory",
+  session?: string,
+  args?: unknown,
+  code?: string,
+): Promise<T> {
+  const r = await fetch(endpoint, {
+    method: "POST",
+    credentials: "omit",
+    cache: "no-store",
+    referrerPolicy: "no-referrer",
+    headers: { "Content-Type": "application/json" },
+    redirect: "error",
+    body: JSON.stringify({ op, session, args, code }),
+  });
+  if (r.status === 401) throw new Locked();
+  if (r.status === 403)
+    throw new InvalidCode("That code didn’t match. Check all four groups.");
+  if (r.status === 429)
+    throw new InvalidCode("Too many attempts. Wait 10 minutes and try again.");
+  if (r.status === 503)
+    throw new InvalidCode(
+      "Owner access is not configured for this environment.",
+    );
+  if (r.status === 409) throw new ConvexError(String((await r.json()).message));
+  if (!r.ok) throw new Error("Couldn’t confirm this request.");
+  return r.json();
+}
+
+function CodeForm({
+  label,
+  submit,
+  cancel,
+}: {
+  label: string;
+  submit: (value: string) => Promise<void>;
+  cancel?: () => void;
+}) {
+  const [code, setCode] = useState(""),
+    [busy, wait] = useState(false),
+    [error, fail] = useState("");
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code.replaceAll("-", "")))
+          return fail("Enter 16 characters in four groups of four.");
+        wait(true);
+        fail("");
+        setCode("");
+        try {
+          await submit(code);
+        } catch (e) {
+          fail(
+            e instanceof InvalidCode
+              ? e.message
+              : "Couldn’t reach Continua. Check your connection and try again.",
+          );
+        } finally {
+          wait(false);
+        }
+      }}
+    >
+      <Input
+        label="Owner code"
+        fieldSize="lg"
+        type="password"
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        placeholder="XXXX-XXXX-XXXX-XXXX"
+        value={code}
+        error={error}
+        disabled={busy}
+        onChange={(e) => {
+          const raw = e.currentTarget.value.toUpperCase().replace(/[-\s]/g, "");
+          setCode(raw.match(/.{1,4}/g)?.join("-") ?? "");
+          fail("");
+        }}
+      />
+      <FormAction pending={busy ? "Verifying…" : undefined}>{label}</FormAction>
+      {cancel && (
+        <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>
+          Cancel
+        </Button>
+      )}
+    </form>
+  );
+}
+type Challenge = {
+  task: Task;
+  args: unknown;
+  resolve: (data: unknown) => void;
+  reject: (err: unknown) => void;
+};
+
+function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
+  const { session, lifetime } = access;
+  const [selected, choose] = useState<string>(),
+    [tab, switchTab] = useState("Staff");
+  const [dir, setDir] = useState<Directory>(),
+    [data, setData] = useState<Board>(),
+    [error, fail] = useState("");
+  const [challenge, ask] = useState<Challenge>(),
+    [sending, wait] = useState(false);
+  const generation = useRef(0);
+  const load = useCallback(async () => {
+    const id = ++generation.current;
+    try {
+      const directory = await request<Directory>("directory", session);
+      const program = currentProgram(directory, selected);
+      const board = program
+        ? await request<Board>("board", session, { programId: program.id })
+        : undefined;
+      if (id !== generation.current) return;
+      setDir((old) =>
+        JSON.stringify(old) === JSON.stringify(directory) ? old : directory,
+      );
+      setData((old) =>
+        JSON.stringify(old) === JSON.stringify(board) ? old : board,
+      );
+      fail("");
+    } catch (e) {
+      if (id === generation.current) {
+        if (e instanceof Locked) lock();
+        else fail("Couldn’t refresh the dashboard.");
+      }
+    }
+  }, [session, selected, lock]);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load();
+    }, 30000);
+    return () => {
+      ++generation.current;
+      window.clearInterval(timer);
+    };
+  }, [load]);
+  useEffect(() => {
+    const expires = Date.now() + lifetime;
+    function check() {
+      if (Date.now() >= expires) lock();
+    }
+    const timer = window.setTimeout(lock, lifetime);
+    window.addEventListener("pagehide", lock);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", lock);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [lock, lifetime]);
+  function write<T = unknown>(task: Task, args: unknown) {
+    return new Promise<T>((resolve, reject) => {
+      if (challenge)
+        return reject(new ConvexError("Finish the open confirmation first."));
+      ask({ task, args, resolve: (value) => resolve(value as T), reject });
+    });
+  }
+  const cancel = () => {
+    if (!sending) {
+      challenge?.reject(new ConvexError("Cancelled. No changes were made."));
+      ask(undefined);
+    }
+  };
+  const confirm = async (code: string) => {
+    if (!challenge || sending) return;
+    wait(true);
+    try {
+      const result = await request(
+        challenge.task,
+        session,
+        challenge.args,
+        code,
+      );
+      challenge.resolve(result);
+      ask(undefined);
+      void load();
+    } catch (e) {
+      if (e instanceof InvalidCode) throw e;
+      challenge.reject(e);
+      ask(undefined);
+      if (e instanceof Locked) lock();
+    } finally {
+      wait(false);
+    }
+  };
+  const program = currentProgram(dir, selected);
+  const programId = program?.id;
   const tools = (
     <>
-      {incomplete && (
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() =>
-            void setup({}).catch(() =>
-              fail("Check whether LVN to RN is inactive."),
-            )
-          }
-        >
-          Add LBCC LVN to RN
+      {error && (
+        <Button size="sm" variant="secondary" onClick={() => void load()}>
+          Retry refresh
         </Button>
       )}
-      {ownStudent && (
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => location.assign("/student/home")}
-        >
-          My student profile
-        </Button>
-      )}
-      {error && <span role="alert">{error}</span>}
       <Button
         size="sm"
         variant="secondary"
-        onClick={() =>
-          void signOut({ redirectUrl: authOrigin + "/sign-in" }).catch(() =>
-            fail("Unable to sign out. Try again."),
-          )
-        }
+        onClick={() => location.assign("/student/home")}
       >
-        Sign out
+        Student portal
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => {
+          lock();
+          void request("lock", session).catch(() => {});
+        }}
+      >
+        Lock dashboard
       </Button>
     </>
   );
-  if (!dir)
-    return (
-      <div className="p-8" role="status">
-        Checking owner access…
-        <Skeleton />
-      </div>
-    );
-  if (!program || !programId)
-    return (
-      <main className="mx-auto max-w-lg p-8 space-y-5">
-        <h1 className="text-2xl font-medium">Set up your first program</h1>
-        <p>
-          Start with Long Beach City College’s Nursing program and both
-          pathways, Generic ADN and LVN to RN. Review the requirements and
-          selection rules before inviting staff.
-        </p>
-        <Button
-          onClick={() =>
-            void setup({})
-              .then(choose)
-              .catch(() =>
-                fail("Check the program and college setup before retrying."),
-              )
-          }
-        >
-          Set up LBCC Nursing
-        </Button>{" "}
-        {tools}
-      </main>
-    );
-  if (!data || data.me !== "owner" || data.programId !== programId)
-    return (
-      <div role="status" className="p-8">
-        Loading program…
-        <Skeleton />
-      </div>
-    );
   return (
-    <Workspace
-      data={data}
-      startTab={tab}
-      rememberTab={switchTab}
-      ownerName={user?.fullName || "Continua owner"}
-      school={program.school}
-      tools={tools}
-      rows={[]}
-      choose={choose}
-      programs={dir.programs.map((p) => ({
-        value: p.id,
-        label: p.name,
-        school: p.school,
-        institutionId: p.institutionId,
-        department: p.department,
-      }))}
-      directory={{
-        ...dir,
-        invite: (a) =>
-          invite({
-            ...a,
-            pathwayIds: a.pathwayIds as Id<"programs">[],
-            programId: a.programId as Id<"programs">,
-          }),
-        cancel: (id) => cancel({ id: id as Id<"staffInvitations"> }),
-        manage: (a) =>
-          manage({
-            ...a,
-            id: a.id as Id<"programMemberships">,
-            programId: a.programId as Id<"programs">,
-          }),
-      }}
-      commands={{
-        saveRules: (a) => saveRules({ ...a, programId }),
-        saveCohort: (a) => saveCohort({ ...a, programId }),
-        updateCheck: (a) => updateCheck({ ...a, programId }),
-        confirmRules: (revision) => confirm({ programId, revision }),
-      }}
-    />
+    <>
+      {error && (
+        <p role="alert" className="p-3 text-center">
+          {error}
+        </p>
+      )}
+      {!dir ||
+      (program &&
+        (!data || data.me !== "owner" || data.programId !== programId)) ? (
+        <main className="p-8 space-y-4">
+          <div role="status">Loading dashboard…</div>
+          <Skeleton />
+          {tools}
+        </main>
+      ) : !program || !programId || !data ? (
+        <main className="p-8 space-y-4">
+          <h1>Set up your first program</h1>
+          <Button
+            onClick={() =>
+              void write("setupPilot", {}).catch(() =>
+                fail("Program setup was not completed."),
+              )
+            }
+          >
+            Set up LBCC Nursing
+          </Button>
+          {tools}
+        </main>
+      ) : (
+        <Workspace
+          data={data}
+          startTab={tab}
+          rememberTab={switchTab}
+          ownerName="Continua owner"
+          school={program.school}
+          tools={tools}
+          rows={[]}
+          choose={choose}
+          programs={dir.programs.map((p) => ({
+            value: p.id,
+            label: p.name,
+            school: p.school,
+            institutionId: p.institutionId,
+            department: p.department,
+          }))}
+          directory={{
+            ...dir,
+            invite: (a) => write("invite", a),
+            cancel: (id) => write<boolean>("cancel", { id }),
+            manage: (a) => write("manage", a),
+          }}
+          commands={{
+            saveRules: (a) => write("saveRules", { ...a, programId }),
+            saveCohort: (a) => write("saveCohort", { ...a, programId }),
+            updateCheck: (a) => write("updateCheck", { ...a, programId }),
+            confirmRules: (revision) =>
+              write("confirmRules", { revision, programId }),
+          }}
+        />
+      )}
+      {challenge && (
+        <Dialog
+          open
+          title={tasks[challenge.task]}
+          description="Enter your owner code again to confirm this action."
+          onOpenChange={(o) => {
+            if (!o) cancel();
+          }}
+        >
+          <CodeForm
+            label={tasks[challenge.task]}
+            submit={confirm}
+            cancel={cancel}
+          />
+        </Dialog>
+      )}
+    </>
   );
 }
+function OwnerPortal() {
+  const [access, setAccess] = useState<Session>();
+  const lock = useCallback(() => setAccess(undefined), []);
+  if (access) return <Dashboard access={access} lock={lock} />;
+  return (
+    <AccessFrame
+      intent="sign-in"
+      notice={localStudent ? <span>Development</span> : undefined}
+    >
+      <div className="access-form">
+        <FormSurface footer="The dashboard locks after 20 minutes or when you refresh the page.">
+          <FormIntro title="Owner dashboard">
+            Enter your 16-character owner code to continue.
+          </FormIntro>
+          <CodeForm
+            label="Unlock dashboard"
+            submit={async (code) =>
+              setAccess(
+                await request<Session>("open", undefined, undefined, code),
+              )
+            }
+          />
+        </FormSurface>
+      </div>
+    </AccessFrame>
+  );
+}
+document.title = "Owner dashboard | Continua";
+createRoot(document.getElementById("root")!).render(<OwnerPortal />);
