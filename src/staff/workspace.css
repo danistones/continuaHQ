@@ -48,7 +48,6 @@ body:has(.sw-shell),
 .sw-crumb,
 .sw-top,
 .sw-notice,
-.sw-item,
 .sw-log li,
 .sw-head {
   display: flex;
@@ -141,7 +140,6 @@ body:has(.sw-shell),
 .sw-title p,
 .sw-muted,
 .sw-guide p,
-.sw-item p,
 .sw-log p,
 .sw-empty p {
   color: var(--fu-muted);
@@ -206,8 +204,7 @@ body:has(.sw-shell),
   justify-items: center;
   gap: 10px;
 }
-.sw-guide h2,
-.sw-assessment h2 {
+.sw-guide h2 {
   font-size: 17px;
   font-weight: 560;
 }
@@ -216,24 +213,20 @@ body:has(.sw-shell),
   gap: 9px;
   padding: 22px;
 }
-.sw-item,
 .sw-log li {
   border-top: 1px solid var(--fu-line);
   padding: 16px 19px;
   gap: 15px;
 }
-.sw-item > div,
 .sw-log li div {
   min-width: 0;
   flex: 1;
   overflow-wrap: anywhere;
 }
-.sw-item h3,
 .sw-log h3 {
   font-size: 14px;
   font-weight: 550;
 }
-.sw-item p,
 .sw-log p,
 .sw-log time {
   font-size: 13px;
@@ -391,16 +384,9 @@ body:has(.sw-shell),
   .sw-head .sw-muted {
     font-size: 12px;
   }
-  .sw-item,
   .sw-log li {
     flex-wrap: wrap;
     gap: 8px;
-  }
-  .sw-item > div {
-    flex: 0 0 100%;
-  }
-  .sw-item button {
-    margin-left: auto;
   }
   .sw-log time {
     width: 100%;

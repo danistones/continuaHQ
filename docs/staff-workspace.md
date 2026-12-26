@@ -16,7 +16,7 @@ From the checkout run `./Start-Staff.command` on macOS or `node scripts/staff-pr
 
 | Try | Expected result |
 | --- | --- |
-| Open Staff in the [owner portal](owner-access.md). Select View as staff for Maya, Alex and Nora in turn. | Each role sees the same 32 sample rows, filters, rules, assessments and activity. |
+| Open Staff in the [owner portal](owner-access.md). Select View as staff for Maya, Alex and Nora in turn. | Each role sees the same 32 sample rows, filters, rules and activity. |
 | Select Generic ADN, Spring 2027 and Submitted. Search for Brooks. | Amelia appears. The file and projected totals are alternative estimates. Reset restores the entire pool. |
 | Filter to No cohort yet. Then pick Onboarding and Undecided. | Students can appear before an application, cohort or pathway exists. |
 | Sort by From files and Projected. Open a row using the keyboard or mouse. | Empty estimates sort last. The reserved applicant route shows a placeholder. Return to the same filtered list. |
@@ -25,7 +25,7 @@ From the checkout run `./Start-Staff.command` on macOS or `node scripts/staff-pr
 | Change a supplemental course and save a draft. Create a cohort with one seat and a mandatory session. | Its saved rules reflect that revision. Later drafts leave the original copy intact. The new empty intake appears in the pool filters. |
 | In the synthetic pool open a submitted status. Move to In review, then request information. | A specific missing item is required. Reopen the status to read the request. No message is sent. |
 | Edit the Fall 2027 ADN example to one seat. Select an In review row, offer a seat, confirm it and record attendance. | One seat stays held through all three events. Another offer requires capacity. The original submission time stays fixed. |
-| Update the keyboard assessment with a sample report title. View Activity. | Every role can log the internal review. No campus approval is implied. |
+
 | Open Our principles, return and reset the preview. | Drafts and checks survive navigation. Reset replaces only this tab's fictional state. |
 
 ## Applicant pool contract
@@ -68,9 +68,9 @@ Drafts remain private. Publishing supported changes updates the program page, in
 
 The [owner invitation and access procedure](owner-access.md) includes the verified development email, acceptance and returning sign-in test. Before release, rehearse membership revocation with two open tabs, consent withdrawal, keyboard navigation and narrow layouts using synthetic records. The pool fetches indexed pages and filters loaded rows locally. Measure reads and rendering at college scale before a trial. Production deployment does not imply college approval.
 
-## Assessment preparation
+## Campus review preparation
 
-These are our proposed preparation items. Campus reviewers determine their own forms and results. Each of the thirteen items has a status, short reference or blocker, last editor, version and change event. Store the evidence itself in an approved location. Keep student information and secrets out of references. Review records an internal staff check. It grants no certification.
+The following checklist is for planning outside the app. Campus reviewers determine their own forms and results. Keep supporting evidence in an approved location.
 
 | College guidance | Evidence to assemble | Next verification |
 | --- | --- | --- |

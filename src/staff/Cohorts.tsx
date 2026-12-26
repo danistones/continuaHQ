@@ -184,7 +184,7 @@ export function Cohorts({ data, commands, preview, notify }: Props) {
   const [editing, edit] = useState<Intake | "new">();
   const ready = data.rules.requirements.length > 0;
   return (
-    <section className="sw-panel">
+    <section className="sw-panel pc-windows">
       <header className="sw-head">
         <h2>Application windows</h2>
         <Badge>{data.cohorts.length}</Badge>
@@ -199,23 +199,23 @@ export function Cohorts({ data, commands, preview, notify }: Props) {
           </Button>
         )}
       </header>
-      {!owner && (
-        <p className="pc-banner">
-          View only · The owner manages cohort dates and seats.
-        </p>
-      )}
-      {owner && !ready && (
-        <p className="pc-banner">
-          Save requirements and scoring criteria in Program rules to enable
-          cohort creation.
-        </p>
-      )}
-      {preview && (
-        <p className="pc-banner">
-          The ADN application window for Fall 2027 comes from LBCC. Seat counts,
-          confirmation dates, post-acceptance sessions and other intakes are
-          examples.
-        </p>
+      {(!owner || !ready || preview) && (
+        <div className="pc-banner">
+          {!owner && <p>Only the owner can change dates and seats.</p>}
+          {owner && !ready && (
+            <p>
+              Save requirements and scoring criteria in Program rules to enable
+              cohort creation.
+            </p>
+          )}
+          {preview && (
+            <p>
+              {data.programId === "adn"
+                ? "Only the Fall 2027 application dates use LBCC’s published window. All other dates, seats and sessions are examples."
+                : "Dates, seats and sessions are examples."}
+            </p>
+          )}
+        </div>
       )}
       {!data.cohorts.length && (
         <div className="sw-empty">
@@ -254,13 +254,14 @@ export function Cohorts({ data, commands, preview, notify }: Props) {
                 <div>
                   <dt>Application window · PT</dt>
                   <dd>
-                    {date(f.opens)} – {date(f.closes)}
+                    <span>{date(f.opens)}</span> – <span>{date(f.closes)}</span>
                   </dd>
                 </div>
                 <div>
                   <dt>Seats held</dt>
                   <dd>
-                    {c.held} of {f.seats} · {f.seats - c.held} available
+                    {c.held} of {f.seats}{" "}
+                    <span>· {f.seats - c.held} available</span>
                   </dd>
                 </div>
                 <div>
@@ -270,9 +271,14 @@ export function Cohorts({ data, commands, preview, notify }: Props) {
                 <div>
                   <dt>Mandatory session</dt>
                   <dd>
-                    {f.session
-                      ? date(f.sessionDate) + " · " + f.location
-                      : "None"}
+                    {f.session ? (
+                      <>
+                        {date(f.sessionDate)}
+                        <small>{f.location}</small>
+                      </>
+                    ) : (
+                      "None"
+                    )}
                   </dd>
                 </div>
               </dl>

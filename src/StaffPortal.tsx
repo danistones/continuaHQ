@@ -149,8 +149,7 @@ function ProgramBoard({
   useEffect(() => {
     if (status === "CanLoadMore") loadMore(12);
   }, [status, loadMore]);
-  const updateCheck = useMutation(api.staff.updateCheck),
-    confirmRules = useMutation(api.staff.confirmRules),
+  const confirmRules = useMutation(api.staff.confirmRules),
     saveRules = useMutation(api.staff.saveRules);
   if (
     scoped.some((w) => boards[w.programId] === undefined) ||
@@ -185,7 +184,6 @@ function ProgramBoard({
                 confirmRules({ programId, revision }),
             }
           : {}),
-        updateCheck: (args) => updateCheck({ ...args, programId }),
       }}
       school={current.institution}
       choose={set}

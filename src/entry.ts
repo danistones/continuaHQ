@@ -40,13 +40,14 @@ if (!isPage(location.pathname, portal === "student", localStudent)) {
   } else {
     void import("./local");
   }
+} else if (
+  /^\/demo\/?$/.test(location.pathname) &&
+  !/^#\/(student|staff|school)(\/|$)/.test(location.hash)
+) {
+  void import("./demo/entry");
 } else {
   if (/^\/demo\/?$/.test(location.pathname)) {
-    history.replaceState(
-      null,
-      "",
-      "/" + location.search + (location.hash || "#queue"),
-    );
+    history.replaceState(null, "", "/" + location.search + location.hash);
   }
   void import("./main");
 }

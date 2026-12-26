@@ -34,7 +34,6 @@ const tasks = {
   saveRules: "Save rule draft",
   confirmRules: "Publish program rules",
   saveCohort: "Save cohort",
-  updateCheck: "Save assessment",
 };
 type Task = keyof typeof tasks;
 const endpoint = localStudent
@@ -350,7 +349,6 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
           commands={{
             saveRules: (a) => write("saveRules", { ...a, programId }),
             saveCohort: (a) => write("saveCohort", { ...a, programId }),
-            updateCheck: (a) => write("updateCheck", { ...a, programId }),
             confirmRules: (revision) =>
               write("confirmRules", { revision, programId }),
           }}

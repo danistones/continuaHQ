@@ -377,15 +377,82 @@
   padding: 20px;
   overflow-wrap: anywhere;
 }
-.pc-metrics {
+.pc-windows {
+  container-type: inline-size;
+  --inset: clamp(16px, 2vw, 24px);
+}
+.pc-windows > .sw-head {
+  padding: 18px var(--inset);
+  margin: 0;
+  justify-content: flex-start;
+}
+.pc-windows > .pc-banner {
+  margin: 0 var(--inset) 18px;
+  padding: 12px 14px;
+  line-height: 1.55;
+}
+.pc-windows > .pc-banner p + p {
+  margin-top: 3px;
+}
+.pc-windows > .pc-intake {
+  padding: 22px var(--inset);
+}
+.pc-windows .pc-title h2,
+.pc-windows .sw-head h2 {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  font-weight: 590;
+}
+.pc-windows .pc-metrics {
   display: grid;
-  gap: 20px;
-  grid-template-columns: 1.35fr 1fr 0.9fr 1.25fr;
-  margin: 20px 0;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(
+      0,
+      0.83fr
+    ) minmax(0, 1.12fr);
+  gap: 18px 20px;
+  margin: 18px 0;
+  font-variant-numeric: tabular-nums;
+}
+.pc-metrics > div {
+  min-width: 0;
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.pc-metrics dt,
+.pc-metrics dd {
+  text-align: left;
+  margin: 0;
 }
 .pc-metrics dd {
-  font-weight: 520;
+  font-size: 15px;
+  font-weight: 535;
   margin-top: 4px;
+  line-height: 1.45;
+}
+.pc-metrics dd span {
+  white-space: nowrap;
+}
+.pc-metrics dd small {
+  display: block;
+  color: var(--fu-muted);
+  font-weight: 400;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 940px) {
+  .pc-windows .pc-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 560px) {
+  .pc-windows .pc-metrics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .pc-windows .pc-intake {
+    padding-block: 16px;
+  }
 }
 .pc-intake summary {
   cursor: pointer;
@@ -409,11 +476,6 @@
   outline: 2px solid var(--fu-accent);
   outline-offset: 2px;
 }
-@media (max-width: 1150px) {
-  .pc-metrics {
-    grid-template-columns: 1fr 1fr;
-  }
-}
 @media (max-width: 790px) {
   .ap-criteria {
     max-height: 230px;
@@ -431,8 +493,7 @@
   }
 }
 @media (max-width: 610px) {
-  .pc-grid,
-  .pc-metrics {
+  .pc-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .pc-range {

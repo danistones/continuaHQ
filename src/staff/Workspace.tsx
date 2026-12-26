@@ -3,7 +3,7 @@ import type { PreviewStatus } from "./Status";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { BrandMark } from "../BrandMark";
 import { Badge, Icon, Button, Select, SidebarNav, type IconName } from "../ui";
-import { assessments, states, roles } from "../../convex/staffChecks";
+import { roles } from "../../convex/staffChecks";
 import type { Applicant } from "../../convex/poolModel";
 import {
   type Board,
@@ -12,80 +12,11 @@ import {
   memberName,
   day,
 } from "./model";
-import { Review, type Edit } from "./Editors";
 import { ApplicantPool } from "./ApplicantPool";
 import { Cohorts } from "./Cohorts";
 import { Rules } from "./Rules";
 import "./workspace.css";
 import "./pool.css";
-type SectionProps = { data: Board; edit: (e: Edit) => void };
-function Checks({ data, edit }: SectionProps) {
-  return (
-    <>
-      {assessments.map((a) => {
-        const items = a.items.map(([item, title, prompt]) => ({
-          title,
-          prompt,
-          row: data.checks.find((c) => c.item === item) ?? {
-            item,
-            state: "open" as const,
-            reference: "",
-            revision: 0,
-            owner: data.me,
-          },
-        }));
-        return (
-          <section className="sw-panel sw-assessment" key={a.title}>
-            <div className="sw-head">
-              <h2>{a.title}</h2>
-              <Badge>
-                {items.filter((i) => i.row.state === "reviewed").length} /{" "}
-                {items.length} reviewed
-              </Badge>
-              <a href={a.href} target="_blank" rel="noreferrer">
-                LBCC guidance ↗
-              </a>
-            </div>
-            {items.map(({ row, title, prompt }) => (
-              <div className="sw-item" key={row.item}>
-                <div>
-                  <h3>{title}</h3>
-                  <p>{row.reference || prompt}</p>
-                  {row.revision > 0 && (
-                    <small>Last updated by {memberName(data, row.owner)}</small>
-                  )}
-                </div>
-                <Badge
-                  tone={
-                    row.state === "reviewed"
-                      ? "positive"
-                      : row.state === "blocked"
-                        ? "warning"
-                        : row.state === "prepared"
-                          ? "accent"
-                          : "neutral"
-                  }
-                >
-                  {states[row.state]}
-                </Badge>
-                {
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label={"Update " + title}
-                    onClick={() => edit({ row, title, prompt })}
-                  >
-                    Update
-                  </Button>
-                }
-              </div>
-            ))}
-          </section>
-        );
-      })}
-    </>
-  );
-}
 function Events({ data }: { data: Board }) {
   return (
     <ol data-slot="timeline" className="sw-panel sw-log">
@@ -121,6 +52,10 @@ function Events({ data }: { data: Board }) {
 }
 
 type Props = {
+  demo?: {
+    poolIntro: ReactNode;
+    applicant: (row: Applicant) => ReactNode;
+  };
   startTab?: string;
   rememberTab?: (tab: string) => void;
   data: Board;
@@ -141,7 +76,6 @@ const tabs: { label: string; icon: IconName }[] = [
   { label: "Applicant pool", icon: "Users" },
   { label: "Program rules", icon: "SettingsBulk" },
   { label: "Cohorts", icon: "CalendarCheckBulk" },
-  { label: "Assessments", icon: "ShieldBulk" },
   { label: "Activity", icon: "Activity" },
 ];
 const subtitles: Record<string, string> = {
@@ -152,8 +86,6 @@ const subtitles: Record<string, string> = {
     "Publish eligibility and scoring rules for students and future cohorts.",
   Cohorts:
     "Set application dates, seats and post-acceptance requirements for each intake.",
-  Assessments:
-    "Prepare evidence for college review. Internal progress does not imply approval.",
   Activity: "The latest 60 staff changes in this program.",
 };
 const route = () =>
@@ -161,6 +93,7 @@ const route = () =>
     ? location.hash.slice("#/applicants/".length)
     : "";
 export function Workspace({
+  demo,
   data,
   commands,
   school,
@@ -182,10 +115,18 @@ export function Workspace({
     ? ownerName || "Continua owner"
     : me?.name || "Staff member";
   const [tab, navigate] = useState(
-      startTab ?? (directory ? "Staff" : "Applicant pool"),
+      startTab &&
+        tabs.some(
+          (t) =>
+            t.label === startTab &&
+            (!directory || startTab !== "Applicant pool"),
+        )
+        ? startTab
+        : directory
+          ? "Staff"
+          : "Applicant pool",
     ),
     [selected, select] = useState(() => (directory ? "" : route())),
-    [edit, setEdit] = useState<Edit>(),
     [message, notify] = useState("");
   const pool = tab === "Applicant pool";
   const focusTarget = useRef<HTMLHeadingElement>(null);
@@ -328,14 +269,17 @@ export function Workspace({
                   {focused?.name ??
                     (loading ? "Loading applicant…" : "Applicant unavailable")}
                 </h1>
-                <p>
-                  {focused
-                    ? "Applicant review is planned for the next build."
-                    : loading
-                      ? "Checking the applicant pool."
-                      : "This row is outside the current pool."}
-                </p>
+                {!(demo && focused) && (
+                  <p>
+                    {focused
+                      ? "Applicant review is planned for the next build."
+                      : loading
+                        ? "Checking the applicant pool."
+                        : "This row is outside the current pool."}
+                  </p>
+                )}
               </section>
+              {focused && demo?.applicant(focused)}
             </>
           ) : (
             <>
@@ -422,6 +366,7 @@ export function Workspace({
           {tab === "Staff" && directory && <StaffDirectory {...directory} />}
           {!directory && (
             <div className="ap-keep" hidden={!pool || !!selected}>
+              {demo?.poolIntro}
               <ApplicantPool
                 onProgram={choose}
                 previewStatus={previewStatus}
@@ -459,20 +404,9 @@ export function Workspace({
               notify={notify}
             />
           )}
-          {tab === "Assessments" && <Checks data={data} edit={setEdit} />}
           {tab === "Activity" && <Events data={data} />}
         </main>
       </div>
-      {edit && (
-        <Review
-          {...edit}
-          commands={commands}
-          close={(m) => {
-            setEdit(undefined);
-            if (m) notify(m);
-          }}
-        />
-      )}
     </div>
   );
 }

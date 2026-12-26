@@ -104,7 +104,6 @@ test("all staff roles get the same Spendix applicant table and program controls"
     for (const phrase of [
       "Applicant pool",
       "Program rules",
-      "Assessments",
       "Cohorts",
       "From files",
       "Projected",
@@ -115,7 +114,7 @@ test("all staff roles get the same Spendix applicant table and program controls"
       assert.ok(html.includes(phrase), phrase);
     assert.doesNotMatch(
       html,
-      /Assign counselor|My caseload|People &amp; access|sw-school/,
+      /Assessments|Assign counselor|My caseload|People &amp; access|sw-school/,
     );
   }
   const { initialEntries } = await import("../src/staff/previewDirectory.ts");
@@ -129,12 +128,11 @@ test("all staff roles get the same Spendix applicant table and program controls"
     "Filter roles",
     "Filter programs",
     "Program rules",
-    "Assessments",
   ])
     assert.ok(owner.includes(label), label);
   assert.doesNotMatch(
     owner,
-    /Amelia Brooks|Applicant pool|View as staff|Preview email|Reset preview/,
+    /Assessments|Amelia Brooks|Applicant pool|View as staff|Preview email|Reset preview/,
   );
   const rubric = mod.exports.rules(d);
   assert.match(rubric, /Science GPA/);

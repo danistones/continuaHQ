@@ -15,7 +15,6 @@ import { ruleError } from "../../convex/poolModel.ts";
 import { ConvexError } from "convex/values";
 // Synthetic, local-only preview. Never import this from an authenticated entry.
 import type { Board, Commands } from "./model.ts";
-import { assessments, states } from "../../convex/staffChecks.ts";
 import info from "../../program-review/published/info.json" with { type: "json" };
 import {
   guideCriteria,
@@ -294,21 +293,6 @@ export function demoCommands(
       d.activeRules = pinned({
         criteria: d.rules.criteria,
         requirements: d.rules.requirements,
-      });
-      save(d);
-    },
-    async updateCheck({ revision, reference, item, state }) {
-      const title = assessments
-        .flatMap((a) => [...a.items])
-        .find((r) => r[0] === item)?.[1];
-      const d = change(title + " · " + states[state]);
-      d.checks = d.checks.filter((c) => c.item !== item);
-      d.checks.push({
-        item,
-        state,
-        reference,
-        revision: revision + 1,
-        owner: d.me,
       });
       save(d);
     },

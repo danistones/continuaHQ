@@ -1,20 +1,12 @@
 import { useEffect, useState } from "react";
 import { BrandMark } from "./BrandMark";
 import { authOrigin, liveStudent, localStudent } from "./authTarget";
-import { AvatarGroup, Badge, Button, Icon, IconButton } from "./ui";
-import {
-  mutate,
-  seed,
-  countCourses,
-  required,
-  docNames,
-  type Action,
-  type Applicant,
-} from "./data/model";
+import { Button, Icon, IconButton } from "./ui";
+import { ApplicantSnapshot } from "./ApplicantSnapshot";
 import "./landing.css";
 
 const links = [
-  ["queue", "Review queue"],
+  ["queue", "Applicant pool"],
   ["proof", "Proof plan"],
   ["campus", "Campus review"],
 ];
@@ -24,10 +16,10 @@ function DemoButton() {
     <Button
       className="mk-action"
       size="lg"
-      onClick={() => window.location.assign("#queue")}
+      onClick={() => window.location.assign("/demo")}
       leading={<Icon name="CursorPointerBulk" size={20} />}
     >
-      Try the review sample
+      Explore the interactive demo
     </Button>
   );
 }
@@ -101,203 +93,6 @@ function Navigation() {
   );
 }
 
-// This sample is isolated from signed-in records.
-function sampleQueue() {
-  let db = seed();
-  const id = db.records[0].id;
-  const setup: Action[] = [
-    { type: "grade", index: 3, grade: "B" },
-    { type: "attach", index: 1 },
-    { type: "submit", confirmed: true },
-    { type: "start", id },
-    { type: "review", id, index: 0, approve: true, reason: "" },
-  ];
-  for (const action of setup) db = mutate(db, action);
-  db.records = [db.records[0], db.records[1], db.records[4], db.records[2]];
-  return db;
-}
-
-function stage(r: Applicant) {
-  if (r.status === "Changes requested") return "Waiting on student";
-  if (r.docs.every((d) => d.status === "Approved")) return "Decision ready";
-  if (r.status === "Submitted") return "Submitted";
-  return "In review";
-}
-
-function ReviewQueue() {
-  const [db, setDb] = useState(sampleQueue);
-  const [selected, setSelected] = useState(0);
-  const r = db.records[selected];
-  const { id, docs } = r;
-  const status = stage(r);
-  const missingPage = selected === 0 && docs[1].version === 1;
-  const index = docs[0].status === "Approved" ? 1 : 0;
-  const approved = r.docs.filter((d) => d.status === "Approved").length;
-  const review = (approve: boolean): Action => ({
-    type: "review",
-    id,
-    index,
-    approve,
-    reason: approve ? "" : "A required page is missing.",
-  });
-
-  function next(): [string, string, Action[]] {
-    if (status === "Waiting on student")
-      return [
-        "Maya sees the request in her portal. Only her TEAS report is open for replacement.",
-        "Resubmit as Maya",
-        [
-          { type: "attach", index: 1 },
-          { type: "submit", confirmed: true },
-        ],
-      ];
-    if (status === "Decision ready")
-      return [
-        "Both documents are approved. Staff can now decide whether to offer a seat, waitlist or decline.",
-        "Reset sample queue",
-        [],
-      ];
-    if (status === "Submitted")
-      return [
-        docs[1].version > 1
-          ? "The replacement is back in the queue. The transcript is still approved."
-          : "The student submitted both files. Start the review to check each document.",
-        "Start review",
-        [{ type: "start", id }],
-      ];
-    if (missingPage)
-      return [
-        "Maya’s TEAS report is missing a page. Ask her to replace just that file.",
-        "Request a correction",
-        [review(false)],
-      ];
-    return [
-      index === 0
-        ? "The four prerequisite grades match the sample transcript."
-        : "The complete report shows a TEAS score of " +
-          r.score +
-          "%. Approve it to finish the document check.",
-      index === 0 ? "Approve transcript" : "Approve TEAS report",
-      [review(true)],
-    ];
-  }
-  const [hint, label, actions] = next();
-  const waiting = db.records.filter(
-    (x) => stage(x) === "Waiting on student",
-  ).length;
-  const ready = db.records.filter((x) => stage(x) === "Decision ready").length;
-  function advance() {
-    if (!actions.length) {
-      setDb(sampleQueue());
-      setSelected(0);
-      return;
-    }
-    setDb(actions.reduce(mutate, db));
-  }
-
-  return (
-    <section
-      className="mk-frame"
-      id="queue"
-      tabIndex={-1}
-      aria-labelledby="queue-title"
-    >
-      <div className="mk-window">
-        <div className="mk-case-title">
-          <h2 id="queue-title">
-            Review queue <span>· ADN · Fall 2027</span>
-          </h2>
-          <Badge tone="accent">Interactive sample · Fictional data</Badge>
-        </div>
-        <div className="mk-case-body">
-          <div className="mk-pool">
-            <div className="mk-counts" aria-live="polite">
-              <span>
-                <b>{db.records.length - ready - waiting}</b> Staff review
-              </span>
-              <span>
-                <b>{waiting}</b> Waiting on student
-              </span>
-              <span>
-                <b>{ready}</b> Decision ready
-              </span>
-            </div>
-            <div
-              className="mk-applicants"
-              role="group"
-              aria-label="Select an applicant"
-            >
-              {db.records.map((person, i) => (
-                <Button
-                  key={person.id}
-                  className="mk-row"
-                  variant="ghost"
-                  aria-pressed={i === selected}
-                  onClick={() => setSelected(i)}
-                  aria-controls="mk-file"
-                >
-                  <AvatarGroup names={[person.name]} size={35} />
-                  <span className="mk-name">
-                    {person.name}
-                    <small>{person.id}</small>
-                  </span>
-                  <Badge
-                    tone={
-                      stage(person) === "Decision ready"
-                        ? "positive"
-                        : stage(person) === "Waiting on student"
-                          ? "warning"
-                          : stage(person) === "In review"
-                            ? "accent"
-                            : "neutral"
-                    }
-                  >
-                    {stage(person)}
-                  </Badge>
-                  <Icon name="chevron-right" size={16} />
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="mk-detail" id="mk-file">
-            <div aria-live="polite" aria-atomic="true">
-              <h3>
-                {r.name} <span>{approved} of 2 approved</span>
-              </h3>
-              <p className="mk-course">
-                {countCourses(r, db.program)} of {required(r, db.program)}{" "}
-                prerequisites complete
-              </p>
-              {docs.map((doc, i) => (
-                <div key={docNames[i]} className="mk-doc">
-                  <Icon name="FileTypePdfBulk" size={19} />
-                  <span>
-                    {docNames[i]}
-                    {doc.version > 1 && " · v" + doc.version}
-                  </span>
-                  <span className={doc.status === "Approved" ? "mk-ok" : ""}>
-                    {doc.status === "Replace"
-                      ? "Replace"
-                      : doc.status === "Approved"
-                        ? "Approved"
-                        : missingPage && i === 1
-                          ? "Missing page"
-                          : "To review"}
-                  </span>
-                </div>
-              ))}
-              <p className="mk-hint">{hint}</p>
-            </div>
-            <Button variant="secondary" onClick={advance}>
-              {label}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function Benefits() {
   return (
     <section className="mk-section" aria-labelledby="benefits-title">
@@ -309,25 +104,26 @@ function Benefits() {
       </div>
       <dl className="mk-checks">
         <div>
-          <dt>Tracking who needs a follow-up</dt>
+          <dt>Who has submitted an application?</dt>
           <dd>
-            See which applications need staff review and which are waiting for
-            a student to respond.
+            Filter by program, cohort and stage to separate drafts from
+            submitted files. See which students are still gathering documents.
           </dd>
         </div>
         <div>
-          <dt>Matching replacements to the right file</dt>
+          <dt>Which points have supporting evidence?</dt>
           <dd>
-            Students see the reason for a correction beside the document. The
-            replacement comes back to the same application with a new version
-            number.
+            Compare the estimate from shared files with the projection. In the
+            student view, open a criterion to see the grade or exam result
+            behind it.
           </dd>
         </div>
         <div>
-          <dt>Checking whether a decision can go out</dt>
+          <dt>Which rules apply to this group?</dt>
           <dd>
-            The sample marks an application ready for a decision once staff
-            approve both the transcript and the TEAS report.
+            Open the cohort’s saved requirements and scoring rules. Staff can
+            check the criteria in effect for that intake even after the program
+            changes them.
           </dd>
         </div>
       </dl>
@@ -413,7 +209,7 @@ const checks = [
   ],
   [
     "Data flow",
-    "The sample resets when you reload the page. For the separate student system, campus IT would review where documents go, which vendors process them and when copies are deleted.",
+    "The demo saves changes in this browser. For the separate student system, campus IT would review where documents go, which vendors process them and when copies are deleted.",
   ],
   [
     "Accessibility",
@@ -471,17 +267,17 @@ export function Landing({ route }: { route: string }) {
           <div className="mk-pitch">
             <span className="mk-label">For community colleges</span>
             <h1>
-              Run nursing admissions <br />
-              <em>from one review queue.</em>
+              Track nursing applications <br />
+              <em>from draft to review.</em>
             </h1>
             <p>
-              Continua brings prerequisites, transcripts and TEAS reports
-              together for each applicant. Request a missing page without
-              rechecking documents your team already approved.
+              See who still needs to submit. Compare points backed by
+              transcripts and TEAS reports with estimates that include
+              unverified claims.
             </p>
             <DemoButton />
           </div>
-          <ReviewQueue />
+          <ApplicantSnapshot />
         </div>
         <Benefits />
         <ProofPlan />
@@ -491,8 +287,8 @@ export function Landing({ route }: { route: string }) {
             See both sides of <em>one application.</em>
           </h2>
           <p>
-            Ask Maya to replace a missing page, resubmit as the student and
-            check the updated TEAS report.
+            Submit a sample application as a student. Switch to staff view to
+            request a missing service letter and see how it changes the score.
           </p>
           <DemoButton />
           <small>Fictional records only. No notices go out.</small>
