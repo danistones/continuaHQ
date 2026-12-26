@@ -681,6 +681,15 @@ const catalog = {
         "The student saw the school listing notice when selecting this college.",
     },
   ],
+  programAttendance: [
+    "Information session attendance",
+    "Attendance recorded by the program for a student, separate from applicant answers.",
+    {
+      studentId: owner,
+      programId: "Program hosting the session.",
+      attendedOn: "Local date of the program check-in.",
+    },
+  ],
   applicationProgress: [
     "Application progress",
     "Backend milestones per applicant, program and cohort.",
@@ -734,6 +743,7 @@ const catalog = {
       "packet.applicant.email": "Verified student email.",
       "packet.applicant.phone": "Phone number on the signed application.",
       "packet.applicant.mailing": "Mailing address shown to the student.",
+      "packet.sessionRecorded": "The attendance date came from program check-in.",
       "packet.form": "Answers included with the signed application.",
       "packet.questions": "Selected criterion labels from this program.",
       "packet.conditions":
@@ -1074,6 +1084,7 @@ const indexNotes = {
     "Retrieve the owner’s syllabus for one attempt or document row.",
   by_student_school: "Find the transcript for one attended school.",
   by_student: "Load the student's records in this table.",
+  by_attendance: "Find a student’s program check-ins by local date.",
   by_student_program: "Find grants from one student to a program.",
   by_program_revision:
     "Find the exact published rules for a pathway and version.",
@@ -1200,6 +1211,7 @@ export function dictionary() {
               "students",
               "recordShares",
               "collegeInterests",
+              "programAttendance",
               "applicationProgress",
               "applicationPackets",
               "programRuleVersions",

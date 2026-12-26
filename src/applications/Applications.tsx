@@ -1,15 +1,19 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { selectedPlans } from "../../convex/intake";
+import { applicationChoices } from "./choices";
+import { StudentTools } from "../points/TrackButton";
+import { Readiness } from "./Readiness";
 import { steps } from "../../convex/poolModel";
 import { emptyForm, type Packet } from "../../convex/applicationModel";
 import {
   Button,
   Panel,
+  Tooltip,
+  DropdownMenu,
   Badge,
   Select,
   Input,
@@ -28,7 +32,13 @@ type Review = NonNullable<FunctionReturnType<typeof api.applications.review>>;
 type ReceiptId = Id<"applicationProgress">;
 type Links = {
   open: (
-    page: "pathways" | "documents" | "personal-information" | "record",
+    page:
+      | "points"
+      | "colleges"
+      | "pathways"
+      | "documents"
+      | "personal-information"
+      | "record",
   ) => void;
 };
 type Modal = { receipt: ReceiptId } | { term: Term };
@@ -49,9 +59,9 @@ const dates = (term: { opens: string; closes: string }) =>
 export default function Applications({
   profile,
   open,
-}: Links & { profile: Profile }) {
+  greeting,
+}: Links & { profile: Profile; greeting: ReactNode }) {
   const list = useQuery(api.applications.list, {});
-  const plans = selectedPlans(profile.draft, profile.programRules);
   const [modal, setModal] = useState<Modal | null>(null);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -76,71 +86,174 @@ export default function Applications({
       setBusy(false);
     }
   }
+  const {
+    schools,
+    unassigned,
+    programs,
+    ready,
+    reason: unavailable,
+  } = applicationChoices(profile, list, selected, formatDay);
+  const reason = busy ? "Saving your draft…" : unavailable;
+  const [choosing, setChoosing] = useState(false);
+  const [explain, setExplain] = useState(false);
   return (
-    <Panel
-      title="Applications"
-      action={
-        <Button size="sm" variant="ghost" onClick={() => open("pathways")}>
-          Edit pathways
-        </Button>
-      }
-    >
-      {!list ? (
-        <Skeleton rows={2} />
-      ) : (
-        <div className="apply-list">
-          {list.submitted.map((r) => (
-            <div className="apply-line" key={r.progressId}>
-              <div>
-                <b>
-                  {r.college} · {r.program}
-                </b>
-                <div>
-                  {r.cohort} · Submitted {sentOn(r.signedAt, r.zone)}
-                </div>
-                {r.request && <p role="status">{r.request}</p>}
-              </div>
-              <Badge tone={statusTone(r.status)}>{r.status}</Badge>
-              <Button
-                variant="secondary"
-                onClick={() => setModal({ receipt: r.progressId })}
+    <>
+      <div className="flex flex-wrap items-center gap-4">
+        {greeting}
+        <div className="flex items-center gap-2 sm:ml-auto">
+          <StudentTools open={open} />
+          {reason ? (
+            <Tooltip
+              content={<span className="block max-w-64">{reason}</span>}
+              side="bottom"
+            >
+              <span
+                className="apply-disabled"
+                tabIndex={0}
+                aria-label={"Apply unavailable. " + reason}
+                onPointerDown={(e) => {
+                  if (e.pointerType !== "mouse") setExplain((v) => !v);
+                }}
+                onBlur={() => setExplain(false)}
               >
-                View receipt
-              </Button>
-            </div>
-          ))}
-          {plans.map((plan) => {
-            const terms = list.terms.filter((t) => t.pathway === plan.id);
-            const term =
-              terms.find((t) => t.cohortId === selected[plan.id]) ??
-              terms.find((t) => t.name === plan.cohort) ??
-              terms.find((t) => t.step !== null) ??
-              terms[0];
-            if (!term && list.submitted.some((r) => r.pathway === plan.id))
-              return null;
-            return (
-              <div className="apply-line" key={plan.id}>
-                <div>
-                  <b>
-                    {plan.college} · {plan.name}
-                  </b>
-                  {term ? (
+                <Button
+                  type="button"
+                  disabled
+                  trailing={<Icon name="chevron-right" size={16} />}
+                >
+                  Apply
+                </Button>
+              </span>
+            </Tooltip>
+          ) : (
+            <Button
+              type="button"
+              trailing={<Icon name="chevron-right" size={16} />}
+              onClick={() => {
+                const t = ready[0]?.term;
+                if (ready.length === 1 && t) void start(t);
+                else setChoosing(true);
+              }}
+            >
+              Apply
+            </Button>
+          )}
+        </div>
+        {explain && reason && (
+          <p role="status" className="apply-info w-full">
+            {reason}
+          </p>
+        )}
+      </div>
+      {choosing && (
+        <Dialog
+          open
+          title="Choose a program"
+          className="apply-dialog"
+          onOpenChange={(v) => setChoosing(v)}
+        >
+          <div className="apply-list">
+            {ready.map(
+              ({ plan, term }) =>
+                term && (
+                  <div key={plan.id} className="apply-line">
                     <div>
-                      {terms.length === 1 && <>{term.name} · </>}
-                      {dates(term)}
+                      <b>
+                        {plan.college} · {plan.name}
+                      </b>
+                      <div>
+                        {term.name} · {dates(term)}
+                      </div>
                     </div>
-                  ) : (
-                    <div>No published application window in Continua yet.</div>
-                  )}
-                  {term && term.step !== null && (
-                    <small>
-                      Draft saved · {steps[Math.max(0, term.step - 1)]}
-                    </small>
-                  )}
-                </div>
-                {term && (
-                  <>
-                    {terms.length > 1 && (
+                    <Button
+                      onClick={() => {
+                        setChoosing(false);
+                        void start(term);
+                      }}
+                    >
+                      {term.step === null
+                        ? "Start application"
+                        : "Resume draft"}
+                    </Button>
+                  </div>
+                ),
+            )}
+            {!ready.length && <p>{reason}</p>}
+          </div>
+        </Dialog>
+      )}
+      <Panel
+        title="My programs"
+        action={
+          <DropdownMenu
+            trigger={
+              <Button
+                size="sm"
+                variant="ghost"
+                trailing={<Icon name="chevron-down" size={16} />}
+              >
+                Manage
+              </Button>
+            }
+            items={[
+              {
+                label: "Add or edit colleges",
+                icon: "BuildingBankBulk",
+                onSelect: () => open("colleges"),
+              },
+              {
+                label: "Choose pathways and cohorts",
+                icon: "BookBulk",
+                onSelect: () => open("pathways"),
+              },
+            ]}
+          />
+        }
+      >
+        {!list ? (
+          <Skeleton rows={2} />
+        ) : (
+          <div className="apply-list">
+            {programs.map(
+              ({ plan, term, terms, target, sent, needsChoice }) => {
+                if (
+                  !term &&
+                  !terms.length &&
+                  sent.length &&
+                  (!target || sent.some((r) => r.cohort === target))
+                )
+                  return null;
+                return (
+                  <div className="apply-line" key={plan.id}>
+                    <div>
+                      <b>
+                        {plan.college} · {plan.name}
+                      </b>
+                      {term ? (
+                        <div>
+                          {terms.length === 1 && <>{term.name} · </>}
+                          {term.period === "Closed"
+                            ? "Closed " + formatDay(term.closes)
+                            : dates(term)}
+                        </div>
+                      ) : (
+                        <div>
+                          {target && target + " · "}
+                          {needsChoice
+                            ? "Choose a different cohort."
+                            : "No published application window yet."}
+                        </div>
+                      )}
+                      {term && term.step !== null && (
+                        <small>
+                          Draft saved · {steps[Math.max(0, term.step - 1)]}
+                        </small>
+                      )}
+                    </div>
+                    {(terms.length > 1 ||
+                      (target &&
+                        terms.length > 0 &&
+                        !terms.some((t) => t.name === target))) && (
                       <Select
                         ariaLabel={
                           "Application cohort for " +
@@ -148,23 +261,30 @@ export default function Applications({
                           " at " +
                           plan.college
                         }
-                        value={term.cohortId}
-                        options={terms.map((t) => ({
-                          value: t.cohortId,
-                          label: t.name + (t.step !== null ? " · Draft" : ""),
-                        }))}
+                        value={term?.cohortId ?? ""}
+                        options={[
+                          ...(needsChoice
+                            ? [{ value: "", label: "Select cohort" }]
+                            : []),
+                          ...terms.map((t) => ({
+                            value: t.cohortId,
+                            label:
+                              t.name +
+                              (t.period === "Closed"
+                                ? " · Closed"
+                                : t.step !== null
+                                  ? " · Draft"
+                                  : ""),
+                          })),
+                        ]}
                         onValueChange={(id) =>
                           setSelected({ ...selected, [plan.id]: id })
                         }
                       />
                     )}
-                    <Badge
-                      tone={term.period === "Open" ? "positive" : "neutral"}
-                    >
-                      {term.period}
-                    </Badge>
-                    {term.period !== "Closed" && (
+                    {term && term.period !== "Closed" && (
                       <Button
+                        variant="secondary"
                         disabled={busy}
                         onClick={() => void start(term)}
                         trailing={<Icon name="chevron-right" size={16} />}
@@ -172,42 +292,81 @@ export default function Applications({
                         {term.step !== null
                           ? "Resume draft"
                           : term.period === "Open"
-                            ? "Apply"
+                            ? "Start application"
                             : "Prepare draft"}
                       </Button>
                     )}
-                  </>
-                )}
+                  </div>
+                );
+              },
+            )}
+            {unassigned.map((s) => (
+              <div key={s.id} className="apply-line">
+                <div>
+                  <b>{s.name}</b>
+                  <div>No pathway selected</div>
+                </div>
+                <Button variant="secondary" onClick={() => open("pathways")}>
+                  Choose pathway
+                </Button>
               </div>
-            );
-          })}
-          {!plans.length && !list.submitted.length && (
-            <p>Choose a college and pathway to see application dates.</p>
-          )}
-          {list.terms.some((t) => t.period !== "Closed") && (
-            <p className="apply-note">
-              Use your saved documents. The program can see your draft progress.
-              Only the files you review and submit go to admissions.
-            </p>
-          )}
-        </div>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {modal &&
-        ("receipt" in modal ? (
-          <Receipt progressId={modal.receipt} close={close} />
-        ) : (
-          <ApplicationDialog
-            term={modal.term}
-            close={close}
-            open={(page) => {
-              close();
-              open(page);
-            }}
-            done={(receipt) => setModal({ receipt })}
-          />
-        ))}
-    </Panel>
+            ))}
+            {!schools.length && (
+              <div className="apply-line">
+                <div>
+                  Choose a college and program to see application dates.
+                </div>
+                <Button variant="secondary" onClick={() => open("colleges")}>
+                  Add college
+                </Button>
+              </div>
+            )}
+            {list.submitted.map((r) => (
+              <div className="apply-line" key={r.progressId}>
+                <div>
+                  <b>
+                    {r.college} · {r.program}
+                  </b>
+                  <div>
+                    {r.cohort} · Submitted {sentOn(r.signedAt, r.zone)}
+                  </div>
+                  {r.request && <p role="status">{r.request}</p>}
+                </div>
+                <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                <Button
+                  variant="secondary"
+                  onClick={() => setModal({ receipt: r.progressId })}
+                >
+                  View receipt
+                </Button>
+              </div>
+            ))}
+            {list.terms.some((t) => t.period !== "Closed") && (
+              <p className="apply-note">
+                Your draft uses saved documents. Program staff can see your
+                progress. Admissions receives the selected files when you
+                submit.
+              </p>
+            )}
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {modal &&
+          ("receipt" in modal ? (
+            <Receipt progressId={modal.receipt} close={close} />
+          ) : (
+            <ApplicationDialog
+              term={modal.term}
+              close={close}
+              open={(page) => {
+                close();
+                open(page);
+              }}
+              done={(receipt) => setModal({ receipt })}
+            />
+          ))}
+      </Panel>
+    </>
   );
 }
 
@@ -252,7 +411,10 @@ function Details({ packet }: { packet: Packet }) {
         Phone: a.phone,
         "Mailing address": a.mailing,
         "Student ID": form.studentNumber,
-        "Session attended": form.attendedOn && formatDay(form.attendedOn),
+        [packet.sessionRecorded
+          ? "Session · Program check-in"
+          : "Session · Self-reported"]:
+          form.attendedOn && formatDay(form.attendedOn),
       }).map(([label, value]) =>
         value ? (
           <div key={label}>
@@ -327,7 +489,9 @@ function Summary({
         <Classes packet={packet} />
       </details>
       <div>
-        <b>Attachments ({packet.files.length})</b>
+        <b>
+          {receipt ? "Submitted files" : "Attachments"} ({packet.files.length})
+        </b>
         <div className="apply-list">
           {packet.files.map((f) => (
             <div className="apply-line" key={f.key}>
@@ -347,7 +511,7 @@ function Summary({
           ))}
         </div>
       </div>
-      {packet.score && (
+      {receipt && packet.score && (
         <p>
           File estimate · {packet.score.documented} of {packet.score.maximum}{" "}
           points. The program confirms the final score.
@@ -393,6 +557,19 @@ function ApplicationDialog(props: Props) {
     </Dialog>
   );
 }
+function Issues({ title, items }: { title: string; items: string[] }) {
+  return items.length ? (
+    <div className="apply-issues">
+      <b>{title}</b>
+      <ul>
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
+}
+
 function Draft({
   saveOnClose,
   term,
@@ -469,7 +646,7 @@ function Draft({
           cohortId: term.cohortId,
           revision: data.revision,
           step: next,
-          form,
+          form: packet.sessionRecorded ? { ...form, attendedOn: "" } : form,
         });
         if (exit === "close") close();
         else if (exit) open(exit);
@@ -506,14 +683,26 @@ function Draft({
   return (
     <div className="apply-body">
       <div>
-        <div className="apply-meta">
-          {packet.college} · {packet.program} · {packet.cohort}
+        <div className="apply-line">
+          <div className="apply-meta">
+            {packet.college} · {packet.program} · {packet.cohort}
+          </div>
+          <Badge>{closed ? "Closed" : "Draft · Not submitted"}</Badge>
         </div>
-        <div className="apply-steps" aria-hidden="true">
-          {steps.map((label, i) => (
-            <span key={label} data-active={i < step} />
-          ))}
-        </div>
+        {!closed && (
+          <Readiness
+            data={data}
+            step={step}
+            busy={busy}
+            changedFiles={
+              JSON.stringify(form.extras) !== JSON.stringify(packet.form.extras)
+            }
+            go={(next) => {
+              if (next === step) heading.current?.focus();
+              else void change(next);
+            }}
+          />
+        )}
         <h3 tabIndex={-1} ref={heading}>
           <span>{step} of 4</span> {steps[step - 1]}
         </h3>
@@ -541,19 +730,38 @@ function Draft({
                   }
                 />
               )}
-              {data.attendancePrompt && (
-                <Input
-                  type="date"
-                  max={data.today}
-                  required
-                  label="Information session attended"
-                  hint={data.attendancePrompt}
-                  value={form.attendedOn}
-                  onChange={(e) =>
-                    setForm({ ...form, attendedOn: e.target.value })
-                  }
-                />
+              {packet.sessionRecorded ? (
+                <div className="apply-line">
+                  <div>
+                    <b>Information session attended</b>
+                    <div>{formatDay(packet.form.attendedOn)}</div>
+                  </div>
+                  <Badge tone="positive">Program check-in</Badge>
+                </div>
+              ) : (
+                data.attendancePrompt && (
+                  <Input
+                    type="date"
+                    max={data.today}
+                    required
+                    label="Information session attended"
+                    hint={"Self-reported. " + data.attendancePrompt}
+                    value={form.attendedOn}
+                    onChange={(e) =>
+                      setForm({ ...form, attendedOn: e.target.value })
+                    }
+                  />
+                )
               )}
+              {data.step > 0 &&
+                data.readiness.questionIssues.length > 0 &&
+                form.studentNumber === packet.form.studentNumber &&
+                form.attendedOn === packet.form.attendedOn && (
+                  <Issues
+                    title="Before you submit"
+                    items={data.readiness.questionIssues}
+                  />
+                )}
               <Instructions packet={packet} />
               {packet.notices.length > 0 && (
                 <details>
@@ -568,8 +776,8 @@ function Draft({
           {step === 2 && (
             <>
               <p>
-                These checks use your uploaded files. Program staff review
-                equivalencies, lab details and any results we can’t verify.
+                Resolve items marked “Action needed” before submitting. The
+                college checks equivalencies and lab details during review.
               </p>
               <Classes packet={packet} />
               <div className="apply-buttons">
@@ -580,10 +788,14 @@ function Draft({
           )}
           {step === 3 && (
             <>
+              <Issues
+                title="Check your documents"
+                items={data.readiness.documentIssues}
+              />
               <p>
                 Required files and evidence for your selections are included
-                automatically. Choose any additional PDFs you want this program
-                to receive.
+                automatically. You can include extra PDFs below. Files are sent
+                only when you submit.
               </p>
               {packet.questions.length > 0 && (
                 <p>
@@ -605,7 +817,8 @@ function Draft({
                       </Badge>
                     ) : (
                       <Checkbox
-                        label="Include"
+                        label={o.valid ? "Include" : "Check file"}
+                        disabled={!o.valid && !form.extras.includes(o.key)}
                         checked={form.extras.includes(o.key)}
                         onCheckedChange={(yes) =>
                           setForm({
@@ -648,10 +861,26 @@ function Draft({
                     >
                       Program questions
                     </Button>
+                    {packet.conditions.some((c) => c.state === "blocked") && (
+                      <Button
+                        disabled={busy}
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void change(2)}
+                      >
+                        Check coursework
+                      </Button>
+                    )}
                     {edit("documents", "Manage documents")}
                     {edit("personal-information", "Edit profile")}
                   </div>
                 </div>
+              )}
+              {!issues.length && (
+                <p className="apply-info">
+                  All required files are attached. The college will confirm
+                  eligibility after submission.
+                </p>
               )}
               <Summary packet={packet} download={download} />
               <p className="apply-info">
@@ -718,7 +947,7 @@ function Draft({
             </Button>
             {step < 4 ? (
               <Button disabled={busy} onClick={() => void change(step + 1)}>
-                {step === 3 ? "Review" : "Continue"}
+                {step === 3 ? "Review application" : "Continue"}
               </Button>
             ) : (
               period === "Open" &&

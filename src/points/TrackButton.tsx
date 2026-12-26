@@ -1,18 +1,34 @@
-import { Button, Icon, Tooltip } from "../ui";
-export function TrackButton({ onClick }: { onClick: () => void }) {
+import { Button, DropdownMenu, Icon } from "../ui";
+
+export function StudentTools({
+  open,
+}: {
+  open: (page: "record" | "points") => void;
+}) {
   return (
-    <Tooltip
-      content="Track points and see the files behind each score"
-      side="bottom"
-    >
-      <Button
-        type="button"
-        variant="secondary"
-        leading={<Icon name="FileSearch" size={17} />}
-        onClick={onClick}
-      >
-        Track points
-      </Button>
-    </Tooltip>
+    <DropdownMenu
+      trigger={
+        <Button
+          type="button"
+          variant="secondary"
+          leading={<Icon name="BookBulk" size={17} />}
+          trailing={<Icon name="chevron-down" size={16} />}
+        >
+          Student tools
+        </Button>
+      }
+      items={[
+        {
+          label: "Track points",
+          icon: "FileSearch",
+          onSelect: () => open("points"),
+        },
+        {
+          label: "Student record",
+          icon: "BookBulk",
+          onSelect: () => open("record"),
+        },
+      ]}
+    />
   );
 }

@@ -1,8 +1,7 @@
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "../../convex/_generated/api";
+import type { profileFor } from "../../convex/onboarding.ts";
 import { generic } from "../../convex/intake.ts";
 export function confirmedRecords(
-  profile: FunctionReturnType<typeof api.onboarding.get>,
+  profile: Awaited<ReturnType<typeof profileFor>>["profile"],
   program: string = generic,
 ) {
   const answers = profile.draft.responses?.find((r) => r.program === program);

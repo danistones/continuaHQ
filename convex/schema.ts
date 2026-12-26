@@ -175,6 +175,12 @@ export default defineSchema({
   })
     .index("by_interest_student", ["studentId"])
     .index("by_school_code", ["schoolCode"]),
+  // Written only by the future program check-in service, never by draft saves.
+  programAttendance: defineTable({
+    studentId: v.id("students"),
+    programId: v.id("programs"),
+    attendedOn: v.string(),
+  }).index("by_attendance", ["studentId", "programId", "attendedOn"]),
   applicationProgress: defineTable({
     studentId: v.id("students"),
     programId: v.id("programs"),

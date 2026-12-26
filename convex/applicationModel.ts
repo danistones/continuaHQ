@@ -41,6 +41,7 @@ export const packet = v.object({
     mailing: v.string(),
   }),
   form: applicationForm,
+  sessionRecorded: v.optional(v.literal(true)),
   questions: v.array(v.string()),
   responses: v.array(response),
   conditions: v.array(condition),

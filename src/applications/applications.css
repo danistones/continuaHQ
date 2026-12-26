@@ -65,7 +65,7 @@
   padding-top: 12px;
 }
 .modal.apply-dialog {
-  width: min(640px, calc(100vw - 24px));
+  width: min(720px, calc(100vw - 24px));
   padding: clamp(16px, 4vw, 28px);
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
@@ -82,19 +82,177 @@
   color: var(--fu-accent-text);
   margin-right: 7px;
 }
+.apply-disabled {
+  display: inline-flex;
+  cursor: help;
+  border-radius: var(--fu-radius-sm);
+}
+.apply-disabled:focus-visible {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 3px;
+}
+.apply-readiness {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--fu-sunken);
+  border: 1px solid var(--fu-line);
+  border-radius: var(--fu-radius-md);
+}
+.apply-overview {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(135px, 1fr) minmax(0, 2.8fr);
+  gap: 12px;
+}
+.apply-score {
+  color: var(--fu-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.apply-score strong {
+  display: inline;
+  font-weight: 600;
+  font-size: 32px;
+  letter-spacing: -0.04em;
+  line-height: 1.25;
+  color: var(--fu-ink);
+}
+.apply-score b {
+  display: block;
+}
+.apply-checks {
+  padding-left: 10px;
+  border-left: 1px solid var(--fu-line);
+}
+.apply-checks button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding: 7px 6px;
+  height: auto;
+  white-space: normal;
+  font-size: 13px;
+  gap: 8px;
+}
+.apply-checks button b {
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.apply-checks button svg {
+  flex-shrink: 0;
+  color: var(--fu-muted);
+}
+.apply-checks button > span {
+  margin-left: auto;
+  text-align: right;
+  line-height: 1.4;
+}
+.apply-checks button > span > span {
+  display: inline-block;
+}
+.apply-checks button[data-tone="positive"] {
+  color: var(--fu-positive-text);
+}
+.apply-checks button[data-tone="warning"] {
+  color: var(--fu-warning-text);
+}
+.apply-checks button[data-tone="negative"] {
+  color: var(--fu-negative-text);
+}
+.apply-rubric {
+  font-size: 13px;
+  margin-top: 8px;
+  border-top: 1px solid var(--fu-line);
+  padding-top: 10px;
+}
+.apply-rubric thead {
+  display: table-header-group;
+}
+.apply-rubric table tr {
+  display: table-row;
+  cursor: auto;
+}
+.apply-rubric table td {
+  display: table-cell;
+  margin: 0;
+}
+.apply-rubric table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 8px;
+}
+.apply-rubric :is(th, td) {
+  text-align: right;
+  padding: 4px;
+  font-weight: 500;
+}
+.apply-rubric tr th:first-child {
+  text-align: left;
+}
+.apply-rubric :is(thead, tfoot) {
+  background: var(--fu-surface);
+  color: var(--fu-ink);
+}
+.apply-rubric tfoot > tr > * {
+  font-weight: 600;
+}
 .apply-steps {
-  display: flex;
-  gap: 6px;
-  margin: 14px 0 18px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 12px 0 16px;
+  border-bottom: 1px solid var(--fu-line);
 }
-.apply-steps span {
-  flex: 1;
-  height: 4px;
-  border-radius: 9px;
-  background: var(--fu-line);
+.apply-steps button {
+  border-radius: 0;
+  height: 40px;
+  padding: 0;
+  color: var(--fu-muted);
+  border-bottom: 2px solid transparent;
 }
-.apply-steps span[data-active="true"] {
-  background: var(--fu-accent);
+.apply-steps button[aria-current] {
+  color: var(--fu-accent-text);
+  border-bottom-color: var(--fu-accent);
+  font-weight: 600;
+}
+@media (max-width: 610px) {
+  .apply-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .apply-readiness {
+    padding: 10px 12px;
+  }
+  .apply-checks {
+    padding: 4px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--fu-line);
+  }
+  .apply-checks button {
+    padding: 6px 0;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .apply-score {
+    display: flex;
+    align-items: baseline;
+    gap: 5px 10px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .apply-score strong {
+    font-size: 24px;
+  }
+  .apply-steps button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 355px) {
+  .apply-steps {
+    grid-template-columns: 1fr 1fr;
+  }
+  .apply-steps button {
+    height: 32px;
+  }
 }
 .apply-contact {
   display: grid;

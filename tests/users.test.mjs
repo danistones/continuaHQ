@@ -163,6 +163,7 @@ test("accounts are retired and files are separated by purpose", () => {
     "guideCatalogs",
     "institutions",
     "ownerAccess",
+    "programAttendance",
     "programChecks",
     "programCohorts",
     "programGuides",

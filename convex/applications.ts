@@ -132,7 +132,6 @@ export const list = query({
             const zone = release.guide?.pathway.zone ?? "America/Los_Angeles";
             const { name, opens, closes } = c.settings;
             const period = phase(calendarDay(Date.now(), zone), opens, closes);
-            if (period === "Closed" && !row) return null;
             return {
               cohortId: c._id,
               pathway,
@@ -208,11 +207,35 @@ async function prepare(
   const plans = selectedPlans(draft, programRules);
   const plan = plans[0];
   if (!plan) return fail("Select this program in Pathways first.");
-  const form = row?.form ?? emptyForm;
+  const answers = row?.form ?? emptyForm;
   const due = release.rules.requirements.filter((r) => r.due === "application");
   const idRule = due.find((r) => r.sourceKey === "id" && !r.conditional);
   const session = due.find((r) => r.kind === "attendance" && !r.conditional);
-  const issues: string[] = [];
+  const year = (period === "Upcoming" ? c.settings.opens : today).slice(0, 4);
+  const attendance = session
+    ? await ctx.db
+        .query("programAttendance")
+        .withIndex("by_attendance", (q) =>
+          q
+            .eq("studentId", s._id)
+            .eq("programId", c.programId)
+            .gte(
+              "attendedOn",
+              currentYearSession(session) ? year + "-01-01" : "",
+            )
+            .lte("attendedOn", today),
+        )
+        .order("desc")
+        .first()
+    : null;
+  const recorded =
+    attendance && validDay(attendance.attendedOn)
+      ? attendance.attendedOn
+      : null;
+  const form = recorded ? { ...answers, attendedOn: recorded } : answers;
+  const questionIssues: string[] = [];
+  const documentIssues: string[] = [];
+  const academicIssues: string[] = [];
   const profileError = validateDraft(
     { ...draft, schools: [pathway.split(":")[0]], cohorts: undefined },
     true,
@@ -220,18 +243,18 @@ async function prepare(
     false,
     programRules,
   );
-  if (profileError) issues.push(profileError);
-  if (!profile.email) issues.push("Verify your email before submitting.");
+  if (profileError) questionIssues.push(profileError);
+  if (!profile.email)
+    questionIssues.push("Verify your email before submitting.");
   if (!draft.documentConsent)
-    issues.push("Review document permission in your profile.");
+    documentIssues.push("Review document permission in your profile.");
   if (idRule && !form.studentNumber.trim())
-    issues.push("Enter your college student ID.");
+    questionIssues.push("Enter your college student ID.");
   if (session && (!validDay(form.attendedOn) || form.attendedOn > today))
-    issues.push("Enter the date of the session you attended.");
+    questionIssues.push("Enter the date of the session you attended.");
   else if (session && currentYearSession(session)) {
-    const year = (period === "Upcoming" ? c.settings.opens : today).slice(0, 4);
     if (!form.attendedOn.startsWith(year + "-"))
-      issues.push(
+      questionIssues.push(
         "Attend an information session in " + year + " before applying.",
       );
   }
@@ -288,7 +311,7 @@ async function prepare(
       f.reading.method !== "unreadable" &&
       f.nameMatch !== "different";
     if (selected && !valid)
-      issues.push("Check the file and name for " + title + ".");
+      documentIssues.push("Check the file and name for " + title + ".");
     return [
       {
         document: d,
@@ -302,7 +325,7 @@ async function prepare(
   });
   const attachments = options.filter((o) => o.selected);
   if (form.extras.some((k) => !attachments.some((a) => a.summary.key === k)))
-    issues.push(
+    documentIssues.push(
       "An optional file changed. Review and save your documents again.",
     );
   const chosen = docs.filter(
@@ -315,9 +338,11 @@ async function prepare(
     profile.coverage,
     programRules,
   );
-  issues.push(...missing.map((m) => m.message));
+  documentIssues.push(...missing.map((m) => m.message));
   if (profile.coverage !== "complete")
-    issues.push("Confirm that transcripts cover every college attended.");
+    documentIssues.push(
+      "Confirm that transcripts cover every college attended.",
+    );
   const { files, choices } = confirmedRecords(
     { ...profile, documents: chosen },
     pathway,
@@ -338,11 +363,15 @@ async function prepare(
           pathway,
         )
       : null;
-  const estimate = evaluation && reviewEstimate(evaluation, choices);
+  const estimate: ReturnType<typeof reviewEstimate> = evaluation
+    ? reviewEstimate(evaluation, choices)
+    : null;
   const conditions: Condition[] = [];
+  const courseIndexes: number[] = [];
   for (const r of due.filter((r) => !r.conditional)) {
     const key = r.sourceKey;
     if (r.kind === "course") {
+      courseIndexes.push(conditions.length);
       const match = evaluation?.matches.find((m) => m.row.key === key);
       const a = match?.attempt;
       const result = match?.status;
@@ -415,10 +444,12 @@ async function prepare(
     }
   }
   if (guide && due.some((r) => r.kind === "course") && !evaluation)
-    issues.push("Resolve conflicting or unreadable transcripts in Documents.");
+    documentIssues.push(
+      "Resolve conflicting or unreadable transcripts in Documents.",
+    );
   for (const condition of conditions)
     if (condition.state === "blocked")
-      issues.push("Check " + condition.title + " before applying.");
+      academicIssues.push("Check " + condition.title + " before applying.");
   const notices = due
     .filter(
       (r) =>
@@ -470,6 +501,7 @@ async function prepare(
         .join(", "),
     },
     form,
+    ...(recorded ? { sessionRecorded: true as const } : {}),
     questions: plan.questions.flatMap((q) =>
       q.options.filter((o) => choices.includes(o.id)).map((o) => o.label),
     ),
@@ -505,7 +537,23 @@ async function prepare(
     view: {
       packet,
       version,
-      issues: [...new Set(issues)],
+      issues: [
+        ...new Set([...questionIssues, ...documentIssues, ...academicIssues]),
+      ],
+      readiness: {
+        courseIndexes,
+        questionIssues: [...new Set(questionIssues)],
+        documentIssues: [...new Set(documentIssues)],
+      },
+      scoring: plan.method === "points" || plan.method === "hybrid",
+      breakdown:
+        estimate?.rows.map(({ key, title, documented, projected, scored }) => ({
+          key,
+          title,
+          documented,
+          projected,
+          scored,
+        })) ?? [],
       period,
       today,
       step: row?.step ?? 0,
@@ -513,10 +561,7 @@ async function prepare(
       idPrompt: idRule?.evidence,
       attendancePrompt:
         session && currentYearSession(session)
-          ? session.evidence +
-            " Apply with a " +
-            (period === "Upcoming" ? c.settings.opens : today).slice(0, 4) +
-            " session."
+          ? session.evidence + " Apply with a " + year + " session."
           : session?.evidence,
       options: options.map((o) => ({
         ...o.summary,

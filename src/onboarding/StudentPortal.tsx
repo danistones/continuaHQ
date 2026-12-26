@@ -15,7 +15,6 @@ import {
   type Draft,
   type Step,
 } from "../../convex/setup";
-import { TrackButton } from "../points/TrackButton";
 import { ProfilePhoto } from "./ProfilePhoto";
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
@@ -127,22 +126,21 @@ function Summary({
   );
   return (
     <div className="setup-summary">
-      <div className="flex flex-wrap items-center gap-4">
-        <ProfilePhoto
-          initials={name.slice(0, 1) + d.lastName.trim().slice(0, 1)}
+      <Suspense fallback={<Skeleton rows={3} />}>
+        <Applications
+          profile={profile}
+          open={open}
+          greeting={
+            <>
+              <ProfilePhoto
+                initials={name.slice(0, 1) + d.lastName.trim().slice(0, 1)}
+              />
+              <h1>
+                {welcome ? "Welcome" : "Welcome back"}, {name}
+              </h1>
+            </>
+          }
         />
-        <div>
-          <h1>
-            {welcome ? "Welcome" : "Welcome back"}, {name}
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          <TrackButton onClick={() => open("points")} />
-          <RecordButton onClick={() => open("record")} />
-        </div>
-      </div>
-      <Suspense fallback={<Skeleton rows={2} />}>
-        <Applications profile={profile} open={open} />
       </Suspense>
       <Findings
         profile={profile}
@@ -231,11 +229,13 @@ function Editor({
   profile,
   step,
   home,
+  choosePathways,
   record,
 }: {
   profile: Profile;
   step: Step;
   home: () => void;
+  choosePathways: () => void;
   record: () => void;
 }) {
   const editing = profile.step === "home";
@@ -349,6 +349,10 @@ function Editor({
       lock.current = false;
     }
   }
+  const addedCollege =
+    editing &&
+    step === "colleges" &&
+    data.schools.some((id) => !profile.draft.schools.includes(id));
   function submit(intent: "exit" | SaveIntent) {
     if (intent !== "exit" && intent !== "draft" && intent !== "back") {
       // Let the server reconcile prior answers against the newly selected term.
@@ -379,7 +383,7 @@ function Editor({
           throw new ConvexError("Couldn’t sign out. Please try again.");
         }
       }
-      if (intent === "edit") home();
+      if (intent === "edit") (addedCollege ? choosePathways : home)();
     });
   }
   const missing =
@@ -413,7 +417,7 @@ function Editor({
         missing.length > 0));
   const forward = editing ? "edit" : step === "review" ? "finish" : "next";
   const action = {
-    edit: "Save changes",
+    edit: addedCollege ? "Save & choose pathways" : "Save changes",
     finish: "Complete",
     next: "Continue",
   }[forward];
@@ -800,6 +804,7 @@ export function StudentPortal() {
           profile={profile}
           step={view}
           home={() => open("home")}
+          choosePathways={() => open("pathways")}
           record={() => open("record")}
         />
       )}

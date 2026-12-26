@@ -1,14 +1,20 @@
 # Applying from a student profile
 
-December 25, 2026 · Implementation and pilot checklist
+December 26, 2026 · Implementation and pilot checklist
 
 ## What the student does
 
-1. Open **Applications** on a completed profile. Choose a pathway and entry term. The default is the student's Pathways selection when available. Only an active program with a real cohort and matching published requirements can receive applications. A public guide alone can supply planning dates only.
-2. Start a draft early or apply during the window. Confirm name, contact information, college student ID and session date where required. Continue, Back and Save & close save changes. The signature is never saved in a draft.
-3. Review the cohort's prerequisites and scores. A missing required course, known grade or exam failure, or incomplete transcript coverage needs attention. Ambiguous equivalencies, lab evidence and calculations that require human judgment stay with the college. The app cannot verify attendance with a college roster.
+1. Use **My programs** on a completed profile. Under **Manage**, add a college or choose pathways and cohorts. **Apply** starts or resumes an application for an available choice and asks which program when several qualify. Hover, focus or tap for an explanation when disabled. The default is the student's Pathways selection when available. Only an active program with a real cohort and matching published requirements can receive applications. A public guide alone can supply planning dates only.
+2. Start a draft early or apply during the window. Confirm name, contact information, college student ID and session date where required. Selecting any section saves the current answers, as do Continue, Back and Save & close. The signature is never saved in a draft.
+3. Review the cohort's prerequisites and scores. A missing required course, known grade or exam failure, or incomplete transcript coverage needs attention. Ambiguous equivalencies, lab evidence and calculations that require human judgment stay with the college. Open **Point breakdown** to compare the provisional file score and projection for each criterion. A pending college check does not block submission by itself.
 4. Check the exact attachments. The profile supplies college transcripts, any required exam reports and matching documents for selected criteria or individual requests. The student can include extra supporting evidence. Files explicitly linked to another pathway are excluded. A separate syllabus in the record is outside this list.
 5. Review the PDFs, confirm the authorization and type the legal name. The server checks the local date, program, exact file versions and latest record again. A changed packet requires another review. A duplicate retry returns the original receipt. A receipt records delivery inside Continua. Students must still follow any separate college filing and official transcript instructions.
+
+## Attendance and readiness
+
+The application reads the latest eligible program check-in for this student. It excludes future dates and applies the published session-year rule. A recorded date is read-only and its source is part of the signed packet. In its absence, the student can still enter a self-reported date. The separate QR page will supply check-ins later. Draft saves cannot create attendance records.
+
+The readiness summary and submission checks use the same published requirements, applicant responses and included file versions. Select **Required documents** to check the evidence list. Attached files stay in the draft until the student signs and submits. Choose **Prerequisites** or **GPA & tests** to see individual results. Changing optional files updates the estimate on save or navigation.
 
 ## Findings from public instructions
 

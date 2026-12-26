@@ -143,7 +143,7 @@ After setup, **Student record** opens the separate record at `/student/record` l
 
 ### Point tracker
 
-**Track points** sits next to **Student record** and opens the program picker at `/student/points` locally or `/points` on the student host. The arrow beneath a profile estimate goes straight to that program. **Files** shows the estimate supported by uploads. **Projected** adds potential points for selections that still need evidence.
+The **Student tools** menu contains **Student record** and **Track points**. The latter opens the program picker at `/student/points` locally or `/points` on the student host. The arrow beneath a profile estimate goes straight to that program. **Files** shows the estimate supported by uploads. **Projected** adds potential points for selections that still need evidence.
 
 Each criterion has a scoring information icon beside its title. Hover, focus and press Enter, or tap to read the rule. The GPA breakdown shows the grade value, units, grade points and scoring band. It identifies transcripts that contributed no grades and explains why.
 
@@ -163,7 +163,7 @@ The Documents step includes a volunteer section. Students can add up to eight PD
 
 ### Student applications
 
-Implemented on the feature branch. Students can start from Profile → Applications, choose a published cohort, resume a draft, check courses and attachments, sign during the open window and reopen the receipt. The [application checklist](student-applications.md) describes college requirements, evidence access and release checks. No filing through an external college portal occurs.
+Implemented on the feature branch. Students can use **Apply** or **My programs** on their profile to select a published cohort. A student adding a college can choose pathways and cohorts after saving it. Drafts show estimated points, attachment status, prerequisite matches and college review items on every step. Students can jump between sections, sign during the application window and reopen the receipt. A recorded program check-in prefills attendance. The QR check-in page remains to be built. The [application checklist](student-applications.md) describes college requirements, evidence access and release checks. No filing through an external college portal occurs.
 
 ### Next development sequence
 

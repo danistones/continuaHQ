@@ -2108,3 +2108,88 @@ test("application packet blocks unrelated program staff and revoked members", as
     "Intake A",
   );
 });
+
+test("application packet separates missing documents, blocked prerequisites and college review from the points estimate", async (t) => {
+  const { db, fileId, preview, saveDraft, submit } =
+    await applicationFixture(t);
+  const start = await preview();
+  assert.deepEqual(start.readiness.questionIssues, start.issues);
+  assert.deepEqual(start.readiness.documentIssues, []);
+  assert.equal(start.readiness.courseIndexes.length, 5);
+  const courses = start.readiness.courseIndexes.map(
+    (i) => start.packet.conditions[i],
+  );
+  assert.equal(courses.filter((c) => c.state === "matched").length, 2);
+  assert.equal(courses.filter((c) => c.state === "review").length, 3);
+  assert.equal(
+    start.breakdown.reduce((sum, r) => sum + r.documented, 0),
+    start.packet.score.documented,
+  );
+  assert.equal(
+    start.breakdown.reduce((sum, r) => sum + r.projected, 0),
+    start.packet.score.projected,
+  );
+  assert.ok(start.packet.score.maximum > 0);
+  await saveDraft(0, 4);
+  await db.run(async (ctx) => {
+    const exam = await ctx.db.query("teasTranscripts").unique();
+    await ctx.db.delete(exam._id);
+    const { file } = await ctx.db.get(fileId);
+    file.reading.record.courses.splice(1, 1);
+    await ctx.db.patch(fileId, { file });
+  });
+  const incomplete = await preview();
+  assert.deepEqual(incomplete.readiness.questionIssues, []);
+  assert.match(incomplete.readiness.documentIssues.join(" "), /TEAS/);
+  assert.ok(
+    incomplete.readiness.courseIndexes.some(
+      (i) => incomplete.packet.conditions[i].state === "blocked",
+    ),
+  );
+  assert.ok(incomplete.packet.score.documented < start.packet.score.documented);
+  await assert.rejects(submit(incomplete.version), /TEAS/);
+});
+
+test("application packet uses only a current check-in for the same applicant and program and binds it to the signature", async (t) => {
+  const {
+    db,
+    first,
+    id,
+    programId,
+    sibling,
+    when,
+    preview,
+    saveDraft,
+    submit,
+  } = await applicationFixture(t);
+  const checkIn = (programId, attendedOn) =>
+    db.run((ctx) =>
+      ctx.db.insert("programAttendance", {
+        studentId: id,
+        programId,
+        attendedOn,
+      }),
+    );
+  await saveDraft(0, 4);
+  await checkIn(sibling, when(0));
+  await checkIn(programId, when(1));
+  await checkIn(programId, "2019-01-01");
+  const manual = await preview();
+  assert.equal(manual.packet.sessionRecorded, undefined);
+  const entry = await checkIn(programId, when(0));
+  const recorded = await preview();
+  assert.equal(recorded.packet.sessionRecorded, true);
+  assert.notEqual(recorded.version, manual.version);
+  await assert.rejects(submit(manual.version), /changed/);
+  await saveDraft(1, 4, { attendedOn: "2019-01-01" });
+  const view = await preview();
+  assert.equal(view.packet.form.attendedOn, when(0));
+  assert.deepEqual(view.readiness.questionIssues, []);
+  const progressId = await submit(view.version);
+  await db.run((ctx) => ctx.db.delete(entry));
+  const { packet } = await first.query(api.applications.submitted, {
+    progressId,
+  });
+  assert.equal(packet.sessionRecorded, true);
+  assert.equal(packet.form.attendedOn, when(0));
+});
