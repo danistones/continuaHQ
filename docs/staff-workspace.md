@@ -44,7 +44,8 @@ College selection creates a lightweight listing via onboarding autosave. The pic
 
 For shared records in stages one and two, the pool labels a saved planning term as a target and uses the published scoring rules for that term. Private prospects reveal no target. An application takes precedence and uses its own cohort.
 
-The authenticated pool reuses the student's published-guide comparison and projection. Private or unavailable scores stay empty. No raw document, student contact, individual answer or Clerk ID travels in the table result. Estimates can change with evidence and are not a frozen admissions decision. Scores are separate from the application progression feed. The future student application service must write the trusted `staff:recordProgress` projection, with a stable cohort, state and expected revision. Until connected, existing student onboarding supplies only stages one and two. The preview exercises all five.
+The authenticated pool uses live planning estimates for shared records until submission. Drafts expose progress to the program. The [application workflow](student-applications.md) writes the signed packet and the stage-five milestone in one transaction. Authorized admissions staff can open **View submission** from the applicant row. The pool table itself excludes contact information, PDF references, individual answers and Clerk IDs. Submitted scores come from the signed packet. A counselor needs a separate active record share for scores and cannot access original attachments. The synthetic preview remains independent of authenticated accounts.
+
 
 ## Policy and authentication boundaries
 

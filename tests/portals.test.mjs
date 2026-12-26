@@ -51,6 +51,7 @@ function make(t) {
         "transcripts",
         "clerkSync",
         "onboarding",
+        "applications",
         "_generated/server.js",
       ].map((name) => {
         const path = "../convex/" + name + (name.endsWith(".js") ? "" : ".ts");
@@ -1687,4 +1688,423 @@ test("A sole public term is saved automatically, stays private until shared and 
   await save(2, "edit", { cohorts: [{ program: generic, name: "Fall 2038" }] });
   await assert.rejects(save(3, "edit", { cohorts: preferred }), /unavailable/);
   assert.equal((await pool())[0].cohort, "Fall 2038");
+});
+
+async function applicationFixture(t) {
+  const state = await withIntakes(t);
+  const { db, first, id, programId, fileId } = state;
+  const { calendarDay } = await import("../convex/applicationModel.ts");
+  const when = (days) =>
+    calendarDay(Date.now() + days * 86400000, "America/Los_Angeles");
+  await state.create(programId, "Intake A", when(-1), when(5));
+  const cohortId = await db.run(async (ctx) => {
+    const s = await ctx.db.get(id);
+    await ctx.db.patch(s.userId, { email: "test@example.test" });
+    await ctx.db.patch(id, {
+      completedAt: 5,
+      pathways: [generic],
+      responses: [{ program: generic, choices: [] }],
+      documentConsent: true,
+      documentConsentAt: 1,
+    });
+    const file = (await ctx.db.get(fileId)).file;
+    const record = file.reading.record;
+    const attempt = record.courses[0];
+    record.courses = [
+      "ANATOMY 1",
+      "PHYSIOLOGY 1",
+      "BIOLOGY 2",
+      "ENGL 1",
+      "STAT 1",
+    ].map((code) => ({
+      ...attempt,
+      code,
+      grade: "A",
+      term: "Fall " + (new Date().getFullYear() - 1),
+    }));
+    record.total = { units: 20, points: 80, page: 1 };
+    const pdf = async (text) =>
+      ctx.storage.store(new Blob([text], { type: "application/pdf" }));
+    file.storageId = await pdf("synthetic");
+    await ctx.db.patch(fileId, { file });
+    await ctx.db.insert("teasTranscripts", {
+      studentId: id,
+      file: {
+        ...file,
+        storageId: await pdf("synthetic"),
+        name: "exam.pdf",
+        checkedKind: "teas",
+        reading: {
+          method: "text",
+          pages: 1,
+          clues: [],
+          record: {
+            kind: "teas",
+            courses: [],
+            exams: [{ page: 1, date: when(-15), score: 95 }],
+          },
+        },
+      },
+    });
+    for (const program of [generic, lbccId + ":lvn-rn"])
+      await ctx.db.insert("supplementalDocuments", {
+        studentId: id,
+        requirement: { program, key: "proof:custom" },
+        label: program === generic ? "Optional evidence" : "Other program only",
+        file: {
+          ...file,
+          storageId: await pdf("synthetic"),
+          name: "extra.pdf",
+          checkedKind: "supplemental",
+          reading: { method: "text", pages: 1, clues: [] },
+        },
+      });
+    return (await ctx.db.query("programCohorts").first())._id;
+  });
+  const form = { studentNumber: "TEST123", attendedOn: when(0), extras: [] };
+  const preview = () => first.query(api.applications.review, { cohortId });
+  const saveDraft = (revision, step, patch = {}) =>
+    first.mutation(api.applications.save, {
+      cohortId,
+      revision,
+      step,
+      form: { ...form, ...patch },
+    });
+  const submit = (version, patch = {}) =>
+    first.mutation(api.applications.submit, {
+      version,
+      cohortId,
+      signature: "Alex Example",
+      certify: true,
+      ...patch,
+    });
+  return { ...state, cohortId, form, when, preview, submit, saveDraft };
+}
+test("application packet reuses only relevant files, submits once and keeps a receipt", async (t) => {
+  const {
+    first,
+    second,
+    db,
+    cohortId,
+    saveDraft,
+    preview,
+    submit,
+    clients,
+    pool,
+    backfill,
+  } = await applicationFixture(t);
+  await backfill();
+  assert.equal(
+    (await first.query(api.applications.list, {})).terms[0].cohortId,
+    cohortId,
+  );
+  const seen = await preview();
+  assert.equal(seen.options.length, 3);
+  assert.equal(seen.packet.files.length, 2);
+  assert.equal(seen.issues.length, 2);
+  assert.ok(!JSON.stringify(seen).includes("storageId"));
+  await saveDraft(0, 1);
+  assert.equal((await pool()).find((r) => r.cohort === "Intake A").stage, 4);
+  await assert.rejects(saveDraft(0, 2), /changed/);
+  await saveDraft(1, 4, {
+    extras: [seen.options.find((o) => !o.required).key],
+  });
+  const view = await preview();
+  assert.equal(view.packet.files.length, 3);
+  assert.deepEqual(view.issues, []);
+  await assert.rejects(submit(view.version, { certify: false }), /Confirm/);
+  await assert.rejects(
+    submit(view.version, { signature: "Other" }),
+    /legal name/,
+  );
+  const [progressId, retry] = await Promise.all([
+    submit(view.version),
+    submit(view.version),
+  ]);
+  assert.equal(retry, progressId);
+  assert.equal(await submit(view.version), progressId);
+  const row = (await pool()).find((r) => r.cohort === "Intake A");
+  assert.equal(row.stage, 5);
+  assert.equal(row.packetId, undefined);
+  const admissions = (await pool(clients[1])).find(
+    (r) => r.cohort === "Intake A",
+  );
+  assert.equal(admissions.packetId, progressId);
+  assert.ok(!JSON.stringify(admissions).includes("@example.test"));
+  const copy = await first.query(api.applications.submitted, { progressId });
+  assert.equal(copy.status, "Submitted");
+  assert.deepEqual(copy.packet, view.packet);
+  await assert.rejects(
+    second.query(api.applications.submitted, { progressId }),
+  );
+  await assert.rejects(
+    clients[0].query(api.applications.submitted, { progressId, asStaff: true }),
+  );
+  assert.deepEqual(
+    await clients[1].query(api.applications.submitted, {
+      progressId,
+      asStaff: true,
+    }),
+    copy,
+  );
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("applicationPackets").collect()))
+      .length,
+    1,
+  );
+});
+
+test("application packet enforces dates, the session year, eligibility and evidence coverage on the server", async (t) => {
+  const { db, cohortId, id, when, saveDraft, preview, submit, first } =
+    await applicationFixture(t);
+  const dates = (opens, closes) =>
+    db.run(async (ctx) => {
+      const c = await ctx.db.get(cohortId);
+      await ctx.db.patch(cohortId, {
+        settings: { ...c.settings, opens, closes },
+        revision: c.revision + 1,
+      });
+    });
+  await dates(when(1), when(5));
+  await saveDraft(0, 4);
+  let view = await preview();
+  assert.equal(view.period, "Upcoming");
+  await assert.rejects(submit(view.version), /not open/);
+  await dates(when(-5), when(-1));
+  assert.equal((await preview()).period, "Closed");
+  await assert.rejects(saveDraft(1, 4), /closed/);
+  await assert.rejects(submit(view.version), /not open/);
+  await dates(when(-1), when(1));
+  await saveDraft(1, 4, { attendedOn: "2019-01-05" });
+  view = await preview();
+  assert.match(view.issues.join(" "), /session in/);
+  await assert.rejects(submit(view.version), /session in/);
+  await saveDraft(2, 4);
+  await db.run((ctx) => ctx.db.patch(id, { transcriptCoverage: "partial" }));
+  view = await preview();
+  assert.match(view.issues.join(" "), /every college/);
+  await assert.rejects(submit(view.version));
+  await db.run(async (ctx) => {
+    await ctx.db.patch(id, { transcriptCoverage: "complete" });
+    const exam = await ctx.db.query("teasTranscripts").unique();
+    exam.file.reading.record.exams[0].score = 55;
+    await ctx.db.patch(exam._id, { file: exam.file });
+  });
+  view = await preview();
+  assert.ok(
+    view.packet.conditions.some(
+      (x) => x.state === "blocked" && x.title.includes("TEAS"),
+    ),
+  );
+  await assert.rejects(submit(view.version));
+  assert.equal(
+    (await first.query(api.applications.list, {})).submitted.length,
+    0,
+  );
+});
+test("application packet detects replaced evidence and keeps the reviewed PDF after removal", async (t) => {
+  const {
+    db,
+    id,
+    first,
+    second,
+    clients,
+    saveDraft,
+    preview,
+    submit,
+    fileId,
+    pool,
+    profile,
+  } = await applicationFixture(t);
+  await saveDraft(0, 4);
+  const before = await preview();
+  await db.run(async (ctx) => {
+    const { file } = await ctx.db.get(fileId);
+    await ctx.db.patch(fileId, { file: { ...file, uploadedAt: 8 } });
+  });
+  await assert.rejects(submit(before.version), /changed/);
+  const ready = await preview();
+  const progressId = await submit(ready.version);
+  const key = ready.packet.files.find((f) => f.name === "private.pdf").key;
+  const ref = { progressId, key };
+  const get = (client, extra = {}) =>
+    client.action(api.applications.download, { ...ref, ...extra });
+  await assert.rejects(get(second));
+  await assert.rejects(get(first, { key: "not-here" }));
+  await assert.rejects(get(clients[0], { asStaff: true }));
+  await first.mutation(api.transcripts.remove, {
+    target: correction.target,
+    uploadedAt: 8,
+  });
+  assert.equal(
+    (await profile()).documents.find((d) => d.target.kind === "school").file,
+    null,
+  );
+  const { syncInterests } = await import("../convex/poolInterests.ts");
+  await db.run(async (ctx) => {
+    await ctx.db.patch(id, { firstName: "Changed", schools: [], pathways: [] });
+    await syncInterests(ctx, id, []);
+  });
+  assert.equal(
+    (await first.query(api.applications.list, {})).submitted.length,
+    1,
+  );
+  const row = (await pool(clients[2])).find((x) => x.packetId === progressId);
+  assert.equal(row.name, "Alex Example");
+  for (const pdf of [
+    await get(first),
+    await get(clients[1], { asStaff: true }),
+  ])
+    assert.equal(new TextDecoder().decode(pdf), "synthetic");
+});
+test("application packet cannot mix cohorts or sign an unavailable file", async (t) => {
+  const {
+    db,
+    first,
+    second,
+    cohortId,
+    programId,
+    create,
+    when,
+    saveDraft,
+    preview,
+    submit,
+    fileId,
+  } = await applicationFixture(t);
+  await create(programId, "Another intake", when(30), when(35));
+  const other = (await first.query(api.applications.list, {})).terms.find(
+    (x) => x.cohortId !== cohortId,
+  );
+  await saveDraft(0, 4, { extras: ["ineligible-key"] });
+  assert.match((await preview()).issues.join(" "), /optional file changed/);
+  await assert.rejects(submit((await preview()).version));
+  await saveDraft(1, 4);
+  const view = await preview();
+  for (const [client, term] of [
+    [first, other.cohortId],
+    [second, cohortId],
+  ]) {
+    const review = await client.query(api.applications.review, {
+      cohortId: term,
+    });
+    assert.equal(review.packet.form.studentNumber, "");
+    assert.equal(review.revision, 0);
+  }
+  await db.run(async (ctx) =>
+    ctx.storage.delete((await ctx.db.get(fileId)).file.storageId),
+  );
+  await assert.rejects(submit(view.version), /File unavailable/);
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("applicationFiles").collect())).length,
+    0,
+  );
+});
+test("application packet uses the college local date at both edges of a window", async () => {
+  const { calendarDay, phase } = await import("../convex/applicationModel.ts");
+  const status = (d) =>
+    phase(
+      calendarDay(Date.parse(d), "America/Los_Angeles"),
+      "2027-02-08",
+      "2027-02-12",
+    );
+  assert.equal(status("2027-02-08T07:59:59Z"), "Upcoming");
+  assert.equal(status("2027-02-08T08:00:00Z"), "Open");
+  assert.equal(status("2027-02-13T07:59:59Z"), "Open");
+  assert.equal(status("2027-02-13T08:00:00Z"), "Closed");
+});
+
+test("application packet keeps bridge requirements separate from ADN and never shares pending answers", async (t) => {
+  const {
+    db,
+    id,
+    first,
+    sibling,
+    create,
+    when,
+    preview,
+    saveDraft,
+    pool,
+    clients,
+    cohortId,
+  } = await applicationFixture(t);
+  const program = lbccId + ":lvn-rn";
+  await create(sibling, "Intake A", when(-1), when(5));
+  const bridgeId = await db.run(
+    async (ctx) =>
+      (
+        await ctx.db
+          .query("programCohorts")
+          .filter((q) => q.eq(q.field("programId"), sibling))
+          .unique()
+      )._id,
+  );
+  assert.equal(
+    await first.query(api.applications.review, { cohortId: bridgeId }),
+    null,
+  );
+  await db.run((ctx) =>
+    ctx.db.patch(id, {
+      pathways: [generic, program],
+      responses: [
+        { program: generic, choices: [] },
+        { program, choices: [] },
+      ],
+    }),
+  );
+  const bridge = await first.query(api.applications.review, {
+    cohortId: bridgeId,
+  });
+  assert.ok(bridge.issues.some((s) => /licen/i.test(s)));
+  assert.ok(bridge.issues.some((s) => /high school/i.test(s)));
+  assert.ok(!bridge.options.some((x) => x.title === "ATI TEAS"));
+  assert.equal(bridge.packet.score, null);
+  assert.ok(bridge.packet.responses.every((x) => x.program === program));
+  assert.equal((await preview()).packet.pathway, generic);
+  await saveDraft(0, 1);
+  const row = (await pool(clients[1])).find((r) => r.cohort === "Intake A");
+  assert.ok(row && !row.packetId && !JSON.stringify(row).includes("TEST123"));
+  await assert.rejects(
+    clients[1].query(api.applications.submitted, {
+      progressId: row.id,
+      asStaff: true,
+    }),
+  );
+  await db.run((ctx) => ctx.db.patch(id, { pathways: [program] }));
+  assert.equal(await first.query(api.applications.review, { cohortId }), null);
+  await assert.rejects(saveDraft(1, 4), /Pathways/);
+});
+test("application packet blocks unrelated program staff and revoked members", async (t) => {
+  const {
+    db,
+    first,
+    assign,
+    sibling,
+    programId,
+    staff,
+    saveDraft,
+    preview,
+    submit,
+  } = await applicationFixture(t);
+  await saveDraft(0, 4);
+  const view = await preview();
+  const progressId = await submit(view.version);
+  const ref = { progressId, asStaff: true };
+  await assign(sibling, "program_director");
+  await assert.rejects(staff.query(api.applications.submitted, ref));
+  await assign(programId, "program_director");
+  await staff.query(api.applications.submitted, ref);
+  const w = await staff.query(api.portals.workspace, { programId });
+  await db.run((ctx) => ctx.db.patch(w.membershipId, { paused: true }));
+  await assert.rejects(
+    staff.action(api.applications.download, {
+      ...ref,
+      key: view.packet.files[0].key,
+    }),
+  );
+  await assert.rejects(staff.query(api.applications.submitted, ref));
+  assert.equal(
+    (await first.query(api.applications.submitted, { progressId })).packet
+      .cohort,
+    "Intake A",
+  );
 });

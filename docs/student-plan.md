@@ -25,6 +25,9 @@ The [student schema](../convex/schema.ts) remains version 3. The directory, sour
 | `teasTranscripts` | `studentId`, `file`. One primary exam report and additional reports with a stable `fileKey`. |
 | `supplementalDocuments` | `studentId`, `label`, `file` and optional `requirement` with a program and key. Additional files in a group have a stable `fileKey`. Covers all other supporting PDFs, including high school evidence. |
 | `recordCourses` | Student owner, IPEDS college ID, server-resolved college name, course code and title, term, units and system, lab format, status, self-reported grade and last update. |
+| `applicationProgress` | One draft or submitted status per student, program and cohort. |
+| `applicationPackets` | Signed application, exact program and cohort versions, results and attachment list. |
+| `applicationFiles` | Retained PDF versions and hashes for the submitted application. |
 | `recordShares` | Student owner, program workspace, exact selected pathway and time of the sharing grant, and notice version for automatic grants. |
 | `studentEmails` | One welcome, a five-minute checklist and one consent-based reminder after 48 hours of inactivity. Finishing setup cancels pending follow-ups. See [student email](student-email.md). |
 
@@ -150,7 +153,7 @@ The public program guide, onboarding, review, profile, Comparison and tracker us
 
 The published questionnaire, evidence rules, award levels and projection mappings live in `programGuides.guidance.calculation`. Each version in `programRuleVersions` archives the guide used by that rubric, including its catalog version. Staff scoring for an application uses the exact version and cohort dates. A missing or inconsistent archive leaves scoring unavailable. Student planning uses the current publication. Transfer scenarios are temporary and displayed separately from documented points.
 
-The synthetic applicant test in `tests/portals.test.mjs` checks documented points across Comparison, the tracker and the staff pool. It changes a TEAS band, then changes the exam window and verifies the earlier cohorts retain their results. It also checks that withdrawing record sharing hides all scores. This covers identical evidence under the same rules. Submission-time evidence snapshots are still pending.
+The synthetic applicant test in `tests/portals.test.mjs` checks documented points across Comparison, the tracker and the staff pool. It changes a TEAS band, then changes the exam window and verifies the earlier cohorts retain their results. It also checks that withdrawing record sharing hides all scores. This covers identical evidence under the same rules. [Applications](student-applications.md) preserve the reviewed evidence and scores separately from live planning estimates.
 
 **Review files** lists every checked upload, including documents without a scoring criterion. It shows where each file contributed and where further review is needed. A title recognized on a certificate does not establish provider approval. Repeated award titles can be highlighted when one match appears in a clearly labeled award section.
 
@@ -158,10 +161,14 @@ The split viewer resolves only the current student’s active file and upload ti
 
 The Documents step includes a volunteer section. Students can add up to eight PDFs per group one at a time, keeping the existing file size, page and supplemental limits. Remove additional files before deleting the primary. Each replacement invalidates the old preview reference. Inconsistent readings pause the estimate. [LBCC settings and unresolved questions](lbcc-scoring-parameters.md) cover all 11 criteria. Release the Convex functions and the school and pathway index before the student bundle when possible. During a staggered release, an older profile response uses the published pilot guide only when the college, pathway and rule revision agree. Cohort overrides require the new backend. Profiles with per-program evidence always use the server mapping.
 
+### Student applications
+
+Implemented on the feature branch. Students can start from Profile → Applications, choose a published cohort, resume a draft, check courses and attachments, sign during the open window and reopen the receipt. The [application checklist](student-applications.md) describes college requirements, evidence access and release checks. No filing through an external college portal occurs.
+
 ### Next development sequence
 
 1. Confirm the remaining LBCC ranking, repeat and equivalency policies before activating a cohort. Synthetic score parity in the [staff applicant pool](staff-workspace.md) is covered. Both Nursing pathways now have predefined rules. The [development invitation test](owner-access.md) passed for both.
-2. Let students apply to a program using a reviewed record and a specific application cycle. Capture an explicit submission and its evidence versions.
+2. Verify the submission handoff on the hosted development portals with synthetic records. Confirm the official application channel, transcript delivery and retention arrangements with the college before opening a real intake.
 3. Return to the staff workflow for application queues, requests for information and decisions. Use actual submission and review events for student-facing statuses.
 
 ### Remaining student and program work

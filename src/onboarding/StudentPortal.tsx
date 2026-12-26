@@ -35,6 +35,7 @@ import "./student.css";
 import "./review.css";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
+const Applications = lazy(() => import("../applications/Applications"));
 const ProfileDocuments = lazy(() => import("../record/ProfileDocuments"));
 const PointTracker = lazy(() => import("../points/PointTracker"));
 const StudentRecord = lazy(() => import("../record/StudentRecord"));
@@ -140,6 +141,9 @@ function Summary({
           <RecordButton onClick={() => open("record")} />
         </div>
       </div>
+      <Suspense fallback={<Skeleton rows={2} />}>
+        <Applications profile={profile} open={open} />
+      </Suspense>
       <Findings
         profile={profile}
         openDocuments={() => open("documents")}

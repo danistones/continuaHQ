@@ -1,3 +1,4 @@
+import type { Id } from "./_generated/dataModel";
 import { nameMatches, matchesIssuer } from "./documentIdentity.ts";
 import { coverage, schoolProof } from "./intake.ts";
 import { documentName } from "./documentIdentity.ts";
@@ -10,6 +11,7 @@ import {
   internalQuery,
   mutation,
   type QueryCtx,
+  type MutationCtx,
 } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { requirementLink } from "./intake.ts";
@@ -346,7 +348,7 @@ export const attach = internalMutation({
       uploadedAt: Math.max(Date.now(), (uploadedAt ?? 0) + 1),
     };
     if (row) {
-      if (row.file) await ctx.storage.delete(row.file.storageId);
+      if (row.file) await releaseUpload(ctx, row.file.storageId);
       if ("label" in row) await ctx.db.patch(row._id, { file, requirement });
       else await ctx.db.patch(row._id, { file });
     } else if (
@@ -512,6 +514,14 @@ export const upload = action({
     return null;
   },
 });
+// A submitted packet retains its exact source after a profile replacement or removal.
+async function releaseUpload(ctx: MutationCtx, storageId: Id<"_storage">) {
+  const held = await ctx.db
+    .query("applicationFiles")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first();
+  if (!held) await ctx.storage.delete(storageId);
+}
 export const remove = mutation({
   args: slot,
   handler: async (ctx, { target, uploadedAt }) => {
@@ -519,7 +529,7 @@ export const remove = mutation({
     if (!target.fileKey && group.length > 1)
       throw new ConvexError("Remove the additional PDFs first.");
     if (!row) throw new ConvexError("Document not found.");
-    if (row.file) await ctx.storage.delete(row.file.storageId);
+    if (row.file) await releaseUpload(ctx, row.file.storageId);
     if (!target.fileKey && "school" in row)
       await ctx.db.patch(studentId, { transcriptCoverage: undefined });
     if (!target.fileKey && row.file && "school" in row)

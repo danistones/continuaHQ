@@ -1,0 +1,192 @@
+.apply-list,
+.apply-body {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.apply-body {
+  gap: 18px;
+  font-size: 14px;
+  color: var(--fu-body);
+}
+.apply-list {
+  font-size: 14px;
+  gap: 0;
+}
+.apply-line,
+.apply-buttons,
+.apply-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.apply-line {
+  justify-content: space-between;
+  row-gap: 8px;
+}
+.apply-list > .apply-line {
+  border-top: 1px solid var(--fu-line);
+  padding: 13px 0;
+}
+.apply-list > .apply-line:last-child {
+  padding-bottom: 0;
+}
+.apply-list > .apply-line:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.apply-line > div:first-child {
+  min-width: min(220px, 100%);
+  flex: 1;
+}
+.apply-line > div > div,
+.apply-meta,
+.apply-contact dt,
+.apply-note,
+.apply-dialog p {
+  color: var(--fu-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.apply-line > div > div {
+  margin-top: 3px;
+}
+.apply-list b,
+.apply-body b,
+.apply-body h3 {
+  font-weight: 600;
+  color: var(--fu-ink);
+}
+.apply-note {
+  margin: 4px 0 0;
+  border-top: 1px solid var(--fu-line);
+  padding-top: 12px;
+}
+.modal.apply-dialog {
+  width: min(640px, calc(100vw - 24px));
+  padding: clamp(16px, 4vw, 28px);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.apply-dialog .apply-body h3 {
+  font-size: 1.09rem;
+  outline: none;
+  letter-spacing: -0.02em;
+}
+.apply-body h3 span {
+  font-size: 13px;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: var(--fu-accent-text);
+  margin-right: 7px;
+}
+.apply-steps {
+  display: flex;
+  gap: 6px;
+  margin: 14px 0 18px;
+}
+.apply-steps span {
+  flex: 1;
+  height: 4px;
+  border-radius: 9px;
+  background: var(--fu-line);
+}
+.apply-steps span[data-active="true"] {
+  background: var(--fu-accent);
+}
+.apply-contact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  background: var(--fu-sunken);
+  padding: 14px;
+  border-radius: var(--fu-radius-md);
+  border: 1px solid var(--fu-line);
+}
+.apply-contact > div {
+  border: 0;
+  padding: 0;
+}
+.apply-contact dd {
+  text-align: left;
+  font-size: 14px;
+  margin: 2px 0 0;
+  color: var(--fu-ink);
+}
+.apply-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.apply-link,
+.apply-dialog summary {
+  cursor: pointer;
+  color: var(--fu-accent-text);
+  font-weight: 500;
+}
+.apply-dialog details[open] summary {
+  margin-bottom: 12px;
+}
+.apply-dialog details p + p {
+  margin-top: 8px;
+}
+.apply-footer {
+  border-top: 1px solid var(--fu-line);
+  padding-top: 16px;
+  justify-content: flex-end;
+}
+.apply-buttons {
+  margin-top: 4px;
+}
+.apply-issues,
+.apply-info {
+  border-radius: var(--fu-radius-md);
+  padding: 14px;
+  font-size: 14px;
+}
+.apply-issues,
+.apply-body p.apply-issues {
+  background: var(--fu-warning-soft);
+  color: var(--fu-warning-text);
+}
+.apply-issues ul {
+  padding-left: 17px;
+  margin: 7px 0 12px;
+  list-style: disc;
+}
+.apply-body .apply-info {
+  background: var(--fu-accent-soft);
+  color: var(--fu-accent-text);
+}
+.apply-body > label [role="checkbox"] {
+  flex-shrink: 0;
+}
+.apply-body > label {
+  align-items: flex-start;
+  line-height: 1.55;
+}
+.apply-dialog .apply-list .apply-line > div:first-child {
+  min-width: min(145px, 100%);
+}
+@media (max-width: 530px) {
+  .apply-contact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apply-footer {
+    gap: 6px;
+  }
+  .apply-footer button {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .apply-list [role="combobox"] {
+    max-width: 100%;
+    height: auto;
+    min-height: 36px;
+  }
+}

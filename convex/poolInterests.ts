@@ -15,8 +15,22 @@ export async function syncInterests(
     .withIndex("by_interest_student", (q) => q.eq("studentId", studentId))
     .collect();
   const ids = new Set(schools);
-  for (const row of rows)
-    if (!ids.has(row.schoolCode)) await ctx.db.delete(row._id);
+  const removed = rows.filter((row) => !ids.has(row.schoolCode));
+  if (removed.length) {
+    // The roster also indexes submitted applications. Withdrawing a planning
+    // interest must not withdraw an application or preserve a prospect listing.
+    const packets = await ctx.db
+      .query("applicationPackets")
+      .withIndex("by_student", (q) => q.eq("studentId", studentId))
+      .collect();
+    for (const row of removed) {
+      if (
+        packets.some((a) => a.packet.pathway.startsWith(row.schoolCode + ":"))
+      ) {
+        if (row.listed) await ctx.db.patch(row._id, { listed: false });
+      } else await ctx.db.delete(row._id);
+    }
+  }
   for (const schoolCode of ids)
     if (!rows.some((r) => r.schoolCode === schoolCode))
       await ctx.db.insert("collegeInterests", {

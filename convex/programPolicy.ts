@@ -71,9 +71,21 @@ export const requirement = v.object({
   grade: v.optional(v.string()),
   years: v.optional(v.number()),
   inPersonLab: v.optional(v.boolean()),
+  sameCalendarYear: v.optional(v.boolean()),
   minimum: v.optional(v.number()),
 });
 export type Requirement = Infer<typeof requirement>;
+
+// Earlier published guides described attendance validity in the session instructions.
+export function currentYearSession(rule: Requirement) {
+  return (
+    rule.kind === "attendance" &&
+    (rule.sameCalendarYear ??
+      /valid (?:only )?for (?:that|the same) calendar year/i.test(
+        rule.evidence,
+      ))
+  );
+}
 
 export function defaults(kind: Policy["kind"], science = false): Policy {
   switch (kind) {

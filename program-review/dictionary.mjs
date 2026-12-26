@@ -689,10 +689,79 @@ const catalog = {
       programId: "Selected program.",
       cohort: "Application intake.",
       step: "Zero at start, then the last active application section.",
+      form: "Student-only answers for an unsigned application.",
+      "form.studentNumber": "Student ID at the receiving college.",
+      "form.attendedOn":
+        "Date the student reports attending an information session.",
+      "form.extras":
+        "Additional individual file versions explicitly selected by the student.",
       status: "Latest operational state.",
       request: "Outstanding evidence request.",
       submittedAt: "First submission time in milliseconds.",
       revision: "Concurrent write protection.",
+    },
+  ],
+  applicationPackets: [
+    "Submitted applications",
+    "One signed copy of the reviewed answers, evidence list and eligibility checks per submission.",
+    {
+      progressId: "Application with the current review status.",
+      studentId: owner,
+      programId: "Receiving program with admissions access.",
+      cohortId: "Specific intake that received the submission.",
+      signedAt: "Server time of submission in milliseconds.",
+      signature: "Typed legal name confirmed by the applicant.",
+      attestation: "Exact statement the applicant accepted.",
+      version:
+        "Digest of the reviewed form, rules, record and selected file versions.",
+      packet: "Immutable application as reviewed at submission.",
+      "packet.program": "Program label at submission.",
+      "packet.college": "Receiving institution.",
+      "packet.pathway": "College and program directory pair.",
+      "packet.cohort": "Entry term.",
+      "packet.opens": "First local application date.",
+      "packet.closes": "Last local application date.",
+      "packet.zone": "Time zone used to check the deadline.",
+      "packet.ruleRevision":
+        "Published program policy version assigned to this intake.",
+      "packet.deadlineRevision":
+        "Cohort settings version used to check submission dates.",
+      "packet.guideDigest": "Scoring guide identifier when available.",
+      "packet.instructionsUrl":
+        "College instructions cited by the active guide.",
+      "packet.applicant": "Contact details provided with the application.",
+      "packet.applicant.name": "Legal name shown at signing.",
+      "packet.applicant.email": "Verified student email.",
+      "packet.applicant.phone": "Phone number on the signed application.",
+      "packet.applicant.mailing": "Mailing address shown to the student.",
+      "packet.form": "Answers included with the signed application.",
+      "packet.questions": "Selected criterion labels from this program.",
+      "packet.conditions":
+        "Individual checks against the selected cohort requirements.",
+      "packet.conditions[].title": "Requirement label.",
+      "packet.conditions[].detail": "Evidence and policy behind the result.",
+      "packet.conditions[].state": "Match, manual review or outstanding issue.",
+      "packet.notices": "Additional instructions from the program.",
+      "packet.files": "Manifest of included PDF versions.",
+      "packet.files[].key": "Attachment key within this submission.",
+      "packet.files[].name": "Display filename at signing.",
+      "packet.files[].title": "Issuing college or evidence label.",
+      "packet.files[].uploadedAt": "File version time in milliseconds.",
+      "packet.score": "Provisional point estimate if a rubric is available.",
+      "packet.score.documented": "Points supported by the included files.",
+      "packet.score.projected": "Estimate including the selected claims.",
+      "packet.score.maximum": "Maximum under this rubric.",
+    },
+  ],
+  applicationFiles: [
+    "Application attachments",
+    "Copies of document metadata that retain the exact signed PDFs in private storage.",
+    {
+      progressId: "Application that authorized this file.",
+      key: "Attachment key from the signed manifest.",
+      file: "Original file metadata and reading at submission.",
+      storageId: "Retained original PDF reference.",
+      hash: "SHA-256 digest checked when reading the signed PDF.",
     },
   ],
   programCohorts: [
@@ -748,6 +817,8 @@ const catalog = {
       "requirements[].grade": "Required grade.",
       "requirements[].years": "Recency limit.",
       "requirements[].inPersonLab": "Physical lab required.",
+      "requirements[].sameCalendarYear":
+        "Whether attendance must be in the calendar year of submission.",
       "requirements[].minimum": "GPA or score minimum.",
       criteria: "Evaluation criteria.",
       library: "Previously saved criteria.",
@@ -845,7 +916,19 @@ const catalog = {
     },
   ],
 };
-for (const name of ["transcripts", "teasTranscripts", "supplementalDocuments"])
+for (const [table, prefix] of [
+  ["students", "responses"],
+  ["applicationProgress", "form."],
+])
+  for (const [key, note] of Object.entries(catalog[table][2]))
+    if (key.startsWith(prefix))
+      catalog.applicationPackets[2]["packet." + key] = note;
+for (const name of [
+  "transcripts",
+  "teasTranscripts",
+  "supplementalDocuments",
+  "applicationFiles",
+])
   for (const [key, description] of Object.entries(file))
     catalog[name][2]["file." + key] = description;
 // Each revision archives a complete reference without the mutable publication time.
@@ -1000,6 +1083,9 @@ const indexNotes = {
   by_interest_student: "Synchronize saved college selections.",
   by_school_code: "Load the authorized college pool.",
   by_application: "Find a student’s program and cohort progress.",
+  by_progress: "Load a receipt by its application.",
+  by_storage: "Check for signed copies before removing a profile file.",
+  by_progress_key: "Find an authorized attachment from a receipt.",
   by_student_label: "Find a supporting file by student and title.",
   by_student_kind: "Locate a scheduled message by student and template.",
 };
@@ -1115,6 +1201,7 @@ export function dictionary() {
               "recordShares",
               "collegeInterests",
               "applicationProgress",
+              "applicationPackets",
               "programRuleVersions",
               "rubricDrafts",
               "programChecks",

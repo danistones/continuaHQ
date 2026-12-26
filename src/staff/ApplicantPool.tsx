@@ -331,7 +331,9 @@ export function ApplicantPool({
                       }
                       items={[
                         {
-                          label: "Open applicant",
+                          label: r.packetId
+                            ? "View submission"
+                            : "Open applicant",
                           icon: "user",
                           onSelect: () => {
                             location.hash = link(r);

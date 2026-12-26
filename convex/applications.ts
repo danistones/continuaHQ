@@ -1,0 +1,744 @@
+import { ConvexError, v } from "convex/values";
+import {
+  query,
+  mutation,
+  action,
+  internalQuery,
+  type QueryCtx,
+} from "./_generated/server.js";
+import { internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel";
+import { currentStudent, originalDocuments, profileFor } from "./onboarding.ts";
+import { activeProgram, requireProgram } from "./portals.ts";
+import { publishedProgram } from "./programRelease.ts";
+import {
+  applicationForm,
+  calendarDay,
+  attestation,
+  phase,
+  emptyForm,
+  type Condition,
+  type Packet,
+} from "./applicationModel.ts";
+import { evidence, qualify, selectedPlans } from "./intake.ts";
+import {
+  hasCertificate,
+  degreeShown,
+  missingEvidence,
+  proofFor,
+} from "./evidence.ts";
+import { cleanText, maxBytes, validateDraft } from "./setup.ts";
+import { currentYearSession, validDay } from "./programPolicy.ts";
+import { steps } from "./poolModel.ts";
+import { workspaces, syncInterests } from "./poolInterests.ts";
+import { confirmedRecords } from "../src/onboarding/confirmed.ts";
+import { compareSaved } from "../src/onboarding/estimate.ts";
+import { reviewEstimate } from "../src/onboarding/reviewEstimate.ts";
+
+const target = { cohortId: v.id("programCohorts") };
+const fail = (message: string): never => {
+  throw new ConvexError(message);
+};
+async function student(ctx: QueryCtx) {
+  const s = await currentStudent(ctx);
+  if (s.completedAt === undefined)
+    fail("Complete your student profile before applying.");
+  return s;
+}
+function progress(ctx: QueryCtx, s: Doc<"students">, c: Doc<"programCohorts">) {
+  return ctx.db
+    .query("applicationProgress")
+    .withIndex("by_application", (q) =>
+      q
+        .eq("studentId", s._id)
+        .eq("programId", c.programId)
+        .eq("cohort", c.settings.name),
+    )
+    .unique();
+}
+function receipt(ctx: QueryCtx, id: Id<"applicationProgress">) {
+  return ctx.db
+    .query("applicationPackets")
+    .withIndex("by_progress", (q) => q.eq("progressId", id))
+    .unique();
+}
+async function resolve(
+  ctx: QueryCtx,
+  s: Doc<"students">,
+  c: Doc<"programCohorts">,
+) {
+  const p = await activeProgram(ctx, c.programId);
+  const institution = await ctx.db.get(p.institutionId);
+  const pathway = institution!.code + ":" + p.code;
+  if (!qualify(s.schools ?? [], s.pathways ?? []).includes(pathway))
+    fail("Select this program in Pathways first.");
+  const release = await publishedProgram(
+    ctx,
+    institution!.code,
+    p.code,
+    undefined,
+    c.settings.name,
+  );
+  if (
+    !release ||
+    release.window?.name !== c.settings.name ||
+    release.revision !== c.ruleRevision ||
+    !release.rules.requirements.length
+  )
+    return fail("This cohort has no matching published requirements.");
+  const zone = release.guide?.pathway.zone ?? "America/Los_Angeles";
+  const today = calendarDay(Date.now(), zone);
+  return {
+    pathway,
+    release,
+    zone,
+    today,
+    period: phase(today, c.settings.opens, c.settings.closes),
+  };
+}
+
+// Never treat a dated public guide or an onboarding preference as a receiving workspace.
+export const list = query({
+  args: {},
+  handler: async (ctx) => {
+    const s = await student(ctx);
+    const paths = qualify(s.schools ?? [], s.pathways ?? []);
+    const assigned = await workspaces(ctx, paths);
+    const terms = await Promise.all(
+      assigned.map(async ({ programId, pathway }) => {
+        const cohorts = await ctx.db
+          .query("programCohorts")
+          .withIndex("by_program_term", (q) => q.eq("programId", programId))
+          .collect();
+        const plans = await Promise.all(
+          cohorts.map(async (c) => {
+            const row = await progress(ctx, s, c);
+            if (row?.submittedAt !== undefined) return null;
+            const [school, code] = pathway.split(":");
+            const release = await publishedProgram(
+              ctx,
+              school,
+              code,
+              undefined,
+              c.settings.name,
+            );
+            if (
+              !release?.window ||
+              release.window.name !== c.settings.name ||
+              release.revision !== c.ruleRevision ||
+              !release.rules.requirements.length
+            )
+              return null;
+            const zone = release.guide?.pathway.zone ?? "America/Los_Angeles";
+            const { name, opens, closes } = c.settings;
+            const period = phase(calendarDay(Date.now(), zone), opens, closes);
+            if (period === "Closed" && !row) return null;
+            return {
+              cohortId: c._id,
+              pathway,
+              name,
+              opens,
+              closes,
+              zone,
+              period,
+              step: row?.step ?? null,
+            };
+          }),
+        );
+        return plans.filter((x) => x !== null);
+      }),
+    );
+    const packets = await ctx.db
+      .query("applicationPackets")
+      .withIndex("by_student", (q) => q.eq("studentId", s._id))
+      .order("desc")
+      .collect();
+    const submitted = await Promise.all(
+      packets.map(async (r) => {
+        const item = await ctx.db.get(r.progressId);
+        const { college, program, cohort, pathway } = r.packet;
+        return {
+          college,
+          program,
+          cohort,
+          pathway,
+          progressId: r.progressId,
+          signedAt: r.signedAt,
+          zone: r.packet.zone,
+          status: item?.status ?? "Submitted",
+          request: item?.request,
+        };
+      }),
+    );
+    return {
+      terms: terms.flat().sort((a, b) => a.opens.localeCompare(b.opens)),
+      submitted,
+    };
+  },
+});
+
+async function envelope(ctx: QueryCtx, cohortId: Id<"programCohorts">) {
+  const s = await student(ctx);
+  const c = await ctx.db.get(cohortId);
+  if (!c) return fail("This cohort is unavailable.");
+  const row = await progress(ctx, s, c);
+  return { s, c, row };
+}
+
+function academic(
+  due: Condition[],
+  title: string,
+  detail: string,
+  state: Condition["state"],
+) {
+  due.push({ title, detail, state });
+}
+
+async function prepare(
+  ctx: QueryCtx,
+  env: Awaited<ReturnType<typeof envelope>>,
+) {
+  const { s, c, row } = env;
+  const { pathway, release, zone, today, period } = await resolve(ctx, s, c);
+  const { profile, catalog } = await profileFor(ctx, s, 2, {
+    id: pathway,
+    release,
+  });
+  const { draft, programRules } = profile;
+  const plans = selectedPlans(draft, programRules);
+  const plan = plans[0];
+  if (!plan) return fail("Select this program in Pathways first.");
+  const form = row?.form ?? emptyForm;
+  const due = release.rules.requirements.filter((r) => r.due === "application");
+  const idRule = due.find((r) => r.sourceKey === "id" && !r.conditional);
+  const session = due.find((r) => r.kind === "attendance" && !r.conditional);
+  const issues: string[] = [];
+  const profileError = validateDraft(
+    { ...draft, schools: [pathway.split(":")[0]], cohorts: undefined },
+    true,
+    today,
+    false,
+    programRules,
+  );
+  if (profileError) issues.push(profileError);
+  if (!profile.email) issues.push("Verify your email before submitting.");
+  if (!draft.documentConsent)
+    issues.push("Review document permission in your profile.");
+  if (idRule && !form.studentNumber.trim())
+    issues.push("Enter your college student ID.");
+  if (session && (!validDay(form.attendedOn) || form.attendedOn > today))
+    issues.push("Enter the date of the session you attended.");
+  else if (session && currentYearSession(session)) {
+    const year = (period === "Upcoming" ? c.settings.opens : today).slice(0, 4);
+    if (!form.attendedOn.startsWith(year + "-"))
+      issues.push(
+        "Attend an information session in " + year + " before applying.",
+      );
+  }
+  const docs = profile.documents.filter(
+    (d) =>
+      !("requirement" in d) ||
+      !d.requirement ||
+      d.requirement.program === pathway,
+  );
+  const needs = evidence(
+    plans,
+    draft.responses ?? [],
+    profile.requests,
+    hasCertificate(docs),
+    degreeShown(docs),
+  );
+  const labels = new Set([...needs.labels, ...needs.assigned]);
+  for (const label of [...labels]) {
+    const proof = proofFor(plans, docs, label);
+    if (proof?.target.kind === "supplemental") labels.add(proof.target.label);
+  }
+  const included = docs.filter((d) => {
+    const t = d.target;
+    return (
+      t.kind === "school" ||
+      (t.kind === "teas" ? needs.teas : labels.has(t.label))
+    );
+  });
+  const raw = await originalDocuments(ctx, s);
+  const originals = [...raw.transcripts, ...raw.teas, ...raw.supplements];
+  const options = docs.flatMap((d) => {
+    const t = d.target,
+      f = d.file;
+    if (!f || (t.kind === "teas" && !needs.teas)) return [];
+    const original = originals.find(
+      (o) =>
+        o.fileKey === t.fileKey &&
+        (t.kind === "school"
+          ? "school" in o && o.school === t.school
+          : t.kind === "supplemental"
+            ? "label" in o && o.label === t.label
+            : !("label" in o) && !("school" in o)),
+    );
+    if (!original?.file || original.file.uploadedAt !== f.uploadedAt)
+      return fail("The files changed. Reopen your draft.");
+    const key = original._id + "." + f.uploadedAt;
+    const title =
+      t.kind === "teas" ? "ATI TEAS" : t.kind === "school" ? t.school : t.label;
+    const required = included.includes(d);
+    const selected = required || form.extras.includes(key);
+    const valid =
+      f.checkedKind === t.kind &&
+      !!f.reading &&
+      f.reading.method !== "unreadable" &&
+      f.nameMatch !== "different";
+    if (selected && !valid)
+      issues.push("Check the file and name for " + title + ".");
+    return [
+      {
+        document: d,
+        file: original.file,
+        summary: { key, title, name: f.name, uploadedAt: f.uploadedAt },
+        required,
+        selected,
+        valid,
+      },
+    ];
+  });
+  const attachments = options.filter((o) => o.selected);
+  if (form.extras.some((k) => !attachments.some((a) => a.summary.key === k)))
+    issues.push(
+      "An optional file changed. Review and save your documents again.",
+    );
+  const chosen = docs.filter(
+    (d) => included.includes(d) || attachments.some((a) => a.document === d),
+  );
+  const missing = missingEvidence(
+    draft,
+    chosen,
+    profile.requests,
+    profile.coverage,
+    programRules,
+  );
+  issues.push(...missing.map((m) => m.message));
+  if (profile.coverage !== "complete")
+    issues.push("Confirm that transcripts cover every college attended.");
+  const { files, choices } = confirmedRecords(
+    { ...profile, documents: chosen },
+    pathway,
+  );
+  const guide = release.guide;
+  const evaluation =
+    guide && catalog
+      ? compareSaved(
+          guide.pathway,
+          files,
+          choices,
+          {
+            ...catalog,
+            guidance: guide.guidance,
+            pathName: guide.pathway.name,
+          },
+          undefined,
+          pathway,
+        )
+      : null;
+  const estimate = evaluation && reviewEstimate(evaluation, choices);
+  const conditions: Condition[] = [];
+  for (const r of due.filter((r) => !r.conditional)) {
+    const key = r.sourceKey;
+    if (r.kind === "course") {
+      const match = evaluation?.matches.find((m) => m.row.key === key);
+      const a = match?.attempt;
+      const result = match?.status;
+      const desc = [a?.code, a?.term, a?.grade, match?.reason]
+        .filter(Boolean)
+        .join(" · ");
+      const need = [
+        r.courses,
+        r.grade && r.grade + " minimum",
+        r.years && r.years + " yr",
+        r.inPersonLab && "In-person lab",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const blocked =
+        result === "unmet" ||
+        result === "planned" ||
+        result === "missing" ||
+        !!match?.lowGradeMatch ||
+        !!(a && !a.grade);
+      academic(
+        conditions,
+        r.title,
+        [need, desc].filter(Boolean).join(" — "),
+        blocked ? "blocked" : result === "met" ? "matched" : "review",
+      );
+    } else if (r.kind === "gpa") {
+      const science = key === "gpa-life";
+      const value = science
+        ? evaluation?.scienceGPA?.value
+        : key === "gpa-cumulative"
+          ? evaluation?.overall?.value
+          : undefined;
+      const complete = science
+        ? evaluation?.scienceReady
+        : !!evaluation?.overall;
+      const minimum = r.minimum ?? 0;
+      academic(
+        conditions,
+        r.title,
+        (value === undefined
+          ? "College calculation needed"
+          : value.toFixed(2) + (complete ? "" : " provisional")) +
+          " · " +
+          minimum +
+          " minimum",
+        value !== undefined && complete
+          ? value < minimum
+            ? "blocked"
+            : "matched"
+          : "review",
+      );
+    } else if (r.kind === "exam") {
+      const exam = key === "teas" ? evaluation?.exam : undefined;
+      academic(
+        conditions,
+        r.title,
+        (exam
+          ? exam.score + "% · " + exam.date
+          : "No eligible result verified") +
+          " · " +
+          (r.minimum ?? 0) +
+          "% minimum",
+        key !== "teas"
+          ? "review"
+          : exam && exam.date <= today && exam.score >= (r.minimum ?? 0)
+            ? "matched"
+            : "blocked",
+      );
+    }
+  }
+  if (guide && due.some((r) => r.kind === "course") && !evaluation)
+    issues.push("Resolve conflicting or unreadable transcripts in Documents.");
+  for (const condition of conditions)
+    if (condition.state === "blocked")
+      issues.push("Check " + condition.title + " before applying.");
+  const notices = due
+    .filter(
+      (r) =>
+        (r.conditional && r.sourceKey !== "school") ||
+        (r.kind === "document" && r.sourceKey === "files"),
+    )
+    .map((r) => r.title + " · " + r.evidence);
+  const { firstName, lastName, phone, mailing } = draft;
+  // Prefer the admissions page over a form URL that can change by cycle.
+  const references = [
+    ...(guide?.pathway.entries.find((e) => e.value.kind === "window")
+      ?.evidence ?? []),
+    ...(guide?.pathway.entries.find((e) => e.key === "files")?.evidence ?? []),
+  ];
+  const instructionsUrl = references
+    .map(
+      (ref) =>
+        guide?.sources.find(
+          (s) =>
+            s.key === ref.source &&
+            s.state === "Captured" &&
+            s.url.startsWith("https://"),
+        )?.url,
+    )
+    .find(Boolean);
+  const packet: Packet = {
+    instructionsUrl,
+    pathway,
+    college: plan.college,
+    program: plan.name,
+    cohort: c.settings.name,
+    opens: c.settings.opens,
+    closes: c.settings.closes,
+    zone,
+    ruleRevision: release.revision,
+    deadlineRevision: c.revision,
+    guideDigest: guide?.pathway.digest,
+    applicant: {
+      name: (firstName + " " + lastName).trim(),
+      email: profile.email ?? "",
+      phone,
+      mailing: [
+        mailing.street,
+        s.mailing?.unit,
+        mailing.city,
+        mailing.state + " " + mailing.zip,
+      ]
+        .filter(Boolean)
+        .join(", "),
+    },
+    form,
+    questions: plan.questions.flatMap((q) =>
+      q.options.filter((o) => choices.includes(o.id)).map((o) => o.label),
+    ),
+    responses: draft.responses ?? [],
+    conditions,
+    notices,
+    files: attachments.map((a) => a.summary),
+    score: estimate
+      ? {
+          documented: estimate.documented,
+          projected: estimate.projected,
+          maximum: estimate.maximum,
+        }
+      : null,
+  };
+  // Bind a signature to the exact review, including the PDF versions, the rules and all submitted fields.
+  const stamp = JSON.stringify([
+    attestation,
+    packet,
+    attachments.map((a) => [a.file.storageId, a.file.confirmedAt]),
+    s.revision,
+    row?.revision ?? 0,
+  ]);
+  const version = btoa(
+    String.fromCharCode(
+      ...new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(stamp)),
+      ),
+    ),
+  );
+  return {
+    attachments,
+    view: {
+      packet,
+      version,
+      issues: [...new Set(issues)],
+      period,
+      today,
+      step: row?.step ?? 0,
+      revision: row?.revision ?? 0,
+      idPrompt: idRule?.evidence,
+      attendancePrompt:
+        session && currentYearSession(session)
+          ? session.evidence +
+            " Apply with a " +
+            (period === "Upcoming" ? c.settings.opens : today).slice(0, 4) +
+            " session."
+          : session?.evidence,
+      options: options.map((o) => ({
+        ...o.summary,
+        target: o.document.target,
+        required: o.required,
+        valid: o.valid,
+      })),
+      attestation,
+    },
+  };
+}
+
+export const review = query({
+  args: target,
+  handler: async (ctx, { cohortId }) => {
+    const env = await envelope(ctx, cohortId);
+    if (env.row?.submittedAt !== undefined) return null;
+    const selected = await workspaces(
+      ctx,
+      qualify(env.s.schools ?? [], env.s.pathways ?? []),
+    );
+    if (!selected.some((w) => w.programId === env.c.programId)) return null;
+    return (await prepare(ctx, env)).view;
+  },
+});
+
+export const save = mutation({
+  args: {
+    ...target,
+    revision: v.number(),
+    step: v.number(),
+    form: applicationForm,
+  },
+  handler: async (ctx, { cohortId, revision, step, form }) => {
+    const { s, c, row } = await envelope(ctx, cohortId);
+    if (row?.submittedAt !== undefined)
+      return fail("Application already submitted.");
+    if ((row?.revision ?? 0) !== revision)
+      return fail("This draft changed. Reopen it before saving.");
+    if (!Number.isInteger(step) || step < 0 || step > steps.length)
+      return fail("Unknown step.");
+    const { period, release } = await resolve(ctx, s, c);
+    if (period === "Closed") return fail("This application window has closed.");
+    const required = release.rules.requirements.filter(
+      (r) => r.due === "application" && !r.conditional,
+    );
+    const studentNumber = required.some((r) => r.sourceKey === "id")
+      ? cleanText(form.studentNumber)
+      : "";
+    const attendedOn = required.some((r) => r.kind === "attendance")
+      ? form.attendedOn
+      : "";
+    if (
+      studentNumber.length > 40 ||
+      (attendedOn && !validDay(attendedOn)) ||
+      form.extras.length > 100 ||
+      form.extras.some((k) => k.length > 120)
+    )
+      return fail("Check your application details.");
+    const state = {
+      form: { studentNumber, attendedOn, extras: [...new Set(form.extras)] },
+      revision: revision + 1,
+      step,
+    };
+    if (row) await ctx.db.patch(row._id, state);
+    else {
+      await syncInterests(ctx, s._id, s.schools ?? []);
+      await ctx.db.insert("applicationProgress", {
+        ...state,
+        studentId: s._id,
+        programId: c.programId,
+        cohort: c.settings.name,
+        status: "Draft",
+      });
+    }
+    return state.revision;
+  },
+});
+
+export const submit = mutation({
+  args: {
+    ...target,
+    version: v.string(),
+    signature: v.string(),
+    certify: v.boolean(),
+  },
+  handler: async (ctx, { cohortId, version, signature, certify }) => {
+    const env = await envelope(ctx, cohortId);
+    const { row, c, s } = env;
+    if (!row || row.step !== steps.length)
+      return fail("Review the application before submitting.");
+    if (row.submittedAt !== undefined) {
+      const prior = await receipt(ctx, row._id);
+      if (prior?.version === version) return row._id;
+      return fail("Already submitted. Open the receipt in your profile.");
+    }
+    const { attachments, view } = await prepare(ctx, env);
+    if (view.period !== "Open")
+      return fail("This application window is not open.");
+    if (view.version !== version)
+      return fail(
+        "The record, files or requirements changed. Review and sign again.",
+      );
+    if (view.issues.length) return fail(view.issues[0]);
+    if (!attachments.length) return fail("Check your application documents.");
+    if (
+      !certify ||
+      !cleanText(signature) ||
+      cleanText(signature).toLowerCase() !==
+        view.packet.applicant.name.toLowerCase()
+    )
+      return fail("Confirm the statement and type your full legal name.");
+    const signedAt = Date.now();
+    for (const { file, summary } of attachments) {
+      const meta = await ctx.db.system.get("_storage", file.storageId);
+      if (
+        !meta ||
+        meta.size !== file.size ||
+        meta.size > maxBytes ||
+        meta.contentType !== "application/pdf"
+      )
+        return fail("File unavailable. Check " + summary.title + ".");
+      const { corrections, ...original } = file;
+      await ctx.db.insert("applicationFiles", {
+        progressId: row._id,
+        key: summary.key,
+        storageId: file.storageId,
+        hash: meta.sha256,
+        file: original,
+      });
+    }
+    await ctx.db.insert("applicationPackets", {
+      progressId: row._id,
+      studentId: s._id,
+      programId: c.programId,
+      cohortId,
+      packet: view.packet,
+      signedAt,
+      signature: cleanText(signature),
+      attestation,
+      version,
+    });
+    await ctx.db.patch(row._id, {
+      submittedAt: signedAt,
+      status: "Submitted",
+      revision: row.revision + 1,
+      form: undefined,
+    });
+    return row._id;
+  },
+});
+
+const packetRef = {
+  progressId: v.id("applicationProgress"),
+  asStaff: v.optional(v.boolean()),
+};
+async function authorizedPacket(
+  ctx: QueryCtx,
+  progressId: Id<"applicationProgress">,
+  asStaff = false,
+) {
+  const app = await ctx.db.get(progressId);
+  if (!app?.submittedAt) return fail("Receipt unavailable.");
+  if (asStaff) {
+    const viewer = await requireProgram(ctx, app.programId);
+    if (viewer.role === "counselor") return fail("Admissions access required.");
+  } else if (app.studentId !== (await student(ctx))._id)
+    return fail("Receipt unavailable.");
+  const copy = await receipt(ctx, progressId);
+  if (
+    !copy ||
+    copy.programId !== app.programId ||
+    copy.studentId !== app.studentId
+  )
+    return fail("Receipt unavailable.");
+  return { copy, app };
+}
+export const submitted = query({
+  args: packetRef,
+  handler: async (ctx, { progressId, asStaff }) => {
+    const { copy, app } = await authorizedPacket(ctx, progressId, asStaff);
+    return {
+      packet: copy.packet,
+      signedAt: copy.signedAt,
+      signature: copy.signature,
+      attestation: copy.attestation,
+      status: app.status,
+      request: app.request,
+    };
+  },
+});
+const fileRef = { ...packetRef, key: v.string() };
+export const source = internalQuery({
+  args: fileRef,
+  handler: async (ctx, { progressId, key, asStaff }) => {
+    const { copy } = await authorizedPacket(ctx, progressId, asStaff);
+    if (!copy.packet.files.some((f) => f.key === key))
+      return fail("Unknown attachment.");
+    const f = await ctx.db
+      .query("applicationFiles")
+      .withIndex("by_progress_key", (q) =>
+        q.eq("progressId", progressId).eq("key", key),
+      )
+      .unique();
+    if (!f) return fail("File unavailable.");
+    return { id: f.storageId, hash: f.hash };
+  },
+});
+export const download = action({
+  args: fileRef,
+  handler: async (ctx, args): Promise<ArrayBuffer> => {
+    const ref = internal.applications.source;
+    const { id, hash } = await ctx.runQuery(ref, args);
+    const blob = await ctx.storage.get(id);
+    if (!blob) return fail("File unavailable.");
+    const bytes = await blob.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    if (
+      btoa(String.fromCharCode(...new Uint8Array(digest))) !== hash ||
+      (await ctx.runQuery(ref, args)).id !== id
+    )
+      return fail("Check this document with the program.");
+    return bytes;
+  },
+});

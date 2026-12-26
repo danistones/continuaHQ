@@ -298,6 +298,10 @@ export const recordProgress = internalMutation({
       )
       .unique();
     checkVersion(row?.revision, a.revision);
+    if (row?.form)
+      throw new ConvexError(
+        "Use the student application to update or sign this draft.",
+      );
     if (
       (row?.submittedAt && a.status === "Draft") ||
       (!row?.submittedAt && a.status !== "Draft" && a.status !== "Submitted") ||
@@ -414,8 +418,21 @@ export const pool = query({
     const page = await Promise.all(
       batch.page.map(async (interest): Promise<Applicant[]> => {
         const s = await ctx.db.get(interest.studentId);
-        if (!s || !currentSchoolIds(s.schools ?? []).includes(school.code))
-          return [];
+        if (!s) return [];
+        const interested = currentSchoolIds(s.schools ?? []).includes(
+          school.code,
+        );
+        const submitted = (
+          await ctx.db
+            .query("applicationPackets")
+            .withIndex("by_student", (q) => q.eq("studentId", s._id))
+            .collect()
+        ).filter(
+          (a) =>
+            a.packet.pathway.startsWith(school.code + ":") &&
+            programs.some((p) => p?._id === a.programId),
+        );
+        if (!interested && !submitted.length) return [];
         const user = await ctx.db.get(s.userId);
         if (user?.status !== "active" || user.role !== "student") return [];
         const paths = qualify(s.schools ?? [], s.pathways ?? []).filter((k) =>
@@ -434,7 +451,7 @@ export const pool = query({
               : ("Ready to apply" as const),
         };
         const hidden = interest.listed ? name : "Private prospect";
-        if (!paths.length)
+        if (!paths.length && !submitted.length)
           return [
             {
               id: interest._id,
@@ -449,7 +466,10 @@ export const pool = query({
           ];
         const rows: Applicant[] = [];
         for (const p of programs) {
-          if (!p || !paths.includes(school.code + ":" + p.code)) continue;
+          if (!p) continue;
+          const selected = paths.includes(school.code + ":" + p.code);
+          if (!selected && !submitted.some((a) => a.programId === p._id))
+            continue;
           const grant = await ctx.db
             .query("recordShares")
             .withIndex("by_student_program", (q) =>
@@ -488,12 +508,28 @@ export const pool = query({
               submittedAt: null,
             });
           }
-          for (const app of apps)
+          for (const app of apps) {
+            const packet = submitted.find(
+              (a) => a.progressId === app._id,
+            )?.packet;
+            const admissions =
+              packet &&
+              memberships.some(
+                (m) =>
+                  m.programId === p._id && !m.paused && m.role !== "counselor",
+              );
+            if (!selected && !admissions) continue;
             rows.push({
               ...base,
-              ...(await points(app.cohort)),
+              ...(packet && (admissions || shared)
+                ? {
+                    score: packet.score,
+                    reason: packet.score ? "" : "No rubric",
+                  }
+                : await points(app.cohort)),
               id: app._id,
-              name,
+              ...(admissions ? { packetId: app._id } : {}),
+              name: admissions ? packet.applicant.name : base.name,
               cohort: app.cohort,
               stage: app.submittedAt ? 5 : app.step ? 4 : 3,
               detail: app.submittedAt
@@ -505,6 +541,7 @@ export const pool = query({
               ...(app.request ? { request: app.request } : {}),
               submittedAt: app.submittedAt ?? null,
             });
+          }
         }
         return rows;
       }),

@@ -11,7 +11,7 @@ Use one application, one Clerk instance per environment and one Convex deploymen
 | `continua.sh/admin` | Owner-only staff directory and program configuration | A separate 16-character owner code. Changes require the code again. |
 | `continua.sh/sign-up` | Register a student or accept a Clerk invitation | The invitation path uses a Clerk ticket. Ordinary registration has no role or college fields. |
 | `continua.sh/sign-in` | Sign in with an email code | Shared by existing students and invited staff. No role picker. |
-| `student.continua.sh` | Onboarding, profile, student record, documents and later applications | Active student. Resolve the latest saved step or open home. |
+| `student.continua.sh` | Onboarding, profile, student record, documents and applications | Active student. Resolve the latest saved step or open home. |
 | `staff.continua.sh` | Program workspaces | Active staff with a current membership. Select a college when there are several, then filter its programs. |
 
 A student who follows a staff link returns to their student area without seeing staff content. Staff who open a student link return to their workspace without creating a student profile. For an unverified, inactive or unassigned account, show the appropriate verification or access message with a way to sign out. Never send an unauthorized user back and forth between portals.
@@ -63,5 +63,6 @@ Use fictional records for two colleges and at least two programs at one college.
 | Reviewer changes the resource ID to a different program in the same college or another college | No data, file access or export |
 | Student selects a college or checks contact consent | Listing only for selected college. No access to grades or files |
 | Student completes setup with the notice | Only the exact selected active programs receive a read-only record. Original PDFs and contacts remain private. |
+| Student signs a cohort application | Only the student and currently assigned admissions staff for that program may read its submitted packet and PDFs. Counselors retain their existing planning scope. |
 | Membership is revoked with a tab open | Further reads, downloads and writes fail. Clear the previous workspace. |
 | Old student link, demo link or sign-out | Preserve saved progress and public routes, including /adn and /v2. Clear private state on sign-out. |

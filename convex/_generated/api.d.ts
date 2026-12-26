@@ -10,6 +10,8 @@
 
 import type * as admin from "../admin.js";
 import type * as adnSchools from "../adnSchools.js";
+import type * as applicationModel from "../applicationModel.js";
+import type * as applications from "../applications.js";
 import type * as calculation from "../calculation.js";
 import type * as classify from "../classify.js";
 import type * as clerkSync from "../clerkSync.js";
@@ -60,6 +62,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   adnSchools: typeof adnSchools;
+  applicationModel: typeof applicationModel;
+  applications: typeof applications;
   calculation: typeof calculation;
   classify: typeof classify;
   clerkSync: typeof clerkSync;

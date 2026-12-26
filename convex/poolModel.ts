@@ -56,6 +56,7 @@ export const criterion = v.object({
 });
 export type Criterion = Infer<typeof criterion>;
 export type Applicant = {
+  packetId?: import("./_generated/dataModel").Id<"applicationProgress">;
   id: string;
   name: string;
   programId: string | null;

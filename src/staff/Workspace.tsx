@@ -1,7 +1,14 @@
 import { Overview, OverviewLoading, type Reports } from "./Overview";
 import { StaffDirectory, type DirectoryProps } from "./StaffDirectory";
 import type { PreviewStatus } from "./Status";
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { BrandMark } from "../BrandMark";
 import { Badge, Icon, Button, Select, SidebarNav, type IconName } from "../ui";
 import { roles } from "../../convex/staffChecks";
@@ -18,6 +25,9 @@ import { Cohorts } from "./Cohorts";
 import { Rules } from "./Rules";
 import "./workspace.css";
 import "./pool.css";
+const Submission = lazy(() =>
+  import("../applications/Applications").then((m) => ({ default: m.Receipt })),
+);
 function Events({ data }: { data: Board }) {
   return (
     <ol data-slot="timeline" className="sw-panel sw-log">
@@ -336,7 +346,16 @@ export function Workspace({
                   {focused?.name ??
                     (loading ? "Loading applicant…" : "Applicant unavailable")}
                 </h1>
-                {!(demo && focused) && (
+                {focused?.packetId && !demo && (
+                  <Suspense fallback={<p role="status">Loading submission…</p>}>
+                    <Submission
+                      asStaff
+                      progressId={focused.packetId}
+                      close={() => go("Applicant pool")}
+                    />
+                  </Suspense>
+                )}
+                {!focused?.packetId && !(demo && focused) && (
                   <p>
                     {focused
                       ? "Applicant review is planned for the next build."

@@ -51,12 +51,7 @@ export async function currentStudent(ctx: QueryCtx) {
   return student;
 }
 
-export async function documentsFor(
-  ctx: QueryCtx,
-  s: Doc<"students">,
-  version = true,
-  withCorrections = false,
-) {
+export async function originalDocuments(ctx: QueryCtx, s: Doc<"students">) {
   const transcripts = await ctx.db
     .query("transcripts")
     .withIndex("by_student_school", (q) => q.eq("studentId", s._id))
@@ -71,6 +66,15 @@ export async function documentsFor(
       .withIndex("by_student_label", (q) => q.eq("studentId", s._id))
       .collect(),
   ]);
+  return { transcripts, teas, supplements };
+}
+export async function documentsFor(
+  ctx: QueryCtx,
+  s: Doc<"students">,
+  version = true,
+  withCorrections = false,
+) {
+  const { transcripts, teas, supplements } = await originalDocuments(ctx, s);
   function metadata(file: NonNullable<(typeof transcripts)[number]["file"]>) {
     return {
       name: file.name,

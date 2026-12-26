@@ -1,3 +1,4 @@
+import { applicationForm, packet } from "./applicationModel.ts";
 import { settings } from "./cohorts.ts";
 import { requirement } from "./programPolicy.ts";
 import { criterion, applicationStatus } from "./poolModel.ts";
@@ -180,10 +181,33 @@ export default defineSchema({
     cohort: v.string(),
     step: v.number(),
     status: applicationStatus,
+    form: v.optional(applicationForm),
     request: v.optional(v.string()),
     submittedAt: v.optional(v.number()),
     revision: v.number(),
   }).index("by_application", ["studentId", "programId", "cohort"]),
+  applicationPackets: defineTable({
+    progressId: v.id("applicationProgress"),
+    studentId: v.id("students"),
+    programId: v.id("programs"),
+    cohortId: v.id("programCohorts"),
+    packet,
+    signedAt: v.number(),
+    signature: v.string(),
+    attestation: v.string(),
+    version: v.string(),
+  })
+    .index("by_progress", ["progressId"])
+    .index("by_student", ["studentId"]),
+  applicationFiles: defineTable({
+    progressId: v.id("applicationProgress"),
+    key: v.string(),
+    file: documentFile,
+    storageId: v.id("_storage"),
+    hash: v.string(),
+  })
+    .index("by_storage", ["storageId"])
+    .index("by_progress_key", ["progressId", "key"]),
   programCohorts: defineTable({
     programId: v.id("programs"),
     termKey: v.string(),

@@ -1,3 +1,4 @@
+import { currentYearSession } from "../../convex/programPolicy";
 import { ruleSummary, optionLabel, reviewNote } from "./ruleSummary";
 import type { Snapshot } from "../../convex/cohorts";
 export function SavedRules({
@@ -37,6 +38,11 @@ export function SavedRules({
                 r.grade ? "Grade " + r.grade + " or higher" : "",
                 r.years ? r.years + " years" : "",
                 r.inPersonLab ? "In-person lab" : "",
+                r.kind === "attendance" &&
+                r.due === "application" &&
+                currentYearSession(r)
+                  ? "Application year only"
+                  : "",
                 r.conditional ? "Conditional" : "Required",
                 r.due === "application"
                   ? "Before submission"

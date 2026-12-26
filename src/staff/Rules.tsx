@@ -12,6 +12,7 @@ import {
 } from "../ui";
 import { ruleError, type Criterion } from "../../convex/poolModel";
 import {
+  currentYearSession,
   requirementsError,
   type Requirement,
 } from "../../convex/programPolicy";
@@ -89,6 +90,13 @@ function RequirementFields({
         checked={r.conditional}
         onCheckedChange={(conditional) => patch({ conditional })}
       />
+      {r.kind === "attendance" && r.due === "application" && (
+        <Checkbox
+          label="Attendance must be in the year of application"
+          checked={currentYearSession(r)}
+          onCheckedChange={(sameCalendarYear) => patch({ sameCalendarYear })}
+        />
+      )}
       {(r.kind === "course" || r.kind === "gpa") && (
         <Lines
           label={
