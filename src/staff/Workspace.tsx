@@ -1,3 +1,4 @@
+import { Overview, OverviewLoading, type Reports } from "./Overview";
 import { StaffDirectory, type DirectoryProps } from "./StaffDirectory";
 import type { PreviewStatus } from "./Status";
 import { useState, useEffect, useRef, type ReactNode } from "react";
@@ -71,6 +72,7 @@ type Props = {
   collegePicker?: ReactNode;
   directory?: DirectoryProps;
   ownerName?: string;
+  reports?: Reports;
 };
 const tabs: { label: string; icon: IconName }[] = [
   { label: "Applicant pool", icon: "Users" },
@@ -78,20 +80,117 @@ const tabs: { label: string; icon: IconName }[] = [
   { label: "Cohorts", icon: "CalendarCheckBulk" },
   { label: "Activity", icon: "Activity" },
 ];
+const ownerTabs: typeof tabs = [
+  { label: "Overview", icon: "ChartLineBulk" },
+  { label: "Staff", icon: "Users" },
+  ...tabs.slice(1),
+];
 const subtitles: Record<string, string> = {
+  Overview: "Student onboarding and document processing across all programs.",
   Staff: "Invite staff and manage their program access.",
   "Applicant pool":
     "Everyone who selected this college, from first interest to enrollment.",
   "Program rules":
     "Publish eligibility and scoring rules for students and future cohorts.",
-  Cohorts:
-    "Set application dates, seats and post-acceptance requirements for each intake.",
+  Cohorts: "Set application dates, capacity and seat confirmation deadlines.",
   Activity: "The latest 60 staff changes in this program.",
 };
 const route = () =>
   typeof location !== "undefined" && location.hash.startsWith("#/applicants/")
     ? location.hash.slice("#/applicants/".length)
     : "";
+function Side({
+  owner,
+  name,
+  preview,
+  role,
+  tab,
+  go,
+}: {
+  owner: boolean;
+  name: string;
+  preview?: boolean;
+  role?: string;
+  tab: string;
+  go: (tab: string) => void;
+}) {
+  return (
+    <aside className="sw-side">
+      <div className="sw-brand">
+        <BrandMark size={27} />
+        Continua<Badge tone="accent">{owner ? "Owner" : "Staff"}</Badge>
+      </div>
+      <SidebarNav
+        groups={[
+          {
+            group: owner ? "Administration" : "Admissions",
+            items: owner ? ownerTabs : tabs,
+          },
+        ]}
+        current={tab}
+        onNavigate={go}
+      />
+      <div className="sw-foot">
+        <a href={preview ? "#principles" : "/principles"}>
+          <Icon name="BookBulk" size={19} />
+          Our principles
+        </a>
+        <div>
+          <span className="sw-person">
+            <span className="sw-initials" aria-hidden="true">
+              {name
+                .split(" ")
+                .slice(0, 2)
+                .map((s) => s[0])
+                .join("")}
+            </span>
+            {name}
+          </span>
+          <p>{owner ? "Platform owner" : role}</p>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+export function OwnerLoading({
+  tab,
+  tools,
+  error,
+}: {
+  tab: string;
+  tools: ReactNode;
+  error: string;
+}) {
+  return (
+    <div className="sw-shell">
+      <div inert>
+        <Side owner name="Continua owner" tab={tab} go={() => {}} />
+      </div>
+      <div className="sw-body">
+        <div className="sw-top">
+          <span className="sw-crumb">
+            Administration <span aria-hidden="true">/</span> <b>{tab}</b>
+          </span>
+          {tools}
+        </div>
+        <main className="sw-page">
+          <div className="sw-title">
+            <h1>{tab}</h1>
+            <p>{subtitles[tab]}</p>
+          </div>
+          {error ? (
+            <p role="alert" className="sw-panel ov-note">
+              {error}
+            </p>
+          ) : (
+            <OverviewLoading />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
 export function Workspace({
   demo,
   data,
@@ -107,6 +206,7 @@ export function Workspace({
   collegePicker,
   directory,
   ownerName,
+  reports,
   startTab,
   rememberTab,
 }: Props) {
@@ -114,17 +214,10 @@ export function Workspace({
   const name = directory
     ? ownerName || "Continua owner"
     : me?.name || "Staff member";
+  const navigation = directory ? ownerTabs : tabs;
   const [tab, navigate] = useState(
-      startTab &&
-        tabs.some(
-          (t) =>
-            t.label === startTab &&
-            (!directory || startTab !== "Applicant pool"),
-        )
-        ? startTab
-        : directory
-          ? "Staff"
-          : "Applicant pool",
+      navigation.find(({ label }) => label === startTab)?.label ??
+        navigation[0].label,
     ),
     [selected, select] = useState(() => (directory ? "" : route())),
     [message, notify] = useState("");
@@ -207,48 +300,22 @@ export function Workspace({
   const header = selected ? "Applicant review" : tab;
   return (
     <div className="sw-shell">
-      <aside className="sw-side">
-        <div className="sw-brand">
-          <BrandMark size={27} />
-          Continua<Badge tone="accent">{directory ? "Owner" : "Staff"}</Badge>
-        </div>
-        <SidebarNav
-          groups={[
-            {
-              group: directory ? "Administration" : "Admissions",
-              items: directory
-                ? [{ label: "Staff", icon: "Users" }, ...tabs.slice(1)]
-                : tabs,
-            },
-          ]}
-          current={tab}
-          onNavigate={go}
-        />
-        <div className="sw-foot">
-          <a href={preview ? "#principles" : "/principles"}>
-            <Icon name="BookBulk" size={19} />
-            Our principles
-          </a>
-          <div>
-            <span className="sw-person">
-              <span className="sw-initials" aria-hidden="true">
-                {name
-                  .split(" ")
-                  .slice(0, 2)
-                  .map((s) => s[0])
-                  .join("")}
-              </span>
-              {name}
-            </span>
-            <p>{directory ? "Platform owner" : me ? roles[me.role] : ""}</p>
-          </div>
-        </div>
-      </aside>
+      <Side
+        owner={!!directory}
+        name={name}
+        preview={preview}
+        role={me ? roles[me.role] : ""}
+        tab={tab}
+        go={go}
+      />
       <div className="sw-body">
         <div className="sw-top">
           {collegePicker}
           <span className="sw-crumb">
-            {!collegePicker && (tab === "Staff" ? "Administration" : school)}{" "}
+            {!collegePicker &&
+              (["Staff", "Overview"].includes(tab)
+                ? "Administration"
+                : school)}{" "}
             <span aria-hidden="true">/</span> <b>{header}</b>
           </span>
           {preview && <Badge tone="accent">Synthetic preview</Badge>}
@@ -292,7 +359,7 @@ export function Workspace({
                         ? "Review and publish admission requirements and scoring rules."
                         : "View the current admission requirements and scoring rules."
                       : !directory && tab === "Cohorts"
-                        ? "View application dates, seats and post-acceptance requirements."
+                        ? "View application dates, capacity and confirmation deadlines."
                         : subtitles[tab]}
                     {preview &&
                       tab === "Program rules" &&
@@ -302,7 +369,7 @@ export function Workspace({
                   </p>
                 </div>
               </div>
-              {!pool && tab !== "Staff" && current && (
+              {!pool && tab !== "Staff" && tab !== "Overview" && current && (
                 <div className="oa-scope">
                   {!collegePicker && (
                     <div>
@@ -362,6 +429,9 @@ export function Workspace({
                 </div>
               )}
             </>
+          )}
+          {tab === "Overview" && directory && (
+            <Overview board={data} reports={reports} directory={directory} />
           )}
           {tab === "Staff" && directory && <StaffDirectory {...directory} />}
           {!directory && (

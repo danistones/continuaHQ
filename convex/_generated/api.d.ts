@@ -27,6 +27,8 @@ import type * as http from "../http.js";
 import type * as intake from "../intake.js";
 import type * as mail from "../mail.js";
 import type * as mailTest from "../mailTest.js";
+import type * as metricSummary from "../metricSummary.js";
+import type * as metrics from "../metrics.js";
 import type * as names from "../names.js";
 import type * as onboarding from "../onboarding.js";
 import type * as ownerGate from "../ownerGate.js";
@@ -75,6 +77,8 @@ declare const fullApi: ApiFromModules<{
   intake: typeof intake;
   mail: typeof mail;
   mailTest: typeof mailTest;
+  metricSummary: typeof metricSummary;
+  metrics: typeof metrics;
   names: typeof names;
   onboarding: typeof onboarding;
   ownerGate: typeof ownerGate;

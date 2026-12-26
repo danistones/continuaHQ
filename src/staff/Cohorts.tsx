@@ -1,7 +1,14 @@
-import { SavedRules } from "./SavedRules";
 import { useState } from "react";
 import { ConvexError } from "convex/values";
-import { Badge, Button, Checkbox, Dialog, Icon, Input, formatDay } from "../ui";
+import {
+  Badge,
+  Button,
+  Dialog,
+  Icon,
+  Input,
+  PillMeter,
+  formatDay,
+} from "../ui";
 import { cohortError, type Settings } from "../../convex/cohorts";
 import type { Board, Commands } from "./model";
 
@@ -134,41 +141,18 @@ function CohortForm({
           value={form.confirmBy}
           onChange={(e) => patch({ confirmBy: e.target.value })}
         />
-        <fieldset className="pc-box">
-          <Checkbox
-            label="Require a session after seat confirmation"
-            checked={form.session}
-            onCheckedChange={(v) =>
-              patch({
-                session: v,
-                ...(!v ? { sessionDate: "", location: "" } : {}),
-              })
-            }
-          />
-          {form.session && (
-            <>
-              <Input
-                label="Mandatory session date"
-                type="date"
-                min={form.confirmBy || form.closes}
-                value={form.sessionDate}
-                onChange={(e) => patch({ sessionDate: e.target.value })}
-              />
-              <Input
-                label="Location or meeting details"
-                value={form.location}
-                maxLength={250}
-                onChange={(e) => patch({ location: e.target.value })}
-              />
-            </>
-          )}
-          {!!prior?.held && (
-            <p className="pc-hint">
-              This cohort already has offers. Schedule changes do not send
-              notifications.
-            </p>
-          )}
-        </fieldset>
+        {form.session && (
+          <p className="pc-hint">
+            Previously scheduled session · {date(form.sessionDate)} ·{" "}
+            {form.location}
+          </p>
+        )}
+        {!!prior?.held && (
+          <p className="pc-hint">
+            This cohort already has offers. Schedule changes do not send
+            notifications.
+          </p>
+        )}
         {error && (
           <p className="sw-error" role="alert">
             {error}
@@ -210,8 +194,8 @@ export function Cohorts({ data, commands, preview, notify }: Props) {
           {preview && (
             <p>
               {data.programId === "adn"
-                ? "Only the Fall 2027 application dates use LBCC’s published window. All other dates, seats and sessions are examples."
-                : "Dates, seats and sessions are examples."}
+                ? "Only the Fall 2027 application dates use LBCC’s published window. All other dates and seats are examples."
+                : "Dates and seats are examples."}
             </p>
           )}
         </div>
@@ -256,32 +240,29 @@ export function Cohorts({ data, commands, preview, notify }: Props) {
                     <span>{date(f.opens)}</span> – <span>{date(f.closes)}</span>
                   </dd>
                 </div>
-                <div>
+                <div className="pc-seats">
                   <dt>Seats held</dt>
                   <dd>
                     {c.held} of {f.seats}{" "}
                     <span>· {f.seats - c.held} available</span>
+                    <PillMeter
+                      value={c.held}
+                      max={f.seats}
+                      color="#1079cf"
+                      label={f.name + " seats held"}
+                    />
                   </dd>
                 </div>
                 <div>
                   <dt>Confirm by</dt>
                   <dd>{f.confirmBy ? date(f.confirmBy) : "No deadline"}</dd>
                 </div>
-                <div>
-                  <dt>Mandatory session</dt>
-                  <dd>
-                    {f.session ? (
-                      <>
-                        {date(f.sessionDate)}
-                        <small>{f.location}</small>
-                      </>
-                    ) : (
-                      "None"
-                    )}
-                  </dd>
-                </div>
               </dl>
-              <SavedRules snapshot={c.snapshot} title="Saved rules" />
+              {f.session && (
+                <p className="pc-legacy pc-hint">
+                  Scheduled session · {date(f.sessionDate)} · {f.location}
+                </p>
+              )}
             </article>
           );
         })}

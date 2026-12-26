@@ -1,0 +1,231 @@
+.ov-stack,
+.ov-pair,
+.ov-steps,
+.ov-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-width: 0;
+}
+.ov-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ov-toolbar,
+.ov-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ov-toolbar small {
+  margin-left: auto;
+  color: var(--fu-muted);
+  font-size: 12px;
+}
+.ov-tiles.ap-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--fu-line);
+}
+.ov-tiles > div {
+  padding: 18px clamp(14px, 1.6vw, 25px);
+  background: white;
+  font-size: 13px;
+  color: var(--fu-muted);
+}
+.ov-tiles span {
+  font-weight: 500;
+}
+.ov-tiles b {
+  font-size: clamp(23px, 2.2vw, 31px);
+  margin-block: 8px 3px;
+  overflow-wrap: anywhere;
+}
+.ov-tiles small {
+  font-size: 12px;
+}
+.ov-tiles svg {
+  color: var(--fu-accent);
+}
+.ov-group {
+  padding: 19px 21px 16px;
+  display: flex;
+  flex-direction: column;
+}
+.ov-group .sw-head {
+  padding: 0;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ov-group h2,
+.ov-cost h2 {
+  font-size: 17px;
+}
+.ov-group p,
+.ov-cost p,
+.ov-note {
+  font-size: 13px;
+  color: var(--fu-muted);
+  margin-top: 4px;
+}
+.ov-list,
+.ov-steps {
+  margin: 16px 0;
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ov-steps > div,
+.ov-list > div {
+  display: flex;
+  align-items: center;
+  min-height: 35px;
+  gap: 10px;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.ov-steps > div {
+  display: grid;
+  grid-template-columns: 137px minmax(0, 1fr) minmax(24px, auto);
+}
+.ov-steps [role="meter"] {
+  gap: 3px;
+}
+.ov-list b,
+.ov-steps b {
+  font-weight: 560;
+  text-align: right;
+}
+.ov-group .ov-bottom {
+  margin-top: auto;
+  border-top: 1px solid var(--fu-line);
+  padding-top: 13px;
+  font-size: 12px;
+}
+.ov-controls {
+  padding: 0 18px 16px;
+  justify-content: space-between;
+}
+.ov-note {
+  padding: 14px 18px;
+  margin: 0;
+}
+.ov-cost .ov-note p {
+  font-size: 12px;
+  margin: 0;
+}
+.ov-cost .ov-note p + p {
+  margin-top: 5px;
+}
+.ov-cost [data-slot] tbody tr {
+  cursor: default;
+  height: 53px;
+}
+.ov-cost [data-slot] td:last-child {
+  color: var(--fu-ink);
+  font-weight: 580;
+  width: auto;
+}
+.ov-tiles.skeleton i {
+  height: 14px;
+  margin: 4px 0;
+  width: 65%;
+}
+.ov-tiles.skeleton i:nth-child(2) {
+  width: 42%;
+  height: 27px;
+  margin-block: 12px;
+}
+.ov-loading {
+  padding: 14px 21px;
+}
+.ov-loading .item {
+  padding: 11px 0;
+}
+@media (min-width: 791px) {
+  .ov-cost [data-slot] :is(td, th) {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .ov-cost [data-slot] :is(td, th):first-child,
+  .ov-cost [data-slot] td[data-label="Process"] {
+    text-align: left;
+  }
+}
+@media (max-width: 1150px) {
+  .ov-tiles.ap-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 790px) {
+  .ov-stack,
+  .ov-pair {
+    gap: 14px;
+  }
+  .ov-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov-tiles > div {
+    padding: 14px 12px;
+  }
+  .ov-tiles b {
+    font-size: 24px;
+  }
+  .ov-group {
+    padding: 16px;
+  }
+  .ov-steps > div {
+    grid-template-columns: 130px minmax(0, 1fr) minmax(20px, auto);
+  }
+  .ov-steps [role="meter"] {
+    gap: 1px;
+  }
+  .ov-cost [data-slot] tbody tr {
+    height: auto;
+  }
+  .ov-cost [data-slot] tbody tr > td {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ov-cost [data-slot] tbody tr > td:first-child {
+    font-weight: 600;
+    padding: 0;
+  }
+  .ov-cost [data-slot] tbody tr > td:last-child {
+    position: static;
+  }
+  .ov-cost [data-slot] tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ov-toolbar small {
+    order: 3;
+    width: 100%;
+    margin: 0;
+  }
+  .ov-toolbar button:last-child {
+    margin-left: auto;
+  }
+  .ov-controls,
+  .ov-cost .sw-head {
+    padding-inline: 13px;
+  }
+}
+@media (max-width: 420px) {
+  .ov-tiles span {
+    min-height: 36px;
+    align-items: flex-start;
+  }
+  .ov-controls [role="radio"] {
+    padding-inline: 8px;
+  }
+}
+.ov-cost .ov-code {
+  color: var(--fu-accent-text);
+  padding-inline: 3px;
+}
+.ov-cost .ov-selection {
+  margin: 0;
+  padding: 0 18px 12px;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,5 +1,15 @@
 # Owner access and staff invitations
 
+## Overview
+
+The first screen after owner sign-in reports active student profiles across all programs. The default is All time. Choose the last 7, 30 or 90 days for a shorter window. The total profile count, percentage complete and distribution of unfinished students by current step are snapshots. New profiles, completions and reader attempts use the selected period. Choose Refresh to query again. Active test student accounts count if present in that deployment. Spend includes all recorded attempts even after an account is disabled.
+
+**Agent costs** reports Reducto R-1 reads for college transcripts, TEAS, supporting documents and syllabi. Each provider attempt counts once, including replacements and provider failures. A reused name check adds no read. Local input validation, eligibility and scoring do not call a paid reader. A successful read can still fail a later document check. An unconfirmed deletion needs provider follow-up. It does not establish whether a file remains.
+
+The provisional estimate is $0.01 per reported page. Under **Edit rate**, select a page or credit rate and confirm with the owner code. The current rate applies to every selected period. Missing units are unpriced and partial totals are marked. Per-student figures divide priced spend by distinct students with attempts in that group. Check the provider invoice for minimums, discounts and extra services.
+
+**By student** shows a pseudonymous code and process for each group of reads. The event contains no file, applicant name, raw student ID or vendor job ID. The first report imports earlier reads once, using the original upload dates and page counts of retained Reducto documents. It also counts older syllabi without assigning them a price. The import never opens a PDF. It cannot recover previously discarded files, unsuccessful attempts, timing or credits. Performance uses only live events. Each imported page and its cursor commit together so retries resume without duplicate rows. The pilot supports up to 10,000 attempts per reporting window and requests a shorter window above this limit. Use daily summaries before a larger rollout. If the backend is older, Overview shows available operational counts without sending unsupported requests.
+
 ## Local review
 
 Run `./Start-Staff.command` from this checkout to open the offline preview at [localhost](http://127.0.0.1:3184/admin). If the port is unavailable, the launcher opens the HTML file. Use fictional entries only. The offline version stores preview edits in the current tab and has no network connection.

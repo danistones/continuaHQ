@@ -26,7 +26,7 @@ globalThis.fetch = async (url, init) => {
     assert.equal(settings.persist_results, false);
     const pages = parsed.get(input);
     return Response.json({
-      usage: { num_pages: pages.length },
+      usage: { num_pages: pages.length, credits: 1.5 },
       result: {
         type: "full",
         chunks: [
@@ -42,14 +42,16 @@ globalThis.fetch = async (url, init) => {
     });
   }
   assert.equal(init.method, "DELETE");
-  parsed.delete(pathname.split("/").pop());
+  // The provider rejected deletion. Keep the simulated upload, including on failed reads.
+  assert.ok(parsed.has(pathname.split("/").pop()));
   return Response.json({}, { status: 422 });
 };
 after(() => {
   globalThis.fetch = originalFetch;
   if (originalKey === undefined) delete process.env.REDUCTO_API_KEY;
   else process.env.REDUCTO_API_KEY = originalKey;
-  assert.equal(parsed.size, 0);
+  assert.equal(parsed.size, sent);
+  parsed.clear();
 });
 import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
@@ -98,6 +100,7 @@ const db = () =>
         "onboarding",
         "transcripts",
         "documentReader",
+        "metrics",
         "records",
         "syllabi",
         "collegeDirectory",
@@ -1063,6 +1066,21 @@ test("consent precedes every transfer and a Reducto outage cannot overwrite an e
   }
   assert.equal((await files(t)).length, 1);
   assert.deepEqual((await modern(u)).documents[0].file, original);
+  const runs = await t.run((ctx) => ctx.db.query("readerUsage").collect());
+  assert.equal(runs.length, 2);
+  assert.ok(
+    parsed.has("test-" + (before + 1)) && parsed.has("test-" + (before + 2)),
+  );
+  assert.equal(runs[0].process, "teas");
+  assert.equal(runs[0].credits, 1.5);
+  assert.equal(runs[0].failed, false);
+  assert.equal(runs[1].failed, true);
+  assert.equal(runs[1].pages, undefined);
+  assert.ok(
+    runs.every((r) => r.cleanupFailed && r.student === runs[0].student),
+  );
+  assert.match(runs[0].student, /^[a-f0-9]{12}$/);
+  assert.doesNotMatch(JSON.stringify(runs), /Maya|@|\.pdf|test-/i);
 });
 test("portal menu links don't turn schedules into transcripts or completed courses", async () => {
   const t = db(),
@@ -1156,6 +1174,9 @@ test("a name discrepancy pauses replacement, requires the exact same file and us
     ),
   };
   const before = sent;
+  const countReads = () =>
+    t.run(async (ctx) => (await ctx.db.query("readerUsage").collect()).length);
+  const previousReads = await countReads();
   const first = await u.action(api.transcripts.upload, replacement);
   assert.equal(first.holder, "Former, Maya");
   assert.deepEqual(await current(), saved);
@@ -1182,6 +1203,7 @@ test("a name discrepancy pauses replacement, requires the exact same file and us
     alternateKey: second.key,
   });
   assert.equal(sent, before + 2);
+  assert.equal(await countReads(), previousReads + 2);
   assert.equal((await current()).reading.alternateName, true);
   assert.equal((await files(t)).length, 3);
   assert.ok(

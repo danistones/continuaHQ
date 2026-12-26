@@ -127,6 +127,7 @@ export const upload = action({
       args,
     );
     const reading = await ctx.runAction(internal.documentReader.inspect, {
+      studentId,
       slot: "supplemental",
       syllabus: true,
       bytes,

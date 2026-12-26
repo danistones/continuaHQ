@@ -429,6 +429,38 @@ const catalog = {
         "Latest source update seen from Clerk, used to prevent stale updates.",
     },
   ],
+  readerImport: [
+    "Historical read import",
+    "Progress through retained uploads when reader metrics start.",
+    {
+      before: "Only recover uploads before live metering started.",
+      source: "Current document collection number, or four when complete.",
+      cursor: "Resume point for the next page of metadata.",
+    },
+  ],
+  readerPricing: [
+    "Reader pricing",
+    "Owner-entered pricing for estimating Reducto usage in any period.",
+    {
+      unit: "Billable page or provider credit.",
+      usd: "Current estimated USD cost per reported unit.",
+    },
+  ],
+  readerUsage: [
+    "Document reader usage",
+    "One provider attempt, separate from the private document and its contents.",
+    {
+      at: "Time of the attempt, or original upload time for a recovered read.",
+      historical: "Recovered from a retained upload without performance data.",
+      student: "Stable pseudonym used to group reads in owner reports.",
+      process: "Transcript, TEAS, supporting document or syllabus.",
+      pages: "Pages reported by Reducto when available.",
+      credits: "Credits reported by Reducto when available.",
+      failed: "The reader did not return usable pages.",
+      duration: "Elapsed provider time in milliseconds, including cleanup.",
+      cleanupFailed: "Deletion of the upload was not confirmed by the provider.",
+    },
+  ],
   ownerAccess: [
     "Owner access",
     "One time-limited dashboard session and its verification attempt history.",
@@ -927,6 +959,7 @@ const formats = {
   },
 };
 const indexNotes = {
+  by_time: "Find reader activity by its original date.",
   by_unit: "Check the IPEDS identifier before adding an attended college.",
   by_name: "Browse the directory in alphabetical order.",
   by_slug: "Fetch a released guide by its program URL.",
@@ -1070,6 +1103,7 @@ export function dictionary() {
       "programCohorts",
     ].includes(name)
       ? "Program structure"
+      : ["readerImport", "readerUsage", "readerPricing"].includes(name) ? "Owner analytics"
       : name in catalogTables
         ? "Evidence & policy"
         : [

@@ -12,6 +12,8 @@ import { useEffect, useState } from "react";
 import "../app.css";
 import { Button } from "../ui";
 
+import { summarize } from "../../convex/metricSummary";
+import type { Reports } from "./Overview";
 import { Workspace } from "./Workspace";
 import { Principles } from "../Principles";
 import type { Board } from "./model";
@@ -50,7 +52,57 @@ function init(): Board[] {
   } catch {}
   return fresh();
 }
+// Isolated offline preview. No production API or account data.
+function sampleReports(): Reports {
+  let rate: Parameters<typeof summarize>[1] | undefined;
+  return {
+    async save(next) {
+      rate = next;
+    },
+    async load(days) {
+      const kinds = [
+        "school",
+        "teas",
+        "school",
+        "supplemental",
+        "syllabus",
+      ] as const;
+      const usage = summarize(
+        Array.from({ length: (days || 120) * 4 }, (_, i) => ({
+          student: "sample-" + String((i % 29) + 1).padStart(3, "0"),
+          process: kinds[i % 5],
+          pages: 1 + (i % 6),
+          credits: 2 + (i % 8),
+          duration: 500 + (i % 21) * 180,
+          failed: i % 17 === 0,
+          cleanupFailed: i % 41 === 0,
+        })),
+        rate ?? { unit: "page", usd: 0.01 },
+        !rate,
+      );
+      return {
+        days,
+        asOf: Date.now(),
+        usage,
+        students: {
+          total: 142,
+          completed: 86,
+          joined: days || 142,
+          finished: days ? Math.round(days * 0.7) : 86,
+          steps: [
+            { step: "personal-information", count: 8 },
+            { step: "colleges", count: 6 },
+            { step: "pathways", count: 12 },
+            { step: "documents", count: 25 },
+            { step: "review", count: 5 },
+          ],
+        },
+      };
+    },
+  };
+}
 function Preview() {
+  const [reports] = useState(sampleReports);
   const [rows, setRows] = useState<Applicant[]>(() => {
     try {
       return (
@@ -173,6 +225,8 @@ function Preview() {
   return (
     <Workspace
       key={version + "-" + (viewer ?? "owner")}
+      startTab={person ? undefined : "Overview"}
+      reports={person ? undefined : reports}
       directory={person ? undefined : directory}
       ownerName="Dani Stones"
       data={data}

@@ -66,7 +66,11 @@ test("all staff roles get the same Spendix applicant table and program controls"
   const output = await build({
     stdin: {
       contents: `
- import {Workspace} from "./src/staff/Workspace";
+ import {Workspace,OwnerLoading} from "./src/staff/Workspace";
+ import {Details} from "./src/staff/Overview";
+ import {summarize} from "./convex/metricSummary";
+ export const loading=()=>render(<OwnerLoading tab="Overview" tools={<button>Lock dashboard</button>}/>);
+ export const metrics=(runs)=>render(<Details report={{days:7, students:{total:12,completed:9,joined:4,finished:2,steps:[{step:"documents",count:3}]},usage:summarize(runs,{unit:"page",usd:0.01},true)}}/>);
  import {Principles} from "./src/Principles";
  import {Rules} from "./src/staff/Rules";
  import {Cohorts} from "./src/staff/Cohorts";
@@ -76,7 +80,7 @@ test("all staff roles get the same Spendix applicant table and program controls"
  export const rules=data=>render(<Rules data={data}/>);
  import {renderToStaticMarkup as render} from "react-dom/server";
  export const screen=(data,rows,programs)=>render(<Workspace data={data} school="Sample" rows={rows} programs={programs} preview/>);
- export const admin=(data,rows)=>render(<Workspace data={{...data,me:"owner"}} directory={{programs:[{id:"adn",name:"Generic ADN",school:"Example College",institutionId:"school",department:"Nursing"}],canSend:true,rows}} school="Sample" rows={[]} programs={[]} />);
+ export const admin=(data,rows,startTab="Staff")=>render(<Workspace startTab={startTab} data={{...data,me:"owner"}} directory={{programs:[{id:"adn",name:"Generic ADN",school:"Example College",institutionId:"school",department:"Nursing"}],canSend:true,rows}} school="Sample" rows={[]} programs={[]} />);
  export const principles=()=>render(<Principles preview/>);
  `,
       resolveDir: process.cwd(),
@@ -98,6 +102,30 @@ test("all staff roles get the same Spendix applicant table and program controls"
     require,
   );
   const { screen, principles } = mod.exports;
+  const loading = mod.exports.loading();
+  assert.match(loading, /sw-shell/);
+  assert.match(loading, /aria-busy="true"/);
+  assert.doesNotMatch(loading, /Loading dashboard…/);
+  assert.match(mod.exports.metrics([]), /No reads recorded/);
+  const analytics = mod.exports.metrics([
+    {
+      student: "synthetic",
+      process: "school",
+      pages: 3,
+      duration: 500,
+      failed: false,
+      cleanupFailed: false,
+    },
+  ]);
+  for (const value of [
+    "75%",
+    "$0.03",
+    "$0.01 per page",
+    "By student",
+    "College transcripts",
+    "Agent costs",
+  ])
+    assert.ok(analytics.includes(value), value);
   const d = seed(0);
   for (const m of d.members) {
     const html = screen({ ...d, me: m.id }, sampleRows, programs);
@@ -114,7 +142,7 @@ test("all staff roles get the same Spendix applicant table and program controls"
       assert.ok(html.includes(phrase), phrase);
     assert.doesNotMatch(
       html,
-      /Assessments|Assign counselor|My caseload|People &amp; access|sw-school/,
+      /Assessments|Assign counselor|My caseload|People &amp; access|sw-school|Agent costs|Overview/,
     );
   }
   const { initialEntries } = await import("../src/staff/previewDirectory.ts");
@@ -134,6 +162,13 @@ test("all staff roles get the same Spendix applicant table and program controls"
     owner,
     /Assessments|Amelia Brooks|Applicant pool|View as staff|Preview email|Reset preview/,
   );
+  const retired = mod.exports.admin(
+    d,
+    initialEntries([d, seed(1)]),
+    "Assessments",
+  );
+  assert.match(retired, /<h1[^>]*>Overview/);
+  assert.doesNotMatch(retired, /Assessments/);
   const rubric = mod.exports.rules(d);
   assert.match(rubric, /Science GPA/);
   assert.doesNotMatch(rubric, /Test this criterion/);
@@ -154,9 +189,20 @@ test("all staff roles get the same Spendix applicant table and program controls"
   assert.match(intakes, /Create cohort/);
   assert.match(intakes, /Fall 2027/);
   assert.match(intakes, /48/);
-  assert.match(intakes, /Mandatory session/);
-  assert.match(intakes, /Overlapping score ranges/);
-  assert.match(intakes, /ZIP list awaiting approval/);
+  assert.match(intakes, /Scheduled session/);
+  assert.match(intakes, /seats held/);
+  assert.doesNotMatch(
+    intakes,
+    /Mandatory session|Saved rules|Overlapping score ranges|ZIP list awaiting approval/,
+  );
+  const active = mod.exports.rules({
+    ...d,
+    me: "owner",
+    activeRules: d.cohorts[0].snapshot,
+    activeRevision: 0,
+  });
+  assert.match(active, /View active rules/);
+  assert.doesNotMatch(active, /Later edits stay private/);
   for (const [i, label] of [
     [1, "Required courses"],
     [2, "Eligible fields"],

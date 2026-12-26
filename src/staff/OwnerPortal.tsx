@@ -4,15 +4,18 @@ import { createRoot } from "react-dom/client";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { internal } from "../../convex/_generated/api";
-import { Button, Dialog, Input, Skeleton } from "../ui";
+import { Button, Dialog, Input } from "../ui";
 import { FormSurface, FormIntro, FormAction } from "../patterns/Form";
 import { AccessFrame } from "../auth/AccessFrame";
 import { localStudent } from "../authTarget";
-import { Workspace } from "./Workspace";
+import type { Report } from "./Overview";
+import { OwnerLoading, Workspace } from "./Workspace";
 import type { Board } from "./model";
 import "../app.css";
 
-type Directory = FunctionReturnType<typeof internal.admin.directory>;
+type Directory = FunctionReturnType<typeof internal.admin.directory> & {
+  metricsAvailable?: boolean;
+};
 function currentProgram(
   directory: Directory | undefined,
   id: string | undefined,
@@ -27,6 +30,7 @@ function currentProgram(
 }
 type Session = { session: string; lifetime: number };
 const tasks = {
+  saveRate: "Save Reducto rate",
   invite: "Send invitation",
   cancel: "Revoke invitation",
   manage: "Change staff access",
@@ -42,7 +46,7 @@ const endpoint = localStudent
 class Locked extends Error {}
 class InvalidCode extends Error {}
 async function request<T>(
-  op: Task | "open" | "lock" | "board" | "directory",
+  op: Task | "metrics" | "open" | "lock" | "board" | "directory",
   session?: string,
   args?: unknown,
   code?: string,
@@ -54,6 +58,10 @@ async function request<T>(
     referrerPolicy: "no-referrer",
     headers: { "Content-Type": "application/json" },
     redirect: "error",
+    signal:
+      op === "metrics" || op === "directory" || op === "board"
+        ? AbortSignal.timeout(20000)
+        : undefined,
     body: JSON.stringify({ op, session, args, code }),
   });
   if (r.status === 401) throw new Locked();
@@ -177,12 +185,23 @@ type Challenge = {
 function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
   const { session, lifetime } = access;
   const [selected, choose] = useState<string>(),
-    [tab, switchTab] = useState("Staff");
+    [tab, switchTab] = useState("Overview");
   const [dir, setDir] = useState<Directory>(),
     [data, setData] = useState<Board>(),
     [error, fail] = useState("");
   const [challenge, ask] = useState<Challenge>(),
     [sending, wait] = useState(false);
+  const loadReport = useCallback(
+    async (days: number) => {
+      try {
+        return await request<Report>("metrics", session, { days });
+      } catch (e) {
+        if (e instanceof Locked) lock();
+        throw e;
+      }
+    },
+    [session, lock],
+  );
   const generation = useRef(0);
   const load = useCallback(async () => {
     const id = ++generation.current;
@@ -268,6 +287,12 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
   };
   const program = currentProgram(dir, selected);
   const programId = program?.id;
+  const loading =
+    !dir ||
+    !!(
+      program &&
+      (!data || data.me !== "owner" || data.programId !== programId)
+    );
   const tools = (
     <>
       {error && (
@@ -296,21 +321,15 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
   );
   return (
     <>
-      {error && (
+      {!loading && error && (
         <p role="alert" className="p-3 text-center">
           {error}
         </p>
       )}
-      {!dir ||
-      (program &&
-        (!data || data.me !== "owner" || data.programId !== programId)) ? (
-        <main className="p-8 space-y-4">
-          <div role="status">Loading dashboard…</div>
-          <Skeleton />
-          {tools}
-        </main>
+      {loading || !dir ? (
+        <OwnerLoading tab={tab} tools={tools} error={error} />
       ) : !program || !programId || !data ? (
-        <main className="p-8 space-y-4">
+        <main className="sw-page">
           <h1>Set up your first program</h1>
           <Button
             onClick={() =>
@@ -321,12 +340,17 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
           >
             Set up LBCC Nursing
           </Button>
-          {tools}
+          <div className="sw-top">{tools}</div>
         </main>
       ) : (
         <Workspace
           data={data}
           startTab={tab}
+          reports={
+            dir.metricsAvailable
+              ? { load: loadReport, save: (rate) => write("saveRate", rate) }
+              : undefined
+          }
           rememberTab={switchTab}
           ownerName="Continua owner"
           school={program.school}

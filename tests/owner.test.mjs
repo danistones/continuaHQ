@@ -45,6 +45,7 @@ async function setup(t) {
       "admin",
       "http",
       "ownerGate",
+      "metrics",
       "guides",
       "onboarding",
       "portals",
@@ -1180,4 +1181,239 @@ test("published changes control estimates, windows and questions for the owning 
   await db.run((ctx) => ctx.db.patch(programId, { active: false }));
   assert.equal(await read(), null);
   assert.equal((await intake())[0].guideSlug, undefined);
+});
+
+test("only the owner sees aggregated onboarding and pseudonymous process costs, and saving pricing requires confirmation", async (t) => {
+  const { db, request, code } = await gate(t);
+  const { session } = await (await request({ op: "open", code })).json();
+  const overview = (days = 30) =>
+    request({ op: "metrics", session, args: { days } });
+  assert.equal(
+    (await request({ op: "metrics", args: { days: 30 } })).status,
+    401,
+  );
+  assert.equal((await overview(999)).status, 400);
+  const empty = await (await overview()).json();
+  assert.equal(empty.students.total, 0);
+  assert.deepEqual(empty.usage.rate, { unit: "page", usd: 0.01 });
+  assert.equal(empty.usage.provisional, true);
+  assert.equal(empty.usage.total.runs, 0);
+  await db.run(async (ctx) => {
+    for (let i = 0; i < 106; i++) {
+      const userId = await ctx.db.insert("users", {
+        tokenIdentifier: "sample-" + i,
+        clerkUserId: "example-" + i,
+        role: "student",
+        status: "active",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.insert("students", {
+        userId,
+        schemaVersion: 3,
+        revision: 1,
+        contactConsent: false,
+        firstName: "Private",
+        ...(i < 10
+          ? { completedAt: Date.now() }
+          : { currentStep: i % 2 ? "schools" : "documents" }),
+      });
+    }
+  });
+  for (const [student, process, pages, credits] of [
+    ["sampleA", "school", 2, 1],
+    ["sampleA", "school", 3, 2],
+    ["sampleB", "school", 6, undefined],
+    ["sampleA", "teas", 2, 0],
+    ["sampleB", "syllabus", undefined, undefined],
+  ])
+    await db.mutation(internal.metrics.record, {
+      student,
+      process,
+      pages,
+      credits,
+      failed: pages == null,
+      duration: 800,
+      cleanupFailed: !credits,
+    });
+  const rate = { op: "saveRate", session, args: { unit: "page", usd: 0.25 } };
+  assert.equal((await request(rate)).status, 403);
+  assert.equal(
+    (await request({ ...rate, code, args: { unit: "page", usd: -1 } })).status,
+    409,
+  );
+  assert.equal((await request({ ...rate, code })).status, 200);
+  const report = await (await overview(7)).json();
+  assert.equal(report.usage.provisional, false);
+  assert.equal(report.students.total, 106);
+  assert.equal(report.students.completed, 10);
+  assert.equal(
+    report.students.steps.find((s) => s.step === "colleges").count,
+    48,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(report),
+    /Private|example-|userId|studentId|tokenIdentifier|_creationTime/,
+  );
+  const { total, students, processes, breakdown } = report.usage;
+  assert.equal(students, 2);
+  assert.equal(total.runs, 5);
+  assert.equal(total.failed, 1);
+  assert.equal(total.usd, 3.25);
+  assert.equal(total.priced, 4);
+  assert.equal(processes.find((r) => r.process === "school").students, 2);
+  assert.equal(
+    breakdown.find((r) => r.student === "sampleA" && r.process === "school")
+      .usd,
+    1.25,
+  );
+  assert.equal(
+    (await request({ ...rate, code, args: { unit: "credit", usd: 0.5 } }))
+      .status,
+    200,
+  );
+  const repriced = (await (await overview()).json()).usage;
+  assert.equal(repriced.total.priced, 3);
+  assert.equal(repriced.total.usd, 1.5);
+  await request({ op: "lock", session });
+  assert.equal((await overview()).status, 401);
+});
+
+test("historical reads keep original dates and survive replacement without duplicating recent attempts", async (t) => {
+  const { db, request, code } = await gate(t);
+  const { session } = await (await request({ op: "open", code })).json();
+  const report = async (days = 0) => {
+    const r = await request({ op: "metrics", session, args: { days } });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  const old = Date.now() - 120 * 86400000,
+    recent = Date.now() - 86400000;
+  const { studentId, documentId } = await db.run(async (ctx) => {
+    const ids = [];
+    for (const [i, status] of [
+      "active",
+      "suspended",
+      "pending_deletion",
+      "active",
+    ].entries()) {
+      const userId = await ctx.db.insert("users", {
+        tokenIdentifier: "historical-" + i,
+        clerkUserId: "account-" + i,
+        role: i === 3 ? "staff" : "student",
+        status,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      ids.push(
+        await ctx.db.insert("students", {
+          userId,
+          schemaVersion: 3,
+          revision: 1,
+          contactConsent: true,
+          currentStep: "review",
+        }),
+      );
+    }
+    const studentId = ids[0];
+    const file = async (pages, uploadedAt = old, method = "reducto") => ({
+      storageId: await ctx.storage.store(new Blob(["synthetic"])),
+      uploadedAt,
+      reading: { method, pages, clues: [] },
+      name: "private.pdf",
+      size: 9,
+    });
+    // Cross an import page boundary. Empty and local-only slots are not reads.
+    for (let i = 0; i < 101; i++)
+      await ctx.db.insert("transcripts", { studentId, school: "Sample " + i });
+    const documentId = await ctx.db.insert("transcripts", {
+      studentId,
+      school: "Example",
+      file: await file(7),
+    });
+    await ctx.db.insert("transcripts", {
+      studentId,
+      school: "Local",
+      file: await file(25, old, "text"),
+    });
+    await ctx.db.insert("teasTranscripts", {
+      studentId,
+      file: await file(3, recent),
+    });
+    await ctx.db.insert("supplementalDocuments", {
+      studentId,
+      label: "Example",
+      file: await file(2),
+    });
+    await ctx.db.insert("courseSyllabi", {
+      studentId,
+      anchor: "sample",
+      code: "A",
+      term: "Winter",
+      school: "Sample",
+      consentAt: old - 1,
+      uploadedAt: old,
+      storageId: await ctx.storage.store(new Blob(["example"])),
+      size: 7,
+    });
+    return { studentId, documentId };
+  });
+  const student = createHash("sha256")
+    .update("reader-usage-v1:" + studentId)
+    .digest("hex")
+    .slice(0, 12);
+  await db.mutation(internal.metrics.record, {
+    student,
+    process: "school",
+    pages: 4,
+    credits: 1,
+    failed: false,
+    duration: 1800,
+    cleanupFailed: false,
+  });
+  // Same school file table, but this upload has already been metered.
+  await db.run(async (ctx) => {
+    const { file } = await ctx.db.get(documentId);
+    await ctx.db.insert("transcripts", {
+      studentId,
+      school: "Latest",
+      file: {
+        ...file,
+        uploadedAt: Date.now(),
+        storageId: await ctx.storage.store(new Blob(["new"])),
+      },
+    });
+  });
+  await db.mutation(internal.metrics.recover, {});
+  const first = await report();
+  assert.equal(first.students.total, 1);
+  assert.equal(first.usage.total.historical, 4);
+  assert.equal(first.usage.total.runs, 5);
+  assert.equal(first.usage.total.measured, 1);
+  assert.equal(first.usage.total.duration, 1800);
+  assert.equal(first.usage.total.pages, 16);
+  assert.equal(first.usage.total.priced, 4);
+  assert.equal(first.usage.total.usd, 0.16);
+  assert.equal(first.usage.students, 1);
+  assert.equal(
+    first.usage.breakdown.find((r) => r.process === "school").runs,
+    2,
+  );
+  assert.equal(
+    first.usage.breakdown.find((r) => r.process === "syllabus").priced,
+    0,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(first),
+    /private\.pdf|historical-|Example|Sample|storageId|account-/,
+  );
+  const lastWeek = await report(7);
+  assert.equal(lastWeek.usage.total.runs, 2);
+  assert.equal(lastWeek.usage.total.pages, 7);
+  await db.run((ctx) => ctx.db.delete(documentId));
+  assert.deepEqual((await report()).usage, first.usage);
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("readerUsage").collect())).length,
+    5,
+  );
 });

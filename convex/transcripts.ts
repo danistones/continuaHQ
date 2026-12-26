@@ -225,7 +225,7 @@ export const cancelName = mutation({
 export const authorizeUpload = internalQuery({
   args: slot,
   handler: async (ctx, { target, uploadedAt }) => {
-    const { primary: row } = await find(ctx, target, uploadedAt);
+    const { primary: row, studentId } = await find(ctx, target, uploadedAt);
     if (
       target.kind === "school" &&
       (!row || !("collegeId" in row) || !row.collegeId)
@@ -248,6 +248,7 @@ export const authorizeUpload = internalQuery({
     const grant = await accountGrant(ctx);
     return {
       campusName,
+      studentId,
       grant,
       name: documentName(grant, target).replace(
         /\.pdf$/i,
@@ -424,6 +425,7 @@ export const upload = action({
       throw new ConvexError("Choose a PDF up to 5 MB with a valid filename.");
     const {
       grant,
+      studentId,
       name: canonicalName,
       campusName,
       pending,
@@ -464,6 +466,7 @@ export const upload = action({
       reading = { ...pending.reading, alternateName: true };
     } else {
       reading = await ctx.runAction(internal.documentReader.inspect, {
+        studentId,
         bytes,
         consent: { version: "account-v2", at: grant.at },
         slot: target.kind,

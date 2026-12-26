@@ -456,12 +456,9 @@
 }
 .pc-windows .pc-metrics {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(
-      0,
-      0.83fr
-    ) minmax(0, 1.12fr);
-  gap: 18px 20px;
-  margin: 18px 0;
+  gap: 20px;
+  grid-template-columns: 1.2fr 1fr 0.85fr;
+  margin: 18px 0 0;
   font-variant-numeric: tabular-nums;
 }
 .pc-metrics > div {
@@ -469,6 +466,15 @@
   display: block;
   padding: 0;
   border: 0;
+}
+.pc-seats [role="meter"] {
+  margin-top: 9px;
+  max-width: 205px;
+  gap: 3px;
+}
+.pc-legacy {
+  margin-top: 14px;
+  overflow-wrap: anywhere;
 }
 .pc-metrics dt,
 .pc-metrics dd {
@@ -484,22 +490,10 @@
 .pc-metrics dd span {
   white-space: nowrap;
 }
-.pc-metrics dd small {
-  display: block;
-  color: var(--fu-muted);
-  font-weight: 400;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-@container (max-width: 940px) {
-  .pc-windows .pc-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (max-width: 560px) {
+@container (max-width: 680px) {
   .pc-windows .pc-metrics {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: 14px;
   }
   .pc-windows .pc-intake {
     padding-block: 16px;

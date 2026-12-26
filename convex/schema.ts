@@ -65,7 +65,44 @@ export const studentFields = {
   ),
 };
 
+// Store a pseudonym and operational counts only. No files, names or provider IDs.
+const readerFields = {
+  student: v.string(),
+  process: v.union(
+    v.literal("school"),
+    v.literal("teas"),
+    v.literal("supplemental"),
+    v.literal("syllabus"),
+  ),
+  pages: v.optional(v.number()),
+  credits: v.optional(v.number()),
+};
+export const readerEvent = {
+  ...readerFields,
+  failed: v.boolean(),
+  duration: v.number(),
+  cleanupFailed: v.boolean(),
+};
+export const readerRate = {
+  unit: v.union(v.literal("credit"), v.literal("page")),
+  usd: v.number(),
+};
 export default defineSchema({
+  readerImport: defineTable({
+    before: v.number(),
+    source: v.number(),
+    cursor: v.union(v.string(), v.null()),
+  }),
+  readerUsage: defineTable({
+    ...readerFields,
+    at: v.number(),
+    historical: v.boolean(),
+    // Performance fields do not exist on recovered uploads.
+    failed: v.optional(v.boolean()),
+    duration: v.optional(v.number()),
+    cleanupFailed: v.optional(v.boolean()),
+  }).index("by_time", ["at"]),
+  readerPricing: defineTable(readerRate),
   ownerAccess: defineTable({
     sessionHash: v.string(),
     expiresAt: v.number(),

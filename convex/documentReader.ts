@@ -3,6 +3,8 @@
 import "reductoai/shims/web";
 import Reducto, { toFile } from "reductoai";
 import { v, ConvexError } from "convex/values";
+import { internal } from "./_generated/api.js";
+import { readerCode } from "./metricSummary.ts";
 import { internalAction } from "./_generated/server.js";
 import { evidenceRegions } from "../program-review/evidenceRegions.ts";
 import { reductoPages } from "../program-review/reducto.mjs";
@@ -34,7 +36,14 @@ async function pageCount(bytes: ArrayBuffer) {
   }
 }
 
-async function read(bytes: ArrayBuffer, count: number) {
+type Meter = {
+  pages?: number;
+  credits?: number;
+  cleanupFailed: boolean;
+  failed: boolean;
+  attempted?: boolean;
+};
+async function read(bytes: ArrayBuffer, count: number, meter: Meter) {
   const apiKey = process.env.REDUCTO_API_KEY;
   if (!apiKey) throw Error();
   const client = new Reducto({
@@ -44,6 +53,7 @@ async function read(bytes: ArrayBuffer, count: number) {
     timeout: 85000,
   });
   // Send only the PDF. Never forward the original filename, student ID or answers.
+  meter.attempted = true;
   const upload = await client.upload({
     file: await toFile(new Uint8Array(bytes), "record.pdf", {
       type: "application/pdf",
@@ -55,7 +65,13 @@ async function read(bytes: ArrayBuffer, count: number) {
       settings: { model: "r-1", persist_results: false },
       formatting: { table_output_format: "md" },
     });
-    if (!("result" in job) || job.usage.num_pages !== count) throw Error();
+    if (!("result" in job)) throw Error();
+    const { num_pages, credits } = job.usage;
+    if (Number.isSafeInteger(num_pages) && num_pages >= 0)
+      meter.pages = num_pages;
+    if (credits != null && Number.isFinite(credits) && credits >= 0)
+      meter.credits = credits;
+    if (num_pages !== count) throw Error();
     let result = job.result;
     if (result.type === "url") {
       if (!result.url.startsWith("https://")) throw Error();
@@ -75,17 +91,19 @@ async function read(bytes: ArrayBuffer, count: number) {
     if (pages.length > count || pages.join("").length > 1024 * 1024)
       throw Error();
     while (pages.length < count) pages.push("");
+    meter.failed = false;
     return { pages, chunks };
   } finally {
     // Deletion depends on the vendor plan. Disclose possible retention before consent.
-    await client
-      .deleteUpload(upload.file_id, { timeout: 5000 })
-      .catch(() => {});
+    await client.deleteUpload(upload.file_id, { timeout: 5000 }).catch(() => {
+      meter.cleanupFailed = true;
+    });
   }
 }
 
 export const inspect = internalAction({
   args: {
+    studentId: v.id("students"),
     bytes: v.bytes(),
     consent: v.object({ version: v.literal("account-v2"), at: v.number() }),
     school: v.optional(v.string()),
@@ -99,8 +117,8 @@ export const inspect = internalAction({
   },
   returns: reading,
   handler: async (
-    _ctx,
-    { bytes, slot, school, campusName, consent, syllabus },
+    ctx,
+    { studentId, bytes, slot, school, campusName, consent, syllabus },
   ) => {
     if (bytes.byteLength > maxBytes)
       throw new ConvexError("Choose a PDF up to 5 MB.");
@@ -109,11 +127,32 @@ export const inspect = internalAction({
         "Couldn’t open this PDF. Use an unlocked PDF with up to 40 pages.",
       );
     });
-    const { pages, chunks } = await read(bytes, count).catch(() => {
-      throw new ConvexError(
-        "Reducto couldn’t process this PDF. Nothing was saved in Continua. Try again later.",
-      );
-    });
+    const started = Date.now();
+    const meter: Meter = { failed: true, cleanupFailed: false };
+    const { pages, chunks } = await read(bytes, count, meter)
+      .finally(async () => {
+        // Meter the provider attempt even when a later issuer or name check fails.
+        // A pending name confirmation reuses this read. Never send IDs to Reducto.
+        const { attempted, ...counts } = meter;
+        if (!attempted) return;
+        await readerCode(studentId)
+          .then((student) =>
+            ctx.runMutation(internal.metrics.record, {
+              student,
+              process: syllabus ? "syllabus" : slot,
+              duration: Date.now() - started,
+              ...counts,
+            }),
+          )
+          .catch(() => {
+            console.warn("Could not record reader usage.");
+          });
+      })
+      .catch(() => {
+        throw new ConvexError(
+          "Reducto couldn’t process this PDF. Nothing was saved in Continua. Try again later.",
+        );
+      });
     const result = classify(pages, interpret(pages, slot, false), slot);
     if (syllabus) {
       const text = pages.join(" ").replace(/\s+/g, " ");

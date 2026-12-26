@@ -60,7 +60,7 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
   const operation =
     op === "open" || op === "lock"
       ? op
-      : op === "directory" || op === "board"
+      : op === "directory" || op === "board" || op === "metrics"
         ? "read"
         : "confirm";
   const token =
@@ -92,7 +92,17 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
       case "lock":
         return reply(200);
       case "directory":
-        return reply(200, await ctx.runQuery(internal.admin.directory, {}));
+        return reply(200, {
+          ...(await ctx.runQuery(internal.admin.directory, {})),
+          metricsAvailable: true,
+        });
+      case "metrics":
+        return reply(200, await ctx.runAction(internal.metrics.overview, args));
+      case "saveRate":
+        return reply(
+          200,
+          await ctx.runMutation(internal.metrics.saveRate, args),
+        );
       case "board":
         return reply(200, await ctx.runQuery(internal.staff.ownerBoard, args));
       case "setupPilot":
