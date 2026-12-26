@@ -1,4 +1,4 @@
-// Dedicated release branch only. Vercel provides short-lived Convex access.
+// Dedicated release branch only. Use credentials from the Vercel production project.
 // Use the existing project binding. Never copy the key to a file or log it.
 import { execFileSync } from "node:child_process";
 const target = "https://kindred-shark-107.convex.cloud";
@@ -19,6 +19,13 @@ if (process.argv[2] === "verify") {
     (!process.env.CONVEX_DEPLOY_KEY && !process.env.CONVEX_DEPLOY_CONFIG)
   )
     throw Error("Missing production deployment configuration.");
+  // Prefer the existing, deployment-scoped production key when available.
+  // This changes only this process. Never remove the project's OIDC configuration.
+  if (process.env.CONVEX_DEPLOY_KEY?.startsWith("prod:kindred-shark-107|")) {
+    delete process.env.CONVEX_DEPLOY_CONFIG;
+  } else if (!process.env.CONVEX_DEPLOY_CONFIG) {
+    throw Error("No matching production deployment credential.");
+  }
   run("npm", "run", "check");
   run("npm", "run", "build");
   const convex = (...args) =>
