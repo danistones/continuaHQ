@@ -587,7 +587,7 @@ function Review({ r, p }: { r: Applicant; p: Program }) {
                     : "Submit application"}
                 </Button>
                 <small>
-                  This sends the demo record to the staff queue in this browser.
+                  This saves your sample submission in this browser.
                 </small>
               </div>
             ) : !p.open && !isReturned(r) ? (
@@ -679,7 +679,7 @@ export function Student({ page }: { page: string }) {
               {next !== "status"
                 ? "Your application is waiting for you."
                 : r.status === "Submitted"
-                  ? "Your application is in the staff review queue."
+                  ? "Your sample application has been submitted."
                   : r.status === "Under review"
                     ? "The admissions team is checking your documents."
                     : "Your simulated decision has been released."}

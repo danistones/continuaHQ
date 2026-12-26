@@ -19,3 +19,9 @@ export function isPage(pathname: string, studentHost = false, dev = false) {
     studentRoute.test(path.slice("/student".length))
   );
 }
+
+// Only the public hash router handles these legacy bookmarks. Signed-in
+// staff use a separate host and their own navigation.
+export function isRetiredQueue(hash: string) {
+  return /^#\/?staff\/queue(?:[/?#]|$)/i.test(hash);
+}

@@ -304,7 +304,7 @@ export function mutate(source: DB, a: Action): DB {
         }
       log(
         returned ? "Application resubmitted" : "Application submitted",
-        "Your documents are in the staff review queue.",
+        "Your sample application and documents were submitted.",
       );
       break;
     }

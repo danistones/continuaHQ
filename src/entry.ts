@@ -45,7 +45,7 @@ if (!isPage(location.pathname, portal === "student", localStudent)) {
     history.replaceState(
       null,
       "",
-      "/" + location.search + (location.hash || "#/staff/queue"),
+      "/" + location.search + (location.hash || "#queue"),
     );
   }
   void import("./main");

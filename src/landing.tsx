@@ -24,10 +24,10 @@ function DemoButton() {
     <Button
       className="mk-action"
       size="lg"
-      onClick={() => window.location.assign("/demo")}
+      onClick={() => window.location.assign("#queue")}
       leading={<Icon name="CursorPointerBulk" size={20} />}
     >
-      Explore the interactive demo
+      Try the review sample
     </Button>
   );
 }
@@ -101,7 +101,7 @@ function Navigation() {
   );
 }
 
-// This copy of the demo is isolated from the full demo and signed-in records.
+// This sample is isolated from signed-in records.
 function sampleQueue() {
   let db = seed();
   const id = db.records[0].id;
@@ -311,8 +311,8 @@ function Benefits() {
         <div>
           <dt>Tracking who needs a follow-up</dt>
           <dd>
-            Filter the demo queue by status. Separate applications waiting for
-            staff review from those waiting for a student to respond.
+            See which applications need staff review and which are waiting for
+            a student to respond.
           </dd>
         </div>
         <div>
@@ -326,9 +326,8 @@ function Benefits() {
         <div>
           <dt>Checking whether a decision can go out</dt>
           <dd>
-            In the demo, staff must approve the transcript and TEAS report
-            before they can release a decision. The student can then see the
-            result in their portal.
+            The sample marks an application ready for a decision once staff
+            approve both the transcript and the TEAS report.
           </dd>
         </div>
       </dl>
@@ -414,7 +413,7 @@ const checks = [
   ],
   [
     "Data flow",
-    "The demo saves changes in this browser. For the separate student system, campus IT would review where documents go, which vendors process them and when copies are deleted.",
+    "The sample resets when you reload the page. For the separate student system, campus IT would review where documents go, which vendors process them and when copies are deleted.",
   ],
   [
     "Accessibility",
@@ -492,8 +491,8 @@ export function Landing({ route }: { route: string }) {
             See both sides of <em>one application.</em>
           </h2>
           <p>
-            Submit a sample application as a student. Switch to staff view to
-            check the documents, request a correction and release a decision.
+            Ask Maya to replace a missing page, resubmit as the student and
+            check the updated TEAS report.
           </p>
           <DemoButton />
           <small>Fictional records only. No notices go out.</small>

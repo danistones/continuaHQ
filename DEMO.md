@@ -10,7 +10,7 @@ With Node 24, run `npm ci`, `npm run check`, `npm test`, and `npm run build`. Se
 
 - Complete English Composition and attach the simulated score report as Maya Chen. Confirm and submit.
 - School admin manages seats, dates, intake and an optional prerequisite. Changes to the course list affect drafts. A submission preserves the required course count.
-- Staff can manage personal tasks independently. Search for ADN-1042 in the review queue, start a review and open each file. A correction request unlocks only that file. Return as Maya, attach the replacement and resubmit, then restart review as staff. Both files must be approved to release a simulated decision. Return to Application status as Maya.
+- Staff can manage personal tasks independently. The public sample on the homepage shows a document correction with separate fictional data.
 - Open the Component gallery to inspect 29 reusable examples across 99 states. All gallery data is isolated from the workflow.
 
 The [student access preview](http://localhost:3000/#/student/gallery/access) offers seven states and a full-screen view. It uses the same form as the student routes with a simulated service. Use 123456 to complete the preview. It sends no email and never contacts Clerk or Convex.
@@ -29,12 +29,8 @@ The separate development route at `/local` stores an authenticated account in Co
 
 The demo module src/data/model.ts defines serializable application state, commands, validation and transitions. The UI reads a snapshot and dispatches typed commands via the AdmissionsClient in src/data/client.ts. For a Convex deployment, implement the client subscription with a reactive query and map each command to a validated mutation. Preserve student, program, file-version, task and review history relationships. Generate IDs and dates on the server. Read permissions and role checks must be enforced there before handling real data. Replace the browser-local storage adapter and demo role switcher. The demo itself requires no Convex runtime or credentials.
 
-## Verification
-
-Automated tests cover gates, course-policy snapshots, corrections, versioning, available seats, alternative decisions, staff tasks, invalid inputs and reset. Browser QA covered the role switcher, settings, tasks, the complete correction and admission path, reload, gallery controls and state selection, and desktop, 768, 390 and 320 pixel layouts.
-
 ## Marketing homepage
 
-The site root opens the public marketing page. Its only marketing action opens the interactive demo at `#/staff/queue`. Select the Continua wordmark to return home. Direct routes such as `#/student/overview`, `#/school/settings` and `#/student/gallery` remain available.
+The homepage and `/demo` both offer the embedded review sample. The former standalone staff queue and applicant bookmarks return to the homepage. Student, school, task and gallery previews remain available at `#/student/overview`, `#/school/settings`, `#/staff/tasks` and `#/student/gallery`.
 
-The homepage uses the existing Loopo components, plus a marketing layout and a campus illustration. Newsreader Italic is served locally under the Open Font License. The three-role preview uses a separate, ephemeral copy of the fictional records. Changing the program's course policy updates the student preview. The correction walkthrough and the scripted Ask Continua examples run entirely in the browser. They neither access the user's demo state nor send information to an external service.
+Select Maya, approve the transcript, request a replacement and resubmit as the student. Approve the revised report to reach the decision-ready state. The sample resets on reload. It does not read or change the separate previews or authenticated records.

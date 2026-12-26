@@ -6,7 +6,8 @@ import { Landing } from "./landing";
 import { client, useAdmissions } from "./data/client";
 import type { Action } from "./data/model";
 import { Student, nextSection } from "./student";
-import { Staff, School } from "./team";
+import { School, Tasks } from "./team";
+import { isRetiredQueue } from "./pagePaths";
 const AccessPreview = React.lazy(() =>
   import("./auth/AccessPreview").then((m) => ({ default: m.AccessPreview })),
 );
@@ -46,10 +47,7 @@ const sides = {
     ["overview", "Overview", "LayoutGridBulk"],
     ["settings", "Program settings", "SettingsBulk"],
   ],
-  staff: [
-    ["queue", "Review queue", "FileSearch"],
-    ["tasks", "My tasks", "Checklist"],
-  ],
+  staff: [["tasks", "My tasks", "Checklist"]],
 } as const;
 type Role = keyof typeof sides;
 const roles: Record<Role, [string, IconName, string, string, string]> = {
@@ -61,7 +59,7 @@ const roles: Record<Role, [string, IconName, string, string, string]> = {
     "Administrator",
     "overview",
   ],
-  staff: ["Staff view", "Users", "Alex Rivera", "Reviewer", "queue"],
+  staff: ["Staff view", "Users", "Alex Rivera", "Reviewer", "tasks"],
 };
 const extras = [
   ["gallery", "Component gallery", "layers"],
@@ -76,7 +74,6 @@ const labels: Record<string, [string, string]> = {
     "School overview",
     "Manage the Fall 2027 nursing admissions cycle.",
   ],
-  "staff/queue": ["Review queue", "Long Beach City College · Fall 2027"],
   "staff/tasks": [
     "Staff workspace",
     "Your personal tasks for the Fall 2027 cycle.",
@@ -126,14 +123,14 @@ function Guide({ reset }: { reset: () => void }) {
     [
       "Users",
       "Staff",
-      "Use My tasks independently. In the review queue, open Maya Chen after submission and start the review. Approve both files or request a replacement.",
-      "Review queue",
-      "staff/queue",
+      "Add a sample task, choose a due date and mark the task complete.",
+      "My tasks",
+      "staff/tasks",
     ],
     [
       "Activity",
-      "Student and staff",
-      "If a replacement is requested, switch to Student view, replace the file and resubmit. Staff can then finish the review and release a decision. Check the result as Maya.",
+      "Application status",
+      "Check Maya’s submission status and the timeline for her application.",
       "Application status",
       "student/status",
     ],
@@ -189,11 +186,16 @@ function Guide({ reset }: { reset: () => void }) {
   );
 }
 const isDemo = (hash: string) => /^#\/?(staff|student|school)(\/|$)/.test(hash);
+function publicRoute() {
+  if (isRetiredQueue(location.hash))
+    history.replaceState(history.state, "", "/" + location.search);
+  return location.hash;
+}
 function App() {
-  const [route, setRoute] = useState(location.hash);
+  const [route, setRoute] = useState(publicRoute);
   useEffect(() => {
     function change() {
-      setRoute(location.hash);
+      setRoute(publicRoute());
     }
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
@@ -239,10 +241,7 @@ function Workspace({ route }: { route: string }) {
       (role === "student" && ["review", "academic", "personal"].includes(key)))
       ? key
       : roles[role][4];
-  const [title, subtitle] =
-    page === "queue" && id
-      ? ["Application review", "Long Beach City College · Fall 2027"]
-      : labels[role + "/" + page] || labels[page];
+  const [title, subtitle] = labels[role + "/" + page] || labels[page];
   useEffect(() => {
     setDrawer(false);
   }, [route]);
@@ -444,7 +443,7 @@ function Workspace({ route }: { route: string }) {
             ) : role === "school" ? (
               <School page={page} />
             ) : (
-              <Staff page={page} id={id} />
+              <Tasks />
             )}
           </React.Suspense>
           <footer>

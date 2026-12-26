@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isPage } from "../src/pagePaths.ts";
+import { isPage, isRetiredQueue } from "../src/pagePaths.ts";
 
 test("known pages remain valid, unknown app routes do not open the demo or the account portal", () => {
   for (const path of [
@@ -40,4 +40,24 @@ test("known pages remain valid, unknown app routes do not open the demo or the a
       (r) => r.destination === "/index.html" && r.source.includes(":path*"),
     ),
   );
+});
+
+test("retired public queue bookmarks include applicant links and leave other navigation alone", () => {
+  for (const hash of [
+    "#/staff/queue",
+    "#staff/queue/",
+    "#/staff/queue/ADN-1042",
+    "#/staff/queue?stage=review",
+  ])
+    assert.ok(isRetiredQueue(hash), hash);
+  for (const hash of [
+    "",
+    "#queue",
+    "#staff",
+    "#/student/gallery",
+    "#/staff/tasks",
+    "#/school/settings",
+    "#/staff/queueing",
+  ])
+    assert.equal(isRetiredQueue(hash), false, hash);
 });
