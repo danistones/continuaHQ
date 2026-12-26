@@ -86,7 +86,7 @@ function SectionContents({ step, profile }: { step: Edit; profile: Profile }) {
   if (step === "pathways")
     return (
       <ul className="confirm-list">
-        {selectedPlans(d).map((p) => (
+        {selectedPlans(d, profile.programRules).map((p) => (
           <li key={p.id}>
             <strong>{p.name}</strong> ·{" "}
             {schools.find((s) => s.name === p.college)?.alias ?? p.college}
@@ -160,7 +160,7 @@ export function Review({
       ? selectedSchools(d.schools)[0]?.name
       : d.schools.length + " colleges",
     d.pathways.length === 1
-      ? selectedPlans(d)[0]?.name
+      ? selectedPlans(d, profile.programRules)[0]?.name
       : d.pathways.length + " pathways",
     saved + (saved === 1 ? " PDF" : " PDFs"),
   ];

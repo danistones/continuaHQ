@@ -303,3 +303,61 @@ test("an unverified course certificate opens the matching page without earning p
   assert.equal(empty.points, null);
   assert.match(empty.trace[0].detail, /volunteer total/);
 });
+
+test("one graded science explains the grade value and units and identifies an unused transcript", () => {
+  const science = source({
+    kind: "lbcc",
+    total: { units: 4, points: 16, page: 1 },
+    courses: [code("ANATOMY 1", "A", 1)],
+  });
+  const unrelated = source({
+    kind: "district",
+    total: { units: 3, points: 9, page: 1 },
+    courses: [],
+  });
+  unrelated.reading.issuer = "Example College";
+  const row = score("science", [science, unrelated]);
+  assert.equal(
+    row.trace[0].calculation,
+    "ANATOMY 1 · A (4.00) × 4 semester units = 16 grade points",
+  );
+  assert.equal(row.formula, "16.00 grade points ÷ 4.00 units = 4.00 GPA");
+  const unused = row.trace.find((t) => t.fileIndex === 1);
+  assert.equal(unused.label, "Example College");
+  assert.match(unused.detail, /No grades.*science GPA/);
+  assert.equal(unused.usage, "review");
+});
+test("supporting evidence explicitly linked to one program cannot earn points on another", () => {
+  const hours = {
+    uploadedAt: 1,
+    label: "Volunteer site letter with hours on letterhead",
+    requirement: { program: generic, key: "hours" },
+    reading: { clues: [{ kind: "hours", hours: 155, page: 1 }] },
+  };
+  const points = (program) =>
+    compareSaved(
+      pathway,
+      [hours],
+      ["hours"],
+      catalog,
+      undefined,
+      program,
+    ).results.find((f) => f.row.key === "points-hours").points;
+  assert.equal(points(generic), 2);
+  assert.equal(points("second-college:adn"), null);
+});
+
+test("the published minimum grade controls supplemental course points", () => {
+  const path = structuredClone(pathway);
+  path.entries.find((e) => e.key === "points-courses").value.minimumGrade = "B";
+  const points = (grade) =>
+    score(
+      "courses",
+      [source({ kind: "lbcc", courses: [code("READ 84", grade, 1)] })],
+      [],
+      {},
+      path,
+    ).points;
+  assert.equal(points("B"), 2);
+  assert.equal(points("C") ?? 0, 0);
+});

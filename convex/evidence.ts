@@ -1,3 +1,4 @@
+import { meetsCourseMinimum } from "./programPolicy.ts";
 import { supplementalMatch, type Catalog } from "../program-review/transfer.ts";
 import {
   courseProof,
@@ -272,7 +273,18 @@ export function requirements(
       ...requests
         .filter((r) => r.program === p.id)
         .map((r) => ({ key: "request:" + r.label, title: r.label })),
-      ...(p.method === "points" ? courses : []),
+      ...(rules
+        ?.find((r) => r.id === p.id)
+        ?.requirements.flatMap((r, i) =>
+          r.kind === "course"
+            ? [
+                {
+                  key: r.sourceKey ?? "custom-requirement-" + i,
+                  title: r.title,
+                },
+              ]
+            : [],
+        ) ?? (p.method === "points" ? courses : [])),
     ];
     return entries.map(({ key, title }) => ({
       program: p.id,
@@ -328,6 +340,13 @@ export function evidenceChecks(
   const plans = selectedPlans(data, rules);
   return plans.flatMap((p) => {
     const answer = data.responses?.find((a) => a.program === p.id);
+    const criteria = rules?.find((r) => r.id === p.id)?.criteria;
+    const courses = criteria?.find(
+      (c) => c.sourceKey === "points-courses",
+    )?.policy;
+    const minimum =
+      courses?.kind === "courses" ? courses.minimumGrade : undefined;
+    const degree = criteria?.find((c) => c.sourceKey === "points-degree");
     return p.questions.flatMap((g) =>
       g.options
         .filter((o) => answer?.choices.includes(o.id))
@@ -339,6 +358,7 @@ export function evidenceChecks(
           const candidates = rows.filter((r) => {
             if (!r.file) return false;
             if (r.target.kind === "supplemental") {
+              if (r.requirement && r.requirement.program !== p.id) return false;
               if (isCourse && source?.via !== "external") return false;
               return (
                 r.target.label === label ||
@@ -409,10 +429,7 @@ export function evidenceChecks(
                     pending = { page: c.page, file: f };
                     continue;
                   }
-                  if (
-                    !/^(?:[AB][+-]?|C\+?)$/.test(c.grade ?? "") ||
-                    c.units <= 0
-                  ) {
+                  if (!meetsCourseMinimum(c.grade, minimum) || c.units <= 0) {
                     review = true;
                     continue;
                   }
@@ -424,7 +441,13 @@ export function evidenceChecks(
               if (read.record?.checkAwardPage) review = true;
               for (const a of read.record?.awards ?? []) {
                 if ((a.level === "certificate") !== cert) continue;
-                const level = cert || ["AS", "BS", "MS"].includes(a.level);
+                const level = degree
+                  ? degree.bands.some((b) =>
+                      cert
+                        ? /certification/i.test(b.label)
+                        : b.label.split(" ").at(-1) === a.level,
+                    )
+                  : cert || ["AS", "BS", "MS"].includes(a.level);
                 const posted = postedByToday(a.date);
                 if (
                   level &&
@@ -502,4 +525,33 @@ export function evidenceChecks(
         }),
     );
   });
+}
+
+// Re-evaluate unsaved answers against the same program-specific facts used by
+// the server. A certificate provider or course match is never global.
+export function programChecks(
+  data: DraftChoices,
+  rows: Document[],
+  rules: ProgramRules,
+  facts: {
+    id: string;
+    providers: ReturnType<typeof confirmedProviders>;
+    courseIndex: ReturnType<typeof supplementaryIndex>;
+    awardScope?: "healthcare" | "anyField";
+  }[],
+) {
+  return facts.flatMap(({ id, providers, courseIndex, awardScope }) =>
+    data.pathways.includes(id)
+      ? evidenceChecks(
+          { ...data, pathways: [id] },
+          rows,
+          undefined,
+          undefined,
+          awardScope,
+          courseIndex,
+          providers,
+          rules,
+        )
+      : [],
+  );
 }

@@ -369,3 +369,30 @@ export function calculateGpa(
           ) / 100,
   };
 }
+
+// Older published course policies use "Completed" for the original passing
+// grade convention. An explicit director-set minimum takes precedence.
+const letterGrades = [
+  "A+",
+  "A",
+  "A-",
+  "B+",
+  "B",
+  "B-",
+  "C+",
+  "C",
+  "C-",
+  "D+",
+  "D",
+  "D-",
+];
+export function supplementalMinimum(value?: string) {
+  const result = value?.trim().toUpperCase();
+  if (!result || result === "COMPLETED") return "C";
+  return letterGrades.includes(result) ? result : null;
+}
+export function meetsCourseMinimum(grade: string | undefined, value?: string) {
+  const minimum = supplementalMinimum(value);
+  const index = letterGrades.indexOf(grade ?? "");
+  return !!minimum && index >= 0 && index <= letterGrades.indexOf(minimum);
+}

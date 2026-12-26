@@ -3,8 +3,9 @@ import type { api } from "../../convex/_generated/api";
 import { generic } from "../../convex/intake.ts";
 export function confirmedRecords(
   profile: FunctionReturnType<typeof api.onboarding.get>,
+  program: string = generic,
 ) {
-  const answers = profile.draft.responses?.find((r) => r.program === generic);
+  const answers = profile.draft.responses?.find((r) => r.program === program);
   const files = profile.documents.flatMap((row) => {
     const { target, file } = row;
     return file?.checkedKind && file.reading
@@ -18,7 +19,7 @@ export function confirmedRecords(
             externalCourses:
               target.kind === "supplemental"
                 ? profile.checks.flatMap((c) =>
-                    c.program === generic &&
+                    c.program === program &&
                     c.status === "found" &&
                     c.document === file.name &&
                     c.uploadedAt === file.uploadedAt &&

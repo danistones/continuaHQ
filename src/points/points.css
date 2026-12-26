@@ -8,8 +8,7 @@
 .pt-back,
 .pt-page-link,
 .pt-show,
-.pt-footer button,
-.pt-rules summary {
+.pt-footer button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -238,9 +237,23 @@
   font-size: 13px;
   margin-top: 7px;
 }
-.pt-rules summary {
-  display: list-item;
-  margin-bottom: 5px;
+.pt-title {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+.pt-title button {
+  flex-shrink: 0;
+}
+.pt-rules p + p,
+.pt-rules div + p {
+  margin-top: 6px;
+}
+.pt-panel .pt-calculation {
+  margin-top: 12px;
+  color: var(--fu-body);
+  font-size: 13px;
 }
 .pt-rules .pt-horizontal {
   padding: 4px 0;

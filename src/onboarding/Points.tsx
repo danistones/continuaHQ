@@ -1,18 +1,25 @@
 import { compareSaved } from "./estimate";
 import { reviewEstimate } from "./reviewEstimate";
-import { useGuide } from "../../program-review/useGuide";
-import { pilotSlug } from "../guideRoutes";
+import { usePlanGuide } from "../../program-review/useGuide";
 import { Badge, Icon } from "../ui";
 import { SourceInfo } from "./DocumentReading";
 
 export default function Points({
   files,
   choices,
+  program,
+  slug,
+  digest,
+  track,
 }: {
+  program: string;
+  slug: string;
+  digest?: string;
+  track?: (id: string) => void;
   files: Parameters<typeof compareSaved>[1];
   choices: string[];
 }) {
-  const { guide, error } = useGuide(pilotSlug);
+  const { guide, error } = usePlanGuide(program, slug, digest);
   if (!guide)
     return (
       <p className="setup-info" role="status">
@@ -25,7 +32,7 @@ export default function Points({
     path = guide.program.paths[0];
   let result;
   try {
-    result = compareSaved(path, files, choices, catalog);
+    result = compareSaved(path, files, choices, catalog, undefined, program);
   } catch {
     return (
       <p className="setup-info">
@@ -55,6 +62,7 @@ export default function Points({
       <div className="score-heading">
         <h2>
           {result.shortName} · {path.name} estimate
+          {path.cohort && " · " + path.cohort}
         </h2>
         <Badge tone="neutral">Provisional</Badge>
       </div>
@@ -101,6 +109,16 @@ export default function Points({
         <p className="score-exception">
           Volunteer points need a documented total that matches a scoring range.
         </p>
+      )}
+      {track && (
+        <button
+          type="button"
+          className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-fu-accent-text hover:underline cursor-pointer"
+          onClick={() => track(program)}
+          aria-label={"Track points for " + path.name}
+        >
+          Track points <Icon name="chevron-right" size={16} />
+        </button>
       )}
       <details className="score-breakdown">
         <summary>Compare points by criterion</summary>

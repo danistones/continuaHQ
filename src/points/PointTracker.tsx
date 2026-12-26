@@ -1,33 +1,46 @@
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
-import { generic, selectedPlans } from "../../convex/intake";
-import { pilotSlug } from "../guideRoutes";
+import { selectedPlans } from "../../convex/intake";
 import { confirmedRecords } from "../onboarding/confirmed";
-import { useGuide } from "../../program-review/useGuide";
+import { usePlanGuide } from "../../program-review/useGuide";
 import { PointPage, PointsWorkspace } from "./PointsWorkspace";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
 
 export default function PointTracker({
   profile,
+  initialPlan,
   home,
   documents,
 }: {
   profile: Profile;
+  initialPlan?: string;
   home: () => void;
   documents: () => void;
 }) {
   return (
-    <PointPage plans={selectedPlans(profile.draft)} home={home}>
+    <PointPage
+      initialPlan={initialPlan}
+      plans={selectedPlans(profile.draft, profile.programRules)}
+      home={home}
+    >
       {(plan) =>
-        plan.id === generic ? (
-          <StudentEstimate profile={profile} documents={documents} />
+        plan.guideSlug ? (
+          <StudentEstimate
+            profile={profile}
+            documents={documents}
+            program={plan.id}
+            slug={plan.guideSlug}
+            digest={plan.digest}
+          />
         ) : (
           <p className="pt-empty">
             {plan.method === "lottery"
               ? "This program uses a lottery. There are no points to track."
-              : "A verified scoring guide isn’t available for this pathway yet."}
+              : plan.method === "gpa"
+                ? "This pathway uses GPA groups. It has no point total."
+                : "A verified scoring guide isn’t available for this pathway yet."}
           </p>
         )
       }
@@ -36,12 +49,18 @@ export default function PointTracker({
 }
 function StudentEstimate({
   profile,
+  program,
+  slug,
+  digest,
   documents,
 }: {
   profile: Profile;
+  program: string;
+  slug: string;
+  digest?: string;
   documents: () => void;
 }) {
-  const { guide, error } = useGuide(pilotSlug);
+  const { guide, error } = usePlanGuide(program, slug, digest);
   const preview = useAction(api.transcripts.preview);
   if (!guide)
     return (
@@ -51,7 +70,7 @@ function StudentEstimate({
           : "Loading the scoring guide…"}
       </p>
     );
-  const { files, choices } = confirmedRecords(profile);
+  const { files, choices } = confirmedRecords(profile, program);
   return (
     <PointsWorkspace
       guide={guide}

@@ -13,7 +13,7 @@ import { confirmedRecords } from "./confirmed";
 import { lazy, Suspense } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
-import { generic, selectedPlans } from "../../convex/intake";
+import { selectedPlans } from "../../convex/intake";
 import { Button, Dialog, Icon, Badge, Panel, type IconName } from "../ui";
 
 const Points = lazy(() => import("./Points"));
@@ -198,14 +198,30 @@ export function StudentNotes({ profile }: { profile: Profile }) {
   );
 }
 
-export function Estimate({ profile }: { profile: Profile }) {
-  if (!profile.draft.pathways.includes(generic)) return null;
-  const { files, choices } = confirmedRecords(profile);
-  return files.length ? (
-    <Suspense fallback={<small>Calculating points…</small>}>
-      <Points files={files} choices={choices} />
-    </Suspense>
-  ) : null;
+export function Estimate({
+  profile,
+  track,
+}: {
+  profile: Profile;
+  track?: (id: string) => void;
+}) {
+  const plans = selectedPlans(profile.draft, profile.programRules);
+  return plans.map((plan) => {
+    if (!plan.guideSlug) return null;
+    const { files, choices } = confirmedRecords(profile, plan.id);
+    return files.length ? (
+      <Suspense key={plan.id} fallback={<small>Calculating points…</small>}>
+        <Points
+          files={files}
+          choices={choices}
+          program={plan.id}
+          slug={plan.guideSlug}
+          digest={plan.digest}
+          track={track}
+        />
+      </Suspense>
+    ) : null;
+  });
 }
 const groups = [
   ["student", "Check your documents", "AlertTriangleBulk"],

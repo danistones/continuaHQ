@@ -81,3 +81,18 @@ export function useGuide(slug: string) {
   }, [slug]);
   return state.slug === slug ? state : { slug };
 }
+
+// The signed-in profile and public guide have independent subscriptions.
+// Do not combine a previous release’s questions with a newer scoring table.
+export function usePlanGuide(id: string, slug: string, digest?: string) {
+  const { guide, error } = useGuide(slug);
+  if (!guide) return { error };
+  const path = guide.program.paths[0];
+  if (
+    guide.program.schoolCode + ":" + path.code !== id ||
+    !guide.catalog.guidance?.scoring
+  )
+    return { error: true };
+  if (path.digest !== digest) return { error: true };
+  return { guide };
+}

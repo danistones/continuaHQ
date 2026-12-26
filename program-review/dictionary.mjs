@@ -409,7 +409,8 @@ const catalog = {
     "Owner access",
     "One time-limited dashboard session and its verification attempt history.",
     {
-      sessionHash: "Digest of the active session bound to the current code verifier.",
+      sessionHash:
+        "Digest of the active session bound to the current code verifier.",
       expiresAt: "Time when the dashboard locks, in milliseconds.",
       failures: "Recent failed attempts within the ten-minute window.",
     },
@@ -823,6 +824,7 @@ const formats = {
       "Coursework used for points. All college grades, relevant coursework, life sciences or an explicit selection. Independent of admission minimums.",
     gpaCourseKeys:
       "Requirement keys in this revision for an explicit GPA or a confirmed relevant-course list. Never infer the list from titles.",
+    minimumGrade: "Minimum posted grade for supplemental course points.",
     awardScope:
       "Whether credentials must be in health care or any field can qualify. The award must be posted and documented.",
     max: "Point ceiling for a single criterion.",
@@ -891,6 +893,7 @@ const indexNotes = {
   by_unit: "Check the IPEDS identifier before adding an attended college.",
   by_name: "Browse the directory in alphabetical order.",
   by_slug: "Fetch a released guide by its program URL.",
+  by_school_pathway: "Find a published guide for one college and pathway.",
   by_version_college: "Find a specific college or load a pinned catalog.",
   by_code: "Resolve a school code.",
   by_institution_code: "Find one program within a school.",

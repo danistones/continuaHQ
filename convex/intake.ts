@@ -30,13 +30,16 @@ export const response = v.object({
 export const request = v.object({ program: v.string(), label: v.string() });
 export type Response = Infer<typeof response>;
 export type Request = Infer<typeof request>;
-type Option = { id: string; label: string; proof?: string };
+type Option = { id: string; label: string; proof?: string; points?: number };
 type Group = { title: string; note: string; options: Option[] };
 export type Plan = {
   id: string;
   college: string;
   name: string;
   description: string;
+  guideSlug?: string;
+  digest?: string;
+  window?: { name: string; opens: string; closes: string };
   method: "points" | "hybrid" | "lottery" | "gpa" | "unconfirmed";
   teas: boolean;
   required: string[];
@@ -58,12 +61,12 @@ const financial = "Financial aid record (FAFSA)";
 const groups: Group[] = [
   {
     title: "Which supplemental courses have you completed?",
-    note: "2 points each, up to 10. Choose where you took each course.",
+    note: "Choose where you took each course.",
     options: supplemental.map((label, i) => ({ id: "course-" + i, label })),
   },
   {
     title: "Do you have a healthcare credential?",
-    note: "Up to 5 points. A posted degree or certificate on a transcript can count.",
+    note: "A posted degree or certificate on a transcript can count.",
     options: [
       { id: "degree", label: "Healthcare degree (AS, BS or MS)" },
       {
@@ -75,7 +78,7 @@ const groups: Group[] = [
   },
   {
     title: "Are you a veteran or eligible dependent?",
-    note: "Up to 2 points. Choose the evidence you have.",
+    note: "Choose the evidence you have.",
     options: [
       {
         id: "veteran",
@@ -96,7 +99,7 @@ const groups: Group[] = [
   },
   {
     title: "Which life experiences apply to you?",
-    note: "Optional and private. 1 point each, up to 2.",
+    note: "Optional and private.",
     options: [
       { id: "income", label: "Low income", proof: financial },
       {
@@ -122,7 +125,7 @@ const groups: Group[] = [
     options: [
       {
         id: "hours",
-        label: "Volunteer service in an underserved area (up to 5)",
+        label: "Volunteer service in an underserved area",
         proof: "Volunteer site letter with hours on letterhead",
       },
     ],
@@ -133,17 +136,17 @@ const groups: Group[] = [
     options: [
       {
         id: "language",
-        label: "Fluent in another language in healthcare (1)",
+        label: "Fluent in another language in healthcare",
         proof: "Teacher or employer letter with contact details",
       },
       {
         id: "repeat",
-        label: "Applied to LBCC ADN in the last two years (2)",
+        label: "Applied to LBCC ADN in the last two years",
         proof: "Prior LBCC application receipt",
       },
       {
         id: "location",
-        label: "Qualifying LA or Long Beach address (3) · uses your home ZIP",
+        label: "Qualifying LA or Long Beach address · uses your home ZIP",
       },
     ],
   },
@@ -185,8 +188,29 @@ export function offerings(ids: string[]): Plan[] {
     ];
   });
 }
-export type ProgramRules = (Snapshot & { id: string; revision: number })[];
-const factorFor = (id: string) =>
+export type ProgramRules = (Snapshot &
+  Pick<Plan, "id" | "guideSlug" | "digest" | "window"> & {
+    revision: number;
+    name: string;
+    method: Plan["method"];
+  })[];
+
+// Stable answer IDs let a published option change weight or move in the
+// rubric without reinterpreting a student's saved selection.
+export const answerBands: Record<string, string> = {
+  income: "Low income",
+  foster: "Foster care",
+  first: "First-generation student",
+  disability: "Disability",
+  veteran: "Honorable discharge",
+  dependent: "Eligible spouse or dependent",
+  calvet: "Cal Vet approval",
+  certificate: "Healthcare certification",
+  ...Object.fromEntries(supplemental.map((name, i) => ["course-" + i, name])),
+};
+export const intakeOptions = groups.flatMap((g) => g.options);
+
+export const factorFor = (id: string) =>
   id.startsWith("course-")
     ? "points-courses"
     : ["degree", "certificate"].includes(id)
@@ -198,13 +222,23 @@ const factorFor = (id: string) =>
           : "points-" + id;
 export function selectedPlans(
   d: { schools: string[]; pathways: string[] },
-  rules: ProgramRules = [],
+  rules?: ProgramRules,
 ) {
   return offerings(d.schools)
     .filter((p) => !p.unavailable && d.pathways.includes(p.id))
     .map((plan): Plan => {
-      const live = rules.find((r) => r.id === plan.id);
-      if (!live) return plan;
+      const live = rules?.find((r) => r.id === plan.id);
+      if (!live)
+        return rules
+          ? {
+              ...plan,
+              method: "unconfirmed",
+              teas: false,
+              questions: [],
+              required: [],
+              degreeWaiver: false,
+            }
+          : plan;
       const due = live.requirements.filter((r) => r.due === "application");
       const school = due.find((r) => r.sourceKey === "school");
       const required = due
@@ -218,14 +252,37 @@ export function selectedPlans(
         )
         .map((r) => r.title);
       if (school) required.push(schoolProof);
-      const questions = plan.questions.flatMap((g) => {
-        const factors = new Map(live.criteria.map((c) => [c.sourceKey, c]));
-        const options = g.options
-          .filter((o) => factors.has(factorFor(o.id)))
-          .map((o) => ({
-            ...o,
-            label: o.label.replace(/ \((up to )?\d+\)$/, ""),
-          }));
+      const factors = new Map(live.criteria.map((c) => [c.sourceKey, c]));
+      const questions = groups.flatMap((g) => {
+        const degree = factors.get("points-degree")?.policy;
+        const anyField =
+          degree?.kind === "degree" &&
+          degree.fields.trim().toLowerCase() === "any field";
+        const options = g.options.flatMap((o) => {
+          const factor = factors.get(factorFor(o.id));
+          if (!factor) return [];
+          const label = answerBands[o.id];
+          if (o.id === "degree") {
+            const levels = factor.bands
+              .filter((b) => !/certification/i.test(b.label))
+              .map((b) => b.label.split(" ").at(-1));
+            return levels.length
+              ? [{ ...o, label: "Degree (" + levels.join(", ") + ")" }]
+              : [];
+          }
+          if (!label)
+            return factor.bands.length === 1
+              ? [
+                  {
+                    ...o,
+                    label: factor.bands[0].label,
+                    points: factor.bands[0].points,
+                  },
+                ]
+              : [o];
+          const band = factor.bands.find((b) => b.label === label);
+          return band ? [{ ...o, points: band.points }] : [];
+        });
         if (!options.length) return [];
         const relevant = [...new Set(options.map((o) => factorFor(o.id)))].map(
           (k) => factors.get(k)!,
@@ -233,6 +290,9 @@ export function selectedPlans(
         return [
           {
             ...g,
+            ...(anyField && options.some((o) => o.id === "degree")
+              ? { title: "Do you have a degree or certification?" }
+              : {}),
             options,
             note: relevant
               .map(
@@ -248,6 +308,11 @@ export function selectedPlans(
       });
       return {
         ...plan,
+        name: live.name,
+        method: live.method,
+        guideSlug: live.guideSlug,
+        digest: live.digest,
+        window: live.window,
         questions,
         required: [...new Set(required)],
         degreeWaiver: !!school?.conditional,

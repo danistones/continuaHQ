@@ -6,7 +6,7 @@ import type { Doc } from "./_generated/dataModel";
 import {
   supplementaryIndex,
   confirmedProviders,
-  evidenceChecks,
+  programChecks,
   missingEvidence,
   requirements,
 } from "./evidence.ts";
@@ -16,7 +16,8 @@ import {
   request,
   currentResponses,
   pathwayGap,
-  generic,
+  offerings,
+  type ProgramRules,
 } from "./intake.ts";
 import { currentSchoolIds } from "./adnSchools.ts";
 import { recordProgress } from "./emailQueue.ts";
@@ -122,63 +123,60 @@ export async function documentsFor(
     })),
   ];
 }
-import { effectiveGuide, programFor } from "./programRelease.ts";
-import type { Snapshot } from "./cohorts.ts";
-export async function releasedPlans(ctx: QueryCtx, schools: string[]) {
-  if (!schools.includes("long-beach-city-college")) return [];
-  const rows = await Promise.all(
-    ["adn", "lvn-rn"].map((code) =>
-      programFor(ctx, "long-beach-city-college", code),
-    ),
-  );
-  return rows.flatMap((p) =>
-    p?.activeRules
-      ? [
-          {
-            id: "long-beach-city-college:" + p.code,
-            revision: p.activeRevision ?? 0,
-            ...(JSON.parse(p.activeRules) as Snapshot),
-          },
-        ]
-      : [],
-  );
+import { publishedProgram } from "./programRelease.ts";
+
+type Release = NonNullable<Awaited<ReturnType<typeof publishedProgram>>>;
+function intakeRule(id: string, release: Release): ProgramRules[number] {
+  const { rules, revision, guide, name, window } = release;
+  const selection = guide?.pathway.entries.find(
+    (e) => e.value.kind === "selection",
+  )?.value;
+  const mode = selection?.kind === "selection" ? selection.method : undefined;
+  const method =
+    mode === "points" || mode === "hybrid" || mode === "lottery"
+      ? mode
+      : mode === "gpaPools" || (!mode && !rules.criteria.length)
+        ? "gpa"
+        : "unconfirmed";
+  return {
+    id,
+    name,
+    revision,
+    method,
+    ...rules,
+    ...(window ? { window } : {}),
+    ...(guide?.guidance.scoring && (method === "points" || method === "hybrid")
+      ? { guideSlug: guide.slug, digest: guide.pathway.digest }
+      : {}),
+  };
 }
-export async function guideFor(ctx: QueryCtx, s: Doc<"students">) {
-  if (!qualify(s.schools ?? [], s.pathways ?? []).includes(generic)) return;
-  const row = await effectiveGuide(
-    ctx,
-    await ctx.db
-      .query("programGuides")
-      .withIndex("by_slug", (q) => q.eq("slug", "lbcc/adn"))
-      .unique(),
+async function resolvePlans(ctx: QueryCtx, schools: string[]) {
+  const rows = await Promise.all(
+    offerings(schools).map(async ({ id }) => {
+      const [school, code] = id.split(":");
+      const release = await publishedProgram(ctx, school, code);
+      return release ? { id, release } : null;
+    }),
   );
-  if (row)
-    return {
-      awardScope: row.pathway.entries.flatMap((e) =>
-        e.key === "points-degree" &&
-        e.value.kind === "factor" &&
-        e.value.awardScope
-          ? [e.value.awardScope]
-          : [],
-      )[0],
-      guidance: row.guidance,
-      school: row.school,
-      catalogVersion: row.catalogVersion,
-      courses: row.pathway.entries
-        .filter((e) => e.value.kind === "course")
-        .map(({ key, title }) => ({ key, title })),
-    };
+  return rows.flatMap((r) => (r ? [r] : []));
+}
+export async function releasedPlans(
+  ctx: QueryCtx,
+  schools: string[],
+): Promise<ProgramRules> {
+  return (await resolvePlans(ctx, schools)).map(({ id, release }) =>
+    intakeRule(id, release),
+  );
 }
 export async function validLink(ctx: QueryCtx, program: string, key: string) {
   const s = await currentStudent(ctx);
   const schools = s.schools ?? [];
   const pathways = qualify(schools, s.pathways ?? []);
-  const guide = await guideFor(ctx, s);
   if (
     !requirements(
       { schools, pathways },
       s.documentRequests ?? [],
-      guide?.courses,
+      [],
       await releasedPlans(ctx, schools),
     ).some((r) => r.program === program && r.key === key)
   )
@@ -195,82 +193,120 @@ export async function profileFor(
   ctx: QueryCtx,
   s: Doc<"students">,
   version?: 2,
+  pinned?: { id: string; release: Release },
 ) {
-  const [documents, user, guide] = await Promise.all([
+  const schools = currentSchoolIds(s.schools ?? []);
+  const paths = qualify(schools, s.pathways ?? []).filter(
+    (id) => !pinned || pinned.id === id,
+  );
+  const [documents, user, releases] = await Promise.all([
     documentsFor(ctx, s, !!version),
     ctx.db.get(s.userId),
-    guideFor(ctx, s),
+    pinned ? [pinned] : resolvePlans(ctx, schools),
   ]);
-  const schools = currentSchoolIds(s.schools ?? []);
-  const paths = qualify(schools, s.pathways ?? []);
-  const programRules = await releasedPlans(ctx, schools);
+  const programRules = releases.map(({ id, release }) =>
+    intakeRule(id, release),
+  );
   const current = canonicalStep(s.currentStep);
+  const allowed = selectedPlans({ schools, pathways: paths }, programRules);
   const selection = {
     schools,
     pathways: paths,
-    responses: currentResponses(s.responses).filter((r) =>
-      paths.includes(r.program),
-    ),
+    responses: currentResponses(s.responses).flatMap((r) => {
+      const plan = allowed.find((p) => p.id === r.program);
+      if (!plan?.questions.length) return [];
+      const ids = new Set(
+        plan.questions.flatMap((g) => g.options.map((o) => o.id)),
+      );
+      return [
+        {
+          ...r,
+          choices: r.choices.filter((id) => ids.has(id)),
+          ...(r.sources
+            ? { sources: r.sources.filter((src) => ids.has(src.choice)) }
+            : {}),
+        },
+      ];
+    }),
   };
-  // Read the receiving and actual issuing campuses only, from one pinned release.
-  let catalog: Catalog | undefined;
-  if (
-    guide &&
-    version &&
-    documents.some(
-      (d) =>
-        d.target.kind === "school" && d.file?.reading?.record?.courses.length,
-    )
-  ) {
-    const names = new Set([
-      guide.school,
-      ...documents.flatMap(
-        (d) =>
-          d.file?.reading?.record?.courses.map((c) => college(c.campus)) ?? [],
-      ),
-    ]);
-    const colleges = await Promise.all(
-      [...names].map((name) =>
-        ctx.db
-          .query("guideCatalogs")
-          .withIndex("by_version_college", (q) =>
-            q.eq("version", guide.catalogVersion).eq("college", name),
-          )
-          .unique(),
-      ),
-    );
-    catalog = {
-      school: guide.school,
-      guidance: guide.guidance,
-      index: Object.fromEntries(
-        colleges.flatMap((c) =>
-          c
-            ? [
-                [
-                  c.college,
-                  Object.fromEntries(
-                    c.subjects.map((s) => [s.descriptor, s.approvals]),
-                  ),
-                ],
-              ]
-            : [],
-        ),
-      ),
-    };
-  }
+  const catalogs = new Map<string, Catalog>();
+  const evidenceByProgram = await Promise.all(
+    releases
+      .filter(({ id }) => paths.includes(id))
+      .map(async ({ id, release }) => {
+        const { guide } = release;
+        // Read the receiving and actual issuing campuses only, from one pinned release.
+        let catalog: Catalog | undefined;
+        if (guide && version) {
+          const names = new Set([
+            guide.school,
+            ...documents.flatMap(
+              (d) =>
+                d.file?.reading?.record?.courses.map((c) =>
+                  college(c.campus),
+                ) ?? [],
+            ),
+          ]);
+          const colleges = await Promise.all(
+            [...names].map((name) =>
+              ctx.db
+                .query("guideCatalogs")
+                .withIndex("by_version_college", (q) =>
+                  q.eq("version", guide.catalogVersion).eq("college", name),
+                )
+                .unique(),
+            ),
+          );
+          catalog = {
+            school: guide.school,
+            guidance: guide.guidance,
+            index: Object.fromEntries(
+              colleges.flatMap((c) =>
+                c
+                  ? [
+                      [
+                        c.college,
+                        Object.fromEntries(
+                          c.subjects.map((s) => [s.descriptor, s.approvals]),
+                        ),
+                      ],
+                    ]
+                  : [],
+              ),
+            ),
+          };
+        }
+        if (catalog) catalogs.set(id, catalog);
+        const degree = guide?.pathway.entries.find(
+          (e) => e.key === "points-degree",
+        )?.value;
+        return {
+          id,
+          providers: confirmedProviders(guide?.guidance),
+          courseIndex: supplementaryIndex(documents, guide?.guidance, catalog),
+          awardScope: degree?.kind === "factor" ? degree.awardScope : undefined,
+        };
+      }),
+  );
   const requests = version
     ? (s.documentRequests ?? []).filter((r) => paths.includes(r.program))
     : [];
-  const courseIndex = supplementaryIndex(documents, guide?.guidance, catalog);
-  const providers = confirmedProviders(guide?.guidance);
+  // Keep the original single-guide fields for older clients during rollout.
+  const single =
+    evidenceByProgram.length === 1 ? evidenceByProgram[0] : undefined;
   return {
-    catalog,
+    catalog: pinned
+      ? catalogs.get(pinned.id)
+      : single
+        ? catalogs.get(single.id)
+        : undefined,
     profile: {
       programRules,
       requests,
-      providers,
-      courseIndex,
-      awardScope: guide?.awardScope,
+      evidenceByProgram,
+      providers: single?.providers ?? [],
+      courseIndex: single?.courseIndex ?? [],
+      awardScope: single?.awardScope,
       coverage: s.transcriptCoverage,
       email: user?.email,
       step:
@@ -308,21 +344,12 @@ export async function profileFor(
           : {}),
       },
       documents,
-      requirements: requirements(
-        selection,
-        requests,
-        guide?.courses,
-        programRules,
-      ),
-      checks: evidenceChecks(
+      requirements: requirements(selection, requests, [], programRules),
+      checks: programChecks(
         selection,
         documents,
-        guide?.guidance,
-        catalog,
-        guide?.awardScope,
-        courseIndex,
-        providers,
         programRules,
+        evidenceByProgram,
       ),
     },
   };
@@ -369,10 +396,7 @@ export const save = mutation({
         intent !== "back")
     )
       throw new ConvexError("Review your setup first.");
-    if (draft.pathways.some((id) => id === "lvn-rn" || id.endsWith(":lvn-rn")))
-      throw new ConvexError(
-        "LVN to RN is unavailable. Choose a different pathway.",
-      );
+
     const advancing = intent === "next";
     if (
       (intent === "finish" && current !== "review") ||
@@ -380,11 +404,13 @@ export const save = mutation({
     )
       throw new ConvexError("Review your setup before finishing.");
     const needsConsent = advancing || intent === "finish";
+    const programRules = await releasedPlans(ctx, draft.schools);
     const error = validateDraft(
       draft,
       finished || needsConsent,
       new Date().toISOString().slice(0, 10),
       needsConsent,
+      programRules,
     );
     if (error) throw new ConvexError(error);
     if (needsConsent && current !== "personal-information") {
@@ -400,7 +426,7 @@ export const save = mutation({
         rows,
         s.documentRequests ?? [],
         s.transcriptCoverage,
-        await releasedPlans(ctx, draft.schools),
+        programRules,
       );
       if (missing.length) throw new ConvexError(missing[0].message);
     }
@@ -458,10 +484,13 @@ export const setDocumentRequests = internalMutation({
     if (!s || requests.length > 25)
       throw new ConvexError("Check student and request count.");
     const schools = currentSchoolIds(s.schools ?? []);
-    const plans = selectedPlans({
-      schools,
-      pathways: qualify(schools, s.pathways ?? []),
-    });
+    const plans = selectedPlans(
+      {
+        schools,
+        pathways: qualify(schools, s.pathways ?? []),
+      },
+      await releasedPlans(ctx, schools),
+    );
     const seen = new Set<string>();
     const clean = requests.map(({ program, label }) => {
       label = cleanText(label);

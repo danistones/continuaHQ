@@ -12,10 +12,7 @@ import {
 import { ofKind, scoreBand, tally, type Entry, type Path } from "./model.ts";
 import { Attention, first, Out, resource } from "./content";
 export type Answers = Record<string, { raw: string; choices: number[] }>;
-const factorName = (row: Entry<"factor">) =>
-  row.value.gpaScope === "programRelevant"
-    ? "Relevant coursework GPA"
-    : row.title;
+import { factorTitle as factorName } from "./model.ts";
 const empty = { raw: "", choices: [] as number[] };
 function result(row: Entry<"factor">, answers: Answers) {
   const a = answers[row.key] ?? empty;

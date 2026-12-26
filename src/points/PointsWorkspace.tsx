@@ -19,6 +19,7 @@ import type { Guide } from "../../program-review/useGuide";
 import type { FactorResult, ProofFact } from "../../program-review/record";
 import { compareSaved, selectedLabels } from "../onboarding/estimate";
 import { reviewEstimate } from "../onboarding/reviewEstimate";
+import { SourceInfo } from "../onboarding/DocumentReading";
 import "./points.css";
 
 const PdfReader = lazy(() => import("./PdfReader"));
@@ -52,16 +53,24 @@ function Notice({
 }
 export function PointPage({
   plans,
+  initialPlan,
   home,
   children,
 }: {
-  plans: Pick<Plan, "id" | "name" | "college" | "method">[];
+  initialPlan?: string;
+  plans: Pick<
+    Plan,
+    "id" | "name" | "college" | "method" | "guideSlug" | "digest"
+  >[];
   home: () => void;
   children: (
-    plan: Pick<Plan, "id" | "name" | "college" | "method">,
+    plan: Pick<
+      Plan,
+      "id" | "name" | "college" | "method" | "guideSlug" | "digest"
+    >,
   ) => ReactNode;
 }) {
-  const [id, select] = useState("");
+  const [id, select] = useState(initialPlan ?? "");
   const plan = plans.find((p) => p.id === id);
   return (
     <div className="points-page">
@@ -118,7 +127,14 @@ export function PointsWorkspace({
   const path = guide.program.paths[0];
   let result;
   try {
-    result = compareSaved(path, files, choices, guide.catalog);
+    result = compareSaved(
+      path,
+      files,
+      choices,
+      guide.catalog,
+      undefined,
+      guide.program.schoolCode + ":" + path.code,
+    );
   } catch {
     result = null;
   }
@@ -148,6 +164,7 @@ export function PointsWorkspace({
           <div className="pt-horizontal">
             <span className="pt-small">
               {result.shortName} · {path.name} estimate
+              {path.cohort && " · " + path.cohort}
             </span>
             <SegmentedControl
               options={["Files", "Projected"]}
@@ -277,7 +294,11 @@ export function PointsWorkspace({
       )}
       {row && factor && (
         <Evidence
-          key={JSON.stringify([key, files.map((f) => [f.name, f.uploadedAt])])}
+          key={JSON.stringify([
+            key,
+            path.digest,
+            files.map((f) => [f.name, f.uploadedAt]),
+          ])}
           row={row}
           factor={factor}
           revision={guide.catalog.guidance?.scoring?.revision}
@@ -409,6 +430,8 @@ function Evidence({
   function jump(t: ProofFact) {
     choose(valid.indexOf(t));
   }
+  const contributions = trace.filter((t) => t.usage === "basis");
+  const totals = f.gpaScope === "allCollege";
   const points = projected && extra ? row.projected : factor.points;
   const info =
     projected && extra
@@ -432,7 +455,47 @@ function Evidence({
     >
       <div className="pt-pad">
         <div className="pt-horizontal">
-          <h2>{row.title}</h2>
+          <div className="pt-title">
+            <h2>{row.title}</h2>
+            <SourceInfo
+              label="How scoring works"
+              text={
+                <div className="pt-rules">
+                  {factor.formula && (
+                    <p>
+                      {totals
+                        ? "Divide posted grade points by graded semester units across the included transcripts."
+                        : "Multiply each grade value by its semester units. Divide the sum by all counted units."}
+                    </p>
+                  )}
+                  {[...new Set([f.proof, f.guidance])]
+                    .filter((text) => text && text !== factor.why)
+                    .map((text) => (
+                      <p key={text}>{text}</p>
+                    ))}
+                  {f.bands.map((b, i) => (
+                    <div
+                      key={i}
+                      className="pt-horizontal"
+                      data-band={b.label === factor.band}
+                    >
+                      <span>{b.label}</span>
+                      <strong>
+                        {b.points} {b.points === 1 ? "pt" : "pts"}
+                      </strong>
+                    </div>
+                  ))}
+                  <p>
+                    Maximum {f.max} points.{" "}
+                    {f.calculation === "add"
+                      ? "Distinct items are added up to the limit."
+                      : "Only one eligible band counts."}
+                  </p>
+                  {revision && <small>Rule version {revision}</small>}
+                </div>
+              }
+            />
+          </div>
           <div className="pt-tools">
             <Badge tone={info ? "warning" : points ? "positive" : "neutral"}>
               {points === null ? "Pending" : points + " / " + f.max + " pts"}
@@ -447,6 +510,19 @@ function Evidence({
           </div>
         </div>
         {info && <p className="pt-projection">{info}</p>}
+        {factor.formula && (
+          <p className="pt-calculation">
+            {factor.provisional && "Provisional · "}
+            {contributions.length === 1 && !totals
+              ? (contributions[0].calculation ?? contributions[0].detail)
+              : totals
+                ? "Posted totals across " +
+                  contributions.length +
+                  (contributions.length === 1 ? " transcript" : " transcripts")
+                : contributions.length +
+                  " graded courses · Weighted by semester units"}
+          </p>
+        )}
         <p className="pt-result">{factor.formula ?? factor.summary}</p>
         {factor.band && (
           <p className="pt-tier">
@@ -456,36 +532,10 @@ function Evidence({
           </p>
         )}
         {!factor.formula && <p>{factor.why}</p>}
-        {factor.formula && (
-          <p>
-            {factor.provisional ? "Provisional · " : ""}
-            {factor.summary}
-            {!factor.band ? " · No single matching band" : ""}
-          </p>
+        {factor.formula && !factor.band && (
+          <p>No single scoring range matches this GPA.</p>
         )}
-        <details className="pt-rules">
-          <summary>How scoring works</summary>
-          {factor.formula && <p>{factor.why}</p>}
-          {f.proof !== factor.why && <p>{f.proof}</p>}
-          <p>{f.guidance}</p>
-          {f.bands.map((b, i) => (
-            <div
-              key={i}
-              className="pt-horizontal"
-              data-band={b.label === factor.band}
-            >
-              <span>{b.label}</span>
-              <strong>{b.points} pts</strong>
-            </div>
-          ))}
-          <p>
-            Maximum {f.max} points.{" "}
-            {f.calculation === "add"
-              ? "Distinct items are added up to the limit."
-              : "Only one eligible band counts."}
-          </p>
-          {revision && <small>Rule version {revision}</small>}
-        </details>
+
         {trace.length > 0 && (
           <div className="pt-facts">
             {visible.map((t, i) => {
@@ -506,7 +556,7 @@ function Evidence({
                   </span>
                   {available && (
                     <span className="pt-page-link">
-                      {t.page ? "p. " + t.page : "File"}{" "}
+                      {t.page ? "p. " + t.page : "Open PDF"}{" "}
                       <Icon name="chevron-right" size={13} />
                     </span>
                   )}

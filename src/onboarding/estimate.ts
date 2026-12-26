@@ -6,8 +6,8 @@ import { scoreBand, tally, type Path } from "../../program-review/model.ts";
 import type { Catalog } from "../../program-review/transfer.ts";
 import type { Reading } from "../../convex/readings.ts";
 import {
-  offerings,
-  lbccId,
+  intakeOptions as options,
+  answerBands,
   generic,
   courseProof,
 } from "../../convex/intake.ts";
@@ -20,9 +20,6 @@ type Source = {
   uploadedAt?: number;
   externalCourses?: string[];
 };
-const options = offerings([lbccId])
-  .find((p) => p.id === generic)!
-  .questions.flatMap((q) => q.options);
 
 const pending: Record<string, string> = {
   first:
@@ -52,6 +49,7 @@ export function compareSaved(
   choices: string[],
   catalog?: Catalog,
   notes?: CaseNotes,
+  program: string = generic,
 ) {
   const confirmed = files.filter((f) => f.uploadedAt || f.confirmedAt);
   const docs = checkedReports(confirmed);
@@ -60,7 +58,14 @@ export function compareSaved(
     path,
     {
       docs,
-      expected: ["teas"],
+      expected: path.entries.some(
+        (e) =>
+          e.key === "teas" &&
+          e.value.kind === "condition" &&
+          e.value.applicability === "required",
+      )
+        ? ["teas"]
+        : [],
       notes,
       externalCourses: confirmed.flatMap((f) => f.externalCourses ?? []),
     },
@@ -93,21 +98,37 @@ export function compareSaved(
         )
           trace.push({
             fileIndex,
-            label: "File checked",
-            detail: "No contributing entry identified",
+            label:
+              doc.reading.issuer ||
+              doc.label ||
+              (a.kind === "teas" ? "TEAS report" : "College transcript"),
+            detail: (
+              {
+                "points-science":
+                  "No grades from this transcript counted toward the science GPA.",
+                "points-overall":
+                  "No grades from this transcript counted toward this GPA.",
+                "points-degree":
+                  "No eligible award was identified on this transcript.",
+                "points-courses":
+                  "No supplemental course matched this program.",
+                "points-teas": "No eligible test attempt was identified.",
+              } as Record<string, string>
+            )[row.key],
             usage: "review",
           });
         continue;
       }
+      if (doc.requirement && doc.requirement.program !== program) continue;
       const linked = claims.filter(
         (o) =>
           (o.proof && doc.label === o.proof) ||
           (o.id.startsWith("course-") && doc.label === courseProof(o.id)) ||
-          (doc.requirement?.program === generic &&
+          (doc.requirement?.program === program &&
             doc.requirement.key === o.id),
       );
       const requirement =
-        doc.requirement?.program === generic ? doc.requirement.key : undefined;
+        doc.requirement?.program === program ? doc.requirement.key : undefined;
       const remediation =
         row.key === "points-teas" && requirement === "teas-remediation";
       const courseLink =
@@ -183,13 +204,9 @@ export function compareSaved(
           continue;
         }
         for (const c of evidence) {
-          const label = (
-            {
-              certificate: "Healthcare certification",
-              veteran: "Honorable discharge",
-              foster: "Foster care",
-            } as Record<string, string>
-          )[o.id];
+          const label = ["certificate", "veteran", "foster"].includes(o.id)
+            ? answerBands[o.id]
+            : undefined;
           const index = f.bands.findIndex((b) => b.label === label);
           const counts = selected && index >= 0;
           if (counts) credited.add(index);

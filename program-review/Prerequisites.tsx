@@ -1,3 +1,4 @@
+import { factorTitle } from "./model.ts";
 import { useCatalog } from "./catalogData";
 import { Button, Icon, Panel } from "../src/ui";
 import { ofKind, type Entry, type Path } from "./model.ts";
@@ -121,15 +122,7 @@ export function Highlights({
     factors = ofKind(path, "factor").sort((a, b) => b.value.max - a.value.max);
   const lead = factors.slice(0, 3),
     rest = factors.slice(3);
-  const bars = lead.map(
-    (e) =>
-      [
-        e.value.gpaScope === "programRelevant"
-          ? "Relevant coursework GPA"
-          : e.title,
-        e.value.max,
-      ] as const,
-  );
+  const bars = lead.map((e) => [factorTitle(e), e.value.max] as const);
   if (rest.length)
     bars.push(["Other criteria", rest.reduce((n, x) => n + x.value.max, 0)]);
   const conditions = ofKind(path, "condition").filter((e) =>

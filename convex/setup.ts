@@ -4,6 +4,7 @@ import {
   response,
   selectedPlans,
   validResponses,
+  type ProgramRules,
 } from "./intake.ts";
 import { duplicateName } from "./names.ts";
 import { schools } from "./adnSchools.ts";
@@ -146,6 +147,7 @@ export function validateDraft(
   requirePersonal: boolean,
   today: string,
   requireConsent = requirePersonal,
+  rules?: ProgramRules,
 ) {
   const data = normalizeDraft(input);
   const validList = (ids: string[], options: { id: string }[]) =>
@@ -157,7 +159,7 @@ export function validateDraft(
     (data.responses === undefined
       ? !validList(data.pathways, pathways)
       : !validList(data.pathways, offerings(data.schools)) ||
-        !validResponses(selectedPlans(data), data.responses))
+        !validResponses(selectedPlans(data, rules), data.responses))
   )
     return "Check your school and pathway choices.";
   const lines = [data.mailing, ...(data.physical ? [data.physical] : [])];

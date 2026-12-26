@@ -111,7 +111,18 @@ const db = () =>
 const read = (u) => u.query(api.onboarding.get, {});
 const save = (u, revision, intent = "next", draft = data) =>
   u.mutation(api.onboarding.save, { revision, intent, draft });
+import { readRelease } from "../scripts/import-guide.mjs";
+const {
+  guide: { colleges: _colleges, ...reference },
+} = await readRelease();
 async function start(t, identity = maya, count = 0) {
+  await t.run(async (ctx) => {
+    if (!(await ctx.db.query("programGuides").first()))
+      await ctx.db.insert("programGuides", {
+        ...reference,
+        publishedAt: Date.now(),
+      });
+  });
   await t.mutation(internal.collegeDirectory.seed, {
     rows: [
       {
@@ -843,13 +854,6 @@ test("courses use their chosen transcript or certificate, attachments stay scope
     u = await start(t, maya, 3);
   await completeFiles(u);
   const { draft } = await modern(u);
-  const { readRelease } = await import("../scripts/import-guide.mjs");
-  const {
-    guide: { colleges, ...guide },
-  } = await readRelease();
-  await t.run((ctx) =>
-    ctx.db.insert("programGuides", { ...guide, publishedAt: 1 }),
-  );
   const program = draft.pathways[0];
   const sources = [
     { choice: "course-1", via: "college", collegeId },
@@ -929,7 +933,6 @@ test("district issuers, transcript replacements and pending grades use the publi
   const campus = "East Los Angeles College";
   const target = { kind: "school", school: campus };
   await t.run(async (ctx) => {
-    await ctx.db.insert("programGuides", { ...guide, publishedAt: 1 });
     for (const e of entries.filter((e) =>
       [campus, guide.school].includes(e.college),
     ))
@@ -1313,7 +1316,6 @@ test("only a server-side directory entry can supply an alternate institution hea
     entries,
   } = await readRelease();
   await t.run(async (ctx) => {
-    await ctx.db.insert("programGuides", { ...guide, publishedAt: 1 });
     const receiver = entries.find((e) => e.college === guide.school);
     await ctx.db.insert("guideCatalogs", {
       ...receiver,
@@ -1480,4 +1482,59 @@ test("additional PDF keys isolate files, reject duplicates and preserve the prim
       new Uint8Array(original.bytes),
     );
   }
+});
+
+test("a bridge student gets the published license requirement without ADN questions or points", async () => {
+  const t = db(),
+    u = await start(t),
+    school = data.schools[0],
+    bridge = school + ":lvn-rn";
+  await t.run(async (ctx) => {
+    const institutionId = await ctx.db.insert("institutions", {
+      name: "Example",
+      code: school,
+      active: true,
+    });
+    await ctx.db.insert("programs", {
+      institutionId,
+      code: "lvn-rn",
+      name: "Bridge",
+      active: true,
+      activeRevision: 0,
+      activeRules: JSON.stringify({
+        criteria: [],
+        requirements: [
+          {
+            kind: "document",
+            sourceKey: "license",
+            due: "application",
+            title: "Vocational license",
+            conditional: false,
+            evidence: "License",
+          },
+        ],
+      }),
+    });
+  });
+  const draft = {
+    ...data,
+    schools: [school],
+    pathways: [bridge],
+    responses: [],
+  };
+  for (let i = 0; i < 3; i++) await save(u, i, "next", draft);
+  const profile = await modern(u);
+  assert.equal(profile.step, "documents");
+  assert.deepEqual(profile.draft.pathways, [bridge]);
+  assert.deepEqual(profile.requirements, [
+    {
+      program: bridge,
+      title: "Vocational license",
+      key: "proof:Vocational license",
+      plan: "Bridge",
+    },
+  ]);
+  const plan = profile.programRules.find((p) => p.id === bridge);
+  assert.equal(plan.method, "gpa");
+  assert.equal(plan.guideSlug, undefined);
 });

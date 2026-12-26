@@ -134,10 +134,9 @@ export const collegeFields = {
   ),
 };
 export const guideTables = {
-  programGuides: defineTable({ ...guideFields, publishedAt: v.number() }).index(
-    "by_slug",
-    ["slug"],
-  ),
+  programGuides: defineTable({ ...guideFields, publishedAt: v.number() })
+    .index("by_slug", ["slug"])
+    .index("by_school_pathway", ["schoolCode", "pathway.code"]),
   guideCatalogs: defineTable({ version: text, ...collegeFields }).index(
     "by_version_college",
     ["version", "college"],

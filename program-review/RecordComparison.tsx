@@ -1,3 +1,4 @@
+import { factorTitle } from "./model.ts";
 import { draftEmail } from "./caseNotes.ts";
 import { useState, useRef, Fragment } from "react";
 import { Badge, Button, Icon, Input, Panel, type IconName } from "../src/ui";
@@ -323,11 +324,7 @@ function Factor({ factor: f }: { factor: FactorResult }) {
     <details className="autoFactor">
       <summary>
         <span>
-          <b>
-            {f.row.value.gpaScope === "programRelevant"
-              ? "Relevant coursework GPA"
-              : f.row.title}
-          </b>
+          <b>{factorTitle(f.row)}</b>
           <small>{f.summary}</small>
           {f.provisional && f.points !== null && (
             <small className="provisionalPoints">Provisional</small>

@@ -1,10 +1,11 @@
 import { ConvexError } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Snapshot } from "./cohorts.ts";
+import { termKey, type Snapshot } from "./cohorts.ts";
 import { guideCriteria, ruleError } from "./poolModel.ts";
 import {
   guideRequirements,
+  supplementalMinimum,
   requirementsError,
   tokens,
   type Requirement,
@@ -161,10 +162,7 @@ export async function initializeRules(ctx: MutationCtx, p: Doc<"programs">) {
   let rules: Snapshot;
   if (p.code === "lvn-rn") rules = bridgeRules();
   else if (p.code === "adn") {
-    const guide = await ctx.db
-      .query("programGuides")
-      .withIndex("by_slug", (q) => q.eq("slug", "lbcc/adn"))
-      .unique();
+    const guide = await guideByProgram(ctx, school.code, p.code);
     const entries = guide?.pathway.entries ?? info.program.paths[0].entries;
     rules = {
       criteria: guideCriteria(entries),
@@ -182,7 +180,7 @@ export async function initializeRules(ctx: MutationCtx, p: Doc<"programs">) {
     "owner",
   );
 }
-export async function programFor(
+async function directoryProgram(
   ctx: QueryCtx,
   schoolCode: string,
   code: string,
@@ -191,14 +189,23 @@ export async function programFor(
     .query("institutions")
     .withIndex("by_code", (q) => q.eq("code", schoolCode))
     .unique();
-  if (!school?.active) return null;
+  if (!school) return undefined;
+  if (!school.active) return null;
   const program = await ctx.db
     .query("programs")
     .withIndex("by_institution_code", (q) =>
       q.eq("institutionId", school._id).eq("code", code),
     )
     .unique();
-  return program?.active ? program : null;
+  if (!program) return undefined;
+  return program.active ? program : null;
+}
+export async function programFor(
+  ctx: QueryCtx,
+  schoolCode: string,
+  code: string,
+) {
+  return (await directoryProgram(ctx, schoolCode, code)) ?? null;
 }
 type Guide = Doc<"programGuides">;
 type Entry = Guide["pathway"]["entries"][number];
@@ -344,6 +351,8 @@ export function projectGuide(
     const scope: {
       gpaScope?: "allCollege" | "explicit" | "programRelevant" | "lifeScience";
       gpaCourseKeys?: string[];
+      minimumGrade?: string;
+      awardScope?: "healthcare" | "anyField";
     } = {};
     if (
       original &&
@@ -391,6 +400,29 @@ export function projectGuide(
           "Include a TEAS minimum when awarding exam points.",
         );
       guidance.scoring.teasAttempt = policy.attempt;
+    } else if (policy?.kind === "courses" && key === "points-courses") {
+      const minimum = supplementalMinimum(policy.minimumGrade);
+      if (!minimum)
+        throw new ConvexError(
+          "Enter a letter grade for supplemental coursework before publishing.",
+        );
+      scope.minimumGrade = minimum;
+    } else if (
+      policy?.kind === "degree" &&
+      key === "points-degree" &&
+      original?.policy?.kind === "degree" &&
+      !equal(policy, original.policy)
+    ) {
+      const fields = policy.fields.trim().toLowerCase();
+      if (
+        !policy.posted ||
+        policy.accreditation !== original.policy.accreditation ||
+        !["healthcare", "any field"].includes(fields)
+      )
+        throw new ConvexError(
+          "Only posted awards in Healthcare or Any field are supported with the current accreditation check.",
+        );
+      scope.awardScope = fields === "any field" ? "anyField" : "healthcare";
     } else if (original && !scope.gpaScope && !equal(policy, original.policy)) {
       throw new ConvexError(
         c.title +
@@ -412,7 +444,11 @@ export function projectGuide(
       guidance:
         key === "points-teas"
           ? "Use the exam minimum in the admission requirements and the published score ranges."
-          : c.proof,
+          : scope.minimumGrade
+            ? "Minimum posted grade of " +
+              scope.minimumGrade +
+              " for transcript credit."
+            : c.proof,
       bands: c.bands.map(({ aliases, evidence, ...b }) => b),
     };
     entries.push({
@@ -452,10 +488,162 @@ export function projectGuide(
     },
   };
 }
-export async function effectiveGuide(ctx: QueryCtx, row: Guide | null) {
+
+// A slug is a public URL, not a scoring key. Resolve by the owning school and
+// exact pathway everywhere, including the director's publication validation.
+export function guideByProgram(ctx: QueryCtx, school: string, code: string) {
+  return ctx.db
+    .query("programGuides")
+    .withIndex("by_school_pathway", (q) =>
+      q.eq("schoolCode", school).eq("pathway.code", code),
+    )
+    .unique();
+}
+
+export type ProgramWindow = { name: string; opens: string; closes: string };
+function withWindow(row: Guide, window: ProgramWindow): Guide {
+  const { pathway } = row;
+  const dates: Entry = {
+    key: "dates",
+    title: "Application window",
+    evidence: [],
+    value: { kind: "window", opensOn: window.opens, closesOn: window.closes },
+  };
+  const entries = pathway.entries.some((e) => e.value.kind === "window")
+    ? pathway.entries.map((e) =>
+        e.value.kind === "window" ? { ...dates, key: e.key } : e,
+      )
+    : [...pathway.entries, dates];
+  return {
+    ...row,
+    pathway: {
+      ...pathway,
+      entries,
+      cohort: window.name,
+      digest:
+        pathway.digest +
+        "-window-" +
+        window.name +
+        "-" +
+        window.opens +
+        "-" +
+        window.closes,
+    },
+  };
+}
+
+export function applicationWindow(
+  guide: Guide | null,
+): ProgramWindow | undefined {
+  const dates = guide?.pathway.entries.find(
+    (e) => e.value.kind === "window",
+  )?.value;
+  if (dates?.kind === "window")
+    return {
+      name: guide?.pathway.cohort ?? "",
+      opens: dates.opensOn,
+      closes: dates.closesOn,
+    };
+}
+
+// Planning follows the current publication. Existing applications stay on
+// their own immutable cohort revision. Never project an unconfirmed draft,
+// mix dates across rule versions or return seats, editors or private settings.
+export async function publishedProgram(
+  ctx: QueryCtx,
+  school: string,
+  code: string,
+  base?: Guide | null,
+  cohort?: string,
+) {
+  const [program, row] = await Promise.all([
+    directoryProgram(ctx, school, code),
+    base === undefined ? guideByProgram(ctx, school, code) : base,
+  ]);
+  if (program === null) return null;
+  if (!program?.activeRules || program.activeRevision === undefined) {
+    // Imported public guides can precede staff provisioning.
+    if (!row || cohort) return null;
+    return {
+      guide: row,
+      name: row.pathway.name,
+      revision: 0,
+      window: applicationWindow(row),
+      rules: {
+        criteria: guideCriteria(row.pathway.entries),
+        requirements: guideRequirements(row.pathway.entries),
+      },
+    };
+  }
+  let revision = program.activeRevision;
+  let rules: Snapshot = JSON.parse(program.activeRules);
+  const cohorts = await ctx.db
+    .query("programCohorts")
+    .withIndex("by_program_term", (q) =>
+      cohort
+        ? q.eq("programId", program._id).eq("termKey", termKey(cohort))
+        : q.eq("programId", program._id),
+    )
+    .collect();
+  if (cohort) {
+    const pinned = cohorts[0];
+    if (!pinned) return null;
+    if (pinned.ruleRevision !== revision) {
+      const version = await ctx.db
+        .query("programRuleVersions")
+        .withIndex("by_program_revision", (q) =>
+          q.eq("programId", program._id).eq("revision", pinned.ruleRevision),
+        )
+        .unique();
+      if (!version) return null;
+      revision = version.revision;
+      rules = JSON.parse(version.rules);
+    }
+  }
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: row?.pathway.zone ?? "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const available = cohorts
+    .filter(
+      (c) =>
+        c.ruleRevision === revision && equal(JSON.parse(c.snapshot), rules),
+    )
+    .map((c) => c.settings)
+    .sort(
+      (a, b) =>
+        a.opens.localeCompare(b.opens) ||
+        a.closes.localeCompare(b.closes) ||
+        a.name.localeCompare(b.name),
+    );
+  const current = available.find((c) => c.closes >= today) ?? available.at(-1);
+  if (cohort && !current) return null;
+  let guide = row ? projectGuide(row, rules, revision) : null;
+  let window = applicationWindow(guide);
+  if (current) {
+    const dates = {
+      name: current.name,
+      opens: current.opens,
+      closes: current.closes,
+    };
+    if (guide && !equal(window, dates)) guide = withWindow(guide, dates);
+    window = dates;
+  }
+  if (guide)
+    guide = { ...guide, pathway: { ...guide.pathway, name: program.name } };
+  return { guide, name: program.name, revision, window, rules };
+}
+
+export async function effectiveGuide(
+  ctx: QueryCtx,
+  row: Guide | null,
+  cohort?: string,
+) {
   if (!row) return null;
-  const p = await programFor(ctx, row.schoolCode, row.pathway.code);
-  return p?.activeRules && p.activeRevision
-    ? projectGuide(row, JSON.parse(p.activeRules), p.activeRevision)
-    : row;
+  return (
+    (await publishedProgram(ctx, row.schoolCode, row.pathway.code, row, cohort))
+      ?.guide ?? null
+  );
 }

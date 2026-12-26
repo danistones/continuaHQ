@@ -269,3 +269,11 @@ export function compareVersions(before: RecordSet, after: RecordSet) {
     return { pathway: p.code, affected };
   });
 }
+
+// The original worksheet calls this "Overall GPA". Keep explicit published
+// staff labels intact across the guide, comparison and student estimates.
+export function factorTitle(row: Entry<"factor">) {
+  return row.title === "Overall GPA" && row.value.gpaScope === "programRelevant"
+    ? "Relevant coursework GPA"
+    : row.title;
+}

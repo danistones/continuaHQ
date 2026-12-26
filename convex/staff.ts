@@ -4,6 +4,8 @@ import {
   checkRules,
   projectGuide,
   effectiveGuide,
+  guideByProgram,
+  publishedProgram,
 } from "./programRelease.ts";
 import {
   settings,
@@ -63,11 +65,8 @@ function checkVersion(old: number | undefined, expected: number) {
     );
 }
 async function baseGuide(ctx: QueryCtx, key: string) {
-  if (key !== generic) return null;
-  return ctx.db
-    .query("programGuides")
-    .withIndex("by_slug", (q) => q.eq("slug", "lbcc/adn"))
-    .unique();
+  const [school, code] = key.split(":");
+  return guideByProgram(ctx, school, code);
 }
 async function liveGuide(ctx: QueryCtx, key: string) {
   return effectiveGuide(ctx, await baseGuide(ctx, key));
@@ -341,15 +340,26 @@ const setupLabels = {
 async function estimate(
   ctx: QueryCtx,
   s: Doc<"students">,
-  guide: Doc<"programGuides"> | null,
+  release: Awaited<ReturnType<typeof publishedProgram>>,
 ): Promise<Pick<Applicant, "score" | "reason">> {
-  if (!guide) return { score: null, reason: "No rubric" };
-  const { profile, catalog } = await profileFor(ctx, s, 2);
-  const { files, choices } = confirmedRecords(profile);
+  const guide = release?.guide;
+  if (!release || !guide?.guidance.scoring)
+    return { score: null, reason: "No rubric" };
+  const id = guide.schoolCode + ":" + guide.pathway.code;
+  const { profile, catalog } = await profileFor(ctx, s, 2, { id, release });
+  if (!catalog) return { score: null, reason: "Check evidence" };
+  const { files, choices } = confirmedRecords(profile, id);
   if (!files.length && !choices.length)
     return { score: null, reason: "No evidence" };
   try {
-    const result = compareSaved(guide.pathway, files, choices, catalog);
+    const result = compareSaved(
+      guide.pathway,
+      files,
+      choices,
+      { ...catalog, guidance: guide.guidance, pathName: guide.pathway.name },
+      undefined,
+      id,
+    );
     const value = result && reviewEstimate(result, choices);
     if (value)
       return {
@@ -387,7 +397,16 @@ export const pool = query({
       .withIndex("by_school_code", (q) => q.eq("schoolCode", school.code))
       .order("desc")
       .paginate(paginationOpts);
-    const guide = await liveGuide(ctx, school.code + ":adn");
+    const releases = new Map<string, ReturnType<typeof publishedProgram>>();
+    function guideFor(id: string, cohort?: string) {
+      const key = JSON.stringify([id, cohort]);
+      const known = releases.get(key);
+      if (known) return known;
+      const [school, code] = id.split(":");
+      const next = publishedProgram(ctx, school, code, undefined, cohort);
+      releases.set(key, next);
+      return next;
+    }
     const page = await Promise.all(
       batch.page.map(async (interest): Promise<Applicant[]> => {
         const s = await ctx.db.get(interest.studentId);
@@ -434,9 +453,10 @@ export const pool = query({
             )
             .unique();
           const shared = grant && (await authorized(ctx, grant));
-          const points = shared
-            ? await estimate(ctx, s, grant.pathway === generic ? guide : null)
-            : { score: null, reason: "Private" };
+          const points = async (cohort?: string) =>
+            shared
+              ? estimate(ctx, s, await guideFor(grant.pathway, cohort))
+              : { score: null, reason: "Private" };
           const apps = await ctx.db
             .query("applicationProgress")
             .withIndex("by_application", (q) =>
@@ -447,13 +467,19 @@ export const pool = query({
             id: interest._id + "-" + p._id,
             programId: p._id,
             name: shared ? name : hidden,
-            ...points,
           };
           if (!apps.length)
-            rows.push({ ...base, ...basic, cohort: null, submittedAt: null });
+            rows.push({
+              ...base,
+              ...basic,
+              ...(await points()),
+              cohort: null,
+              submittedAt: null,
+            });
           for (const app of apps)
             rows.push({
               ...base,
+              ...(await points(app.cohort)),
               id: app._id,
               name,
               cohort: app.cohort,

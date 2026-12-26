@@ -172,8 +172,9 @@ export function PolicyFields({
             onCheckedChange={(posted) => set({ ...p, posted })}
           />
           <p className="pc-hint">
-            List each qualifying degree or certificate below. Add equivalent
-            credential names and evidence for each.
+            Use Healthcare or Any field for posted awards. List each qualifying
+            degree or certificate below. Add equivalent credential names and
+            evidence for each.
           </p>
         </div>
       );
@@ -186,8 +187,9 @@ export function PolicyFields({
             onChange={(e) => set({ ...p, minimumGrade: e.target.value })}
           />
           <p className="pc-hint">
-            Each option below is a course. Enter equivalent codes separated by
-            commas. Count each verified course once, up to the point cap.
+            Use a letter grade for the minimum. Completed uses C or better.
+            Enter equivalent codes separated by commas. Count each verified
+            course once, up to the point cap.
           </p>
         </div>
       );

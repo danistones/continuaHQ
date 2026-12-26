@@ -1,3 +1,4 @@
+import { applicationDates } from "../src/onboarding/window";
 import { useState, useEffect } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
@@ -35,7 +36,7 @@ export function BridgeGuide() {
     );
   return (
     <main className="mx-auto max-w-4xl px-5 py-9">
-      <BrandMark />
+      <BrandMark size={32} />
       <header className="my-8">
         <p className="mb-2 text-sm text-fu-muted">
           Long Beach City College · Nursing
@@ -43,7 +44,7 @@ export function BridgeGuide() {
         <h1 className="mb-3 text-3xl font-semibold tracking-tight">
           {data.name}
         </h1>
-        <p>Career ladder for licensed vocational nurses</p>
+        {data.window && <p>{applicationDates(data.window)}</p>}
       </header>
       {(["application", "afterOffer"] as const).map((due) => {
         const items = data.requirements.filter((r) => r.due === due);

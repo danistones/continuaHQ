@@ -1,5 +1,10 @@
-import { effectiveGuide, programFor, bridgeSource } from "./programRelease.ts";
-import type { Snapshot } from "./cohorts.ts";
+import {
+  effectiveGuide,
+  programFor,
+  bridgeSource,
+  publishedProgram,
+  guideByProgram,
+} from "./programRelease.ts";
 import { lbccId } from "./intake.ts";
 import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server.js";
@@ -124,6 +129,9 @@ export const publish = internalMutation({
           JSON.stringify(old.guidance.scoring) !== JSON.stringify(policy)))
     )
       throw Error("Use a new scoring revision");
+    const assigned = await guideByProgram(ctx, data.schoolCode, pathway.code);
+    if (assigned && assigned.slug !== slug)
+      throw Error("A guide already exists for this pathway.");
     if (old) {
       const program = await programFor(ctx, old.schoolCode, old.pathway.code);
       if (
@@ -184,12 +192,13 @@ export const get = query({
 export const bridge = query({
   args: {},
   handler: async (ctx) => {
-    const program = await programFor(ctx, lbccId, "lvn-rn");
-    if (!program?.activeRules) return null;
-    const snapshot: Snapshot = JSON.parse(program.activeRules);
+    const program = await publishedProgram(ctx, lbccId, "lvn-rn");
+    if (!program) return null;
+    const snapshot = program.rules;
     return {
       name: program.name,
-      revision: program.activeRevision ?? 0,
+      revision: program.revision,
+      window: program.window,
       source: bridgeSource,
       requirements: snapshot.requirements,
       criteria: snapshot.criteria,

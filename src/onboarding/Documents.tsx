@@ -1,3 +1,4 @@
+import { applicationDates } from "./window";
 import { createContext, useContext, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -14,7 +15,7 @@ import {
 import { CollegeSearch } from "./SchoolPicker";
 import { ConvexError } from "convex/values";
 import {
-  evidenceChecks,
+  programChecks,
   hasCertificate,
   degreeShown,
   proofFor,
@@ -506,15 +507,11 @@ export function Documents({
   const link = useMutation(api.transcripts.link);
   const plans = selectedPlans(data, profile.programRules);
   const answers = data.responses ?? [];
-  const checks = evidenceChecks(
+  const checks = programChecks(
     data,
     rows,
-    undefined,
-    undefined,
-    profile.awardScope,
-    profile.courseIndex,
-    profile.providers,
     profile.programRules,
+    profile.evidenceByProgram,
   );
   const schools = rows.filter(
     (r) => !r.target.fileKey && r.target.kind === "school",
@@ -836,7 +833,11 @@ export function Documents({
                         <Checkbox
                           label={
                             o.label +
-                            (o.id.startsWith("course-") ? " · 2 pts" : "")
+                            (o.points === undefined
+                              ? ""
+                              : " · " +
+                                o.points +
+                                (o.points === 1 ? " pt" : " pts"))
                           }
                           checked={choices.includes(o.id)}
                           onCheckedChange={(checked) =>
@@ -894,6 +895,9 @@ export function Documents({
               requirements ·{" "}
               {r.revision ? "Revision " + r.revision : "Program reference"}
             </summary>
+            {r.window && (
+              <p className="setup-hint">{applicationDates(r.window)}</p>
+            )}
             {r.requirements
               .filter((a) => a.due === "application")
               .map((a) => (

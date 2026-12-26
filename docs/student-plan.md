@@ -132,13 +132,17 @@ After setup, **Student record** opens the separate record at `/student/record` l
 
 ### Point tracker
 
-The **Track points** button beside the profile greeting opens `/student/points` locally or `/points` on the student host. Choose a saved college and pathway to start, even when there is just one. Only LBCC Generic ADN currently has an integrated points guide. Review, profile, Comparison and the tracker share the calculation. The tracker shows the published range, selected inputs and excluded evidence. Files is the default. Projected adds potential points without treating selections as proof.
+**Track points** sits next to **Student record** and opens the program picker at `/student/points` locally or `/points` on the student host. The arrow beneath a profile estimate goes straight to that program. **Files** shows the estimate supported by uploads. **Projected** adds potential points for selections that still need evidence.
+
+Each criterion has a scoring information icon beside its title. Hover, focus and press Enter, or tap to read the rule. The GPA breakdown shows the grade value, units, grade points and scoring band. It identifies transcripts that contributed no grades and explains why.
+
+The public program guide, onboarding, review, profile, Comparison and tracker use the published Convex rules for the selected school and pathway. Unpublished staff edits stay private. Planning uses the open or next confirmed cohort matching that revision, then the most recent matching cohort if all have closed. If none match, dates come from the published guide when available. Staff review of a specific cohort uses its saved rule version. Generic ADN is the only integrated points guide so far. The LVN to RN pathway has its own requirements and does not inherit Generic ADN scoring.
 
 **Review files** lists every checked upload, including documents without a scoring criterion. It shows where each file contributed and where further review is needed. A title recognized on a certificate does not establish provider approval. Repeated award titles can be highlighted when one match appears in a clearly labeled award section.
 
 The split viewer resolves only the current student’s active file and upload timestamp. It checks the storage digest on open, keeps the bytes in memory and loads the PDF renderer only when needed. It highlights unique text rows, falls back to a bounded Reducto region when available and otherwise shows the referenced page. Matching an issuer heading or stored digest cannot prove issuance. Counselors have no new document access. The reusable review component accepts a separate authorized loader.
 
-The Documents step includes a volunteer section. Students can add up to eight PDFs per group one at a time, keeping the existing file size, page and supplemental limits. Remove additional files before deleting the primary. Each replacement invalidates the old preview reference. Inconsistent readings pause the estimate. [LBCC settings and unresolved questions](lbcc-scoring-parameters.md) cover all 11 criteria. The guide must be republished with the new scoring revision when releasing this change.
+The Documents step includes a volunteer section. Students can add up to eight PDFs per group one at a time, keeping the existing file size, page and supplemental limits. Remove additional files before deleting the primary. Each replacement invalidates the old preview reference. Inconsistent readings pause the estimate. [LBCC settings and unresolved questions](lbcc-scoring-parameters.md) cover all 11 criteria. Release the Convex functions and the school and pathway index before the student bundle.
 
 ### Next development sequence
 

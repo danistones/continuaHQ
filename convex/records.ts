@@ -2,12 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { env, mutation, query, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
-import {
-  currentStudent,
-  documentsFor,
-  guideFor,
-  releasedPlans,
-} from "./onboarding.ts";
+import { currentStudent, documentsFor, releasedPlans } from "./onboarding.ts";
 import { find, slot } from "./transcripts.ts";
 import { requirements } from "./evidence.ts";
 import { requireProgram } from "./portals.ts";
@@ -61,7 +56,7 @@ async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
     ? requirements(
         { schools: s.schools ?? [], pathways: programs.map((p) => p.id) },
         s.documentRequests ?? [],
-        (await guideFor(ctx, s))?.courses,
+        [],
         rules,
       )
     : [];
@@ -90,9 +85,13 @@ async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
       linked,
       requirement:
         requirement &&
-        titles.find(
+        (titles.find(
           (t) => t.program === requirement.program && t.key === requirement.key,
-        )?.title,
+        )?.title ??
+          (target.kind === "supplemental" &&
+          linked.includes(requirement.program)
+            ? target.label
+            : undefined)),
       uploadedAt: f?.uploadedAt ?? null,
       ...(!staff && f ? { name: f.name, nameMatch: f.nameMatch } : {}),
       readable: !!r && r.method !== "unreadable",

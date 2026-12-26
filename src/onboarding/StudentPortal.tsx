@@ -123,10 +123,11 @@ function Summary({
           <h1>
             {welcome ? "Welcome" : "Welcome back"}, {name}
           </h1>
-          <p className="setup-hint">Your student profile</p>
         </div>
-        <TrackButton onClick={() => open("points")} />
-        <RecordButton onClick={() => open("record")} />
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <TrackButton onClick={() => open("points")} />
+          <RecordButton onClick={() => open("record")} />
+        </div>
       </div>
       <Findings
         profile={profile}
@@ -195,7 +196,7 @@ function Summary({
         <Panel title="Pathways" action={edit("pathways")}>
           <div className="flex gap-2 flex-wrap profile-pathways">
             {d.pathways.length ? (
-              selectedPlans(d).map((p) => (
+              selectedPlans(d, profile.programRules).map((p) => (
                 <Badge tone="accent" key={p.id}>
                   {p.college} · {p.name}
                 </Badge>
@@ -211,7 +212,7 @@ function Summary({
           <ProfileDocuments show={(key) => open("record", key)} />
         </Suspense>
       </Panel>
-      <Estimate profile={profile} />
+      <Estimate profile={profile} track={(id) => open("points", id)} />
     </div>
   );
 }
@@ -314,7 +315,9 @@ function Editor({
   function change(patch: Partial<Draft>) {
     const draft = { ...latest.current, ...patch };
     if (patch.schools || patch.pathways) {
-      draft.pathways = selectedPlans(draft).map((p) => p.id);
+      draft.pathways = selectedPlans(draft, profile.programRules).map(
+        (p) => p.id,
+      );
       draft.responses = (draft.responses ?? []).filter((r) =>
         draft.pathways.includes(r.program),
       );
@@ -359,6 +362,7 @@ function Editor({
         true,
         new Date().toISOString().slice(0, 10),
         !editing,
+        profile.programRules,
       );
       if (invalid) {
         setError(invalid);
@@ -526,7 +530,11 @@ function Editor({
                   onChange={(schools) => change({ schools })}
                 />
               ) : (
-                <Pathways data={data} change={change} />
+                <Pathways
+                  data={data}
+                  change={change}
+                  rules={profile.programRules}
+                />
               )}
               {error && (
                 <div className="setup-error" role="alert">
@@ -695,9 +703,13 @@ export function StudentPortal() {
     document.title = titles[view] + " | Continua";
     window.scrollTo(0, 0);
   }, [url, view]);
-  function open(s: Step | "home" | "points" | "record", file?: string) {
-    setSourceFile(file);
-    history.pushState(null, "", routes[s]);
+  function open(s: Step | "home" | "points" | "record", target?: string) {
+    setSourceFile(s === "record" ? target : undefined);
+    history.pushState(
+      s === "points" && target ? { program: target } : null,
+      "",
+      routes[s],
+    );
     refresh((n) => n + 1);
   }
   if (!profile || !view) return <StudentLoading />;
@@ -726,6 +738,7 @@ export function StudentPortal() {
               }
             >
               <PointTracker
+                initialPlan={history.state?.program}
                 profile={profile}
                 home={() => open("home")}
                 documents={() => open("documents")}

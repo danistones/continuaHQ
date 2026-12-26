@@ -1017,3 +1017,167 @@ test("the production browser probe reaches both handlers without opening a sessi
     null,
   );
 });
+
+test("published changes control estimates, windows and questions for the owning pathway only", async (t) => {
+  const { db, owner, programId } = await setup(t);
+  const { publish } = await import("../scripts/import-guide.mjs");
+  const { publishedProgram } = await import("../convex/programRelease.ts");
+  const { releasedPlans } = await import("../convex/onboarding.ts");
+  const { lbccId, generic, selectedPlans } =
+    await import("../convex/intake.ts");
+  const { compareSaved } = await import("../src/onboarding/estimate.ts");
+  const { reviewEstimate } =
+    await import("../src/onboarding/reviewEstimate.ts");
+  await publish(db);
+  const read = () => db.query(api.guides.get, { slug: "lbcc/adn" });
+  const intake = async () =>
+    selectedPlans(
+      { schools: [lbccId], pathways: [generic, lbccId + ":lvn-rn"] },
+      await db.run((ctx) => releasedPlans(ctx, [lbccId])),
+    );
+  const score = async () => {
+    const { program, guidance } = await read();
+    const choices = ["course-3"];
+    const files = [
+      {
+        uploadedAt: 1,
+        reading: {
+          clues: [],
+          record: {
+            kind: "teas",
+            courses: [],
+            exams: [{ date: "2026-09-01", score: 95, page: 1 }],
+          },
+        },
+      },
+    ];
+    return reviewEstimate(
+      compareSaved(program.paths[0], files, choices, {
+        guidance,
+        index: {},
+        school: program.school,
+      }),
+      choices,
+    );
+  };
+  const create = (revision, name, opens, closes) =>
+    owner.mutation(internal.staff.saveCohort, {
+      programId,
+      revision: 0,
+      ruleRevision: revision,
+      settings: {
+        ...seed(0).cohorts[0].settings,
+        name,
+        opens,
+        closes,
+        confirmBy: "",
+        session: false,
+        sessionDate: "",
+        location: "",
+      },
+    });
+  await create(0, "Earlier intake", "2027-03-01", "2027-03-04");
+  const [before, bridge] = await intake();
+  assert.equal(before.window.closes, "2027-03-04");
+  assert.equal((await score()).documented, 30);
+  const { rules } = await owner.query(internal.staff.ownerBoard, { programId });
+  const courses = rules.criteria.find((c) => c.sourceKey === "points-courses");
+  courses.bands.find((b) => b.label === "Developmental psychology").points = 3;
+  courses.bands.reverse();
+  courses.policy.minimumGrade = "B";
+  rules.criteria.find((c) => c.sourceKey === "points-degree").policy.fields =
+    "Any field";
+  const science = rules.criteria.find((c) => c.sourceKey === "points-science");
+  science.policy.included = "ANATOMY 1";
+  const overall = rules.criteria.find((c) => c.sourceKey === "points-overall");
+  overall.title = "Academic preparation";
+  rules.criteria = rules.criteria.filter(
+    (c) => c.sourceKey !== "points-language",
+  );
+  await owner.mutation(internal.staff.ownerSaveRules, {
+    programId,
+    revision: 0,
+    requirements: rules.requirements,
+    criteria: rules.criteria,
+  });
+  assert.equal((await score()).projected, 32);
+  assert.deepEqual((await intake())[0], before);
+  await owner.mutation(internal.staff.ownerConfirmRules, {
+    programId,
+    revision: 1,
+  });
+  await create(1, "Later intake", "2031-08-01", "2031-08-03");
+  await create(1, "Next intake", "2030-06-01", "2030-06-04");
+  const [now, other] = await intake();
+  const details = (await read()).program.paths[0];
+  assert.deepEqual(other, bridge);
+  assert.equal(other.guideSlug, undefined);
+  assert.equal(other.teas, false);
+  assert.deepEqual(now.window, {
+    name: "Next intake",
+    opens: "2030-06-01",
+    closes: "2030-06-04",
+  });
+  assert.equal(now.guideSlug, "lbcc/adn");
+  assert.equal(now.digest, details.digest);
+  const values = (k) => details.entries.find((e) => e.key === k).value;
+  assert.equal(values("points-courses").minimumGrade, "B");
+  assert.equal(values("points-degree").awardScope, "anyField");
+  assert.deepEqual(values("points-science").gpaCourseKeys, ["science-anatomy"]);
+  assert.equal(details.cohort, now.window.name);
+  assert.equal(
+    details.entries.find((e) => e.value.kind === "window").value.closesOn,
+    now.window.closes,
+  );
+  const choices = now.questions.flatMap((q) => q.options);
+  assert.equal(choices.find((o) => o.id === "course-3").points, 3);
+  assert.equal(
+    choices.some((o) => o.id === "language"),
+    false,
+  );
+  const result = await score();
+  assert.equal(result.documented, 0, "exam outside the new cohort window");
+  assert.equal(result.projected, 3);
+  assert.equal(
+    result.rows.find((r) => r.key === "points-overall").title,
+    overall.title,
+  );
+  const historical = await db.run((ctx) =>
+    publishedProgram(ctx, lbccId, "adn", undefined, "Earlier intake"),
+  );
+  assert.equal(historical.revision, 0);
+  assert.equal(historical.window.closes, "2027-03-04");
+  assert.equal(
+    historical.rules.criteria
+      .find((c) => c.sourceKey === "points-courses")
+      .bands.find((b) => b.label === "Developmental psychology").points,
+    2,
+  );
+  assert.equal(
+    await db.run((ctx) =>
+      publishedProgram(ctx, lbccId, "lvn-rn", undefined, "Earlier intake"),
+    ),
+    null,
+  );
+  await db.run(async (ctx) => {
+    const record = await ctx.db
+      .query("programCohorts")
+      .withIndex("by_program_term", (q) =>
+        q.eq("programId", programId).eq("termKey", "next intake"),
+      )
+      .unique();
+    await ctx.db.patch(record._id, {
+      snapshot: JSON.stringify({ ...rules, criteria: [] }),
+    });
+  });
+  assert.equal((await intake())[0].window.name, "Later intake");
+  assert.equal(
+    await db.run((ctx) =>
+      publishedProgram(ctx, lbccId, "adn", undefined, "Next intake"),
+    ),
+    null,
+  );
+  await db.run((ctx) => ctx.db.patch(programId, { active: false }));
+  assert.equal(await read(), null);
+  assert.equal((await intake())[0].guideSlug, undefined);
+});

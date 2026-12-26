@@ -1,4 +1,9 @@
-import { offerings } from "../../convex/intake";
+import { applicationDates } from "./window";
+import {
+  offerings,
+  selectedPlans,
+  type ProgramRules,
+} from "../../convex/intake";
 import { selectedSchools } from "../../convex/adnSchools";
 import { useRef } from "react";
 import { Button, Checkbox, Icon, Input, Tile } from "../ui";
@@ -261,7 +266,9 @@ export function Personal({
 export function Pathways({
   data,
   change,
+  rules,
 }: {
+  rules: ProgramRules;
   data: Draft;
   change: (update: Partial<Draft>) => void;
 }) {
@@ -278,7 +285,13 @@ export function Pathways({
         <section className="setup-part" key={school.id}>
           <h2>{school.name}</h2>
           <div className="setup-list">
-            {offerings([school.id]).map((item) => {
+            {selectedPlans(
+              {
+                schools: [school.id],
+                pathways: offerings([school.id]).map((p) => p.id),
+              },
+              rules,
+            ).map((item) => {
               const checked = selected.includes(item.id);
               return (
                 <button
@@ -307,6 +320,9 @@ export function Pathways({
                           ? "ADN listed · program details pending"
                           : item.description}
                     </small>
+                    {item.window && (
+                      <small>{applicationDates(item.window)}</small>
+                    )}
                   </span>
                   <span className="setup-check">
                     {checked && <Icon name="check" size={15} />}

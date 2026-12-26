@@ -1,37 +1,24 @@
-import { tally } from "../../program-review/model.ts";
+import { tally, factorTitle } from "../../program-review/model.ts";
 import type {
   ComparisonResult,
   FactorResult,
 } from "../../program-review/record.ts";
-import { supplemental } from "../../convex/intake.ts";
+import { answerBands, factorFor } from "../../convex/intake.ts";
 
 // Map intake choices to the published worksheet. Point values and limits come
 // from the live guide. Never infer hours, test results or grades from a checkbox.
-const bands: Record<string, Record<string, string>> = {
-  "points-life": {
-    income: "Low income",
-    foster: "Foster care",
-    first: "First-generation student",
-    disability: "Disability",
-  },
-  "points-veteran": {
-    veteran: "Honorable discharge",
-    dependent: "Eligible spouse or dependent",
-    calvet: "Cal Vet approval",
-  },
-  "points-courses": Object.fromEntries(
-    supplemental.map((name, i) => ["course-" + i, name]),
-  ),
-};
 function selectedCredit(
   { row, countedBands }: FactorResult,
   choices: Set<string>,
 ) {
   const f = row.value;
-  const lookup = bands[row.key];
-  if (lookup) {
+  if (["points-life", "points-veteran", "points-courses"].includes(row.key)) {
     const indexes = f.bands.flatMap((b, i) =>
-      Array.from(choices).some((c) => lookup[c] === b.label) ? [i] : [],
+      Array.from(choices).some(
+        (c) => factorFor(c) === row.key && answerBands[c] === b.label,
+      )
+        ? [i]
+        : [],
     );
     return tally(f, [...(countedBands ?? []), ...indexes]);
   }
@@ -72,10 +59,7 @@ export function reviewEstimate(result: ComparisonResult, choices: string[]) {
     const projected = Math.max(documented, selectedCredit(f, selected));
     return {
       key: f.row.key,
-      title:
-        f.row.value.gpaScope === "programRelevant"
-          ? "Relevant coursework GPA"
-          : f.row.title,
+      title: factorTitle(f.row),
       documented,
       projected,
       summary: f.summary,

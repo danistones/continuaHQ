@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
@@ -18,7 +18,7 @@ export function SourceInfo({
   change,
 }: {
   label: string;
-  text: string;
+  text: ReactNode;
   change?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -58,10 +58,14 @@ export function SourceInfo({
         >
           <Popover.Popup
             initialFocus={false}
+            style={{
+              maxHeight: "min(70vh, var(--available-height))",
+              overflowY: "auto",
+            }}
             className="source-popup rounded-fu-sm border border-fu-line bg-fu-surface shadow-fu-overlay"
           >
             <Popover.Title>{label}</Popover.Title>
-            <Popover.Description>{text}</Popover.Description>
+            <Popover.Description render={<div />}>{text}</Popover.Description>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

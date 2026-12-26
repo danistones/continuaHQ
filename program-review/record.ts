@@ -1,6 +1,10 @@
 // Input boundary shared by the student preview and a future staff review.
 // No identity, contact fields, uploaded bytes, or user-entered simulator points.
 import {
+  meetsCourseMinimum,
+  supplementalMinimum,
+} from "../convex/programPolicy.ts";
+import {
   mappedRules,
   resolveRule,
   questionFor,
@@ -101,6 +105,7 @@ export type Match = {
 };
 export type ProofFact = {
   section?: "awards";
+  calculation?: string;
   fileIndex?: number;
   page?: number;
   label: string;
@@ -862,16 +867,32 @@ export function evaluate(
         page: a.page,
         search: a.code,
         label: a.code + " · " + a.campus,
+        ...(grade !== undefined && used && !detail
+          ? {
+              calculation:
+                a.code +
+                " · " +
+                a.grade +
+                " (" +
+                formatGPA(grade) +
+                ") × " +
+                Number(formatGPA(units)) +
+                " semester units = " +
+                Number(formatGPA(units * grade)) +
+                " grade points",
+            }
+          : {}),
         detail: [
           a.term,
-          a.grade || "Awaiting grade",
+          a.grade ? "Grade " + a.grade : "Awaiting grade",
           detail ??
             (grade !== undefined && used
               ? formatGPA(units) +
                 " units × " +
                 grade +
                 " = " +
-                formatGPA(units * grade)
+                formatGPA(units * grade) +
+                " grade points"
               : "Excluded"),
         ].join(" · "),
         usage: used ? "basis" : "excluded",
@@ -1173,7 +1194,7 @@ export function evaluate(
           (a) =>
             label(a) &&
             a.grade &&
-            /^(?:[AB][+-]?|C\+?)$/.test(a.grade) &&
+            meetsCourseMinimum(a.grade, f.minimumGrade) &&
             a.units > 0,
         );
         const indexes = [
@@ -1199,7 +1220,9 @@ export function evaluate(
                 ? ""
                 : credited.has(name)
                   ? " · Already counted"
-                  : " · Needs a passing grade"),
+                  : " · Requires " +
+                    supplementalMinimum(f.minimumGrade) +
+                    " or better"),
             counts,
           );
           if (counts) credited.add(name);
@@ -1236,7 +1259,9 @@ export function evaluate(
               f.max +
               " points. " +
               (reportedCourses.length || pending.length
-                ? "Your course match is used for planning. Only a posted grade of C or better contributes to this estimate."
+                ? "Only a posted grade of " +
+                  supplementalMinimum(f.minimumGrade) +
+                  " or better counts toward this estimate."
                 : record.externalCourses?.length
                   ? "Approved certificate matches are included."
                   : "Outside coursework needs confirmation.") +
