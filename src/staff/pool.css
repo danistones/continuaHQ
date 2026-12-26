@@ -408,6 +408,29 @@
   .ap-rules > .sw-head .ml-auto {
     font-size: 13px;
   }
+  .pc-actions > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+  .pc-actions > div > button {
+    padding-inline: 6px;
+  }
+  .pc-actions > div > button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 410px) {
+  .ap-rules .pc-rule-counts {
+    display: block;
+    margin: 4px 0 0 12px;
+    font-size: 12px;
+    color: var(--fu-muted);
+  }
+  .ap-rules .pc-rule-counts > span {
+    display: none;
+  }
 }
 .pc-windows > .sw-head {
   padding: 18px var(--inset);
@@ -529,9 +552,6 @@
   }
   .pc-option .ap-band {
     grid-template-columns: minmax(0, 1fr) 56px 30px;
-  }
-  .pc-actions > div {
-    gap: 5px;
   }
 }
 

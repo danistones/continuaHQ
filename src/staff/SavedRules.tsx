@@ -11,9 +11,13 @@ export function SavedRules({
   return (
     <details>
       <summary>
-        {title} · {snapshot.requirements.length} requirements ·{" "}
-        {snapshot.criteria.reduce((sum, r) => sum + r.maximum, 0)} possible
-        points
+        {title}
+        <span className="pc-rule-counts">
+          <span> · </span>
+          {snapshot.requirements.length} requirements ·{" "}
+          {snapshot.criteria.reduce((sum, r) => sum + r.maximum, 0)} possible
+          points
+        </span>
       </summary>
       {!!flags.length && (
         <p className="pc-warning">
