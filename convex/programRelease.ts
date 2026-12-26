@@ -707,14 +707,107 @@ export async function publishedProgram(
   return { guide, name: program.name, revision, window, rules };
 }
 
+// Pathways offers only terms backed by published snapshots. An application
+// still uses the strict named-cohort resolver, even after a profile edit.
+export async function planningProgram(
+  ctx: QueryCtx,
+  school: string,
+  code: string,
+  target?: string,
+  base?: Guide | null,
+) {
+  const [program, row] = await Promise.all([
+    directoryProgram(ctx, school, code),
+    base === undefined ? guideByProgram(ctx, school, code) : base,
+  ]);
+  if (program === null) return null;
+  const records =
+    program?.activeRules && program.activeRevision !== undefined
+      ? await ctx.db
+          .query("programCohorts")
+          .withIndex("by_program_term", (q) => q.eq("programId", program._id))
+          .collect()
+      : [];
+  // Imported guides can predate staff provisioning. Only use the public
+  // window until the program has configured its first intake.
+  const configured = records.length > 0;
+  const release = await publishedProgram(
+    ctx,
+    school,
+    code,
+    row,
+    configured ? target : undefined,
+  );
+  if (!release || (target && release.window?.name !== target)) return null;
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: row?.pathway.zone ?? "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const upcoming = records.filter((c) => c.settings.closes >= today);
+  const versions = new Map<number, Snapshot>();
+  await Promise.all(
+    Array.from(
+      new Set(upcoming.map((c) => c.ruleRevision)),
+      async (revision) => {
+        const published = await ruleVersion(ctx, program!._id, revision);
+        if (
+          !published ||
+          (row &&
+            (!published.reference ||
+              published.reference.schoolCode !== school ||
+              published.reference.pathway.code !== code))
+        )
+          return;
+        versions.set(revision, JSON.parse(published.rules));
+      },
+    ),
+  );
+  const cohorts = configured
+    ? upcoming
+        .filter(
+          (c) =>
+            versions.has(c.ruleRevision) &&
+            equal(JSON.parse(c.snapshot), versions.get(c.ruleRevision)),
+        )
+        .map(({ settings: { name, opens, closes } }) => ({
+          name,
+          opens,
+          closes,
+        }))
+        .sort(
+          (a, b) =>
+            a.opens.localeCompare(b.opens) ||
+            a.closes.localeCompare(b.closes) ||
+            a.name.localeCompare(b.name),
+        )
+    : release.window?.name && release.window.closes >= today
+      ? [release.window]
+      : [];
+  return { ...release, cohorts, ...(target ? { cohort: target } : {}) };
+}
+
 export async function effectiveGuide(
   ctx: QueryCtx,
   row: Guide | null,
   cohort?: string,
 ) {
   if (!row) return null;
+  if (cohort)
+    return (
+      (
+        await planningProgram(
+          ctx,
+          row.schoolCode,
+          row.pathway.code,
+          cohort,
+          row,
+        )
+      )?.guide ?? null
+    );
   return (
-    (await publishedProgram(ctx, row.schoolCode, row.pathway.code, row, cohort))
+    (await publishedProgram(ctx, row.schoolCode, row.pathway.code, row))
       ?.guide ?? null
   );
 }

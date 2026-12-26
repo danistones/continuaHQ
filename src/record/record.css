@@ -327,6 +327,9 @@
 .sr-message {
   margin-top: 14px;
 }
+.sr-grant + .sr-hint {
+  margin-top: 14px;
+}
 .sr-delta {
   display: flex;
   gap: 14px;

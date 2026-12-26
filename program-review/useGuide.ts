@@ -19,6 +19,7 @@ export const publicGuides = () =>
 async function readGuide(
   slug: string,
   data: FunctionReturnType<typeof api.guides.get>,
+  cohort?: string,
 ): Promise<Guide> {
   const client = publicGuides();
   if (!data) throw Error("Unavailable guide");
@@ -28,7 +29,11 @@ async function readGuide(
   const rows =
     cached?.version === version
       ? cached.rows
-      : await client.query(api.guides.catalog, { slug, version });
+      : await client.query(api.guides.catalog, {
+          slug,
+          version,
+          ...(cohort ? { cohort } : {}),
+        });
   if (!rows) throw Error("Catalog changed");
   cached = { version, rows };
   const index = Object.fromEntries(
@@ -45,27 +50,28 @@ async function readGuide(
   };
   return { program: data.program, sources: data.sources, catalog };
 }
-export function useGuide(slug: string) {
+export function useGuide(slug: string, cohort?: string) {
   const [state, set] = useState<{
     slug: string;
+    cohort?: string;
     guide?: Guide;
     error?: boolean;
-  }>({ slug });
+  }>({ slug, cohort });
   useEffect(() => {
     let latest = 0;
     const fail = () => {
       latest++;
-      set({ slug, error: true });
+      set({ slug, cohort, error: true });
     };
     const off = publicGuides().onUpdate(
       api.guides.get,
-      { slug },
+      { slug, ...(cohort ? { cohort } : {}) },
       (data) => {
         const request = ++latest;
         // Reuse the immutable catalog, never an earlier scoring release.
-        readGuide(slug, data).then(
+        readGuide(slug, data, cohort).then(
           (guide) => {
-            if (request === latest) set({ slug, guide });
+            if (request === latest) set({ slug, cohort, guide });
           },
           () => {
             if (request === latest) fail();
@@ -78,14 +84,21 @@ export function useGuide(slug: string) {
       latest++;
       off();
     };
-  }, [slug]);
-  return state.slug === slug ? state : { slug };
+  }, [slug, cohort]);
+  return state.slug === slug && state.cohort === cohort
+    ? state
+    : { slug, cohort };
 }
 
 // The signed-in profile and public guide have independent subscriptions.
 // Do not combine a previous release’s questions with a newer scoring table.
-export function usePlanGuide(id: string, slug: string, digest?: string) {
-  const { guide, error } = useGuide(slug);
+export function usePlanGuide(
+  id: string,
+  slug: string,
+  digest?: string,
+  cohort?: string,
+) {
+  const { guide, error } = useGuide(slug, cohort);
   if (!guide) return { error };
   const path = guide.program.paths[0];
   if (
@@ -93,6 +106,7 @@ export function usePlanGuide(id: string, slug: string, digest?: string) {
     !guide.catalog.guidance?.scoring
   )
     return { error: true };
-  if (path.digest !== digest) return { error: true };
+  if (path.digest !== digest || (cohort && path.cohort !== cohort))
+    return { error: true };
   return { guide };
 }

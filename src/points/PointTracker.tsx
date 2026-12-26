@@ -11,11 +11,13 @@ type Profile = FunctionReturnType<typeof api.onboarding.get>;
 export default function PointTracker({
   profile,
   initialPlan,
+  initialCriterion,
   home,
   documents,
 }: {
   profile: Profile;
   initialPlan?: string;
+  initialCriterion?: string;
   home: () => void;
   documents: () => void;
 }) {
@@ -31,8 +33,12 @@ export default function PointTracker({
             profile={profile}
             documents={documents}
             program={plan.id}
+            initialCriterion={
+              plan.id === initialPlan ? initialCriterion : undefined
+            }
             slug={plan.guideSlug}
             digest={plan.digest}
+            cohort={plan.cohort}
           />
         ) : (
           <p className="pt-empty">
@@ -50,17 +56,21 @@ export default function PointTracker({
 function StudentEstimate({
   profile,
   program,
+  initialCriterion,
   slug,
   digest,
+  cohort,
   documents,
 }: {
   profile: Profile;
   program: string;
+  initialCriterion?: string;
   slug: string;
   digest?: string;
+  cohort?: string;
   documents: () => void;
 }) {
-  const { guide, error } = usePlanGuide(program, slug, digest);
+  const { guide, error } = usePlanGuide(program, slug, digest, cohort);
   const preview = useAction(api.transcripts.preview);
   if (!guide)
     return (
@@ -74,6 +84,7 @@ function StudentEstimate({
   return (
     <PointsWorkspace
       guide={guide}
+      initialCriterion={initialCriterion}
       files={files}
       choices={choices}
       documents={documents}

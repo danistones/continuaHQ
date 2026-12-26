@@ -24,6 +24,7 @@ import {
 } from "./caseNotes.ts";
 import {
   lookup,
+  college,
   lbcc,
   statusText,
   guidanceFor,
@@ -110,6 +111,7 @@ export type Match = {
   lowGradeMatch?: boolean;
 };
 export type ProofFact = {
+  reviewKey?: string;
   section?: "awards";
   calculation?: string;
   fileIndex?: number;
@@ -159,6 +161,15 @@ function match(
   const candidates = (guidance.courseMappings ?? []).filter(
     (m) => m.requirement === row.key,
   );
+  // A program can name a sending campus for estimates even when the
+  // catalog has no descriptor. This is not a transfer or lab approval.
+  const planningMatch = (course: Course) =>
+    candidates.some(
+      (m) =>
+        !!m.estimateCampus &&
+        college(m.estimateCampus) === college(course.campus) &&
+        normalize(m.code) === normalize(course.code),
+    );
   const rule = row.value;
   const evidenceByCourse = new Map(
     courses.flatMap((a) =>
@@ -187,7 +198,8 @@ function match(
       !!answerFor(notes, row.key, a) ||
       mappedRules(rules, revision, row.key, a).length > 0 ||
       rule.options.some((o) => o.code === a.code) ||
-      candidates.some((m) => m.code === a.code),
+      candidates.some((m) => m.code === a.code) ||
+      planningMatch(a),
   );
   const a = choices.find((c) => c.grade) ?? choices[0];
   const finding = evidenceByCourse.get(a);
@@ -400,6 +412,11 @@ function match(
         question: lab ? questionFor(row, a, true) : undefined,
       };
     }
+    const estimate =
+      !ambiguous &&
+      (!finding || finding.kind === "unknown") &&
+      planningMatch(a) &&
+      meetsAcademicRules;
     return {
       ...base,
       status: "review",
@@ -408,17 +425,14 @@ function match(
         : rule.lab === "inPerson" && a.inPersonLab === undefined
           ? "Transfer & lab"
           : "Transfer credit",
-      usableForEstimate:
-        !ambiguous &&
-        !catalog &&
-        withinWindow &&
-        candidates.some(
-          (m) => m.code === a.code && m.estimateCampus === a.campus,
-        ),
+      usableForEstimate: estimate,
+      ...(estimate ? { basis: "Program estimate" } : {}),
       detail:
         (ambiguous
           ? "The recorded decisions do not establish a single match for this term."
-          : "The transcript suggests a match. No program decision is on file for this college, course and term.") +
+          : estimate
+            ? "Included in the GPA estimate. The college still needs to confirm transfer credit."
+            : "The transcript suggests a match. No program decision is on file for this college, course and term.") +
         (rule.lab === "inPerson" && a.inPersonLab === undefined
           ? " Verify the in-person lab with the term’s course description."
           : ""),
@@ -873,6 +887,10 @@ export function evaluate(
         " GPA";
     }
     function course(a: Found, detail?: string, used = true) {
+      const review = matched.find(
+        (m) => m.attempt === a && m.status === "review",
+      );
+      const pending = used && review?.usableForEstimate && review;
       const doc = transcripts.find((d) => d.kind === a.source);
       const units =
         f.weighting === "equal" ? 1 : doc ? asSemester(doc, a.units) : a.units;
@@ -881,6 +899,7 @@ export function evaluate(
           ? weights[a.grade]
           : undefined;
       trace.push({
+        ...(review ? { reviewKey: review.row.key } : {}),
         fileIndex: a.fileIndex,
         page: a.page,
         search: a.code,
@@ -914,6 +933,17 @@ export function evaluate(
                 formatGPA(units * grade) +
                 " grade points"
               : "Excluded"),
+          ...(pending
+            ? [
+                pending.reason === "Transfer & lab"
+                  ? "Transfer and lab pending"
+                  : pending.reason === "Transfer credit"
+                    ? "Transfer pending"
+                    : pending.labOnly
+                      ? "Lab pending"
+                      : "College review pending",
+              ]
+            : []),
         ].join(" · "),
         usage: used ? "basis" : "excluded",
       });

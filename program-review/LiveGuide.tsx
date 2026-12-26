@@ -12,13 +12,15 @@ export function LiveGuide({
   comparison,
   actions,
   slug = pilotSlug,
+  cohort,
 }: {
   onCompare?: () => void;
   comparison?: (guide: Guide) => ReactNode;
   actions?: ReactNode;
   slug?: string;
+  cohort?: string;
 }) {
-  const { guide, error } = useGuide(slug);
+  const { guide, error } = useGuide(slug, cohort);
   useEffect(() => {
     if (guide)
       document.title =

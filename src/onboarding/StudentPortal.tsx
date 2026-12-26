@@ -16,13 +16,19 @@ import {
   type Step,
 } from "../../convex/setup";
 import { TrackButton } from "../points/TrackButton";
+import { ProfilePhoto } from "./ProfilePhoto";
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
 import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
 import { Review, reviewCount } from "./Review";
 import { Estimate, Findings } from "./RecordDetails";
 import { missingEvidence } from "../../convex/evidence";
-import { selectedPlans, pathwayGap } from "../../convex/intake";
+import {
+  selectedPlans,
+  pathwayGap,
+  pathwayLabel,
+  withSingleCohorts,
+} from "../../convex/intake";
 import { Documents, focusEvidence } from "./Documents";
 import { portal, authOrigin, localStudent } from "../authTarget";
 import "./student.css";
@@ -99,7 +105,11 @@ function Summary({
   welcome,
 }: {
   profile: Profile;
-  open: (s: Step | "points" | "record", file?: string) => void;
+  open: (
+    s: Step | "points" | "record",
+    target?: string,
+    criterion?: string,
+  ) => void;
   welcome: boolean;
 }) {
   const d = profile.draft;
@@ -117,10 +127,9 @@ function Summary({
   return (
     <div className="setup-summary">
       <div className="flex flex-wrap items-center gap-4">
-        <span className="setup-avatar">
-          {name[0]}
-          {d.lastName.trim()[0]}
-        </span>
+        <ProfilePhoto
+          initials={name.slice(0, 1) + d.lastName.trim().slice(0, 1)}
+        />
         <div>
           <h1>
             {welcome ? "Welcome" : "Welcome back"}, {name}
@@ -134,6 +143,7 @@ function Summary({
       <Findings
         profile={profile}
         openDocuments={() => open("documents")}
+        track={(id, criterion) => open("points", id, criterion)}
         profileView
       />
       <Panel
@@ -200,7 +210,7 @@ function Summary({
             {d.pathways.length ? (
               selectedPlans(d, profile.programRules).map((p) => (
                 <Badge tone="accent" key={p.id}>
-                  {p.college} · {p.name}
+                  {p.college} · {pathwayLabel(p)}
                 </Badge>
               ))
             ) : (
@@ -266,7 +276,16 @@ function Editor({
   const reviewing = step === "review" && !editing && confirmed < reviewCount;
   const { signOut } = useClerk();
   const save = useMutation(api.onboarding.save);
-  const [data, setData] = useState(profile.draft);
+  const [data, setData] = useState<Draft>(() => {
+    const draft = profile.draft;
+    if (step !== "pathways") return draft;
+    const cohorts = withSingleCohorts(
+      draft.pathways,
+      draft.cohorts ?? [],
+      profile.programRules,
+    );
+    return cohorts.length ? { ...draft, cohorts } : draft;
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -301,6 +320,9 @@ function Editor({
     const op = queue.current.then(async () => {
       revision.current = await save({
         collegeNotice: 1,
+        ...(intent === "finish" || (intent === "edit" && step === "pathways")
+          ? { recordNotice: 1 as const }
+          : {}),
         draft,
         revision: revision.current,
         intent,
@@ -319,6 +341,9 @@ function Editor({
     if (patch.schools || patch.pathways) {
       draft.pathways = selectedPlans(draft, profile.programRules).map(
         (p) => p.id,
+      );
+      draft.cohorts = draft.cohorts?.filter((c) =>
+        draft.pathways.includes(c.program),
       );
       draft.responses = (draft.responses ?? []).filter((r) =>
         draft.pathways.includes(r.program),
@@ -359,8 +384,11 @@ function Editor({
   }
   function submit(intent: "exit" | SaveIntent) {
     if (intent !== "exit" && intent !== "draft" && intent !== "back") {
+      // Let the server reconcile prior answers against the newly selected term.
       const invalid = validateDraft(
-        latest.current,
+        step === "pathways"
+          ? { ...latest.current, responses: [] }
+          : latest.current,
         true,
         new Date().toISOString().slice(0, 10),
         !editing,
@@ -400,13 +428,22 @@ function Editor({
   const permissionNeeded =
     !profile.draft.documentConsent &&
     (editing ? step === "documents" : step !== "personal-information");
+  const needsCohort =
+    step === "pathways" &&
+    profile.programRules.some(
+      (r) =>
+        data.pathways.includes(r.id) &&
+        r.cohorts?.length &&
+        !data.cohorts?.some((c) => c.program === r.id),
+    );
   const emptyChoice =
-    !editing &&
-    ((step === "colleges" && !data.schools.length) ||
-      (step === "pathways" && pathwayGap(data.schools, data.pathways)) ||
-      reviewing ||
-      permissionNeeded ||
-      missing.length > 0);
+    needsCohort ||
+    (!editing &&
+      ((step === "colleges" && !data.schools.length) ||
+        (step === "pathways" && pathwayGap(data.schools, data.pathways)) ||
+        reviewing ||
+        permissionNeeded ||
+        missing.length > 0));
   const forward = editing ? "edit" : step === "review" ? "finish" : "next";
   const action = {
     edit: "Save changes",
@@ -710,10 +747,14 @@ export function StudentPortal() {
     document.title = titles[view] + " | Continua";
     window.scrollTo(0, 0);
   }, [url, view]);
-  function open(s: Step | "home" | "points" | "record", target?: string) {
+  function open(
+    s: Step | "home" | "points" | "record",
+    target?: string,
+    criterion?: string,
+  ) {
     setSourceFile(s === "record" ? target : undefined);
     history.pushState(
-      s === "points" && target ? { program: target } : null,
+      s === "points" && target ? { program: target, criterion } : null,
       "",
       routes[s],
     );
@@ -746,6 +787,7 @@ export function StudentPortal() {
             >
               <PointTracker
                 initialPlan={history.state?.program}
+                initialCriterion={history.state?.criterion}
                 profile={profile}
                 home={() => open("home")}
                 documents={() => open("documents")}

@@ -6,6 +6,7 @@ import {
   effectiveGuide,
   guideByProgram,
   publishedProgram,
+  planningProgram,
 } from "./programRelease.ts";
 import {
   settings,
@@ -398,12 +399,15 @@ export const pool = query({
       .order("desc")
       .paginate(paginationOpts);
     const releases = new Map<string, ReturnType<typeof publishedProgram>>();
-    function guideFor(id: string, cohort?: string) {
-      const key = JSON.stringify([id, cohort]);
+    function guideFor(id: string, cohort?: string, planning = false) {
+      const key = JSON.stringify([id, cohort, planning]);
       const known = releases.get(key);
       if (known) return known;
       const [school, code] = id.split(":");
-      const next = publishedProgram(ctx, school, code, undefined, cohort);
+      const next =
+        planning && cohort
+          ? planningProgram(ctx, school, code, cohort)
+          : publishedProgram(ctx, school, code, undefined, cohort);
       releases.set(key, next);
       return next;
     }
@@ -453,9 +457,13 @@ export const pool = query({
             )
             .unique();
           const shared = grant && (await authorized(ctx, grant));
-          const points = async (cohort?: string) =>
+          const points = async (cohort?: string, planning = false) =>
             shared
-              ? estimate(ctx, s, await guideFor(grant.pathway, cohort))
+              ? estimate(
+                  ctx,
+                  s,
+                  await guideFor(grant.pathway, cohort, planning),
+                )
               : { score: null, reason: "Private" };
           const apps = await ctx.db
             .query("applicationProgress")
@@ -468,14 +476,18 @@ export const pool = query({
             programId: p._id,
             name: shared ? name : hidden,
           };
-          if (!apps.length)
+          if (!apps.length) {
+            const target = shared
+              ? s.cohorts?.find((c) => c.program === grant.pathway)?.name
+              : undefined;
             rows.push({
               ...base,
               ...basic,
-              ...(await points()),
-              cohort: null,
+              ...(await points(target, true)),
+              cohort: target ?? null,
               submittedAt: null,
             });
+          }
           for (const app of apps)
             rows.push({
               ...base,

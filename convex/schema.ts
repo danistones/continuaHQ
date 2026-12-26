@@ -126,6 +126,7 @@ export default defineSchema({
     programId: v.id("programs"),
     pathway: v.string(),
     sharedAt: v.number(),
+    recordNotice: v.optional(v.literal(1)),
   })
     .index("by_student_program", ["studentId", "programId"])
     .index("by_program", ["programId"]),

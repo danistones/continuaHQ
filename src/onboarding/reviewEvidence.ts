@@ -21,6 +21,7 @@ export function reviewGroup(c: { status: string; key: string }) {
         "calvet",
         "disability",
         "language",
+        "hours",
         "repeat",
       ].includes(c.key)
         ? "college"
