@@ -1,3 +1,4 @@
+import { verifyOwnerRoute } from "./verify-owner-route.mjs";
 import { pilotPathways } from "./owner-pathways.mjs";
 import { createInterface } from "node:readline/promises";
 // Run in a private signed-in terminal. Raw codes are generated here and
@@ -21,6 +22,7 @@ if (mode === "verify") {
 }
 if (
   ![
+    "--repair-production",
     "--release",
     "--release-refresh-development",
     "--development",
@@ -114,6 +116,8 @@ async function activate(target, names) {
   const rotate = mode.startsWith("--rotate-");
   let code;
   const replace = rotate || (!live && mode === "--release-refresh-development");
+  if (mode === "--repair-production" && (!live || !names.includes(name)))
+    throw Error("Expected the existing production verifier. No changes made.");
   if (replace || !names.includes(name)) {
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     code = Array.from(randomBytes(16), (n) => alphabet[n % 32]).join("");
@@ -165,6 +169,11 @@ async function activate(target, names) {
       cli(["run", "admin:initializePrograms", "{}"]);
     }
   }
+  await verifyOwnerRoute(target);
+  console.log(
+    label +
+      " owner route verified. Browser preflight and protected POST passed.",
+  );
   const send = async (body) => {
     const r = await fetch("https://" + target + ".convex.site/owner", {
       method: "POST",
@@ -228,6 +237,9 @@ if (mode === "--release" || mode === "--release-refresh-development") {
   await activate(production, prodNames);
   console.log("Release complete. Keep both codes private.");
 } else {
-  const target = mode === "--rotate-production" ? production : development;
+  const target =
+    mode === "--rotate-production" || mode === "--repair-production"
+      ? production
+      : development;
   await activate(target, verify(target));
 }

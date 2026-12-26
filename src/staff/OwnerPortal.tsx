@@ -1,3 +1,4 @@
+import { editOwnerCode, ownerCodeError } from "./ownerCode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { FunctionReturnType } from "convex/server";
@@ -61,12 +62,19 @@ async function request<T>(
     throw new InvalidCode("That code didn’t match. Check all four groups.");
   if (r.status === 429)
     throw new InvalidCode("Too many attempts. Wait 10 minutes and try again.");
+  if (r.status === 404 || r.status === 405)
+    throw new InvalidCode(
+      "Owner sign-in is unavailable on this deployment. Try again after the service is restored.",
+    );
   if (r.status === 503)
     throw new InvalidCode(
       "Owner access is not configured for this environment.",
     );
   if (r.status === 409) throw new ConvexError(String((await r.json()).message));
-  if (!r.ok) throw new Error("Couldn’t confirm this request.");
+  if (!r.ok)
+    throw new InvalidCode(
+      "Continua could not verify this request. Try again shortly.",
+    );
   return r.json();
 }
 
@@ -79,6 +87,7 @@ function CodeForm({
   submit: (value: string) => Promise<void>;
   cancel?: () => void;
 }) {
+  const [visible, setVisible] = useState(true);
   const [code, setCode] = useState(""),
     [busy, wait] = useState(false),
     [error, fail] = useState("");
@@ -88,18 +97,18 @@ function CodeForm({
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
-        if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code.replaceAll("-", "")))
-          return fail("Enter 16 characters in four groups of four.");
+        const problem = ownerCodeError(code);
+        if (problem) return fail(problem);
         wait(true);
         fail("");
-        setCode("");
         try {
           await submit(code);
+          setCode("");
         } catch (e) {
           fail(
             e instanceof InvalidCode
               ? e.message
-              : "Couldn’t reach Continua. Check your connection and try again.",
+              : "Couldn’t connect to owner sign-in. Your code is still here. Try again in a moment.",
           );
         } finally {
           wait(false);
@@ -109,7 +118,23 @@ function CodeForm({
       <Input
         label="Owner code"
         fieldSize="lg"
-        type="password"
+        className="owner-code"
+        type={visible ? "text" : "password"}
+        autoCorrect="off"
+        data-private=""
+        trailing={
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="owner-visibility"
+            aria-label={visible ? "Hide owner code" : "Show owner code"}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setVisible((v) => !v)}
+          >
+            {visible ? "Hide" : "Show"}
+          </Button>
+        }
         autoComplete="off"
         autoCapitalize="characters"
         spellCheck={false}
@@ -118,8 +143,19 @@ function CodeForm({
         error={error}
         disabled={busy}
         onChange={(e) => {
-          const raw = e.currentTarget.value.toUpperCase().replace(/[-\s]/g, "");
-          setCode(raw.match(/.{1,4}/g)?.join("-") ?? "");
+          const field = e.currentTarget;
+          const { value, caret } = editOwnerCode(
+            code,
+            field.value,
+            field.selectionStart ?? field.value.length,
+            (e.nativeEvent as InputEvent).inputType,
+          );
+          setCode(value);
+          if (value !== field.value)
+            queueMicrotask(() => {
+              if (field.isConnected && field.value === value)
+                field.setSelectionRange(caret, caret);
+            });
           fail("");
         }}
       />
@@ -351,7 +387,8 @@ function OwnerPortal() {
       <div className="access-form">
         <FormSurface footer="The dashboard locks after 20 minutes or when you refresh the page.">
           <FormIntro title="Owner dashboard">
-            Enter your 16-character owner code to continue.
+            Enter your 16-character owner code. We’ll add the dashes as you
+            type.
           </FormIntro>
           <CodeForm
             label="Unlock dashboard"

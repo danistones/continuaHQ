@@ -995,3 +995,25 @@ test("release checks only the two LBCC pathways when a different college also of
     assert.ok(r.activeRules.requirements.length);
   }
 });
+
+test("the production browser probe reaches both handlers without opening a session or consuming an attempt", async (t) => {
+  const { verifyOwnerRoute } =
+    await import("../scripts/verify-owner-route.mjs");
+  const { db } = await gate(t);
+  const target = "kindred-shark-107";
+  process.env.CONVEX_CLOUD_URL = "https://" + target + ".convex.cloud";
+  const methods = [];
+  await verifyOwnerRoute(target, async (url, init) => {
+    assert.equal(url, "https://kindred-shark-107.convex.site/owner");
+    assert.equal(init.headers.Origin, "https://continua.sh");
+    if (init.method === "POST")
+      assert.deepEqual(JSON.parse(init.body), { op: "directory" });
+    methods.push(init.method);
+    return db.fetch("/owner", init);
+  });
+  assert.deepEqual(methods, ["OPTIONS", "POST"]);
+  assert.equal(
+    await db.run((ctx) => ctx.db.query("ownerAccess").unique()),
+    null,
+  );
+});

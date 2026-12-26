@@ -12,7 +12,7 @@ Run `./Start-Staff.command` from this checkout to open the offline preview at [l
 
 ## Owner access
 
-Open [the owner dashboard](https://continua.sh/admin) or [its development counterpart](http://localhost:3000/admin). Use the code for that environment. Each has 16 random characters displayed in four groups. The form accepts pasted codes with or without separators. A Clerk sign-in has no owner privileges. The student and staff portals continue to use Clerk.
+Open [the owner dashboard](https://continua.sh/admin) or [its development counterpart](http://localhost:3000/admin). Use the code for that environment. Each has 16 random characters displayed in four groups. The form shows the code as you type. Choose **Hide** for privacy or **Show** to check the entry. The form capitalizes letters and groups typed or pasted characters automatically. A failed verification leaves the field editable. A Clerk sign-in has no owner privileges. The student and staff portals continue to use Clerk.
 
 Convex stores a verifier in `CONTINUA_OWNER_CODE_HASH`. A single 20-minute session stays in page memory. Opening a second session invalidates the first. Refreshing the page discards the local session. **Lock dashboard** explicitly revokes the session. The server checks the code again for every change, including saved drafts and assessment edits. Five failed checks in ten minutes temporarily block further attempts. This is a single credential, so protect it in a password manager.
 
@@ -20,6 +20,7 @@ Use a private terminal with a signed-in Convex CLI. Configure the matching Clerk
 
 - Run `node scripts/owner-access.mjs --development` to initialize development. Start the site with `npm run dev`.
 - Run `node scripts/owner-access.mjs --release` to check deployment targets, update development and production and initialize the pilot. A new code appears once on a separate terminal screen. Save it privately and press Return. Existing codes are preserved. Newly issued codes are tested by opening the dashboard, reading the two LBCC pathways and locking the session. No invitation is sent.
+- If the production environment has its verifier but the browser cannot reach sign-in, check that Convex lists both `OPTIONS /owner` and `POST /owner`. From the tested release checkout, `node scripts/owner-access.mjs --repair-production` deploys the production functions while keeping the existing verifier. All release modes check the browser preflight and confirm that a signed-out directory request returns HTTP 401 without opening a session.
 - Replace a lost or disclosed credential with `node scripts/owner-access.mjs --rotate-production` or `node scripts/owner-access.mjs --rotate-development` on the signed-in operator machine. This invalidates the old session. Keep the codes out of chat, tickets, source control and all client configuration.
 - Test delivery only to the designated development inbox. Acceptance redirects to the local sign-up page. Use verified staff addresses separate from student accounts.
 
