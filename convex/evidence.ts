@@ -2,6 +2,7 @@ import { meetsCourseMinimum } from "./programPolicy.ts";
 import { supplementalMatch, type Catalog } from "../program-review/transfer.ts";
 import {
   courseProof,
+  generic,
   evidence,
   schoolProof,
   selectedPlans,
@@ -73,11 +74,11 @@ export function hasCertificate(rows: Document[]) {
 
 // One piece of evidence can serve several answers. Reuse by requirement
 // and classified content, never by an arbitrary filename or a student's claim.
-const clue: Record<string, string> = {
-  income: "financial",
-  first: "financial",
-  calvet: "dependent",
-};
+import {
+  awardBand,
+  pilotCalculation,
+  emptyCalculation,
+} from "./calculation.ts";
 function rule(plans: Plan[], link: RequirementLink) {
   const p = plans.find((p) => p.id === link.program);
   if (!p) return;
@@ -85,8 +86,8 @@ function rule(plans: Plan[], link: RequirementLink) {
     .flatMap((g) => g.options)
     .find((o) => o.id === link.key);
   if (o?.id.startsWith("course-"))
-    return { label: courseProof(o.id), course: o.label };
-  if (o?.proof) return { label: o.proof, kind: clue[o.id] ?? o.id };
+    return { label: courseProof(o.id, o.label), course: o.label };
+  if (o?.proof) return { label: o.proof, kind: o.clue ?? o.id };
   if (link.key.startsWith("request:")) return { label: link.key.slice(8) };
   if (link.key.startsWith("proof:") && p.required.includes(link.key.slice(6)))
     return { label: link.key.slice(6) };
@@ -340,7 +341,12 @@ export function evidenceChecks(
   const plans = selectedPlans(data, rules);
   return plans.flatMap((p) => {
     const answer = data.responses?.find((a) => a.program === p.id);
-    const criteria = rules?.find((r) => r.id === p.id)?.criteria;
+    const release = rules?.find((r) => r.id === p.id);
+    const criteria = release?.criteria;
+    const config =
+      release?.calculation ??
+      guidance?.calculation ??
+      (p.id === generic ? pilotCalculation : emptyCalculation);
     const courses = criteria?.find(
       (c) => c.sourceKey === "points-courses",
     )?.policy;
@@ -354,7 +360,7 @@ export function evidenceChecks(
           const source = answer?.sources?.find((s) => s.choice === o.id);
           const isCourse = o.id.startsWith("course-");
           const label =
-            source?.via === "external" ? courseProof(o.id) : o.proof;
+            source?.via === "external" ? courseProof(o.id, o.label) : o.proof;
           const candidates = rows.filter((r) => {
             if (!r.file) return false;
             if (r.target.kind === "supplemental") {
@@ -442,12 +448,10 @@ export function evidenceChecks(
               for (const a of read.record?.awards ?? []) {
                 if ((a.level === "certificate") !== cert) continue;
                 const level = degree
-                  ? degree.bands.some((b) =>
-                      cert
-                        ? /certification/i.test(b.label)
-                        : b.label.split(" ").at(-1) === a.level,
+                  ? degree.bands.some(
+                      (b) => b.label === awardBand(config, a.level),
                     )
-                  : cert || ["AS", "BS", "MS"].includes(a.level);
+                  : !!awardBand(config, a.level);
                 const posted = postedByToday(a.date);
                 if (
                   level &&
@@ -471,9 +475,7 @@ export function evidenceChecks(
                   };
               }
             } else
-              page = read.clues.find(
-                (c) => c.kind === (clue[o.id] ?? o.id),
-              )?.page;
+              page = read.clues.find((c) => c.kind === (o.clue ?? o.id))?.page;
             if (page)
               return {
                 ...base,

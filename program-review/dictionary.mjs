@@ -180,6 +180,30 @@ const catalog = {
       "sources[].url": "Official link.",
       "sources[].capturedAt": "Capture time.",
       guidance: "Program-specific advising rules.",
+      "guidance.calculation":
+        "Published mappings for answers, evidence and awards.",
+      "guidance.calculation.awards": "Accepted award levels for the pathway.",
+      "guidance.calculation.awards[].level":
+        "Structured award level on a transcript.",
+      "guidance.calculation.awards[].band": "Credited band for a posted award.",
+      "guidance.calculation.groups": "Groups of intake questions.",
+      "guidance.calculation.groups[].title": "Question shown to the student.",
+      "guidance.calculation.groups[].note": "Guidance for answering.",
+      "guidance.calculation.groups[].options":
+        "Choices supported by this release.",
+      "guidance.calculation.groups[].options[].id": "Stable saved choice key.",
+      "guidance.calculation.groups[].options[].label": "Student-facing answer.",
+      "guidance.calculation.groups[].options[].proof":
+        "Document requested for a choice.",
+      "guidance.calculation.groups[].options[].factor":
+        "Matching rubric criterion.",
+      "guidance.calculation.groups[].options[].band": "Scoring band label.",
+      "guidance.calculation.groups[].options[].clue":
+        "Structured observation required in the source file.",
+      "guidance.calculation.groups[].options[].credit":
+        "How an observation supports documented credit or requires review.",
+      "guidance.calculation.groups[].options[].projection":
+        "How a selection contributes to planning points.",
       "guidance.scoring": "Versioned estimation rules for this pathway.",
       "guidance.scoring.revision": "Rule release identifier.",
       "guidance.scoring.scienceKeys": "Required course keys for science GPA.",
@@ -787,6 +811,12 @@ const catalog = {
 for (const name of ["transcripts", "teasTranscripts", "supplementalDocuments"])
   for (const [key, description] of Object.entries(file))
     catalog[name][2]["file." + key] = description;
+// Each revision archives a complete reference without the mutable publication time.
+catalog.programRuleVersions[2].reference =
+  "Public guide and catalog version used when scoring this revision.";
+for (const [key, note] of Object.entries(catalog.programGuides[2]))
+  if (key !== "publishedAt")
+    catalog.programRuleVersions[2]["reference." + key] = note;
 const formats = {
   course: {
     group: "Where the rule belongs in the academic plan.",
@@ -824,6 +854,8 @@ const formats = {
       "Coursework used for points. All college grades, relevant coursework, life sciences or an explicit selection. Independent of admission minimums.",
     gpaCourseKeys:
       "Requirement keys in this revision for an explicit GPA or a confirmed relevant-course list. Never infer the list from titles.",
+    precision: "GPA precision before selecting a points range.",
+    weighting: "Weight graded courses equally or by semester units.",
     minimumGrade: "Minimum posted grade for supplemental course points.",
     awardScope:
       "Whether credentials must be in health care or any field can qualify. The award must be posted and documented.",

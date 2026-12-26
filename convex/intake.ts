@@ -30,7 +30,11 @@ export const response = v.object({
 export const request = v.object({ program: v.string(), label: v.string() });
 export type Response = Infer<typeof response>;
 export type Request = Infer<typeof request>;
-type Option = { id: string; label: string; proof?: string; points?: number };
+import {
+  pilotCalculation,
+  type Calculation,
+  type Option,
+} from "./calculation.ts";
 type Group = { title: string; note: string; options: Option[] };
 export type Plan = {
   id: string;
@@ -47,110 +51,11 @@ export type Plan = {
   unavailable?: boolean;
   questions: Group[];
 };
-export const supplemental = [
-  "Introduction to nursing",
-  "READ 84",
-  "Pharmacology",
-  "Developmental psychology",
-  "Medical math",
-  "Pathophysiology",
-  "Medical terminology",
-  "Medical Spanish",
-];
-const financial = "Financial aid record (FAFSA)";
-const groups: Group[] = [
-  {
-    title: "Which supplemental courses have you completed?",
-    note: "Choose where you took each course.",
-    options: supplemental.map((label, i) => ({ id: "course-" + i, label })),
-  },
-  {
-    title: "Do you have a healthcare credential?",
-    note: "A posted degree or certificate on a transcript can count.",
-    options: [
-      { id: "degree", label: "Healthcare degree (AS, BS or MS)" },
-      {
-        id: "certificate",
-        label: "Healthcare certification",
-        proof: "Healthcare certificate",
-      },
-    ],
-  },
-  {
-    title: "Are you a veteran or eligible dependent?",
-    note: "Choose the evidence you have.",
-    options: [
-      {
-        id: "veteran",
-        label: "Veteran with an honorable discharge",
-        proof: "DD-214",
-      },
-      {
-        id: "dependent",
-        label: "Eligible spouse or dependent",
-        proof: "DVA eligibility form",
-      },
-      {
-        id: "calvet",
-        label: "Cal Vet approval",
-        proof: "Cal Vet approval letter",
-      },
-    ],
-  },
-  {
-    title: "Which life experiences apply to you?",
-    note: "Optional and private.",
-    options: [
-      { id: "income", label: "Low income", proof: financial },
-      {
-        id: "first",
-        label: "First-generation college student",
-        proof: financial,
-      },
-      {
-        id: "foster",
-        label: "Foster care",
-        proof: "Foster care verification or court record",
-      },
-      {
-        id: "disability",
-        label: "Disability",
-        proof: "DSPS or physician letter",
-      },
-    ],
-  },
-  {
-    title: "Do you have volunteer hours?",
-    note: "Upload a letter on each site’s letterhead showing dates, location and total hours. Include each period once.",
-    options: [
-      {
-        id: "hours",
-        label: "Volunteer service in an underserved area",
-        proof: "Volunteer site letter with hours on letterhead",
-      },
-    ],
-  },
-  {
-    title: "Do any other criteria apply?",
-    note: "LBCC checks eligibility and the supporting documents.",
-    options: [
-      {
-        id: "language",
-        label: "Fluent in another language in healthcare",
-        proof: "Teacher or employer letter with contact details",
-      },
-      {
-        id: "repeat",
-        label: "Applied to LBCC ADN in the last two years",
-        proof: "Prior LBCC application receipt",
-      },
-      {
-        id: "location",
-        label: "Qualifying LA or Long Beach address · uses your home ZIP",
-      },
-    ],
-  },
-];
+const groups = pilotCalculation.groups;
+export const supplemental = groups
+  .flatMap((g) => g.options)
+  .filter((o) => o.id.startsWith("course-"))
+  .map((o) => o.label);
 export function offerings(ids: string[]): Plan[] {
   return selectedSchools(ids).flatMap<Plan>((s) => {
     const base = {
@@ -190,6 +95,7 @@ export function offerings(ids: string[]): Plan[] {
 }
 export type ProgramRules = (Snapshot &
   Pick<Plan, "id" | "guideSlug" | "digest" | "window"> & {
+    calculation?: Calculation;
     revision: number;
     name: string;
     method: Plan["method"];
@@ -197,29 +103,6 @@ export type ProgramRules = (Snapshot &
 
 // Stable answer IDs let a published option change weight or move in the
 // rubric without reinterpreting a student's saved selection.
-export const answerBands: Record<string, string> = {
-  income: "Low income",
-  foster: "Foster care",
-  first: "First-generation student",
-  disability: "Disability",
-  veteran: "Honorable discharge",
-  dependent: "Eligible spouse or dependent",
-  calvet: "Cal Vet approval",
-  certificate: "Healthcare certification",
-  ...Object.fromEntries(supplemental.map((name, i) => ["course-" + i, name])),
-};
-export const intakeOptions = groups.flatMap((g) => g.options);
-
-export const factorFor = (id: string) =>
-  id.startsWith("course-")
-    ? "points-courses"
-    : ["degree", "certificate"].includes(id)
-      ? "points-degree"
-      : ["income", "first", "foster", "disability"].includes(id)
-        ? "points-life"
-        : ["veteran", "dependent", "calvet"].includes(id)
-          ? "points-veteran"
-          : "points-" + id;
 export function selectedPlans(
   d: { schools: string[]; pathways: string[] },
   rules?: ProgramRules,
@@ -253,19 +136,27 @@ export function selectedPlans(
         .map((r) => r.title);
       if (school) required.push(schoolProof);
       const factors = new Map(live.criteria.map((c) => [c.sourceKey, c]));
-      const questions = groups.flatMap((g) => {
+      const config =
+        live.calculation ??
+        (plan.id === generic ? pilotCalculation : undefined);
+      const questions = (config?.groups ?? []).flatMap((g) => {
         const degree = factors.get("points-degree")?.policy;
         const anyField =
           degree?.kind === "degree" &&
           degree.fields.trim().toLowerCase() === "any field";
         const options = g.options.flatMap((o) => {
-          const factor = factors.get(factorFor(o.id));
+          const factor = factors.get(o.factor);
           if (!factor) return [];
-          const label = answerBands[o.id];
+          const label = o.band;
           if (o.id === "degree") {
-            const levels = factor.bands
-              .filter((b) => !/certification/i.test(b.label))
-              .map((b) => b.label.split(" ").at(-1));
+            const levels = factor.bands.flatMap(
+              (b) =>
+                config?.awards
+                  .filter(
+                    (a) => a.band === b.label && a.level !== "certificate",
+                  )
+                  .map((a) => a.level) ?? [],
+            );
             return levels.length
               ? [{ ...o, label: "Degree (" + levels.join(", ") + ")" }]
               : [];
@@ -284,8 +175,8 @@ export function selectedPlans(
           return band ? [{ ...o, points: band.points }] : [];
         });
         if (!options.length) return [];
-        const relevant = [...new Set(options.map((o) => factorFor(o.id)))].map(
-          (k) => factors.get(k)!,
+        const relevant = [...new Set(options.map((o) => o.factor))].map((k) =>
+          factors.get(k)!,
         );
         return [
           {
@@ -373,7 +264,15 @@ export function evidence(
     });
     for (const source of responses.find((r) => r.program === p.id)?.sources ??
       []) {
-      if (source.via === "external") labels.add(courseProof(source.choice));
+      if (source.via === "external")
+        labels.add(
+          courseProof(
+            source.choice,
+            p.questions
+              .flatMap((g) => g.options)
+              .find((o) => o.id === source.choice)?.label,
+          ),
+        );
     }
     const choices = responses.find((r) => r.program === p.id)?.choices ?? [];
     for (const o of p.questions.flatMap((g) => g.options)) {
@@ -393,8 +292,11 @@ export function evidence(
   };
 }
 
-export function courseProof(choice: string) {
-  return supplemental[Number(choice.slice(7))] + " · Certificate of completion";
+export function courseProof(choice: string, label?: string) {
+  return (
+    (label ?? supplemental[Number(choice.slice(7))]) +
+    " · Certificate of completion"
+  );
 }
 export function currentResponses(rows: Response[] = []) {
   // Proof of graduation is now derived from the program, never an opt-in.

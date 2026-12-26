@@ -723,7 +723,7 @@ export function Documents({
                 )}
                 {src?.via === "external" && (
                   <>
-                    {proof(courseProof(id))}
+                    {proof(courseProof(id, option.label))}
                     {result?.status !== "found" && (
                       <small>External coursework needs program approval.</small>
                     )}

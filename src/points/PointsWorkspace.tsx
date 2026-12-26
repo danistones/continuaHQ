@@ -17,7 +17,7 @@ import {
 import type { Plan } from "../../convex/intake";
 import type { Guide } from "../../program-review/useGuide";
 import type { FactorResult, ProofFact } from "../../program-review/record";
-import { compareSaved, selectedLabels } from "../onboarding/estimate";
+import { compareSaved } from "../onboarding/estimate";
 import { reviewEstimate } from "../onboarding/reviewEstimate";
 import { SourceInfo } from "../onboarding/DocumentReading";
 import "./points.css";
@@ -426,7 +426,7 @@ function Evidence({
   const indexes = [...new Set(valid.map((t) => t.fileIndex!))];
   const f = factor.row.value;
   const extra = row.projected - row.documented;
-  const labels = selectedLabels(row.key, choices);
+  const labels = row.labels;
   function jump(t: ProofFact) {
     choose(valid.indexOf(t));
   }

@@ -307,6 +307,17 @@ export type Grade = {
   gradePoints: number | null;
   term: number;
 };
+export function rangeGpa(
+  value: number,
+  precision?: "exact" | "round" | "truncate",
+) {
+  if (!precision || precision === "exact") return value;
+  return (
+    (precision === "truncate" ? Math.trunc : Math.round)(
+      (value + Number.EPSILON) * 100,
+    ) / 100
+  );
+}
 export function calculateGpa(
   p: Extract<Policy, { kind: "gpa" }>,
   records: Grade[],
@@ -361,12 +372,7 @@ export function calculateGpa(
   return {
     used,
     raw,
-    value:
-      p.precision === "exact"
-        ? raw
-        : (p.precision === "truncate" ? Math.trunc : Math.round)(
-            (raw + Number.EPSILON) * 100,
-          ) / 100,
+    value: rangeGpa(raw, p.precision),
   };
 }
 

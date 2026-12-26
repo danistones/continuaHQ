@@ -5,13 +5,7 @@ import { evaluate, type ProofFact } from "../../program-review/record.ts";
 import { scoreBand, tally, type Path } from "../../program-review/model.ts";
 import type { Catalog } from "../../program-review/transfer.ts";
 import type { Reading } from "../../convex/readings.ts";
-import {
-  intakeOptions as options,
-  answerBands,
-  generic,
-  courseProof,
-} from "../../convex/intake.ts";
-
+import { generic, courseProof } from "../../convex/intake.ts";
 type Source = {
   requirement?: { key: string; program: string };
   label?: string;
@@ -30,19 +24,6 @@ const pending: Record<string, string> = {
   repeat: "Check the prior application date and program",
   dependent: "Check the relationship and benefit eligibility",
 };
-export function choiceIds(key: string) {
-  if (key === "points-degree") return ["degree", "certificate"];
-  if (key === "points-life") return ["first", "income", "foster", "disability"];
-  if (key === "points-veteran") return ["veteran", "dependent", "calvet"];
-  if (key === "points-courses")
-    return options.map((o) => o.id).filter((id) => id.startsWith("course-"));
-  return [key.replace(/^points-/, "")];
-}
-export function selectedLabels(key: string, choices: string[]) {
-  return options
-    .filter((o) => choiceIds(key).includes(o.id) && choices.includes(o.id))
-    .map((o) => o.label);
-}
 export function compareSaved(
   path: Path,
   files: Source[],
@@ -77,8 +58,9 @@ export function compareSaved(
     const { row, points } = factor;
     const f = row.value;
     const trace: ProofFact[] = factor.trace ?? [];
-    const ids = choiceIds(row.key);
-    const claims = options.filter((o) => ids.includes(o.id));
+    const claims = result.calculation.groups
+      .flatMap((g) => g.options)
+      .filter((o) => o.factor === row.key);
     const credited = new Set<number>();
     const hours: ProofFact[] = [];
     const hourValues: number[] = [];
@@ -123,7 +105,8 @@ export function compareSaved(
       const linked = claims.filter(
         (o) =>
           (o.proof && doc.label === o.proof) ||
-          (o.id.startsWith("course-") && doc.label === courseProof(o.id)) ||
+          (o.id.startsWith("course-") &&
+            doc.label === courseProof(o.id, o.label)) ||
           (doc.requirement?.program === program &&
             doc.requirement.key === o.id),
       );
@@ -159,14 +142,7 @@ export function compareSaved(
           usage: "review",
         });
       for (const o of linked) {
-        const kind =
-          (
-            {
-              first: "financial",
-              income: "financial",
-              calvet: "dependent",
-            } as Record<string, string>
-          )[o.id] ?? o.id;
+        const kind = o.clue ?? o.id;
         const evidence = doc.reading.clues.filter((c) => c.kind === kind);
         const external = doc.externalCourses?.includes(o.label);
         const selected = choices.includes(o.id);
@@ -204,9 +180,7 @@ export function compareSaved(
           continue;
         }
         for (const c of evidence) {
-          const label = ["certificate", "veteran", "foster"].includes(o.id)
-            ? answerBands[o.id]
-            : undefined;
+          const label = o.credit === "matched" ? o.band : undefined;
           const index = f.bands.findIndex((b) => b.label === label);
           const counts = selected && index >= 0;
           if (counts) credited.add(index);
@@ -224,7 +198,12 @@ export function compareSaved(
             usage: counts ? "basis" : "review",
           };
           trace.push(fact);
-          if (selected && c.kind === "hours" && c.hours !== undefined) {
+          if (
+            selected &&
+            o.credit === "hours" &&
+            c.kind === "hours" &&
+            c.hours !== undefined
+          ) {
             hours.push(fact);
             hourValues.push(c.hours);
           }
@@ -285,10 +264,13 @@ export function compareSaved(
       factor.points = credit;
       factor.provisional = true;
       delete factor.question;
-      if (points === null) result.scored++;
-      result.subtotal = (result.subtotal ?? 0) + credit;
     }
   }
+  const counted = result.results.filter((f) => f.points !== null);
+  result.scored = counted.length;
+  result.subtotal = counted.length
+    ? counted.reduce((total, f) => total + f.points!, 0)
+    : null;
   return result;
 }
 export function estimate(...args: Parameters<typeof compareSaved>) {

@@ -74,6 +74,8 @@ export const entryValue = v.union(
   v.object({
     kind: v.literal("factor"),
     ...gpaFields,
+    precision: v.optional(choices("exact", "round", "truncate")),
+    weighting: v.optional(choices("units", "equal")),
     minimumGrade: optionalText,
     awardScope: v.optional(choices("healthcare", "anyField")),
     max: v.number(),

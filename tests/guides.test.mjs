@@ -208,3 +208,72 @@ test("a program can revise scoring inputs, but invalid thresholds and course ref
   });
   assert.equal((await get()).teasAttempt, "first");
 });
+
+test("a stored evidence decision changes both saved and projected credit without changing the bands", async () => {
+  const t = db();
+  const { guide } = await readRelease();
+  await publish(t);
+  const { compareSaved } = await import("../src/onboarding/estimate.ts");
+  const { reviewEstimate } =
+    await import("../src/onboarding/reviewEstimate.ts");
+  const { selectedPlans, generic, lbccId } =
+    await import("../convex/intake.ts");
+  const { guideCriteria } = await import("../convex/poolModel.ts");
+  async function read() {
+    const { program, guidance } = await t.query(api.guides.get, {
+      slug: guide.slug,
+    });
+    const [path] = program.paths;
+    const [plan] = selectedPlans({ schools: [lbccId], pathways: [generic] }, [
+      {
+        id: generic,
+        method: "points",
+        revision: 0,
+        criteria: guideCriteria(path.entries),
+        requirements: [],
+        calculation: guidance.calculation,
+      },
+    ]);
+    const choices = ["veteran"];
+    const result = compareSaved(
+      path,
+      [
+        {
+          label: "DD-214",
+          reading: { clues: [{ kind: "veteran", page: 1 }] },
+          uploadedAt: 1,
+        },
+      ],
+      choices,
+      { index: {}, guidance, school: program.school },
+    );
+    const score = reviewEstimate(result, choices);
+    return [
+      score.documented,
+      score.projected,
+      plan.questions.flatMap((q) => q.options).find((o) => o.id === "veteran")
+        .label,
+    ];
+  }
+  assert.deepEqual(await read(), [2, 2, "Veteran with an honorable discharge"]);
+  const config = guide.guidance.calculation;
+  const option = config.groups
+    .flatMap((g) => g.options)
+    .find((o) => o.id === "veteran");
+  option.credit = "review";
+  option.projection = "none";
+  option.label = "Send discharge for review";
+  await assert.rejects(
+    t.mutation(internal.guides.publish, guide),
+    /new scoring revision/,
+  );
+  guide.guidance.scoring.revision = "synthetic-review-only";
+  await t.mutation(internal.guides.publish, guide);
+  assert.deepEqual(await read(), [0, 0, "Send discharge for review"]);
+  option.band = "Nonexistent";
+  await assert.rejects(
+    t.mutation(internal.guides.publish, guide),
+    /Invalid scoring/,
+  );
+  assert.deepEqual(await read(), [0, 0, "Send discharge for review"]);
+});

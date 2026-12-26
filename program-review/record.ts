@@ -1,7 +1,13 @@
 // Input boundary shared by the student preview and a future staff review.
 // No identity, contact fields, uploaded bytes, or user-entered simulator points.
 import {
+  awardBand,
+  pilotCalculation,
+  emptyCalculation,
+} from "../convex/calculation.ts";
+import {
   meetsCourseMinimum,
+  rangeGpa,
   supplementalMinimum,
 } from "../convex/programPolicy.ts";
 import {
@@ -551,6 +557,11 @@ export function evaluate(
   if (!catalog?.guidance && path.code !== "adn") catalog = undefined;
   const guidance = guidanceFor(catalog);
   const policy = catalog?.guidance?.scoring;
+  const calculation =
+    guidance.calculation ??
+    (path.code === "adn" && (!catalog?.school || catalog.school === lbcc)
+      ? pilotCalculation
+      : emptyCalculation);
   const weights = gradeWeights(catalog);
   const docs = record.docs.filter((d) => !excluded.includes(d.kind));
   if (new Set(docs.map((d) => d.kind)).size !== docs.length)
@@ -628,7 +639,7 @@ export function evaluate(
     ),
   );
   const usable = (m: Match) => m.status === "met" || m.usableForEstimate;
-  const courseAverage = (rows: Match[]) => {
+  const courseAverage = (rows: Match[], equal = false) => {
     const attempts = rows
       .filter(usable)
       .flatMap((m) => (m.attempt ? [m.attempt] : []));
@@ -643,7 +654,7 @@ export function evaluate(
           a.units <= 0
         )
           return [];
-        const units = asSemester(doc, a.units);
+        const units = equal ? 1 : asSemester(doc, a.units);
         return [{ units, points: weights[a.grade] * units }];
       }),
     );
@@ -661,10 +672,16 @@ export function evaluate(
     graded.length === science.length &&
     science.every((m) => m.status === "met") &&
     !!scienceGPA;
-  const scoped = (policy?: { gpaScope?: string; gpaCourseKeys?: string[] }) => {
+  const scoped = (policy?: {
+    gpaScope?: string;
+    gpaCourseKeys?: string[];
+    weighting?: string;
+  }) => {
     switch (policy?.gpaScope) {
       case "lifeScience":
-        return scienceGPA;
+        return policy.weighting === "equal"
+          ? courseAverage(science, true)
+          : scienceGPA;
       case "programRelevant":
       case "explicit": {
         const keys = policy.gpaCourseKeys;
@@ -682,7 +699,7 @@ export function evaluate(
           return null; // Conflicting scope. Never quietly drop a required course.
         return chosen.length === keys.length &&
           chosen.every((m) => m.status === "met")
-          ? courseAverage(chosen)
+          ? courseAverage(chosen, policy.weighting === "equal")
           : null;
       }
       case "allCollege":
@@ -784,7 +801,7 @@ export function evaluate(
           f.value.bands.some((b) => b.label === supplement(a)),
       ),
   );
-  function estimatedRanking() {
+  function estimatedRanking(equal: boolean) {
     if (!catalog) return null;
     const included = matches.flatMap((m) =>
       m.attempt && (usable(m) || m.lowGradeMatch) ? [m.attempt] : [],
@@ -814,7 +831,7 @@ export function evaluate(
       seen.add(key);
       const d = transcripts.find((t) => t.kind === a.source);
       if (!d) return null;
-      const units = asSemester(d, a.units);
+      const units = equal ? 1 : asSemester(d, a.units);
       items.push({
         units,
         points: units * weights[a.grade],
@@ -851,13 +868,14 @@ export function evaluate(
         formatGPA(gpa.points) +
         " grade points ÷ " +
         formatGPA(gpa.units) +
-        " units = " +
+        (f.weighting === "equal" ? " courses = " : " units = ") +
         formatGPA(gpa.value) +
         " GPA";
     }
     function course(a: Found, detail?: string, used = true) {
       const doc = transcripts.find((d) => d.kind === a.source);
-      const units = doc ? asSemester(doc, a.units) : a.units;
+      const units =
+        f.weighting === "equal" ? 1 : doc ? asSemester(doc, a.units) : a.units;
       const grade =
         a.grade && Object.hasOwn(weights, a.grade)
           ? weights[a.grade]
@@ -877,7 +895,9 @@ export function evaluate(
                 formatGPA(grade) +
                 ") × " +
                 Number(formatGPA(units)) +
-                " semester units = " +
+                (f.weighting === "equal"
+                  ? " course = "
+                  : " semester units = ") +
                 Number(formatGPA(units * grade)) +
                 " grade points",
             }
@@ -888,7 +908,7 @@ export function evaluate(
           detail ??
             (grade !== undefined && used
               ? formatGPA(units) +
-                " units × " +
+                (f.weighting === "equal" ? " course × " : " units × ") +
                 grade +
                 " = " +
                 formatGPA(units * grade) +
@@ -952,7 +972,13 @@ export function evaluate(
       why: string,
       refs: string[],
     ) => {
+      const compared = f.gpaScope ? rangeGpa(n, f.precision) : n;
       const s = scoreBand(f, String(n));
+      if (compared !== n)
+        why +=
+          " The published GPA rule uses " +
+          compared.toFixed(2) +
+          " to select the point range.";
       return {
         ...answer(
           s.points,
@@ -978,7 +1004,9 @@ export function evaluate(
         if (!ranking) {
           const relevant = f.gpaScope === "programRelevant";
           const estimate =
-            relevant && !f.gpaCourseKeys?.length ? estimatedRanking() : null;
+            relevant && !f.gpaCourseKeys?.length
+              ? estimatedRanking(f.weighting === "equal")
+              : null;
           if (estimate) {
             const { value, units, points, items } = estimate;
             equation(estimate);
@@ -1000,7 +1028,7 @@ export function evaluate(
                 formatGPA(points) +
                   " grade points ÷ " +
                   formatGPA(units) +
-                  " units. " +
+                  (f.weighting === "equal" ? " courses. " : " units. ") +
                   guidance.ranking.basis +
                   ". " +
                   (guidance.ranking.exclude.length
@@ -1059,7 +1087,9 @@ export function evaluate(
           formatGPA(ranking.points) +
             " grade points ÷ " +
             formatGPA(ranking.units) +
-            " semester-equivalent units under the ranking rule.",
+            (f.weighting === "equal"
+              ? " courses under the ranking rule."
+              : " semester-equivalent units under the ranking rule."),
           refs,
         );
       }
@@ -1299,21 +1329,13 @@ export function evaluate(
             (f.awardScope === "anyField" ||
               (f.awardScope === "healthcare" && a.field === "healthcare")),
         );
+        const indexFor = (level: string) =>
+          f.bands.findIndex((b) => b.label === awardBand(calculation, level));
         const indexes = recognized
-          .map((a) =>
-            f.bands.findIndex((b) =>
-              a.level === "certificate"
-                ? /certification/i.test(b.label)
-                : b.label.split(" ").at(-1) === a.level,
-            ),
-          )
+          .map((a) => indexFor(a.level))
           .filter((i) => i >= 0);
         for (const a of posted) {
-          const level = f.bands.some((b) =>
-            a.level === "certificate"
-              ? /certification/i.test(b.label)
-              : b.label.split(" ").at(-1) === a.level,
-          );
+          const level = indexFor(a.level) >= 0;
           const counts = recognized.includes(a) && level;
           trace.push({
             fileIndex: a.fileIndex,
@@ -1425,6 +1447,7 @@ export function evaluate(
     ? scored.reduce((s, r) => s + r.points!, 0)
     : null;
   return {
+    calculation,
     college: catalog?.school ?? lbcc,
     shortName: guidance.shortName,
     pathName: catalog?.pathName ?? path.name ?? "Generic ADN",

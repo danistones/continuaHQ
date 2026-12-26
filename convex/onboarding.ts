@@ -144,6 +144,9 @@ function intakeRule(id: string, release: Release): ProgramRules[number] {
     revision,
     method,
     ...rules,
+    ...(guide?.guidance.calculation
+      ? { calculation: guide.guidance.calculation }
+      : {}),
     ...(window ? { window } : {}),
     ...(guide?.guidance.scoring && (method === "points" || method === "hybrid")
       ? { guideSlug: guide.slug, digest: guide.pathway.digest }

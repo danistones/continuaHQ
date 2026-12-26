@@ -1,13 +1,27 @@
 import {
   effectiveGuide,
+  attachReference,
+  recordRelease,
+  referenceOf,
+  equal,
+  projectGuide,
+  ruleVersion,
   programFor,
   bridgeSource,
   publishedProgram,
   guideByProgram,
 } from "./programRelease.ts";
+import { checkCalculation, pilotCalculation } from "./calculation.ts";
+import { compareSaved } from "../src/onboarding/estimate.ts";
+import { reviewEstimate } from "../src/onboarding/reviewEstimate.ts";
 import { lbccId } from "./intake.ts";
 import { v } from "convex/values";
-import { internalMutation, query } from "./_generated/server.js";
+import {
+  internalMutation,
+  internalQuery,
+  query,
+  type QueryCtx,
+} from "./_generated/server.js";
 import { collegeFields, guideFields } from "./guideSchema.ts";
 
 function distinct(values: string[]) {
@@ -51,6 +65,10 @@ export const publish = internalMutation({
   handler: async (ctx, { colleges, ...data }) => {
     const { pathway, slug, catalogVersion, guidance, sources } = data;
     const policy = guidance.scoring;
+    if (policy && !guidance.calculation)
+      throw Error("Missing program calculation settings");
+    if (guidance.calculation)
+      checkCalculation(guidance.calculation, pathway.entries);
     if (policy) {
       distinct(policy.scienceKeys);
       distinct(policy.gradeScale.map((g) => g.grade));
@@ -126,7 +144,8 @@ export const publish = internalMutation({
       old?.guidance.scoring &&
       (!policy ||
         (policy.revision === old.guidance.scoring.revision &&
-          JSON.stringify(old.guidance.scoring) !== JSON.stringify(policy)))
+          (!equal(old.guidance.scoring, policy) ||
+            !equal(old.guidance.calculation, guidance.calculation))))
     )
       throw Error("Use a new scoring revision");
     const assigned = await guideByProgram(ctx, data.schoolCode, pathway.code);
@@ -138,16 +157,41 @@ export const publish = internalMutation({
         program?.activeRules &&
         (old.schoolCode !== data.schoolCode ||
           old.pathway.code !== data.pathway.code ||
-          JSON.stringify(old.pathway.entries) !==
-            JSON.stringify(data.pathway.entries))
+          !equal(old.pathway.entries, data.pathway.entries))
       )
         throw Error(
           "Reconcile the proposed reference with the published program rules before replacing it.",
         );
     }
+    const program = await programFor(ctx, data.schoolCode, pathway.code);
     const row = { ...data, publishedAt: Date.now() };
+    const changed = old && !equal(referenceOf(old), data);
+    if (program && old) await attachReference(ctx, program, old);
     if (old) await ctx.db.replace(old._id, row);
-    else await ctx.db.insert("programGuides", row);
+    const id = old?._id ?? (await ctx.db.insert("programGuides", row));
+    if (program?.activeRules && program.activeRevision !== undefined) {
+      const guide = (await ctx.db.get(id))!;
+      if (changed) {
+        const draft = await ctx.db
+          .query("rubricDrafts")
+          .withIndex("by_program", (q) => q.eq("programId", program._id))
+          .unique();
+        if (draft && draft.revision > program.activeRevision)
+          throw Error(
+            "Resolve the pending program draft before publishing a guide.",
+          );
+        const revision = program.activeRevision + 1;
+        projectGuide(guide, JSON.parse(program.activeRules), revision);
+        await recordRelease(
+          ctx,
+          program,
+          revision,
+          program.activeRules,
+          "owner",
+        );
+        if (draft) await ctx.db.patch(draft._id, { revision });
+      } else await attachReference(ctx, program, guide);
+    }
   },
 });
 
@@ -219,4 +263,132 @@ export const catalog = query({
       .collect();
     return colleges.map(({ college, subjects }) => ({ college, subjects }));
   },
+});
+
+// Synthetic calibration only. Never read an applicant or store a test result.
+async function calibration(ctx: QueryCtx, cohort?: string) {
+  const release = await publishedProgram(ctx, lbccId, "adn", undefined, cohort);
+  const guide = release?.guide;
+  if (
+    !guide?.guidance.calculation ||
+    !guide.guidance.scoring ||
+    !release?.window
+  )
+    throw Error(
+      "Missing published guide, scoring reference or application dates.",
+    );
+  const catalog = await ctx.db
+    .query("guideCatalogs")
+    .withIndex("by_version_college", (q) =>
+      q.eq("version", guide.catalogVersion).eq("college", guide.school),
+    )
+    .unique();
+  if (!catalog) throw Error("Missing pinned course catalog.");
+  const result = compareSaved(
+    guide.pathway,
+    [
+      {
+        uploadedAt: 1,
+        reading: {
+          method: "text",
+          pages: 1,
+          clues: [],
+          record: {
+            kind: "teas",
+            courses: [],
+            exams: [{ page: 1, score: 95, date: release.window.closes }],
+          },
+        },
+      },
+    ],
+    [],
+    { guidance: guide.guidance, index: {}, school: guide.school },
+    undefined,
+    guide.schoolCode + ":" + guide.pathway.code,
+  );
+  const score = result && reviewEstimate(result, []);
+  if (
+    !score ||
+    result?.subtotal !== score.documented ||
+    !score.rows.some((r) => r.key === "points-teas" && r.scored)
+  )
+    throw Error(
+      "Check the synthetic TEAS example against the published bands.",
+    );
+  if (cohort && release.window.name !== cohort)
+    throw Error("Wrong cohort window.");
+  return {
+    revision: release.revision,
+    documented: score.documented,
+    maximum: score.maximum,
+    cohort: release.window.name,
+  };
+}
+
+async function verifyPilot(ctx: QueryCtx) {
+  const program = await programFor(ctx, lbccId, "adn");
+  const bridge = await publishedProgram(ctx, lbccId, "lvn-rn");
+  if (
+    !program?.activeRules ||
+    program.activeRevision === undefined ||
+    !bridge ||
+    bridge.guide?.guidance.scoring
+  )
+    throw Error("Check the two Nursing pathways.");
+  const current = await calibration(ctx);
+  const rows = await ctx.db
+    .query("programCohorts")
+    .withIndex("by_program_term", (q) => q.eq("programId", program._id))
+    .collect();
+  const cohorts = await Promise.all(
+    rows.map(async (row) => {
+      const check = await calibration(ctx, row.settings.name);
+      if (check.revision !== row.ruleRevision)
+        throw Error("Cohort revision mismatch");
+      return check;
+    }),
+  );
+  return { current, cohorts };
+}
+
+// Existing cohorts predate the reference column. Only attach the exact active
+// guide to its own release. An unknown older release needs a reviewed archive.
+export const installCalculation = internalMutation({
+  args: { target: v.string() },
+  handler: async (ctx, { target }) => {
+    if (
+      !["abundant-crocodile-963", "kindred-shark-107"].includes(target) ||
+      process.env.CONVEX_CLOUD_URL !== "https://" + target + ".convex.cloud"
+    )
+      throw Error("Unexpected Continua target");
+    const program = await programFor(ctx, lbccId, "adn");
+    const guide = await guideByProgram(ctx, lbccId, "adn");
+    if (
+      !program?.activeRules ||
+      program.activeRevision === undefined ||
+      !guide?.guidance.scoring ||
+      guide.slug !== "lbcc/adn"
+    )
+      throw Error("Missing active LBCC program or guide");
+    const version = await ruleVersion(ctx, program._id, program.activeRevision);
+    if (!version) throw Error("Missing active rules history");
+    const calculation = guide.guidance.calculation ?? pilotCalculation;
+    checkCalculation(calculation, guide.pathway.entries);
+    const guidance = { ...guide.guidance, calculation };
+    if (!guide.guidance.calculation) {
+      if (version.reference && !equal(version.reference, referenceOf(guide)))
+        throw Error("Check the archived scoring guide");
+      await ctx.db.patch(guide._id, { guidance });
+      if (version.reference)
+        await ctx.db.patch(version._id, {
+          reference: { ...version.reference, guidance },
+        });
+    }
+    await attachReference(ctx, program, { ...guide, guidance });
+    return await verifyPilot(ctx);
+  },
+});
+export const checkCalculationRelease = internalQuery({
+  args: {},
+  handler: verifyPilot,
 });

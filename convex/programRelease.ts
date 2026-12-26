@@ -140,7 +140,10 @@ export async function recordRelease(
     throw new ConvexError(
       "This version has changed. Reload the program rules.",
     );
+  const school = await ctx.db.get(p.institutionId);
+  const guide = school && (await guideByProgram(ctx, school.code, p.code));
   await ctx.db.insert("programRuleVersions", {
+    ...(guide ? { reference: referenceOf(guide) } : {}),
     programId: p._id,
     revision,
     rules,
@@ -208,10 +211,60 @@ export async function programFor(
   return (await directoryProgram(ctx, schoolCode, code)) ?? null;
 }
 type Guide = Doc<"programGuides">;
+// Persist the reference inputs independently of the mutable public guide.
+// Course approvals already have an immutable catalogVersion.
+export function referenceOf({
+  _id,
+  _creationTime,
+  publishedAt,
+  ...reference
+}: Guide) {
+  return reference;
+}
+export async function ruleVersion(
+  ctx: QueryCtx,
+  programId: Doc<"programs">["_id"],
+  revision: number,
+) {
+  return ctx.db
+    .query("programRuleVersions")
+    .withIndex("by_program_revision", (q) =>
+      q.eq("programId", programId).eq("revision", revision),
+    )
+    .unique();
+}
+export async function attachReference(
+  ctx: MutationCtx,
+  program: Doc<"programs">,
+  guide: Guide,
+) {
+  if (program.activeRevision === undefined || !program.activeRules) return;
+  const version = await ruleVersion(ctx, program._id, program.activeRevision);
+  if (
+    !version ||
+    !equal(JSON.parse(version.rules), JSON.parse(program.activeRules))
+  )
+    throw new ConvexError(
+      "Check the published rule history before attaching a scoring guide.",
+    );
+  const reference = referenceOf(guide);
+  if (!version.reference) await ctx.db.patch(version._id, { reference });
+  else if (!equal(version.reference, reference))
+    throw new ConvexError(
+      "The current guide differs from its published reference.",
+    );
+}
 type Entry = Guide["pathway"]["entries"][number];
-const equal = (a: unknown, b: unknown): boolean => {
+export const equal = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
-  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (
+    !a ||
+    !b ||
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    Array.isArray(a) !== Array.isArray(b)
+  )
+    return false;
   return Object.keys({ ...a, ...b }).every((k) =>
     equal(Reflect.get(a, k), Reflect.get(b, k)),
   );
@@ -351,6 +404,8 @@ export function projectGuide(
     const scope: {
       gpaScope?: "allCollege" | "explicit" | "programRelevant" | "lifeScience";
       gpaCourseKeys?: string[];
+      precision?: "round" | "truncate" | "exact";
+      weighting?: "equal" | "units";
       minimumGrade?: string;
       awardScope?: "healthcare" | "anyField";
     } = {};
@@ -360,18 +415,31 @@ export function projectGuide(
       policy?.kind === "gpa" &&
       original.policy?.kind === "gpa"
     ) {
-      const { scope: mode, included, excluded, ...calculation } = policy;
       const {
-        scope: previousScope,
-        included: previousIncluded,
-        excluded: previousExcluded,
-        ...previousCalculation
-      } = original.policy;
-      if (!equal(calculation, previousCalculation) || excluded.trim())
+        scope: mode,
+        included,
+        excluded,
+        repeats,
+        weighting,
+        precision,
+      } = policy;
+      if (
+        repeats !== "review" ||
+        excluded.trim() ||
+        (mode === "all" && weighting === "equal")
+      )
         throw new ConvexError(
-          "This GPA calculation needs an evidence review. Save it as a draft until the repeat, precision and weighting rules are supported.",
+          "Repeated or excluded courses need an approved course match. College totals require unit weighting.",
         );
-      if (mode === "all") scope.gpaScope = "allCollege";
+      scope.precision = precision;
+      scope.weighting = weighting;
+      if (
+        mode === original.policy.scope &&
+        included === original.policy.included &&
+        old?.gpaScope
+      )
+        scope.gpaScope = old.gpaScope;
+      else if (mode === "all") scope.gpaScope = "allCollege";
       else if (mode === "relevant" && !included.trim())
         scope.gpaScope = "programRelevant";
       else {
@@ -575,6 +643,7 @@ export async function publishedProgram(
       },
     };
   }
+  let reference = row;
   let revision = program.activeRevision;
   let rules: Snapshot = JSON.parse(program.activeRules);
   const cohorts = await ctx.db
@@ -588,20 +657,22 @@ export async function publishedProgram(
   if (cohort) {
     const pinned = cohorts[0];
     if (!pinned) return null;
-    if (pinned.ruleRevision !== revision) {
-      const version = await ctx.db
-        .query("programRuleVersions")
-        .withIndex("by_program_revision", (q) =>
-          q.eq("programId", program._id).eq("revision", pinned.ruleRevision),
-        )
-        .unique();
-      if (!version) return null;
-      revision = version.revision;
-      rules = JSON.parse(version.rules);
+    const version = await ruleVersion(ctx, program._id, pinned.ruleRevision);
+    if (!version) return null;
+    revision = version.revision;
+    rules = JSON.parse(version.rules);
+    if (row) {
+      if (
+        !version.reference ||
+        version.reference.schoolCode !== school ||
+        version.reference.pathway.code !== code
+      )
+        return null;
+      reference = { ...row, ...version.reference };
     }
   }
   const today = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: row?.pathway.zone ?? "UTC",
+    timeZone: reference?.pathway.zone ?? "UTC",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -620,7 +691,7 @@ export async function publishedProgram(
     );
   const current = available.find((c) => c.closes >= today) ?? available.at(-1);
   if (cohort && !current) return null;
-  let guide = row ? projectGuide(row, rules, revision) : null;
+  let guide = reference ? projectGuide(reference, rules, revision) : null;
   let window = applicationWindow(guide);
   if (current) {
     const dates = {

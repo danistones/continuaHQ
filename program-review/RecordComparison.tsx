@@ -371,7 +371,7 @@ function Score({ result: r }: { result: ComparisonResult }) {
           <Badge tone="accent">Estimate</Badge>
         </div>
         <div className="recordTotal" aria-live="polite">
-          <strong>{r.subtotal ?? "—"}</strong>
+          <strong>{r.subtotal ?? (r.possible ? 0 : "—")}</strong>
           <span>{r.possible ? " / " + r.possible : ""}</span>
         </div>
         <div className="recordBar" aria-hidden="true">

@@ -1,3 +1,4 @@
+import { calculation } from "./calculation.ts";
 import { defineTable } from "convex/server";
 import { v, type Infer } from "convex/values";
 import { entryValue } from "../program-review/programCatalog.ts";
@@ -6,6 +7,7 @@ const text = v.string(),
   texts = v.array(text);
 const guidance = v.object({
   shortName: text,
+  calculation: v.optional(calculation),
   scoring: v.optional(
     v.object({
       revision: text,

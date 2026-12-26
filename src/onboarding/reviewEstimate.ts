@@ -3,50 +3,45 @@ import type {
   ComparisonResult,
   FactorResult,
 } from "../../program-review/record.ts";
-import { answerBands, factorFor } from "../../convex/intake.ts";
+import type { Calculation } from "../../convex/calculation.ts";
 
-// Map intake choices to the published worksheet. Point values and limits come
-// from the live guide. Never infer hours, test results or grades from a checkbox.
+// Bind saved IDs to this release only. Never infer numeric hours or grades.
 function selectedCredit(
   { row, countedBands }: FactorResult,
   choices: Set<string>,
+  calculation: Calculation,
 ) {
   const f = row.value;
-  if (["points-life", "points-veteran", "points-courses"].includes(row.key)) {
-    const indexes = f.bands.flatMap((b, i) =>
-      Array.from(choices).some(
-        (c) => factorFor(c) === row.key && answerBands[c] === b.label,
-      )
-        ? [i]
-        : [],
-    );
-    return tally(f, [...(countedBands ?? []), ...indexes]);
-  }
-  if (row.key === "points-degree") {
-    // The questionnaire doesn't specify the level. Only project a degree
-    // when all the eligible degree levels have the same weight.
-    const levels = f.bands.filter((b) => !/certification/i.test(b.label));
-    const sameWeight = new Set(levels.map((b) => b.points)).size === 1;
-    return tally(
-      f,
-      f.bands.flatMap((b, i) =>
-        (
-          /certification/i.test(b.label)
-            ? choices.has("certificate")
-            : sameWeight && choices.has("degree")
-        )
-          ? [i]
-          : [],
-      ),
-    );
-  }
-  if (
-    ["points-language", "points-repeat", "points-location"].includes(row.key) &&
-    f.bands.length === 1 &&
-    choices.has(row.key.slice("points-".length))
-  )
-    return tally(f, [0]);
-  return 0;
+  const selected = calculation.groups
+    .flatMap((g) => g.options)
+    .filter((o) => o.factor === row.key && choices.has(o.id));
+  const degreeBands = calculation.awards
+    .filter((a) => a.level !== "certificate")
+    .map((a) => a.band);
+  const levels = f.bands.filter((b) => degreeBands.includes(b.label));
+  const uniform = new Set(levels.map((b) => b.points)).size === 1;
+  const indices = f.bands.flatMap((b, i) =>
+    selected.some((o) => {
+      switch (o.projection) {
+        case "band":
+          return o.band === b.label;
+        case "degree":
+          return uniform && degreeBands.includes(b.label);
+        case "single":
+          return f.bands.length === 1;
+        default:
+          return false;
+      }
+    })
+      ? [i]
+      : [],
+  );
+  return {
+    points: indices.length
+      ? tally(f, [...(countedBands ?? []), ...indices])
+      : 0,
+    labels: selected.map((o) => o.label),
+  };
 }
 
 // Projection is a separate planning view. Never mutate comparison results
@@ -56,9 +51,11 @@ export function reviewEstimate(result: ComparisonResult, choices: string[]) {
   const selected = new Set(choices);
   const rows = result.results.map((f) => {
     const documented = f.points ?? 0;
-    const projected = Math.max(documented, selectedCredit(f, selected));
+    const credit = selectedCredit(f, selected, result.calculation);
+    const projected = Math.max(documented, credit.points);
     return {
       key: f.row.key,
+      labels: credit.labels,
       title: factorTitle(f.row),
       documented,
       projected,
@@ -66,7 +63,7 @@ export function reviewEstimate(result: ComparisonResult, choices: string[]) {
       scored: f.points !== null,
     };
   });
-  const documented = rows.reduce((v, r) => v + r.documented, 0);
+  const documented = result.subtotal ?? 0;
   const projected = rows.reduce((v, r) => v + r.projected, 0);
   return {
     rows,
@@ -74,8 +71,13 @@ export function reviewEstimate(result: ComparisonResult, choices: string[]) {
     projected,
     maximum: result.possible,
     coverage: projected ? Math.round((100 * documented) / projected) : null,
-    needsHours:
-      selected.has("hours") &&
-      !rows.find((r) => r.key === "points-hours")?.scored,
+    needsHours: result.calculation.groups
+      .flatMap((g) => g.options)
+      .some(
+        (o) =>
+          o.credit === "hours" &&
+          selected.has(o.id) &&
+          !rows.find((r) => r.key === o.factor)?.scored,
+      ),
   };
 }

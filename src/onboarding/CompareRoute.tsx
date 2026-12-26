@@ -4,6 +4,7 @@ import { api } from "../../convex/_generated/api";
 import { portal } from "../authTarget";
 import { recordDestination } from "../guideRoutes";
 import { StudentLoading } from "./StudentPortal";
+import { generic } from "../../convex/intake";
 import { confirmedRecords } from "./confirmed";
 import { Button } from "../ui";
 const Comparison = lazy(() => import("./SavedComparison"));
@@ -56,7 +57,11 @@ export default function CompareRoute() {
   if (!confirmed || !hasRecord) return <StudentLoading />;
   return (
     <Suspense fallback={<StudentLoading />}>
-      <Comparison {...confirmed} open={() => void open(false)} />
+      <Comparison
+        {...confirmed}
+        digest={profile?.programRules.find((r) => r.id === generic)?.digest}
+        open={() => void open(false)}
+      />
     </Suspense>
   );
 }

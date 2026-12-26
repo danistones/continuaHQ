@@ -138,6 +138,10 @@ Each criterion has a scoring information icon beside its title. Hover, focus and
 
 The public program guide, onboarding, review, profile, Comparison and tracker use the published Convex rules for the selected school and pathway. Unpublished staff edits stay private. Planning uses the open or next confirmed cohort matching that revision, then the most recent matching cohort if all have closed. If none match, dates come from the published guide when available. Staff review of a specific cohort uses its saved rule version. Generic ADN is the only integrated points guide so far. The LVN to RN pathway has its own requirements and does not inherit Generic ADN scoring.
 
+The published questionnaire, evidence rules, award levels and projection mappings live in `programGuides.guidance.calculation`. Each version in `programRuleVersions` archives the guide used by that rubric, including its catalog version. Staff scoring for an application uses the exact version and cohort dates. A missing or inconsistent archive leaves scoring unavailable. Student planning uses the current publication. Transfer scenarios are temporary and displayed separately from documented points.
+
+The synthetic applicant test in `tests/portals.test.mjs` checks documented points across Comparison, the tracker and the staff pool. It changes a TEAS band, then changes the exam window and verifies the earlier cohorts retain their results. It also checks that withdrawing record sharing hides all scores. This covers identical evidence under the same rules. Submission-time evidence snapshots are still pending.
+
 **Review files** lists every checked upload, including documents without a scoring criterion. It shows where each file contributed and where further review is needed. A title recognized on a certificate does not establish provider approval. Repeated award titles can be highlighted when one match appears in a clearly labeled award section.
 
 The split viewer resolves only the current student’s active file and upload timestamp. It checks the storage digest on open, keeps the bytes in memory and loads the PDF renderer only when needed. It highlights unique text rows, falls back to a bounded Reducto region when available and otherwise shows the referenced page. Matching an issuer heading or stored digest cannot prove issuance. Counselors have no new document access. The reusable review component accepts a separate authorized loader.
@@ -146,7 +150,7 @@ The Documents step includes a volunteer section. Students can add up to eight PD
 
 ### Next development sequence
 
-1. Verify Student Record evidence in the [staff applicant pool](staff-workspace.md) with synthetic records and confirm the remaining LBCC rules before activating a cohort. Both Nursing pathways now have predefined rules. The [development invitation test](owner-access.md) passed for both.
+1. Confirm the remaining LBCC ranking, repeat and equivalency policies before activating a cohort. Synthetic score parity in the [staff applicant pool](staff-workspace.md) is covered. Both Nursing pathways now have predefined rules. The [development invitation test](owner-access.md) passed for both.
 2. Let students apply to a program using a reviewed record and a specific application cycle. Capture an explicit submission and its evidence versions.
 3. Return to the staff workflow for application queues, requests for information and decisions. Use actual submission and review events for student-facing statuses.
 
@@ -165,7 +169,7 @@ The [Generic ADN guide](/programs/lbcc/adn/) now uses a Convex public guide and 
 Comparison uses current server-checked readings from the signed-in student. With no usable readings, the student returns to Documents. A new account first needs personal information and both permissions. Finished students edit documents without restarting setup. Selection remains a manual scenario. Its color scale represents a fraction of possible points and has no admission thresholds. The Notes tab follows Articulation and groups pathway-specific guidance and unresolved questions. The guide also shows supplemental subjects in Articulation and Check a course. A missing equivalency stays open for review.
 
 1. Validate more layouts against redacted ground truth and reconcile transcript coverage, missing institutions and overlapping reports. Verify proposed corrections against source pages and rescan existing files with permission.
-2. Confirm remaining LBCC evidence rules and add staff verification backed by program access. Pin comparisons to a reviewed cohort.
+2. Confirm remaining LBCC evidence rules and add staff verification backed by program access. Use the reviewed cohort when presenting a submitted application.
 3. Finish Student Profile for personal information, preferences and interests. Confirm how each program treats repeated attempts and add staff verification history. Feed confirmed records into the same comparison for students and authorized admissions staff.
 4. Confirm which courses count toward LBCC ranking GPA, how repeats are counted and which documented equivalencies apply to which terms. Build a school question bank with student review before any delivery. Confirm the Generic ADN page and database map. Resolve scoring and official-record questions before publishing. Once approved, turn the 30-minute interview outline into a prefilled founder and staff form. Store reviews in development, limit staff to their program and keep the two approvals separate.
 5. Use the reviewed LBCC program for the application and staff workflow before expanding to another school.

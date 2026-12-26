@@ -1,0 +1,243 @@
+{
+  "groups": [
+    {
+      "title": "Which supplemental courses have you completed?",
+      "note": "Choose where you took each course.",
+      "options": [
+        {
+          "id": "course-0",
+          "label": "Introduction to nursing",
+          "factor": "points-courses",
+          "band": "Introduction to nursing",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "course-1",
+          "label": "READ 84",
+          "factor": "points-courses",
+          "band": "READ 84",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "course-2",
+          "label": "Pharmacology",
+          "factor": "points-courses",
+          "band": "Pharmacology",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "course-3",
+          "label": "Developmental psychology",
+          "factor": "points-courses",
+          "band": "Developmental psychology",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "course-4",
+          "label": "Medical math",
+          "factor": "points-courses",
+          "band": "Medical math",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "course-5",
+          "label": "Pathophysiology",
+          "factor": "points-courses",
+          "band": "Pathophysiology",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "course-6",
+          "label": "Medical terminology",
+          "factor": "points-courses",
+          "band": "Medical terminology",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "course-7",
+          "label": "Medical Spanish",
+          "factor": "points-courses",
+          "band": "Medical Spanish",
+          "credit": "review",
+          "projection": "band"
+        }
+      ]
+    },
+    {
+      "title": "Do you have a healthcare credential?",
+      "note": "A posted degree or certificate on a transcript can count.",
+      "options": [
+        {
+          "id": "degree",
+          "label": "Healthcare degree (AS, BS or MS)",
+          "factor": "points-degree",
+          "credit": "review",
+          "projection": "degree"
+        },
+        {
+          "id": "certificate",
+          "label": "Healthcare certification",
+          "proof": "Healthcare certificate",
+          "factor": "points-degree",
+          "band": "Healthcare certification",
+          "clue": "certificate",
+          "credit": "matched",
+          "projection": "band"
+        }
+      ]
+    },
+    {
+      "title": "Are you a veteran or eligible dependent?",
+      "note": "Choose the evidence you have.",
+      "options": [
+        {
+          "id": "veteran",
+          "label": "Veteran with an honorable discharge",
+          "proof": "DD-214",
+          "factor": "points-veteran",
+          "band": "Honorable discharge",
+          "clue": "veteran",
+          "credit": "matched",
+          "projection": "band"
+        },
+        {
+          "id": "dependent",
+          "label": "Eligible spouse or dependent",
+          "proof": "DVA eligibility form",
+          "factor": "points-veteran",
+          "band": "Eligible spouse or dependent",
+          "clue": "dependent",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "calvet",
+          "label": "Cal Vet approval",
+          "proof": "Cal Vet approval letter",
+          "factor": "points-veteran",
+          "band": "Cal Vet approval",
+          "clue": "dependent",
+          "credit": "review",
+          "projection": "band"
+        }
+      ]
+    },
+    {
+      "title": "Which life experiences apply to you?",
+      "note": "Optional and private.",
+      "options": [
+        {
+          "id": "income",
+          "label": "Low income",
+          "proof": "Financial aid record (FAFSA)",
+          "factor": "points-life",
+          "band": "Low income",
+          "clue": "financial",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "first",
+          "label": "First-generation college student",
+          "proof": "Financial aid record (FAFSA)",
+          "factor": "points-life",
+          "band": "First-generation student",
+          "clue": "financial",
+          "credit": "review",
+          "projection": "band"
+        },
+        {
+          "id": "foster",
+          "label": "Foster care",
+          "proof": "Foster care verification or court record",
+          "factor": "points-life",
+          "band": "Foster care",
+          "clue": "foster",
+          "credit": "matched",
+          "projection": "band"
+        },
+        {
+          "id": "disability",
+          "label": "Disability",
+          "proof": "DSPS or physician letter",
+          "factor": "points-life",
+          "band": "Disability",
+          "clue": "disability",
+          "credit": "review",
+          "projection": "band"
+        }
+      ]
+    },
+    {
+      "title": "Do you have volunteer hours?",
+      "note": "Upload a letter on each site’s letterhead showing dates, location and total hours. Include each period once.",
+      "options": [
+        {
+          "id": "hours",
+          "label": "Volunteer service in an underserved area",
+          "proof": "Volunteer site letter with hours on letterhead",
+          "factor": "points-hours",
+          "clue": "hours",
+          "credit": "hours",
+          "projection": "none"
+        }
+      ]
+    },
+    {
+      "title": "Do any other criteria apply?",
+      "note": "LBCC checks eligibility and the supporting documents.",
+      "options": [
+        {
+          "id": "language",
+          "label": "Fluent in another language in healthcare",
+          "proof": "Teacher or employer letter with contact details",
+          "factor": "points-language",
+          "clue": "language",
+          "credit": "review",
+          "projection": "single"
+        },
+        {
+          "id": "repeat",
+          "label": "Applied to LBCC ADN in the last two years",
+          "proof": "Prior LBCC application receipt",
+          "factor": "points-repeat",
+          "clue": "repeat",
+          "credit": "review",
+          "projection": "single"
+        },
+        {
+          "id": "location",
+          "label": "Qualifying LA or Long Beach address · uses your home ZIP",
+          "factor": "points-location",
+          "credit": "review",
+          "projection": "single"
+        }
+      ]
+    }
+  ],
+  "awards": [
+    {
+      "level": "AS",
+      "band": "Health-related AS"
+    },
+    {
+      "level": "BS",
+      "band": "Health-related BS"
+    },
+    {
+      "level": "MS",
+      "band": "Health-related MS"
+    },
+    {
+      "level": "certificate",
+      "band": "Healthcare certification"
+    }
+  ]
+}

@@ -61,6 +61,7 @@ export function publishedProfile(
         revision: previous?.revision ?? 0,
         method: selection.method,
         guideSlug: pilotSlug,
+        calculation: guide.guidance.calculation,
         digest: path.digest,
         criteria: previous?.criteria ?? guideCriteria(path.entries),
         requirements: previous?.requirements ?? guideRequirements(path.entries),

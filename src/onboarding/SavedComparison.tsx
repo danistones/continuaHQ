@@ -8,13 +8,33 @@ import type { confirmedRecords } from "./confirmed";
 import { Button, Panel, Checkbox } from "../ui";
 import { authOrigin } from "../authTarget";
 
-type Props = ReturnType<typeof confirmedRecords> & { open: () => void };
-function Results({ guide, files, choices, open }: Props & { guide: Guide }) {
+type Props = ReturnType<typeof confirmedRecords> & {
+  open: () => void;
+  digest?: string;
+};
+function Results({
+  guide,
+  files,
+  choices,
+  open,
+  digest,
+}: Props & { guide: Guide }) {
   const [accepted, setAccepted] = useState<string[]>([]);
   const path = guide.program.paths[0];
-  let result, candidates;
+  if (digest && path.digest !== digest)
+    return <p role="status">Waiting for the matching program rules…</p>;
+  const program = guide.program.schoolCode + ":" + path.code;
+  let result, candidates, documented;
   try {
-    const baseline = compareSaved(path, files, choices, guide.catalog);
+    const baseline = compareSaved(
+      path,
+      files,
+      choices,
+      guide.catalog,
+      undefined,
+      program,
+    );
+    documented = baseline?.subtotal ?? 0;
     candidates =
       baseline?.matches.filter(
         (m) =>
@@ -25,11 +45,18 @@ function Results({ guide, files, choices, open }: Props & { guide: Guide }) {
       .filter((m) => accepted.includes(m.row.key))
       .map((m) => ({ ...m.attempt!, requirement: m.row.key }));
     result = matches.length
-      ? compareSaved(path, files, choices, guide.catalog, {
-          revision: path.digest,
-          rankingExclusions: [],
-          matches,
-        })
+      ? compareSaved(
+          path,
+          files,
+          choices,
+          guide.catalog,
+          {
+            revision: path.digest,
+            rankingExclusions: [],
+            matches,
+          },
+          program,
+        )
       : baseline;
   } catch {
     return (
@@ -46,7 +73,11 @@ function Results({ guide, files, choices, open }: Props & { guide: Guide }) {
           <h2>Your comparison</h2>
           <small>
             {result
-              ? "Based on your uploaded records."
+              ? accepted.length
+                ? "Transfer scenario. Your documented score remains " +
+                  documented +
+                  " points."
+                : "Based on your uploaded records."
               : "Check your files for overlapping reports or conflicting course details."}
           </small>
         </div>
@@ -104,7 +135,11 @@ export default function SavedComparison(props: Props) {
       }
       comparison={(guide) => (
         <Results
-          key={props.files.map((f) => f.uploadedAt).join("-")}
+          key={
+            guide.program.paths[0].digest +
+            ":" +
+            props.files.map((f) => f.uploadedAt).join("-")
+          }
           guide={guide}
           {...props}
         />

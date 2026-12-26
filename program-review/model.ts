@@ -1,3 +1,4 @@
+import { rangeGpa } from "../convex/programPolicy.ts";
 import type { EntryValue } from "./programCatalog.ts";
 export type Value<K extends EntryValue["kind"]> = Extract<
   EntryValue,
@@ -114,14 +115,15 @@ export function builder(path: Path, read: (key: string) => string) {
 export type Add = ReturnType<typeof builder>;
 export function scoreBand(f: Value<"factor">, input: string) {
   if (!input.trim()) return { note: "", points: null };
-  const n = Number(input);
+  const raw = Number(input);
   if (
     !/^\d+(\.\d+)?$/.test(input) ||
-    !Number.isFinite(n) ||
-    n < 0 ||
-    (f.upperLimit !== undefined && n > f.upperLimit)
+    !Number.isFinite(raw) ||
+    raw < 0 ||
+    (f.upperLimit !== undefined && raw > f.upperLimit)
   )
     return { note: "Check the value.", points: null };
+  const n = f.gpaScope ? rangeGpa(raw, f.precision) : raw;
   const matches = f.bands.filter(
     (b) =>
       (b.low === undefined || (b.excludeLow ? n > b.low : n >= b.low)) &&

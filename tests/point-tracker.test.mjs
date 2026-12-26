@@ -423,3 +423,36 @@ test("the prior onboarding response can use the matching public guide during a r
   const unconfigured = { ...before, programRules: [], evidenceByProgram: [] };
   assert.equal(publishedProfile(unconfigured, live), unconfigured);
 });
+
+test("published GPA weighting and precision apply to the factor without changing eligibility GPA", async () => {
+  const { projectGuide } = await import("../convex/programRelease.ts");
+  const { guideCriteria } = await import("../convex/poolModel.ts");
+  const { guideRequirements } = await import("../convex/programPolicy.ts");
+  const snapshot = {
+    criteria: guideCriteria(pathway.entries),
+    requirements: guideRequirements(pathway.entries),
+  };
+  const policy = snapshot.criteria.find(
+    (f) => f.sourceKey === "points-science",
+  ).policy;
+  const docs = structuredClone(academic);
+  const [a, b] = docs.reading.record.courses;
+  a.units = 4;
+  b.units = 1;
+  const check = () =>
+    score("science", [docs], [], {}, projectGuide(guide, snapshot, 1).pathway);
+  assert.equal(check().points, 25);
+  policy.weighting = "equal";
+  assert.equal(check().points, 20);
+  assert.match(check().formula, /2.00 courses/);
+  policy.weighting = "units";
+  a.units = 5.99;
+  b.units = 4.01;
+  assert.equal(check().points, null);
+  policy.precision = "round";
+  assert.equal(check().points, 25);
+  const { scoreBand } = await import("../program-review/model.ts");
+  assert.equal(scoreBand(check().row.value, "3.599").points, 25);
+  policy.precision = "truncate";
+  assert.equal(check().points, 20);
+});

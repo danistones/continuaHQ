@@ -14,6 +14,11 @@ export async function readRelease(
       JSON.parse(await readFile(new URL(key + ".json", folder), "utf8")),
     ),
   );
+  if (slug === "lbcc/adn" && !guidance.calculation) {
+    guidance.calculation = JSON.parse(
+      await readFile(new URL("calculation.json", folder), "utf8"),
+    );
+  }
   const { paths, ...program } = info.program;
   const pathway = paths.find((p) => slug.endsWith("/" + p.code));
   if (!pathway || !catalog.index) throw Error("No matching pathway or catalog");

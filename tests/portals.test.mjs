@@ -44,6 +44,8 @@ function make(t) {
         "students",
         "portals",
         "staff",
+        "admin",
+        "guides",
         "records",
         "syllabi",
         "transcripts",
@@ -1107,4 +1109,193 @@ test("only the owner creates intakes, preserving snapshots for seat and attendan
   assert.equal((await row()).submittedAt, submitted);
   assert.equal((await board()).cohorts[0].held, 1);
   assert.equal((await row()).stage, 5);
+});
+
+test("one documented score across tracker, comparison and authorized staff, with independent cohort releases", async (t) => {
+  const { db, id, first, fileId, programId, clients, pool, backfill } =
+    await poolSetup(t);
+  const { publish, readRelease } = await import("../scripts/import-guide.mjs");
+  const { confirmedRecords } = await import("../src/onboarding/confirmed.ts");
+  const { compareSaved } = await import("../src/onboarding/estimate.ts");
+  const { reviewEstimate } =
+    await import("../src/onboarding/reviewEstimate.ts");
+  const { selectedPlans } = await import("../convex/intake.ts");
+  await publish(db);
+  await db.mutation(internal.admin.setupPilot, {});
+  await db.run(async (ctx) => {
+    await ctx.db.patch(id, {
+      responses: [{ program: generic, choices: ["hours", "language"] }],
+    });
+    const transcript = (await ctx.db.get(fileId)).file;
+    const record = transcript.reading.record;
+    const attempt = record.courses[0];
+    record.courses = [
+      { ...attempt, grade: "A" },
+      { ...attempt, code: "PHYSIOLOGY 1", grade: "B" },
+    ];
+    record.total = { units: 8, points: 28, page: 1 };
+    await ctx.db.patch(fileId, { file: transcript });
+    async function file(kind, reading) {
+      return {
+        storageId: await ctx.storage.store(new Blob(["synthetic"])),
+        name: kind + ".pdf",
+        uploadedAt: 8,
+        size: 9,
+        checkedKind: kind,
+        reading: { method: "text", pages: 1, clues: [], ...reading },
+      };
+    }
+    await ctx.db.insert("teasTranscripts", {
+      studentId: id,
+      file: await file("teas", {
+        record: {
+          kind: "teas",
+          courses: [],
+          exams: [{ page: 1, date: "2026-09-04", score: 95 }],
+        },
+      }),
+    });
+    await ctx.db.insert("supplementalDocuments", {
+      studentId: id,
+      label: "Volunteer site letter with hours on letterhead",
+      requirement: { program: generic, key: "hours" },
+      file: await file("supplemental", {
+        clues: [{ kind: "hours", hours: 155, page: 1 }],
+      }),
+    });
+  });
+  await backfill();
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  const admit = async (name, ruleRevision) => {
+    await db.mutation(internal.staff.saveCohort, {
+      programId,
+      revision: 0,
+      ruleRevision,
+      settings: {
+        name,
+        opens: "2027-02-08",
+        closes: "2027-02-12",
+        confirmBy: "",
+        session: false,
+        sessionDate: "",
+        location: "",
+        seats: 10,
+      },
+    });
+    await db.mutation(internal.staff.recordProgress, {
+      programId,
+      studentId: id,
+      revision: 0,
+      cohort: name,
+      step: 1,
+      status: "Draft",
+    });
+  };
+  const rowFor = async (name) =>
+    (await pool()).find(
+      (row) => row.cohort === name && row.name === "Alex Example",
+    );
+  const verify = async (name, expected) => {
+    const profile = await first.query(api.onboarding.get, { version: 2 });
+    const [plan] = selectedPlans(profile.draft, profile.programRules);
+    const live = await db.query(api.guides.get, { slug: plan.guideSlug });
+    const path = live.program.paths[0];
+    assert.equal(path.digest, plan.digest);
+    assert.equal(path.cohort, name);
+    const rows = await db.query(api.guides.catalog, {
+      slug: plan.guideSlug,
+      version: live.catalogVersion,
+    });
+    const index = Object.fromEntries(
+      rows.map((r) => [
+        r.college,
+        Object.fromEntries(r.subjects.map((s) => [s.descriptor, s.approvals])),
+      ]),
+    );
+    const catalog = {
+      index,
+      school: live.program.school,
+      guidance: live.guidance,
+      pathName: path.name,
+    };
+    const tracker = confirmedRecords(profile, plan.id);
+    const score = reviewEstimate(
+      compareSaved(
+        path,
+        tracker.files,
+        tracker.choices,
+        catalog,
+        undefined,
+        plan.id,
+      ),
+      tracker.choices,
+    );
+    const saved = confirmedRecords(profile);
+    const comparison = compareSaved(path, saved.files, saved.choices, catalog);
+    const staff = (await rowFor(name)).score;
+    assert.deepEqual(
+      [score.documented, comparison.subtotal, staff.documented],
+      [expected, expected, expected],
+    );
+    assert.equal(
+      comparison.results.reduce((sum, r) => sum + (r.points ?? 0), 0),
+      expected,
+    );
+    assert.equal(staff.maximum, score.maximum);
+    assert.equal(staff.maximum, comparison.possible);
+    assert.equal(score.projected, staff.projected);
+    assert.equal(
+      score.projected,
+      expected + 1,
+      "language selection remains projected only",
+    );
+    return score;
+  };
+  await admit("Fall 2027", 0);
+  // Reproduce an existing deployment with no archived reference or questionnaire.
+  await db.run(async (ctx) => {
+    const guide = await ctx.db.query("programGuides").unique();
+    delete guide.guidance.calculation;
+    await ctx.db.patch(guide._id, { guidance: guide.guidance });
+    const old = await ctx.db
+      .query("programRuleVersions")
+      .withIndex("by_program_revision", (q) => q.eq("programId", programId))
+      .unique();
+    await ctx.db.patch(old._id, { reference: undefined });
+  });
+  assert.equal((await rowFor("Fall 2027")).score, null);
+  const install = (target) =>
+    db.mutation(internal.guides.installCalculation, { target });
+  await assert.rejects(install("kindred-shark-107"), /Unexpected/);
+  const installed = await install("abundant-crocodile-963");
+  assert.equal(installed.cohorts[0].documented, 30);
+  assert.deepEqual(await install("abundant-crocodile-963"), installed);
+  await verify("Fall 2027", 62);
+  const { rules } = await clients[1].query(api.staff.board, { programId });
+  rules.criteria.find((c) => c.sourceKey === "points-teas").bands[0].points =
+    24;
+  await clients[1].mutation(api.staff.saveRules, {
+    programId,
+    revision: 0,
+    criteria: rules.criteria,
+    requirements: rules.requirements,
+  });
+  await verify("Fall 2027", 62);
+  await clients[1].mutation(api.staff.confirmRules, { programId, revision: 1 });
+  await admit("Next intake", 1);
+  await verify("Next intake", 56);
+  assert.equal((await rowFor("Fall 2027")).score.documented, 62);
+  // Change a guide-level scoring setting without changing any rubric band.
+  const { guide } = await readRelease();
+  guide.guidance.scoring.revision = "shorter-exam-window";
+  guide.guidance.scoring.teasMonths = 2;
+  await db.mutation(internal.guides.publish, guide);
+  await admit("Short window", 2);
+  await verify("Short window", 32);
+  assert.equal((await rowFor("Next intake")).score.documented, 56);
+  assert.equal((await rowFor("Fall 2027")).score.documented, 62);
+  const checks = await db.query(internal.guides.checkCalculationRelease, {});
+  assert.deepEqual(checks.cohorts.map((c) => c.revision).sort(), [0, 1, 2]);
+  await first.mutation(api.records.setShared, { programId, enabled: false });
+  assert.ok((await pool()).every((row) => row.score === null));
 });
