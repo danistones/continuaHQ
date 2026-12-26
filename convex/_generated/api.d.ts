@@ -10,6 +10,7 @@
 
 import type * as admin from "../admin.js";
 import type * as adnSchools from "../adnSchools.js";
+import type * as calculation from "../calculation.js";
 import type * as classify from "../classify.js";
 import type * as clerkSync from "../clerkSync.js";
 import type * as cohorts from "../cohorts.js";
@@ -57,6 +58,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   adnSchools: typeof adnSchools;
+  calculation: typeof calculation;
   classify: typeof classify;
   clerkSync: typeof clerkSync;
   cohorts: typeof cohorts;
