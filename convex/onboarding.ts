@@ -1,4 +1,4 @@
-import { syncInterests } from "./poolInterests.ts";
+import { syncInterests, syncRecordShares } from "./poolInterests.ts";
 import { matchHolder } from "./names.ts";
 import { matchesIssuer } from "./documentIdentity.ts";
 import { college, type Catalog } from "../program-review/transfer.ts";
@@ -18,6 +18,10 @@ import {
   pathwayGap,
   offerings,
   type ProgramRules,
+  type CohortChoice,
+  type Plan,
+  type Response,
+  withSingleCohorts,
 } from "./intake.ts";
 import { currentSchoolIds } from "./adnSchools.ts";
 import { recordProgress } from "./emailQueue.ts";
@@ -123,9 +127,10 @@ export async function documentsFor(
     })),
   ];
 }
-import { publishedProgram } from "./programRelease.ts";
+import { publishedProgram, planningProgram } from "./programRelease.ts";
 
-type Release = NonNullable<Awaited<ReturnType<typeof publishedProgram>>>;
+type Release = NonNullable<Awaited<ReturnType<typeof publishedProgram>>> &
+  Pick<ProgramRules[number], "cohort" | "cohorts">;
 function intakeRule(id: string, release: Release): ProgramRules[number] {
   const { rules, revision, guide, name, window } = release;
   const selection = guide?.pathway.entries.find(
@@ -133,17 +138,21 @@ function intakeRule(id: string, release: Release): ProgramRules[number] {
   )?.value;
   const mode = selection?.kind === "selection" ? selection.method : undefined;
   const method =
-    mode === "points" || mode === "hybrid" || mode === "lottery"
-      ? mode
-      : mode === "gpaPools" || (!mode && !rules.criteria.length)
-        ? "gpa"
-        : "unconfirmed";
+    !guide && !rules.requirements.length && !rules.criteria.length
+      ? "unconfirmed"
+      : mode === "points" || mode === "hybrid" || mode === "lottery"
+        ? mode
+        : mode === "gpaPools" || (!mode && !rules.criteria.length)
+          ? "gpa"
+          : "unconfirmed";
   return {
     id,
     name,
     revision,
     method,
     ...rules,
+    ...(release.cohort ? { cohort: release.cohort } : {}),
+    ...(release.cohorts ? { cohorts: release.cohorts } : {}),
     ...(guide?.guidance.calculation
       ? { calculation: guide.guidance.calculation }
       : {}),
@@ -153,11 +162,31 @@ function intakeRule(id: string, release: Release): ProgramRules[number] {
       : {}),
   };
 }
-async function resolvePlans(ctx: QueryCtx, schools: string[]) {
+async function resolvePlans(
+  ctx: QueryCtx,
+  schools: string[],
+  choices: CohortChoice[] = [],
+) {
   const rows = await Promise.all(
     offerings(schools).map(async ({ id }) => {
       const [school, code] = id.split(":");
-      const release = await publishedProgram(ctx, school, code);
+      const target = choices.find((c) => c.program === id)?.name;
+      const release = await planningProgram(ctx, school, code, target);
+      // A retired or inconsistent choice must never use a different rubric.
+      // Keep the replacement dates visible so the student can choose again.
+      if (target && !release) {
+        const current = await planningProgram(ctx, school, code);
+        if (current)
+          return {
+            id,
+            release: {
+              ...current,
+              guide: null,
+              window: undefined,
+              rules: { criteria: [], requirements: [] },
+            },
+          };
+      }
       return release ? { id, release } : null;
     }),
   );
@@ -166,8 +195,9 @@ async function resolvePlans(ctx: QueryCtx, schools: string[]) {
 export async function releasedPlans(
   ctx: QueryCtx,
   schools: string[],
+  choices?: CohortChoice[],
 ): Promise<ProgramRules> {
-  return (await resolvePlans(ctx, schools)).map(({ id, release }) =>
+  return (await resolvePlans(ctx, schools, choices)).map(({ id, release }) =>
     intakeRule(id, release),
   );
 }
@@ -180,7 +210,7 @@ export async function validLink(ctx: QueryCtx, program: string, key: string) {
       { schools, pathways },
       s.documentRequests ?? [],
       [],
-      await releasedPlans(ctx, schools),
+      await releasedPlans(ctx, schools, s.cohorts),
     ).some((r) => r.program === program && r.key === key)
   )
     throw new ConvexError("Choose a current program requirement.");
@@ -192,6 +222,25 @@ export const get = query({
     return (await profileFor(ctx, await currentStudent(ctx), version)).profile;
   },
 });
+// Use the same answer IDs and source filters on resume and when changing
+// terms. A choice outside the selected rubric cannot drive a document request.
+function answersFor(r: Response, allowed: Plan[]) {
+  const plan = allowed.find((p) => p.id === r.program);
+  if (!plan?.questions.length) return [];
+  const ids = new Set(
+    plan.questions.flatMap((g) => g.options.map((o) => o.id)),
+  );
+  return [
+    {
+      ...r,
+      choices: r.choices.filter((id) => ids.has(id)),
+      ...(r.sources
+        ? { sources: r.sources.filter((src) => ids.has(src.choice)) }
+        : {}),
+    },
+  ];
+}
+
 export async function profileFor(
   ctx: QueryCtx,
   s: Doc<"students">,
@@ -205,7 +254,7 @@ export async function profileFor(
   const [documents, user, releases] = await Promise.all([
     documentsFor(ctx, s, !!version),
     ctx.db.get(s.userId),
-    pinned ? [pinned] : resolvePlans(ctx, schools),
+    pinned ? [pinned] : resolvePlans(ctx, schools, s.cohorts),
   ]);
   const programRules = releases.map(({ id, release }) =>
     intakeRule(id, release),
@@ -215,22 +264,9 @@ export async function profileFor(
   const selection = {
     schools,
     pathways: paths,
-    responses: currentResponses(s.responses).flatMap((r) => {
-      const plan = allowed.find((p) => p.id === r.program);
-      if (!plan?.questions.length) return [];
-      const ids = new Set(
-        plan.questions.flatMap((g) => g.options.map((o) => o.id)),
-      );
-      return [
-        {
-          ...r,
-          choices: r.choices.filter((id) => ids.has(id)),
-          ...(r.sources
-            ? { sources: r.sources.filter((src) => ids.has(src.choice)) }
-            : {}),
-        },
-      ];
-    }),
+    responses: currentResponses(s.responses).flatMap((r) =>
+      answersFor(r, allowed),
+    ),
   };
   const catalogs = new Map<string, Catalog>();
   const evidenceByProgram = await Promise.all(
@@ -343,6 +379,11 @@ export async function profileFor(
         ...(version
           ? {
               responses: selection.responses,
+              ...(s.cohorts?.length
+                ? {
+                    cohorts: s.cohorts.filter((c) => paths.includes(c.program)),
+                  }
+                : {}),
             }
           : {}),
       },
@@ -364,6 +405,7 @@ export const save = mutation({
     revision: v.number(),
     draft: draftValidator,
     collegeNotice: v.optional(v.literal(1)),
+    recordNotice: v.optional(v.literal(1)),
     revisit: v.optional(
       v.union(
         v.literal("personal-information"),
@@ -380,7 +422,10 @@ export const save = mutation({
       v.literal("edit"),
     ),
   },
-  handler: async (ctx, { revision, draft, intent, revisit, collegeNotice }) => {
+  handler: async (
+    ctx,
+    { revision, draft, intent, revisit, collegeNotice, recordNotice },
+  ) => {
     const s = await currentStudent(ctx);
     if (s.revision !== revision)
       throw new ConvexError(
@@ -407,7 +452,53 @@ export const save = mutation({
     )
       throw new ConvexError("Review your setup before finishing.");
     const needsConsent = advancing || intent === "finish";
-    const programRules = await releasedPlans(ctx, draft.schools);
+    // Preserve saved choices from clients that predate the cohort field.
+    let cohorts =
+      draft.cohorts ??
+      s.cohorts?.filter((c) => draft.pathways.includes(c.program)) ??
+      [];
+    let programRules = await releasedPlans(ctx, draft.schools, cohorts);
+    const selecting =
+      (current === "pathways" && advancing) ||
+      (intent === "edit" && !!recordNotice);
+    if (selecting) {
+      const defaults = withSingleCohorts(draft.pathways, cohorts, programRules);
+      if (defaults.length !== cohorts.length) {
+        cohorts = defaults;
+        programRules = await releasedPlans(ctx, draft.schools, cohorts);
+      }
+    }
+    for (const choice of cohorts) {
+      const rule = programRules.find((p) => p.id === choice.program);
+      const saved = s.cohorts?.some(
+        (c) => c.program === choice.program && c.name === choice.name,
+      );
+      if (
+        (!saved || selecting || intent === "finish") &&
+        (rule?.cohort !== choice.name ||
+          (!saved && !rule.cohorts?.some((c) => c.name === choice.name)))
+      )
+        throw new ConvexError(
+          "This cohort is unavailable. Choose a current term in Pathways.",
+        );
+    }
+    if (
+      selecting &&
+      programRules.some(
+        (r) => draft.pathways.includes(r.id) && r.cohorts?.length && !r.cohort,
+      )
+    )
+      throw new ConvexError("Choose a cohort for each available pathway.");
+    if (
+      draft.responses &&
+      (current === "pathways" || selecting) &&
+      (cohorts.length || s.cohorts?.length)
+    ) {
+      // A prior autosave can have changed the term while the client still
+      // holds answers from the previous checklist.
+      const plans = selectedPlans(draft, programRules);
+      draft.responses = draft.responses.flatMap((r) => answersFor(r, plans));
+    }
     const error = validateDraft(
       draft,
       finished || needsConsent,
@@ -443,6 +534,7 @@ export const save = mutation({
     const next = revisit ?? steps[Math.max(index, 0)];
     await ctx.db.patch(s._id, {
       ...normalizeDraft(draft),
+      cohorts: cohorts.length ? cohorts : undefined,
       documentsDeferred: undefined,
       documentConsentAt: draft.documentConsent
         ? (s.documentConsentAt ?? Date.now())
@@ -463,16 +555,8 @@ export const save = mutation({
       selected,
       collegeNotice ? selected.filter((code) => !before.includes(code)) : [],
     );
-    if (finished) {
-      const paths = qualify(draft.schools, draft.pathways);
-      const shares = await ctx.db
-        .query("recordShares")
-        .withIndex("by_student_program", (q) => q.eq("studentId", s._id))
-        .collect();
-      for (const share of shares)
-        if (!draft.documentConsent || !paths.includes(share.pathway))
-          await ctx.db.delete(share._id);
-    }
+    if (completedAt !== undefined)
+      await syncRecordShares(ctx, s, draft, recordNotice);
     if (!finished) await recordProgress(ctx, s._id, completedAt !== undefined);
     return revision + 1;
   },
@@ -492,7 +576,7 @@ export const setDocumentRequests = internalMutation({
         schools,
         pathways: qualify(schools, s.pathways ?? []),
       },
-      await releasedPlans(ctx, schools),
+      await releasedPlans(ctx, schools, s.cohorts),
     );
     const seen = new Set<string>();
     const clean = requests.map(({ program, label }) => {

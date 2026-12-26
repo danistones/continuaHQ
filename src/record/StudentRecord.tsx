@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { generic } from "../../convex/intake";
+import { generic, pathwayLabel } from "../../convex/intake";
 import {
   courseAnchor,
   fieldNames,
@@ -99,7 +99,7 @@ export function StaffRecords({ programId }: { programId: Id<"programs"> }) {
         <p className="sr-hint">
           {roster.length
             ? "No matching students."
-            : "No students have shared a record with this program."}
+            : "No student records are shared with this program yet."}
         </p>
       )}
       {list.map((row) => (
@@ -119,7 +119,10 @@ export function StaffRecords({ programId }: { programId: Id<"programs"> }) {
 }
 // Only published mappings are eligible for the selected pathway.
 function GuideRecord(props: PageProps) {
-  const { guide, error } = useGuide(pilotSlug);
+  const { guide, error } = useGuide(
+    pilotSlug,
+    props.data.programs.find((p) => p.id === generic)?.cohort,
+  );
   return (
     <RecordView
       {...props}
@@ -545,7 +548,9 @@ function RecordView({
     [file, setFile] = useState(access?.initialFile ?? "");
   const [selection, setSelection] = useState<Program>();
   const [fitFirst, setFitFirst] = useState(false);
-  const current = access ? selection : data.programs[0];
+  const current = access
+    ? (data.programs.find((p) => p.id === selection?.id) ?? selection)
+    : data.programs[0];
   const syllabi = new Set(data.syllabi.map((f) => f.anchor));
   const active = current?.id === generic ? guide : undefined;
   const { rows } = useMemo(() => rowsFor(data, active), [data, active]);
@@ -593,7 +598,7 @@ function RecordView({
       {current && (
         <div className="sr-fit sr-split">
           <span>
-            <b>{current.college}</b> · {current.name}
+            <b>{current.college}</b> · {pathwayLabel(current)}
           </span>
           {active && (
             <Button

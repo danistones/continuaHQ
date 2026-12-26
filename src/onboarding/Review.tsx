@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import { selectedSchools } from "../../convex/adnSchools";
-import { selectedPlans } from "../../convex/intake";
-import type { Draft } from "../../convex/setup";
+import { selectedPlans, pathwayLabel } from "../../convex/intake";
+import { displayPhone, type Draft } from "../../convex/setup";
 import { Button, Icon } from "../ui";
 import { fileSource, SourceInfo } from "./DocumentReading";
 import {
@@ -24,24 +24,29 @@ type Edit = (typeof sections)[number][0];
 export const reviewCount = sections.length;
 
 function address(a: Draft["mailing"]) {
-  return [
-    [a.street, a.unit].filter(Boolean).join(" "),
-    a.city,
-    a.state + " " + a.zip,
-  ].join(", ");
+  return [a.street, a.unit, a.city, [a.state, a.zip].filter(Boolean).join(" ")]
+    .filter(Boolean)
+    .join(", ");
 }
-function PersonalSummary({ profile }: { profile: Profile }) {
+export function PersonalSummary({
+  profile,
+  full = false,
+}: {
+  profile: Profile;
+  full?: boolean;
+}) {
   const d = profile.draft;
-  const fields = [
+  const fields: [string, string | undefined][] = [
     ["Legal name", d.firstName + " " + d.lastName],
     [
       "Date of birth",
-      new Date(d.dateOfBirth + "T00:00:00Z").toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        timeZone: "UTC",
-      }),
+      d.dateOfBirth &&
+        new Date(d.dateOfBirth + "T00:00:00Z").toLocaleDateString("en-US", {
+          year: "numeric",
+          month: full ? "long" : "short",
+          day: "numeric",
+          timeZone: "UTC",
+        }),
     ],
     ["Preferred first name", d.preferredFirstName],
     [
@@ -49,20 +54,31 @@ function PersonalSummary({ profile }: { profile: Profile }) {
       d.otherNames?.map((n) => n.firstName + " " + n.lastName).join(", "),
     ],
     ["Verified email", profile.email],
-    ["Phone", d.phone],
+    ["Phone", displayPhone(d.phone)],
     ["Mailing address", address(d.mailing)],
     [
       "Physical address",
-      d.physical ? address(d.physical) : "Same as mailing address",
+      d.physical || full
+        ? address(d.physical ?? d.mailing)
+        : "Same as mailing address",
     ],
   ];
+  if (full) {
+    fields.push(
+      [
+        "Contact permission",
+        d.contactConsent ? "Email or phone" : "Not granted",
+      ],
+      ["Document processing", d.documentConsent ? "Allowed" : "Not granted"],
+    );
+  }
   return (
     <dl className="confirm-personal">
       {fields.map(([name, value]) =>
-        value ? (
+        full || value ? (
           <div key={name}>
             <dt>{name}</dt>
-            <dd>{value}</dd>
+            <dd>{value || "Not provided"}</dd>
           </div>
         ) : null,
       )}
@@ -88,7 +104,7 @@ function SectionContents({ step, profile }: { step: Edit; profile: Profile }) {
       <ul className="confirm-list">
         {selectedPlans(d, profile.programRules).map((p) => (
           <li key={p.id}>
-            <strong>{p.name}</strong> ·{" "}
+            <strong>{pathwayLabel(p)}</strong> ·{" "}
             {schools.find((s) => s.name === p.college)?.alias ?? p.college}
           </li>
         ))}
@@ -160,7 +176,7 @@ export function Review({
       ? selectedSchools(d.schools)[0]?.name
       : d.schools.length + " colleges",
     d.pathways.length === 1
-      ? selectedPlans(d, profile.programRules)[0]?.name
+      ? selectedPlans(d, profile.programRules).map(pathwayLabel)[0]
       : d.pathways.length + " pathways",
     saved + (saved === 1 ? " PDF" : " PDFs"),
   ];
@@ -252,6 +268,15 @@ export function Review({
             <Estimate profile={profile} />
           </div>
         </>
+      )}
+      {ready && (
+        <p className="setup-hint">
+          <strong>Record access.</strong> Selecting Complete automatically
+          shares your name, target cohort, coursework, corrections, estimated
+          points and relevant document details with staff in your selected
+          programs. Access is read-only and includes sensitive evidence and
+          future updates. Original PDFs and contact details stay private.
+        </p>
       )}
     </>
   );

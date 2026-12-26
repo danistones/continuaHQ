@@ -533,7 +533,11 @@ const catalog = {
       mailing: "Mail delivery address.",
       physical: "Home address. A null value means use the mailing address.",
       schools:
-        "Private school interest codes. No application is created by selecting one.",
+        "School interest codes. No application is created by selecting one.",
+      cohorts:
+        "The student's intended entry term for each selected pathway. Separate from submitted applications.",
+      "cohorts[].program": "Directory college and pathway pair.",
+      "cohorts[].name": "Published intake name within this program.",
       pathways:
         "College and pathway pairs. Older unqualified choices are mapped on resume.",
       ...Object.fromEntries(
@@ -766,7 +770,8 @@ const catalog = {
       programId: "Authorized program workspace.",
       pathway:
         "Selected college and pathway checked against both workspace codes.",
-      sharedAt: "Time the student granted access, in milliseconds.",
+      sharedAt: "Time the program received access, in milliseconds.",
+      recordNotice: "Disclosure version shown for automatic program access.",
     },
   ],
   staffEvents: [

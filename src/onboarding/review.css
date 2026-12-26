@@ -43,6 +43,11 @@
   margin-top: 15px;
   font-size: 0.89rem;
 }
+.setup-summary .confirm-personal {
+  margin: 0;
+  row-gap: 16px;
+  font-size: inherit;
+}
 .confirm-personal dt,
 .student-setup .confirmed-preview {
   color: var(--fu-muted);
@@ -416,4 +421,89 @@
   border-radius: var(--fu-radius-lg);
   background: var(--fu-surface);
   box-shadow: var(--fu-shadow-card);
+}
+
+.college-review {
+  padding-bottom: 12px;
+}
+.college-review h4 {
+  margin: 15px 0 8px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  color: var(--fu-muted);
+}
+.review-criterion {
+  border: 1px solid var(--fu-line);
+  border-radius: 10px;
+  background: var(--fu-surface);
+  padding: 10px 14px;
+}
+.review-criterion + .review-criterion {
+  margin-top: 8px;
+}
+.review-criterion-head,
+.review-criterion-head > div,
+.college-review li,
+.review-source {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.review-criterion-head,
+.college-review li {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.review-criterion-head > div {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.review-criterion-head button {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--fu-accent-text);
+  min-height: 26px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.review-criterion-head button:hover {
+  text-decoration: underline;
+}
+.evidence-set[open] .college-review ul {
+  margin: 3px 0 0;
+}
+.evidence-set .college-review li {
+  padding-block: 3px;
+  color: var(--fu-body);
+  font-size: 0.84rem;
+}
+.evidence-set .college-review li:first-child {
+  border: 0;
+}
+.review-source {
+  font-size: 0.8rem;
+  color: var(--fu-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.evidence-set .college-review li small {
+  color: var(--fu-muted);
+}
+.review-source > :is(svg, button) {
+  flex-shrink: 0;
+}
+@media (max-width: 600px) {
+  .profile-actions details.evidence-set[data-group="college"] {
+    padding-inline: 10px;
+  }
+  .review-criterion {
+    padding: 9px 10px;
+  }
+  .evidence-set .college-review li {
+    align-items: start;
+    flex-direction: column;
+    gap: 0;
+  }
 }

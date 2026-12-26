@@ -61,6 +61,9 @@ export const draftValidator = v.object({
   ...personalFields,
   schools: v.array(v.string()),
   pathways: v.array(v.string()),
+  cohorts: v.optional(
+    v.array(v.object({ program: v.string(), name: v.string() })),
+  ),
   responses: v.optional(v.array(response)),
 });
 export type Draft = Infer<typeof draftValidator>;
@@ -162,6 +165,17 @@ export function validateDraft(
         !validResponses(selectedPlans(data, rules), data.responses))
   )
     return "Check your school and pathway choices.";
+  if (
+    data.cohorts &&
+    (!validList(
+      data.cohorts.map((c) => c.program),
+      data.pathways.map((id) => ({ id })),
+    ) ||
+      data.cohorts.some(
+        (c) => !c.name.trim() || c.name.length > 80 || !c.program.includes(":"),
+      ))
+  )
+    return "Choose one cohort for each selected pathway.";
   const lines = [data.mailing, ...(data.physical ? [data.physical] : [])];
   if (
     [

@@ -10,16 +10,18 @@ export default function Points({
   program,
   slug,
   digest,
+  cohort,
   track,
 }: {
   program: string;
   slug: string;
   digest?: string;
+  cohort?: string;
   track?: (id: string) => void;
   files: Parameters<typeof compareSaved>[1];
   choices: string[];
 }) {
-  const { guide, error } = usePlanGuide(program, slug, digest);
+  const { guide, error } = usePlanGuide(program, slug, digest, cohort);
   if (!guide)
     return (
       <p className="setup-info" role="status">

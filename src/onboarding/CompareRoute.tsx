@@ -59,6 +59,7 @@ export default function CompareRoute() {
     <Suspense fallback={<StudentLoading />}>
       <Comparison
         {...confirmed}
+        cohort={profile.programRules.find((r) => r.id === generic)?.cohort}
         digest={profile?.programRules.find((r) => r.id === generic)?.digest}
         open={() => void open(false)}
       />

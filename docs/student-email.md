@@ -6,7 +6,7 @@ Clerk owns email verification. Convex creates three internal jobs when a verifie
 
 | Message | When it runs | Content |
 | --- | --- | --- |
-| Welcome | Once, after account verification and profile creation | Confirm the account and explain how a private shortlist, saved progress and document organization help before applying. |
+| Welcome | Once, after account verification and profile creation | Confirm the account and explain how a program shortlist, saved progress and document organization help before applying. |
 | Setup checklist | Once, five minutes after profile creation if setup is unfinished | Five steps, each with a concrete benefit. Return to the latest saved step after sign-in. |
 | Setup reminder | At most once after 48 hours without a saved change | The one step still open at the saved checkpoint, with a link to resume. |
 

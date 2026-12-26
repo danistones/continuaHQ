@@ -272,7 +272,9 @@ export function ApplicantPool({
                     <div className="flex flex-col gap-0.5">
                       <span className="font-medium">{label(r, programs)}</span>
                       <span className="text-xs text-fu-muted">
-                        {r.cohort ?? "No cohort yet"}
+                        {r.cohort
+                          ? (r.stage < 3 ? "Target · " : "") + r.cohort
+                          : "No cohort yet"}
                       </span>
                     </div>
                   </td>
@@ -424,7 +426,7 @@ export function ApplicantPool({
       <p className="ap-help">
         <b>Provisional points.</b> From files uses document evidence. Projected
         includes eligible student selections. These are alternative totals, so
-        don’t add them together. Private means the student hasn’t shared the
+        don’t add them together. Private means this program has no access to the
         record.
       </p>
     </>

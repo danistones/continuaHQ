@@ -31,11 +31,11 @@ A student who follows a staff link returns to their student area without seeing 
 - Selecting a college lists the prospect and progress under the disclosure shown at selection. Protect earlier selections, score visibility and records separately. Student contact permission does not grant academic access.
 - Keep domain registration, email routing and permissions independent. Restrict production Clerk to [allowed app subdomains](https://clerk.com/docs/guides/dashboard/dns-domains/subdomain-allowlist). A sending domain grants no portal access. Existing email links at `continua.sh/student` resolve the current role after sign-in.
 
-## Student-initiated sharing
+## Program record sharing
 
 Match the institution code to the directory school ID and the program code to the pathway suffix. For example, the Generic ADN pathway uses `long-beach-city-college` and `adn`. A different code, an inactive program or an inactive college cannot receive a new grant. Membership checks apply to the roster and every individual record read. The server verifies the student's active account, document consent, selected pathway and grant on each read.
 
-Use Student record → Record access to share or revoke the academic projection. Program staff have the same read-only access to explicitly shared records. The pool shows estimates, never a raw document. Contact details stay private. Revoking a grant removes the read and the estimates. Removing a college ends its listing.
+After the record disclosure, completing setup or saving a new pathway creates a read-only grant for each matching active workspace. Student record → Record access shows current grants. Existing private selections can still be shared manually. Stop sharing is disabled in the interface. Removing the pathway or withdrawing document permission revokes access. The pool shows estimates, never a raw document. Contact details stay private. Revoking a grant removes the read and the estimates. Removing a college ends its listing.
 
 ## Manual staff setup
 
@@ -62,5 +62,6 @@ Use fictional records for two colleges and at least two programs at one college.
 | Student opens a staff URL or changes a role in a request | No staff data or elevated access |
 | Reviewer changes the resource ID to a different program in the same college or another college | No data, file access or export |
 | Student selects a college or checks contact consent | Listing only for selected college. No access to grades or files |
+| Student completes setup with the notice | Only the exact selected active programs receive a read-only record. Original PDFs and contacts remain private. |
 | Membership is revoked with a tab open | Further reads, downloads and writes fail. Clear the previous workspace. |
 | Old student link, demo link or sign-out | Preserve saved progress and public routes, including /adn and /v2. Clear private state on sign-out. |

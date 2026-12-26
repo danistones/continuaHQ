@@ -197,14 +197,17 @@ export const publish = internalMutation({
 
 // Only the public projection is readable. No applicant data, drafts or private reviews.
 export const get = query({
-  args: { slug: v.string() },
-  handler: async (ctx, { slug }) => {
+  args: { slug: v.string(), cohort: v.optional(v.string()) },
+  handler: async (ctx, { slug, cohort }) => {
+    if (cohort !== undefined && (!cohort.trim() || cohort.length > 80))
+      return null;
     const row = await effectiveGuide(
       ctx,
       await ctx.db
         .query("programGuides")
         .withIndex("by_slug", (q) => q.eq("slug", slug))
         .unique(),
+      cohort,
     );
     if (!row) return null;
     const {
@@ -250,13 +253,20 @@ export const bridge = query({
   },
 });
 export const catalog = query({
-  args: { slug: v.string(), version: v.string() },
-  handler: async (ctx, { slug, version }) => {
+  args: {
+    slug: v.string(),
+    version: v.string(),
+    cohort: v.optional(v.string()),
+  },
+  handler: async (ctx, { slug, version, cohort }) => {
+    if (cohort !== undefined && (!cohort.trim() || cohort.length > 80))
+      return null;
     const row = await ctx.db
       .query("programGuides")
       .withIndex("by_slug", (q) => q.eq("slug", slug))
       .unique();
-    if (!row || row.catalogVersion !== version) return null;
+    const allowed = cohort ? await effectiveGuide(ctx, row, cohort) : row;
+    if (!allowed || allowed.catalogVersion !== version) return null;
     const colleges = await ctx.db
       .query("guideCatalogs")
       .withIndex("by_version_college", (q) => q.eq("version", version))

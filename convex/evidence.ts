@@ -326,6 +326,42 @@ export function waitingForGrade(course: { grade?: string }) {
   return !course.grade || course.grade === "IP" || course.grade === "I";
 }
 
+// A candidate is a linked upload, even if its contents still need review.
+// Use the same source and program boundaries in the checklist and profile.
+export function evidenceDocuments<T extends Document>(
+  plans: Plan[],
+  rows: T[],
+  program: string,
+  o: Plan["questions"][number]["options"][number],
+  source?: NonNullable<Response["sources"]>[number],
+) {
+  const isCourse = o.id.startsWith("course-");
+  const label =
+    source?.via === "external" ? courseProof(o.id, o.label) : o.proof;
+  return rows.filter((r) => {
+    if (!r.file) return false;
+    if (r.target.kind === "supplemental") {
+      if (r.requirement && r.requirement.program !== program) return false;
+      if (isCourse && source?.via !== "external") return false;
+      return (
+        r.target.label === label ||
+        (!!label &&
+          r.requirement &&
+          rule(plans, r.requirement)?.label === label) ||
+        (r.requirement?.program === program && r.requirement.key === o.id)
+      );
+    }
+    if (r.target.kind !== "school") return false;
+    if (isCourse)
+      return (
+        source?.via === "college" &&
+        !!source.collegeId &&
+        r.collegeId === source.collegeId
+      );
+    return o.id === "degree" || o.id === "certificate";
+  });
+}
+
 // Run on the current observations every time an answer, file version or
 // confirmation changes. Persist the facts and references, never a stale verdict.
 export function evidenceChecks(
@@ -359,30 +395,7 @@ export function evidenceChecks(
         .map((o) => {
           const source = answer?.sources?.find((s) => s.choice === o.id);
           const isCourse = o.id.startsWith("course-");
-          const label =
-            source?.via === "external" ? courseProof(o.id, o.label) : o.proof;
-          const candidates = rows.filter((r) => {
-            if (!r.file) return false;
-            if (r.target.kind === "supplemental") {
-              if (r.requirement && r.requirement.program !== p.id) return false;
-              if (isCourse && source?.via !== "external") return false;
-              return (
-                r.target.label === label ||
-                (!!label &&
-                  r.requirement &&
-                  rule(plans, r.requirement)?.label === label) ||
-                (r.requirement?.program === p.id && r.requirement.key === o.id)
-              );
-            }
-            if (r.target.kind !== "school") return false;
-            if (isCourse)
-              return (
-                source?.via === "college" &&
-                !!source.collegeId &&
-                r.collegeId === source.collegeId
-              );
-            return o.id === "degree" || o.id === "certificate";
-          });
+          const candidates = evidenceDocuments(plans, rows, p.id, o, source);
           const base = {
             program: p.id,
             key: o.id,

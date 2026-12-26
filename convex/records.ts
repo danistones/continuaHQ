@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { currentStudent, documentsFor, releasedPlans } from "./onboarding.ts";
 import { find, slot } from "./transcripts.ts";
 import { requirements } from "./evidence.ts";
+import { workspaces } from "./poolInterests.ts";
 import { requireProgram } from "./portals.ts";
 import { evidence, qualify, selectedPlans } from "./intake.ts";
 import {
@@ -28,10 +29,7 @@ async function owner(ctx: QueryCtx, requireComplete = false) {
 }
 function pathways(s: Student) {
   const schools = s.schools ?? [];
-  return selectedPlans({
-    schools,
-    pathways: qualify(schools, s.pathways ?? []),
-  });
+  return qualify(schools, s.pathways ?? []);
 }
 export const studentName = (s: Student) =>
   [s.firstName, s.lastName].filter(Boolean).join(" ");
@@ -43,9 +41,9 @@ const plansFor = (ctx: QueryCtx, s: Student) =>
 
 async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
   const staff = pathway !== undefined;
-  const rules = await releasedPlans(ctx, s.schools ?? []);
+  const rules = await releasedPlans(ctx, s.schools ?? [], s.cohorts);
   const programs = selectedPlans(
-    { schools: s.schools ?? [], pathways: pathways(s).map((p) => p.id) },
+    { schools: s.schools ?? [], pathways: pathways(s) },
     rules,
   ).filter((p) => !staff || p.id === pathway);
   const [docs, plans] = await Promise.all([
@@ -75,9 +73,10 @@ async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
           target.kind === "school" ||
           (target.kind === "teas"
             ? p.teas
-            : requirement?.program === p.id ||
-              p.labels.includes(target.label) ||
-              p.assigned.includes(target.label)),
+            : requirement
+              ? requirement.program === p.id
+              : p.labels.includes(target.label) ||
+                p.assigned.includes(target.label)),
       )
       .map((p) => p.id);
     return {
@@ -126,8 +125,16 @@ async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
       term,
       uploadedAt,
     })),
-    programs: programs.map(({ id, college, name }) => ({ id, college, name })),
-    documents,
+    programs: programs.map(({ id, college, name, cohort }) => ({
+      id,
+      college,
+      name,
+      ...(cohort ? { cohort } : {}),
+    })),
+    documents:
+      pathway === undefined
+        ? documents
+        : documents.filter((d) => d.linked.includes(pathway)),
     plans: plans.map(({ _id, course, school, updatedAt }) => ({
       id: _id,
       course,
@@ -344,33 +351,6 @@ export const removeCourse = mutation({
   },
 });
 
-// Directory pathway IDs must match both active workspace codes exactly.
-async function workspaces(ctx: QueryCtx, s: Student) {
-  const list = await Promise.all(
-    pathways(s).map(async (p) => {
-      const [institutionCode, code] = p.id.split(":");
-      const inst = await ctx.db
-        .query("institutions")
-        .withIndex("by_code", (q) => q.eq("code", institutionCode))
-        .unique();
-      if (!inst?.active) return null;
-      const program = await ctx.db
-        .query("programs")
-        .withIndex("by_institution_code", (q) =>
-          q.eq("institutionId", inst._id).eq("code", code),
-        )
-        .unique();
-      return program?.active
-        ? {
-            pathway: p.id,
-            programId: program._id,
-            label: inst.name + " · " + program.name,
-          }
-        : null;
-    }),
-  );
-  return list.filter((w) => w !== null);
-}
 const consent = (s: Student) => !!(s.documentConsent && s.documentConsentAt);
 export const sharing = query({
   args: {},
@@ -380,19 +360,25 @@ export const sharing = query({
       .query("recordShares")
       .withIndex("by_student_program", (q) => q.eq("studentId", s._id))
       .collect();
-    const options = consent(s) ? await workspaces(ctx, s) : [];
+    const options = consent(s) ? await workspaces(ctx, pathways(s)) : [];
     return [
       ...options.map((w) => ({
         ...w,
-        shared: shares.some((g) => g.programId === w.programId),
+        cohort: s.cohorts?.find((c) => c.program === w.pathway)?.name,
+        active: true,
+        shared: shares.some(
+          (g) => g.programId === w.programId && g.pathway === w.pathway,
+        ),
       })),
       ...shares
         .filter((g) => !options.some((w) => w.programId === g.programId))
         .map((g) => ({
           pathway: g.pathway,
           programId: g.programId,
-          label: g.pathway + " (inactive)",
-          shared: true,
+          label: g.pathway,
+          cohort: undefined,
+          active: false,
+          shared: false,
         })),
     ];
   },
@@ -411,7 +397,7 @@ export const setShared = mutation({
       if (grant) await ctx.db.delete(grant._id);
       return;
     }
-    const workspace = (await workspaces(ctx, s)).find(
+    const workspace = (await workspaces(ctx, pathways(s))).find(
       (w) => w.programId === programId,
     );
     if (!workspace || !consent(s))
@@ -433,7 +419,7 @@ export async function authorized(ctx: QueryCtx, g: Doc<"recordShares">) {
   const user = await ctx.db.get(s.userId);
   if (user?.status !== "active" || user.role !== "student") return;
   if (
-    (await workspaces(ctx, s)).some(
+    (await workspaces(ctx, pathways(s))).some(
       (w) => w.programId === g.programId && w.pathway === g.pathway,
     )
   )

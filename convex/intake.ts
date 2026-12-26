@@ -36,6 +36,8 @@ import {
   type Option,
 } from "./calculation.ts";
 type Group = { title: string; note: string; options: Option[] };
+export type CohortChoice = { program: string; name: string };
+export type ApplicationWindow = { name: string; opens: string; closes: string };
 export type Plan = {
   id: string;
   college: string;
@@ -43,7 +45,9 @@ export type Plan = {
   description: string;
   guideSlug?: string;
   digest?: string;
-  window?: { name: string; opens: string; closes: string };
+  window?: ApplicationWindow;
+  cohorts?: ApplicationWindow[];
+  cohort?: string;
   method: "points" | "hybrid" | "lottery" | "gpa" | "unconfirmed";
   teas: boolean;
   required: string[];
@@ -94,12 +98,38 @@ export function offerings(ids: string[]): Plan[] {
   });
 }
 export type ProgramRules = (Snapshot &
-  Pick<Plan, "id" | "guideSlug" | "digest" | "window"> & {
+  Pick<
+    Plan,
+    "id" | "guideSlug" | "digest" | "window" | "cohort" | "cohorts"
+  > & {
     calculation?: Calculation;
     revision: number;
     name: string;
     method: Plan["method"];
   })[];
+
+// Preselect only if there is exactly one published option. Leave an
+// existing choice intact when the next application window opens.
+export function withSingleCohorts(
+  pathways: string[],
+  choices: CohortChoice[],
+  rules: ProgramRules,
+) {
+  const result = [...choices];
+  for (const rule of rules) {
+    if (
+      pathways.includes(rule.id) &&
+      rule.cohorts?.length === 1 &&
+      !result.some((c) => c.program === rule.id)
+    )
+      result.push({ program: rule.id, name: rule.cohorts[0].name });
+  }
+  return result;
+}
+
+export function pathwayLabel(plan: Pick<Plan, "name" | "cohort">) {
+  return plan.cohort ? plan.name + " · " + plan.cohort : plan.name;
+}
 
 // Stable answer IDs let a published option change weight or move in the
 // rubric without reinterpreting a student's saved selection.
@@ -204,6 +234,8 @@ export function selectedPlans(
         guideSlug: live.guideSlug,
         digest: live.digest,
         window: live.window,
+        cohort: live.cohort,
+        cohorts: live.cohorts,
         questions,
         required: [...new Set(required)],
         degreeWaiver: !!school?.conditional,

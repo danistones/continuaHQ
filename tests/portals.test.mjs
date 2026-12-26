@@ -1198,7 +1198,10 @@ test("one documented score across tracker, comparison and authorized staff, with
   const verify = async (name, expected) => {
     const profile = await first.query(api.onboarding.get, { version: 2 });
     const [plan] = selectedPlans(profile.draft, profile.programRules);
-    const live = await db.query(api.guides.get, { slug: plan.guideSlug });
+    const live = await db.query(api.guides.get, {
+      slug: plan.guideSlug,
+      ...(plan.cohort ? { cohort: plan.cohort } : {}),
+    });
     const path = live.program.paths[0];
     assert.equal(path.digest, plan.digest);
     assert.equal(path.cohort, name);
@@ -1292,10 +1295,396 @@ test("one documented score across tracker, comparison and authorized staff, with
   await db.mutation(internal.guides.publish, guide);
   await admit("Short window", 2);
   await verify("Short window", 32);
+  // Even after the current guide shortens the exam window, a student
+  // planning for either earlier cohort sees its own rule and guide version.
+  for (const [name, points] of [
+    ["Next intake", 56],
+    ["Fall 2027", 62],
+  ]) {
+    await db.run((ctx) =>
+      ctx.db.patch(id, { cohorts: [{ program: generic, name }] }),
+    );
+    await verify(name, points);
+  }
   assert.equal((await rowFor("Next intake")).score.documented, 56);
   assert.equal((await rowFor("Fall 2027")).score.documented, 62);
   const checks = await db.query(internal.guides.checkCalculationRelease, {});
   assert.deepEqual(checks.cohorts.map((c) => c.revision).sort(), [0, 1, 2]);
   await first.mutation(api.records.setShared, { programId, enabled: false });
   assert.ok((await pool()).every((row) => row.score === null));
+});
+
+async function atReview(t) {
+  const setup = await poolSetup(t);
+  const { db, first, id } = setup;
+  await db.run((ctx) =>
+    ctx.db.patch(id, {
+      completedAt: undefined,
+      currentStep: "review",
+      transcriptCoverage: "complete",
+      dateOfBirth: "2000-01-01",
+      phone: "+13105550123",
+      mailing: {
+        street: "1 Example Way",
+        city: "Long Beach",
+        state: "CA",
+        zip: "90801",
+      },
+    }),
+  );
+  const { draft } = await first.query(api.onboarding.get, { version: 2 });
+  const save = (revision, intent, patch = {}, recordNotice = 1) =>
+    first.mutation(api.onboarding.save, {
+      draft: { ...draft, ...patch },
+      revision,
+      intent,
+      collegeNotice: 1,
+      ...(recordNotice ? { recordNotice } : {}),
+    });
+  const grants = () => db.run((ctx) => ctx.db.query("recordShares").collect());
+  const sharing = () => first.query(api.records.sharing, {});
+  return { ...setup, save, grants, sharing };
+}
+
+test("disclosed completion shares only the selected program and gives its staff read-only access", async (t) => {
+  const {
+    first,
+    db,
+    clients,
+    id,
+    programId,
+    sibling,
+    assign,
+    staff,
+    save,
+    grants,
+    sharing,
+    pool,
+  } = await atReview(t);
+  const roster = () => clients[0].query(api.records.roster, { programId });
+  await assign(sibling);
+  await save(0, "draft");
+  assert.deepEqual(await roster(), []);
+  assert.deepEqual(await grants(), []);
+  await assert.rejects(
+    save(1, "finish", { documentConsent: false }),
+    /processing/,
+  );
+  assert.deepEqual(await grants(), []);
+  await save(1, "finish");
+  const [grant] = await grants();
+  assert.equal(grant.recordNotice, 1);
+  assert.equal(grant.pathway, generic);
+  assert.equal(grant.programId, programId);
+  assert.equal((await sharing())[0].shared, true);
+  assert.deepEqual(
+    await staff.query(api.records.roster, { programId: sibling }),
+    [],
+  );
+  const [{ shareId }] = await roster();
+  const read = () =>
+    clients[0].query(api.records.shared, { programId, shareId });
+  const [row] = await pool();
+  assert.equal(row.name, "Alex Example");
+  assert.equal(row.stage, 2);
+  assert.equal(
+    await staff.query(api.records.shared, { programId: sibling, shareId }),
+    null,
+  );
+  await assert.rejects(clients[0].mutation(api.records.correct, correction));
+  await db.run(async (ctx) => {
+    for (const [program, label] of [
+      [generic, "Current proof"],
+      [lbccId + ":lvn-rn", "Sibling proof"],
+      [null, "Unrelated private file"],
+    ]) {
+      const storageId = await ctx.storage.store(new Blob(["sample"]));
+      await ctx.db.insert("supplementalDocuments", {
+        studentId: id,
+        label,
+        ...(program ? { requirement: { program, key: "language" } } : {}),
+        file: {
+          name: "hidden-original.pdf",
+          size: 6,
+          storageId,
+          uploadedAt: 2,
+          checkedKind: "supplemental",
+        },
+      });
+    }
+  });
+  await first.mutation(api.records.correct, correction);
+  const projection = await read();
+  assert.match(JSON.stringify(projection), /Current proof/);
+  assert.doesNotMatch(
+    JSON.stringify(projection),
+    /Sibling proof|Unrelated private file|hidden-original|private.pdf|storageId|holder|tokenIdentifier|phone|email/,
+  );
+  assert.equal((await first.query(api.records.mine, {})).documents.length, 4);
+  await save(2, "edit", { preferredFirstName: "Ace" });
+  assert.deepEqual(await grants(), [grant]);
+  await save(3, "edit", { documentConsent: false }, null);
+  assert.deepEqual(await grants(), []);
+  assert.equal(await read(), null);
+  await save(4, "edit");
+  assert.deepEqual(await grants(), []);
+});
+
+test("older clients and existing private selections stay private, new pathways share and removal ends access", async (t) => {
+  const { save, grants, sharing, programId, sibling, db, first } =
+    await atReview(t);
+  await save(0, "finish", {}, null);
+  assert.deepEqual(await grants(), []);
+  assert.equal((await sharing())[0].shared, false);
+  await save(1, "edit");
+  assert.deepEqual(await grants(), []);
+  const added = { pathways: [generic, lbccId + ":lvn-rn"] };
+  await save(2, "edit", added);
+  const [grant] = await grants();
+  assert.equal(grant.programId, sibling);
+  assert.equal(
+    (await sharing()).find((o) => o.programId === programId).shared,
+    false,
+  );
+  await first.mutation(api.records.setShared, { enabled: true, programId });
+  assert.equal((await grants()).length, 2);
+  await save(3, "edit");
+  assert.deepEqual(
+    (await grants()).map((g) => g.programId),
+    [programId],
+  );
+  await first.mutation(api.records.setShared, { enabled: false, programId });
+  await save(4, "edit");
+  assert.deepEqual(await grants(), []);
+  await db.run((ctx) => ctx.db.patch(sibling, { active: false }));
+  await save(5, "edit", added);
+  assert.deepEqual(await grants(), []);
+});
+
+test("multiple selected pathways get independent grants and inactive workspaces cannot read a record", async (t) => {
+  const { save, grants, sharing, programId, db, clients, sibling } =
+    await atReview(t);
+  await save(0, "finish", { pathways: [generic, lbccId + ":lvn-rn"] });
+  assert.deepEqual(
+    new Set((await grants()).map((g) => g.programId)),
+    new Set([programId, sibling]),
+  );
+  const [{ shareId }] = await clients[0].query(api.records.roster, {
+    programId,
+  });
+  await db.run((ctx) => ctx.db.patch(programId, { active: false }));
+  assert.equal(
+    (await sharing()).find((w) => w.programId === programId).shared,
+    false,
+  );
+  await assert.rejects(
+    clients[0].query(api.records.shared, { programId, shareId }),
+  );
+  await save(1, "edit", { schools: [], pathways: [] });
+  assert.deepEqual(await grants(), []);
+});
+
+async function withIntakes(t) {
+  const state = await atReview(t);
+  const { db, programId, sibling, first } = state;
+  const { readRelease } = await import("../scripts/import-guide.mjs");
+  const { initializeRules } = await import("../convex/programRelease.ts");
+  const {
+    guide: { colleges, ...guide },
+  } = await readRelease();
+  await db.run(async (ctx) => {
+    await ctx.db.insert("programGuides", { ...guide, publishedAt: 1 });
+    for (const program of [programId, sibling])
+      await initializeRules(ctx, await ctx.db.get(program));
+  });
+  const create = (programId, name, opens, closes, ruleRevision = 0) =>
+    db.mutation(internal.staff.saveCohort, {
+      programId,
+      revision: 0,
+      ruleRevision,
+      settings: {
+        name,
+        opens,
+        closes,
+        seats: 9,
+        confirmBy: "",
+        session: false,
+        sessionDate: "",
+        location: "",
+      },
+    });
+  const profile = () => first.query(api.onboarding.get, { version: 2 });
+  return { ...state, profile, create };
+}
+test("Pathways saves one published term per program, validates dates and keeps the draft private until completion", async (t) => {
+  const { db, id, programId, sibling, create, save, profile, grants } =
+    await withIntakes(t);
+  const bridge = lbccId + ":lvn-rn";
+  const fall = { program: generic, name: "Fall 2034" };
+  const spring = { program: bridge, name: "Spring 2035" };
+  await db.run((ctx) => ctx.db.patch(id, { currentStep: "pathways" }));
+  await create(programId, "Fall 2035", "2035-01-01", "2035-02-01");
+  await create(programId, fall.name, "2034-02-01", "2034-02-10");
+  await create(programId, "Fall 2005", "2005-01-01", "2005-02-01");
+  await create(sibling, spring.name, "2034-07-01", "2034-08-01");
+  const rule = (await profile()).programRules.find((r) => r.id === generic);
+  assert.deepEqual(rule.cohorts, [
+    { name: fall.name, opens: "2034-02-01", closes: "2034-02-10" },
+    { name: "Fall 2035", opens: "2035-01-01", closes: "2035-02-01" },
+  ]);
+  assert.equal(rule.cohort, undefined);
+  await assert.rejects(save(0, "next"), /Choose a cohort/);
+  for (const cohorts of [
+    [{ ...fall, name: "Fall 2005" }],
+    [{ ...fall, name: spring.name }],
+    [spring],
+    [fall, fall],
+    [{ ...fall, name: "Made up" }],
+  ])
+    await assert.rejects(save(0, "draft", { cohorts }), /cohort/);
+  const data = { pathways: [generic, bridge], cohorts: [fall, spring] };
+  await save(0, "draft", data);
+  assert.deepEqual((await profile()).draft.cohorts, data.cohorts);
+  assert.deepEqual(await grants(), []);
+  await save(1, "next", data);
+  const saved = await profile();
+  assert.equal(saved.step, "documents");
+  assert.equal(
+    saved.programRules.find((p) => p.id === bridge).window.name,
+    spring.name,
+  );
+  assert.equal(
+    saved.programRules.find((p) => p.id === generic).window.name,
+    fall.name,
+  );
+  await save(2, "back", data);
+  await save(3, "draft", { pathways: [bridge] });
+  assert.deepEqual((await profile()).draft.cohorts, [spring]);
+  assert.deepEqual(
+    await db.run((ctx) => ctx.db.query("applicationProgress").collect()),
+    [],
+  );
+});
+test("A target term pins the student and staff to its released rules without starting or replacing an application", async (t) => {
+  const { db, id, programId, create, first, profile, save, pool } =
+    await withIntakes(t);
+  const fall = { program: generic, name: "Fall 2033" },
+    spring = { program: generic, name: "Spring 2034" };
+  await create(programId, fall.name, "2033-01-01", "2033-02-10");
+  const { rules } = await db.query(internal.staff.ownerBoard, { programId });
+  rules.criteria = rules.criteria.filter(
+    (c) => c.sourceKey !== "points-language",
+  );
+  await db.mutation(internal.staff.ownerSaveRules, {
+    programId,
+    revision: 0,
+    criteria: rules.criteria,
+    requirements: rules.requirements,
+  });
+  await db.mutation(internal.staff.ownerConfirmRules, {
+    programId,
+    revision: 1,
+  });
+  await create(programId, spring.name, "2033-07-01", "2033-07-31", 1);
+  await db.run((ctx) =>
+    ctx.db.patch(id, { completedAt: 1, currentStep: undefined, pathways: [] }),
+  );
+  const changes = {
+    cohorts: [fall],
+    responses: [{ program: generic, choices: ["language"] }],
+  };
+  await save(0, "edit", changes);
+  const plan = (await profile()).programRules.find((r) => r.id === generic);
+  const guide = await db.query(api.guides.get, {
+    slug: plan.guideSlug,
+    cohort: fall.name,
+  });
+  assert.equal(guide.program.paths[0].digest, plan.digest);
+  assert.equal(guide.program.paths[0].cohort, fall.name);
+  assert.equal(plan.revision, 0);
+  assert.equal(
+    (await first.query(api.records.mine, {})).programs[0].cohort,
+    fall.name,
+  );
+  assert.equal(
+    (await db.query(api.guides.get, { slug: plan.guideSlug })).program.paths[0]
+      .cohort,
+    spring.name,
+  );
+  assert.equal(
+    await db.query(api.guides.get, {
+      slug: plan.guideSlug,
+      cohort: "Unpublished",
+    }),
+    null,
+  );
+  const [planned] = await pool();
+  assert.equal(planned.stage, 2);
+  assert.equal(planned.cohort, fall.name);
+  assert.equal(planned.submittedAt, null);
+  assert.ok(planned.score.projected > planned.score.documented);
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("applicationProgress").collect()))
+      .length,
+    0,
+  );
+  await save(1, "edit", { ...changes, cohorts: [spring] });
+  assert.equal(
+    (await profile()).programRules.find((p) => p.id === generic).revision,
+    1,
+  );
+  assert.deepEqual((await profile()).draft.responses[0].choices, []);
+  const [next] = await pool();
+  assert.equal(next.cohort, spring.name);
+  assert.equal(next.score.maximum, planned.score.maximum - 1);
+  await db.mutation(internal.staff.recordProgress, {
+    programId,
+    studentId: id,
+    cohort: fall.name,
+    step: 0,
+    revision: 0,
+    status: "Draft",
+  });
+  const [started] = await pool();
+  assert.equal(started.stage, 3);
+  assert.equal(started.cohort, fall.name);
+  assert.equal(started.score.maximum, planned.score.maximum);
+  assert.deepEqual((await profile()).draft.cohorts, [spring]);
+});
+
+test("A sole public term is saved automatically, stays private until shared and survives closing", async (t) => {
+  const { db, id, first, create, profile, programId, save, pool } =
+    await withIntakes(t);
+  await create(programId, "Spring 2038", "2037-07-03", "2037-07-10");
+  await db.run((ctx) => ctx.db.patch(id, { currentStep: "pathways" }));
+  await save(0, "next");
+  const preferred = [{ program: generic, name: "Spring 2038" }];
+  assert.deepEqual((await profile()).draft.cohorts, preferred);
+  assert.equal((await pool())[0].cohort, null);
+  await db.run((ctx) =>
+    ctx.db.patch(id, { completedAt: 1, currentStep: undefined }),
+  );
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  assert.equal(
+    (await first.query(api.records.sharing, {}))[0].cohort,
+    preferred[0].name,
+  );
+  assert.equal((await pool())[0].cohort, preferred[0].name);
+  await db.run(async (ctx) => {
+    const row = await ctx.db.query("programCohorts").unique();
+    await ctx.db.patch(row._id, {
+      settings: { ...row.settings, opens: "2010-01-01", closes: "2010-02-01" },
+    });
+  });
+  await create(programId, "Fall 2038", "2038-02-03", "2038-02-10");
+  await save(1, "edit", { preferredFirstName: "Alex" }, null);
+  const rule = (await profile()).programRules.find((r) => r.id === generic);
+  assert.equal(rule.cohort, preferred[0].name);
+  assert.deepEqual(
+    rule.cohorts.map((c) => c.name),
+    ["Fall 2038"],
+  );
+  await save(2, "edit", { cohorts: [{ program: generic, name: "Fall 2038" }] });
+  await assert.rejects(save(3, "edit", { cohorts: preferred }), /unavailable/);
+  assert.equal((await pool())[0].cohort, "Fall 2038");
 });

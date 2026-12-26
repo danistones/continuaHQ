@@ -10,6 +10,7 @@ import { authOrigin } from "../authTarget";
 
 type Props = ReturnType<typeof confirmedRecords> & {
   open: () => void;
+  cohort?: string;
   digest?: string;
 };
 function Results({
@@ -124,6 +125,7 @@ export default function SavedComparison(props: Props) {
   const { signOut } = useClerk();
   return (
     <LiveGuide
+      cohort={props.cohort}
       actions={
         <Button
           size="sm"

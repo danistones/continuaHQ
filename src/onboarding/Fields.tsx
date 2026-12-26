@@ -6,7 +6,7 @@ import {
 } from "../../convex/intake";
 import { selectedSchools } from "../../convex/adnSchools";
 import { useRef } from "react";
-import { Button, Checkbox, Icon, Input, Tile } from "../ui";
+import { Button, Checkbox, Icon, Input, Select, Tile } from "../ui";
 import {
   blankAddress,
   cleanText,
@@ -254,8 +254,8 @@ export function Personal({
         </small>
         {editing && (
           <small>
-            You can withdraw permission by unchecking this box and saving your
-            changes.
+            Clearing document permission and saving stops future uploads and
+            ends program access to your record.
           </small>
         )}
       </div>
@@ -276,7 +276,8 @@ export function Pathways({
   return (
     <>
       <p className="setup-hint">
-        Select the nursing pathways you’re considering at each college.
+        Choose a pathway and the term you want to start. You can change them
+        later.
       </p>
       {!data.schools.length && (
         <p className="setup-info">Choose a college first.</p>
@@ -293,41 +294,116 @@ export function Pathways({
               rules,
             ).map((item) => {
               const checked = selected.includes(item.id);
+              const terms = item.cohorts ?? [];
+              const term = data.cohorts?.find(
+                (c) => c.program === item.id,
+              )?.name;
+              const active = terms.find((w) => w.name === term);
+              const closed = term && item.cohort === term && !active;
+              const other = (data.cohorts ?? []).filter(
+                (c) => c.program !== item.id,
+              );
+              function choose(name?: string) {
+                return name ? [...other, { program: item.id, name }] : other;
+              }
               return (
-                <button
-                  key={item.id}
-                  disabled={item.unavailable}
-                  type="button"
-                  className="setup-option"
-                  aria-pressed={checked}
-                  onClick={() =>
-                    change({
-                      pathways: checked
-                        ? selected.filter((id) => id !== item.id)
-                        : [...selected, item.id],
-                    })
-                  }
-                >
-                  <Tile
-                    icon={item.id.endsWith(":adn") ? "BookBulk" : "Stack2"}
-                  />
-                  <span className="grow">
-                    <strong>{item.name}</strong>
-                    <small>
-                      {item.unavailable
-                        ? "Unavailable"
-                        : item.method === "unconfirmed"
-                          ? "ADN listed · program details pending"
-                          : item.description}
-                    </small>
-                    {item.window && (
-                      <small>{applicationDates(item.window)}</small>
-                    )}
-                  </span>
-                  <span className="setup-check">
-                    {checked && <Icon name="check" size={15} />}
-                  </span>
-                </button>
+                <div key={item.id} className="setup-pathway">
+                  <button
+                    disabled={item.unavailable}
+                    type="button"
+                    className="setup-option"
+                    aria-pressed={checked}
+                    onClick={() =>
+                      change({
+                        cohorts: choose(
+                          !checked && terms.length === 1
+                            ? terms[0].name
+                            : undefined,
+                        ),
+                        pathways: checked
+                          ? selected.filter((id) => id !== item.id)
+                          : [...selected, item.id],
+                      })
+                    }
+                  >
+                    <Tile
+                      icon={item.id.endsWith(":adn") ? "BookBulk" : "Stack2"}
+                    />
+                    <span className="grow">
+                      <strong>{item.name}</strong>
+                      <small>
+                        {item.unavailable
+                          ? "Unavailable"
+                          : item.method === "unconfirmed"
+                            ? "ADN listed · program details pending"
+                            : item.description}
+                      </small>
+                      {!checked && terms.length === 1 && (
+                        <small>{applicationDates(terms[0])}</small>
+                      )}
+                      {!checked && terms.length > 1 && (
+                        <small>{terms.length} cohorts available</small>
+                      )}
+                    </span>
+                    <span className="setup-check">
+                      {checked && <Icon name="check" size={15} />}
+                    </span>
+                  </button>
+                  {checked && (
+                    <div className="setup-cohort">
+                      {terms.length || term ? (
+                        <>
+                          <span className="font-medium">Entry cohort</span>
+                          <Select
+                            ariaLabel={
+                              "Entry cohort for " +
+                              item.name +
+                              " at " +
+                              school.name
+                            }
+                            className="setup-term"
+                            value={term ?? ""}
+                            options={[
+                              ...(!active
+                                ? [
+                                    {
+                                      value: term ?? "",
+                                      label: term
+                                        ? term +
+                                          (closed
+                                            ? " · Closed"
+                                            : " · Unavailable")
+                                        : "Choose a cohort",
+                                    },
+                                  ]
+                                : []),
+                              ...terms.map((w) => ({
+                                value: w.name,
+                                label: w.name,
+                              })),
+                            ]}
+                            onValueChange={(value) =>
+                              change({ cohorts: choose(value) })
+                            }
+                          />
+                          <small role="status">
+                            {active
+                              ? applicationDates({ ...active, name: "" })
+                              : closed
+                                ? "Applications have closed."
+                                : term
+                                  ? "Choose another cohort or remove this pathway."
+                                  : "Select a term to see application dates."}
+                          </small>
+                        </>
+                      ) : (
+                        <small>
+                          New cohort dates haven’t been published yet.
+                        </small>
+                      )}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -336,6 +412,18 @@ export function Pathways({
       <p className="setup-hint" role="status">
         {selected.length} selected
       </p>
+      {data.documentConsent ? (
+        <p className="setup-hint">
+          <strong>Read-only sharing.</strong> After setup, staff in newly
+          selected programs can see your term, coursework, corrections, points
+          and sensitive document details as they change. PDFs and contact
+          details stay private. Removing a pathway ends access.
+        </p>
+      ) : (
+        <p className="setup-hint">
+          Record sharing is off while document permission is withdrawn.
+        </p>
+      )}
     </>
   );
 }
