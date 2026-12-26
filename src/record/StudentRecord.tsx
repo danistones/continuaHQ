@@ -99,7 +99,7 @@ export function StaffRecords({ programId }: { programId: Id<"programs"> }) {
         <p className="sr-hint">
           {roster.length
             ? "No matching students."
-            : "No students have shared a record with this program."}
+            : "No student records are shared with this program yet."}
         </p>
       )}
       {list.map((row) => (

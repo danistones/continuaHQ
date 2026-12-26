@@ -1108,3 +1108,173 @@ test("only the owner creates intakes, preserving snapshots for seat and attendan
   assert.equal((await board()).cohorts[0].held, 1);
   assert.equal((await row()).stage, 5);
 });
+
+async function atReview(t) {
+  const setup = await poolSetup(t);
+  const { db, first, id } = setup;
+  await db.run((ctx) =>
+    ctx.db.patch(id, {
+      completedAt: undefined,
+      currentStep: "review",
+      transcriptCoverage: "complete",
+      dateOfBirth: "2000-01-01",
+      phone: "+13105550123",
+      mailing: {
+        street: "1 Example Way",
+        city: "Long Beach",
+        state: "CA",
+        zip: "90801",
+      },
+    }),
+  );
+  const { draft } = await first.query(api.onboarding.get, { version: 2 });
+  const save = (revision, intent, patch = {}, recordNotice = 1) =>
+    first.mutation(api.onboarding.save, {
+      draft: { ...draft, ...patch },
+      revision,
+      intent,
+      collegeNotice: 1,
+      ...(recordNotice ? { recordNotice } : {}),
+    });
+  const grants = () => db.run((ctx) => ctx.db.query("recordShares").collect());
+  const sharing = () => first.query(api.records.sharing, {});
+  return { ...setup, save, grants, sharing };
+}
+
+test("disclosed completion shares only the selected program and gives its staff read-only access", async (t) => {
+  const {
+    first,
+    db,
+    clients,
+    id,
+    programId,
+    sibling,
+    assign,
+    staff,
+    save,
+    grants,
+    sharing,
+    pool,
+  } = await atReview(t);
+  const roster = () => clients[0].query(api.records.roster, { programId });
+  await assign(sibling);
+  await save(0, "draft");
+  assert.deepEqual(await roster(), []);
+  assert.deepEqual(await grants(), []);
+  await assert.rejects(
+    save(1, "finish", { documentConsent: false }),
+    /processing/,
+  );
+  assert.deepEqual(await grants(), []);
+  await save(1, "finish");
+  const [grant] = await grants();
+  assert.equal(grant.recordNotice, 1);
+  assert.equal(grant.pathway, generic);
+  assert.equal(grant.programId, programId);
+  assert.equal((await sharing())[0].shared, true);
+  assert.deepEqual(
+    await staff.query(api.records.roster, { programId: sibling }),
+    [],
+  );
+  const [{ shareId }] = await roster();
+  const read = () =>
+    clients[0].query(api.records.shared, { programId, shareId });
+  const [row] = await pool();
+  assert.equal(row.name, "Alex Example");
+  assert.equal(row.stage, 2);
+  assert.equal(
+    await staff.query(api.records.shared, { programId: sibling, shareId }),
+    null,
+  );
+  await assert.rejects(clients[0].mutation(api.records.correct, correction));
+  await db.run(async (ctx) => {
+    for (const [program, label] of [
+      [generic, "Current proof"],
+      [lbccId + ":lvn-rn", "Sibling proof"],
+      [null, "Unrelated private file"],
+    ]) {
+      const storageId = await ctx.storage.store(new Blob(["sample"]));
+      await ctx.db.insert("supplementalDocuments", {
+        studentId: id,
+        label,
+        ...(program ? { requirement: { program, key: "language" } } : {}),
+        file: {
+          name: "hidden-original.pdf",
+          size: 6,
+          storageId,
+          uploadedAt: 2,
+          checkedKind: "supplemental",
+        },
+      });
+    }
+  });
+  await first.mutation(api.records.correct, correction);
+  const projection = await read();
+  assert.match(JSON.stringify(projection), /Current proof/);
+  assert.doesNotMatch(
+    JSON.stringify(projection),
+    /Sibling proof|Unrelated private file|hidden-original|private.pdf|storageId|holder|tokenIdentifier|phone|email/,
+  );
+  assert.equal((await first.query(api.records.mine, {})).documents.length, 4);
+  await save(2, "edit", { preferredFirstName: "Ace" });
+  assert.deepEqual(await grants(), [grant]);
+  await save(3, "edit", { documentConsent: false }, null);
+  assert.deepEqual(await grants(), []);
+  assert.equal(await read(), null);
+  await save(4, "edit");
+  assert.deepEqual(await grants(), []);
+});
+
+test("older clients and existing private selections stay private, new pathways share and removal ends access", async (t) => {
+  const { save, grants, sharing, programId, sibling, db, first } =
+    await atReview(t);
+  await save(0, "finish", {}, null);
+  assert.deepEqual(await grants(), []);
+  assert.equal((await sharing())[0].shared, false);
+  await save(1, "edit");
+  assert.deepEqual(await grants(), []);
+  const added = { pathways: [generic, lbccId + ":lvn-rn"] };
+  await save(2, "edit", added);
+  const [grant] = await grants();
+  assert.equal(grant.programId, sibling);
+  assert.equal(
+    (await sharing()).find((o) => o.programId === programId).shared,
+    false,
+  );
+  await first.mutation(api.records.setShared, { enabled: true, programId });
+  assert.equal((await grants()).length, 2);
+  await save(3, "edit");
+  assert.deepEqual(
+    (await grants()).map((g) => g.programId),
+    [programId],
+  );
+  await first.mutation(api.records.setShared, { enabled: false, programId });
+  await save(4, "edit");
+  assert.deepEqual(await grants(), []);
+  await db.run((ctx) => ctx.db.patch(sibling, { active: false }));
+  await save(5, "edit", added);
+  assert.deepEqual(await grants(), []);
+});
+
+test("multiple selected pathways get independent grants and inactive workspaces cannot read a record", async (t) => {
+  const { save, grants, sharing, programId, db, clients, sibling } =
+    await atReview(t);
+  await save(0, "finish", { pathways: [generic, lbccId + ":lvn-rn"] });
+  assert.deepEqual(
+    new Set((await grants()).map((g) => g.programId)),
+    new Set([programId, sibling]),
+  );
+  const [{ shareId }] = await clients[0].query(api.records.roster, {
+    programId,
+  });
+  await db.run((ctx) => ctx.db.patch(programId, { active: false }));
+  assert.equal(
+    (await sharing()).find((w) => w.programId === programId).shared,
+    false,
+  );
+  await assert.rejects(
+    clients[0].query(api.records.shared, { programId, shareId }),
+  );
+  await save(1, "edit", { schools: [], pathways: [] });
+  assert.deepEqual(await grants(), []);
+});

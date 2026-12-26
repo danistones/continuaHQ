@@ -14,7 +14,8 @@ const setup = {
   colleges: {
     title: "Choose colleges",
     task: "Save any nursing schools you’re considering.",
-    benefit: "You’ll have a private shortlist you can revisit anytime.",
+    benefit:
+      "You can revisit your shortlist anytime. Selected colleges see your name and progress.",
     cta: "Choose my schools",
   },
   pathways: {
@@ -42,7 +43,7 @@ const setup = {
 const site = "https://continua.sh";
 const destination = site + "/student";
 const privacy =
-  "Your choices stay private. Finishing setup doesn’t submit an application or send your files to a school.";
+  "Finishing setup gives staff in your selected programs read-only access to your record, including estimated points and sensitive document details. It doesn’t submit an application. Your original PDFs and contact details stay private.";
 
 export function renderStudentEmail(
   kind: StudentMessage,
@@ -73,7 +74,7 @@ export function renderStudentEmail(
         {
           title: "Keep your options open",
           detail:
-            "Save a private shortlist of schools and nursing pathways. Change your mind as often as you need.",
+            "Save the schools and nursing pathways you’re considering. Colleges you select can see your name and progress.",
         },
         {
           title: "See what you’ve collected",

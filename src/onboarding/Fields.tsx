@@ -254,8 +254,8 @@ export function Personal({
         </small>
         {editing && (
           <small>
-            You can withdraw permission by unchecking this box and saving your
-            changes.
+            Clearing document permission and saving stops future uploads and
+            ends program access to your record.
           </small>
         )}
       </div>
@@ -275,9 +275,7 @@ export function Pathways({
   const selected = data.pathways;
   return (
     <>
-      <p className="setup-hint">
-        Select the nursing pathways you’re considering at each college.
-      </p>
+      <p className="setup-hint">Select your pathways at each college.</p>
       {!data.schools.length && (
         <p className="setup-info">Choose a college first.</p>
       )}
@@ -336,6 +334,19 @@ export function Pathways({
       <p className="setup-hint" role="status">
         {selected.length} selected
       </p>
+      {data.documentConsent ? (
+        <p className="setup-hint">
+          After setup, staff in newly selected programs automatically get
+          read-only access to your coursework, corrections, estimates and
+          relevant document details, including sensitive evidence and updates.
+          PDFs and contact details stay private. Removing a pathway ends its
+          access.
+        </p>
+      ) : (
+        <p className="setup-hint">
+          Record sharing is off while document permission is withdrawn.
+        </p>
+      )}
     </>
   );
 }

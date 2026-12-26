@@ -99,7 +99,7 @@ const groups: Group[] = [
   },
   {
     title: "Which life experiences apply to you?",
-    note: "Optional and private.",
+    note: "Optional. Selected programs can review the supporting evidence.",
     options: [
       { id: "income", label: "Low income", proof: financial },
       {

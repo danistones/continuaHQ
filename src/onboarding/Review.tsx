@@ -253,6 +253,15 @@ export function Review({
           </div>
         </>
       )}
+      {ready && (
+        <p className="setup-hint">
+          <strong>Record access.</strong> Selecting Complete automatically
+          shares your name, coursework, corrections, estimated points and
+          relevant document details with staff in your selected programs. Access
+          is read-only and includes sensitive evidence and future updates.
+          Original PDFs and contact details stay private.
+        </p>
+      )}
     </>
   );
 }

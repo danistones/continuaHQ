@@ -1,4 +1,4 @@
-import { syncInterests } from "./poolInterests.ts";
+import { syncInterests, syncRecordShares } from "./poolInterests.ts";
 import { matchHolder } from "./names.ts";
 import { matchesIssuer } from "./documentIdentity.ts";
 import { college, type Catalog } from "../program-review/transfer.ts";
@@ -361,6 +361,7 @@ export const save = mutation({
     revision: v.number(),
     draft: draftValidator,
     collegeNotice: v.optional(v.literal(1)),
+    recordNotice: v.optional(v.literal(1)),
     revisit: v.optional(
       v.union(
         v.literal("personal-information"),
@@ -377,7 +378,10 @@ export const save = mutation({
       v.literal("edit"),
     ),
   },
-  handler: async (ctx, { revision, draft, intent, revisit, collegeNotice }) => {
+  handler: async (
+    ctx,
+    { revision, draft, intent, revisit, collegeNotice, recordNotice },
+  ) => {
     const s = await currentStudent(ctx);
     if (s.revision !== revision)
       throw new ConvexError(
@@ -460,16 +464,8 @@ export const save = mutation({
       selected,
       collegeNotice ? selected.filter((code) => !before.includes(code)) : [],
     );
-    if (finished) {
-      const paths = qualify(draft.schools, draft.pathways);
-      const shares = await ctx.db
-        .query("recordShares")
-        .withIndex("by_student_program", (q) => q.eq("studentId", s._id))
-        .collect();
-      for (const share of shares)
-        if (!draft.documentConsent || !paths.includes(share.pathway))
-          await ctx.db.delete(share._id);
-    }
+    if (completedAt !== undefined)
+      await syncRecordShares(ctx, s, draft, recordNotice);
     if (!finished) await recordProgress(ctx, s._id, completedAt !== undefined);
     return revision + 1;
   },

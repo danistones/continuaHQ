@@ -487,11 +487,10 @@ function Sharing({ close }: Close) {
       }}
     >
       <p className="sr-hint">
-        Sharing gives the selected program’s staff read-only access to your
-        name, provisional points, all coursework, corrections, document labels
-        and extracted details, including sensitive evidence and future updates.
-        Original PDFs and contact details stay private. Stop sharing here at any
-        time.
+        Staff in shared programs can view your name, provisional points,
+        coursework, corrections and relevant document details, including
+        sensitive evidence and future updates. Access is read-only. Original
+        PDFs and contact details stay private.
       </p>
       {!options ? (
         <p role="status">Loading programs…</p>
@@ -501,27 +500,46 @@ function Sharing({ close }: Close) {
             <div>
               <b>{o.label}</b>{" "}
               <Badge tone={o.shared ? "positive" : "neutral"}>
-                {o.shared ? "Shared" : "Private"}
+                {o.active === false
+                  ? "Inactive"
+                  : o.shared
+                    ? "Shared"
+                    : "Private"}
               </Badge>
             </div>
-            <Button
-              size="sm"
-              disabled={busy}
-              variant={o.shared ? "secondary" : "primary"}
-              onClick={() =>
-                run(() =>
-                  update({ programId: o.programId, enabled: !o.shared }),
-                )
-              }
-            >
-              {o.shared ? "Stop sharing" : "Share record"}
-            </Button>
+            {o.active !== false &&
+              (o.shared ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled
+                  aria-describedby="record-access-info"
+                >
+                  Stop sharing
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() => update({ programId: o.programId, enabled: true }))
+                  }
+                >
+                  Share record
+                </Button>
+              ))}
           </div>
         ))
       ) : (
         <p className="sr-grant">
-          Your record is private. None of your selected programs have an
-          available staff workspace.
+          No programs currently have access to your record.
+        </p>
+      )}
+      {options?.some((o) => o.shared) && (
+        <p className="sr-hint" id="record-access-info">
+          Sharing is on by default. To end access for a program, remove its
+          pathway from your profile. Withdrawing document permission ends access
+          for all programs.
         </p>
       )}
       {error}

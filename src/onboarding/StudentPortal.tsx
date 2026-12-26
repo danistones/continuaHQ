@@ -301,6 +301,9 @@ function Editor({
     const op = queue.current.then(async () => {
       revision.current = await save({
         collegeNotice: 1,
+        ...(intent === "finish" || (intent === "edit" && step === "pathways")
+          ? { recordNotice: 1 as const }
+          : {}),
         draft,
         revision: revision.current,
         intent,

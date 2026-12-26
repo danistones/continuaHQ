@@ -17,11 +17,10 @@ export function SchoolPicker({ selected, onChange }: Props) {
   return (
     <div ref={input} className="school-picker">
       <p className="school-intro">
-        Choose from {schools.length} California schools with an ADN program. You
-        can select more than one. When you add a college, its program staff can
-        see your name and progress. Your files and point estimates stay private
-        until you share your record. Remove a college to stop listing your
-        interest.
+        Choose from {schools.length} California schools with an ADN program.
+        Adding a college lists your name and progress with its staff. When you
+        complete setup, staff in your selected pathways get read-only access to
+        your record. Removing a college ends its access.
       </p>
       <CollegeSearch
         items={schools}

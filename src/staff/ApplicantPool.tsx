@@ -424,7 +424,7 @@ export function ApplicantPool({
       <p className="ap-help">
         <b>Provisional points.</b> From files uses document evidence. Projected
         includes eligible student selections. These are alternative totals, so
-        don’t add them together. Private means the student hasn’t shared the
+        don’t add them together. Private means this program has no access to the
         record.
       </p>
     </>
