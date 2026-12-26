@@ -16,6 +16,7 @@ import {
   type Step,
 } from "../../convex/setup";
 import { TrackButton } from "../points/TrackButton";
+import { ProfilePhoto } from "./ProfilePhoto";
 import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
 import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
@@ -99,7 +100,11 @@ function Summary({
   welcome,
 }: {
   profile: Profile;
-  open: (s: Step | "points" | "record", file?: string) => void;
+  open: (
+    s: Step | "points" | "record",
+    target?: string,
+    criterion?: string,
+  ) => void;
   welcome: boolean;
 }) {
   const d = profile.draft;
@@ -117,10 +122,9 @@ function Summary({
   return (
     <div className="setup-summary">
       <div className="flex flex-wrap items-center gap-4">
-        <span className="setup-avatar">
-          {name[0]}
-          {d.lastName.trim()[0]}
-        </span>
+        <ProfilePhoto
+          initials={name.slice(0, 1) + d.lastName.trim().slice(0, 1)}
+        />
         <div>
           <h1>
             {welcome ? "Welcome" : "Welcome back"}, {name}
@@ -134,6 +138,7 @@ function Summary({
       <Findings
         profile={profile}
         openDocuments={() => open("documents")}
+        track={(id, criterion) => open("points", id, criterion)}
         profileView
       />
       <Panel
@@ -710,10 +715,14 @@ export function StudentPortal() {
     document.title = titles[view] + " | Continua";
     window.scrollTo(0, 0);
   }, [url, view]);
-  function open(s: Step | "home" | "points" | "record", target?: string) {
+  function open(
+    s: Step | "home" | "points" | "record",
+    target?: string,
+    criterion?: string,
+  ) {
     setSourceFile(s === "record" ? target : undefined);
     history.pushState(
-      s === "points" && target ? { program: target } : null,
+      s === "points" && target ? { program: target, criterion } : null,
       "",
       routes[s],
     );
@@ -746,6 +755,7 @@ export function StudentPortal() {
             >
               <PointTracker
                 initialPlan={history.state?.program}
+                initialCriterion={history.state?.criterion}
                 profile={profile}
                 home={() => open("home")}
                 documents={() => open("documents")}

@@ -423,3 +423,69 @@ test("the prior onboarding response can use the matching public guide during a r
   const unconfigured = { ...before, programRules: [], evidenceByProgram: [] };
   assert.equal(publishedProfile(unconfigured, live), unconfigured);
 });
+
+test("campus-specific estimates survive a live catalog without granting transfer or lab approval", () => {
+  const district = source({
+    kind: "district",
+    total: { units: 8, points: 32, page: 1 },
+    courses: [
+      {
+        ...code("ANATOMY 001", "A", 1),
+        campus: "ELAC",
+        inPersonLab: undefined,
+      },
+      { ...code("MICRO 020", "A", 1), campus: "LACC", inPersonLab: undefined },
+    ],
+  });
+  const run = () => compareSaved(pathway, [district], [], catalog);
+  const r = run();
+  assert.equal(r.graded, 2);
+  assert.equal(r.scienceReady, false);
+  assert.equal(
+    r.matches.find((m) => m.row.key === "science-biology").status,
+    "review",
+  );
+  for (const key of ["science", "overall"]) {
+    const row = score(key, [district]);
+    assert.equal(row.formula, "32.00 grade points ÷ 8.00 units = 4.00 GPA");
+    const micro = row.trace.find((t) => t.search === "MICRO 020");
+    assert.equal(micro.usage, "basis");
+    assert.match(micro.detail, /Transfer and lab pending/);
+  }
+  assert.equal(score("science", [district]).points, 25);
+  assert.equal(
+    score("science", [district], [], { partialScience: false }).points,
+    null,
+  );
+  const micro = district.reading.record.courses[1];
+  for (const patch of [
+    { campus: "LACCD" },
+    { term: "Fall 2015", completed: "2015-12-02" },
+    { inPersonLab: false },
+    { grade: "D" },
+    { grade: undefined },
+    { units: 0 },
+  ]) {
+    const original = { ...micro };
+    Object.assign(micro, patch);
+    assert.equal(run().graded, 1);
+    Object.assign(micro, original);
+  }
+  const other = structuredClone(catalog);
+  other.guidance.courseMappings = [
+    {
+      requirement: "science-biology",
+      code: "ZZ 560",
+      estimateCampus: "Example College",
+    },
+  ];
+  assert.equal(compareSaved(pathway, [district], [], other).graded, 0);
+  Object.assign(micro, {
+    campus: "Example College",
+    code: "zz560",
+    grade: "B",
+  });
+  const next = compareSaved(pathway, [district], [], other);
+  assert.equal(next.scienceGPA.value, 3);
+  assert.equal(next.graded, 1);
+});

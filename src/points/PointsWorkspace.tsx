@@ -115,15 +115,23 @@ export function PointPage({
 // staff surface can omit both callbacks until it has its own authorized loader.
 export function PointsWorkspace({
   guide,
+  initialCriterion,
   files,
   choices,
   documents,
   loadFile,
-}: ReaderProps & { guide: Guide; choices: string[] }) {
+}: ReaderProps & {
+  guide: Guide;
+  choices: string[];
+  initialCriterion?: string;
+}) {
   const [mode, setMode] = useState("Files");
-  const [key, select] = useState<string | number>("");
+  const [key, select] = useState<string | number>(
+    typeof initialCriterion === "string" ? initialCriterion : "",
+  );
   const projected = mode === "Projected";
-  const opener = useRef<HTMLButtonElement | null>(null);
+  const fileOpener = useRef<HTMLButtonElement | null>(null);
+  const criterionOpener = useRef<HTMLButtonElement | null>(null);
   const path = guide.program.paths[0];
   let result;
   try {
@@ -152,7 +160,7 @@ export function PointsWorkspace({
   const total = projected ? estimate.projected : documented;
   function close() {
     select("");
-    opener.current?.focus();
+    (criterionOpener.current ?? fileOpener.current)?.focus();
   }
   return (
     <div className="pt-split" data-open={!!row || !!selectedFile}>
@@ -193,10 +201,8 @@ export function PointsWorkspace({
               className="pt-show"
               aria-expanded={!!selectedFile}
               aria-controls={selectedFile ? "pt-evidence" : undefined}
-              onClick={(e) => {
-                opener.current = e.currentTarget;
-                select(selectedFile ? "" : 0);
-              }}
+              ref={fileOpener}
+              onClick={() => select(selectedFile ? "" : 0)}
             >
               <Icon name="FileSearch" size={15} />
               Review {files.length} {files.length === 1 ? "file" : "files"}
@@ -228,10 +234,8 @@ export function PointsWorkspace({
                       type="button"
                       aria-expanded={r.key === key}
                       aria-controls={r.key === key ? "pt-evidence" : undefined}
-                      onClick={(e) => {
-                        opener.current = e.currentTarget;
-                        select(r.key === key ? "" : r.key);
-                      }}
+                      ref={r.key === key ? criterionOpener : undefined}
+                      onClick={() => select(r.key === key ? "" : r.key)}
                     >
                       {r.title}
                     </button>

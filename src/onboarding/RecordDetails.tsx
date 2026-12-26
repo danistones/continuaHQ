@@ -17,6 +17,7 @@ import { selectedPlans } from "../../convex/intake";
 import { Button, Dialog, Icon, Badge, Panel, type IconName } from "../ui";
 
 const Points = lazy(() => import("./Points"));
+const CollegeReview = lazy(() => import("./CollegeReview"));
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
 type DocumentRow = Profile["documents"][number];
 export function documentTitle(row: DocumentRow) {
@@ -253,10 +254,12 @@ export function Findings({
   profile,
   openDocuments,
   profileView = false,
+  track,
 }: {
   profile: Profile;
   openDocuments: () => void;
   profileView?: boolean;
+  track?: (id: string, criterion: string) => void;
 }) {
   const flags = profile.documents.flatMap((row) =>
     documentNotes(row).map((note) => ({
@@ -330,6 +333,12 @@ export function Findings({
             !(proof && missingTargets.has("proof:" + proof))
           );
         });
+        if (profileView && group === "college")
+          return (
+            <Suspense key={group} fallback={null}>
+              <CollegeReview profile={profile} checks={checks} track={track} />
+            </Suspense>
+          );
         const count =
           checks.length +
           (group === "student"
@@ -380,11 +389,7 @@ export function Findings({
         const heading = (
           <>
             <Icon name={icon} size={18} />
-            {profileView && group === "student"
-              ? "Your actions"
-              : profileView && group === "college"
-                ? "College review when you apply"
-                : title}{" "}
+            {profileView && group === "student" ? "Your actions" : title}{" "}
             <span>{count}</span>
           </>
         );
@@ -399,12 +404,6 @@ export function Findings({
                 <p>
                   Upload an updated transcript when grades post. Grades you
                   enter in your record stay separate.
-                </p>
-              )}
-              {group === "college" && (
-                <p>
-                  The college decides eligibility after you apply. Nothing has
-                  been submitted through Continua.
                 </p>
               )}
               {items}

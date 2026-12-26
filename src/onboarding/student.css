@@ -1115,3 +1115,46 @@ button.source-info:is(:hover, :focus-visible, [data-popup-open]) {
 .setup-files > button {
   justify-self: start;
 }
+
+button.setup-avatar {
+  position: relative;
+  cursor: pointer;
+  transition: box-shadow 150ms ease;
+}
+button.setup-avatar:is(:hover, :focus-visible) {
+  outline: 2px solid var(--fu-accent-text);
+  outline-offset: 3px;
+}
+.setup-avatar img,
+.profile-photo-options img {
+  border-radius: 50%;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+.setup-avatar > span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  background: var(--fu-accent-text);
+  color: white;
+  width: 21px;
+  height: 21px;
+  border: 2px solid var(--fu-surface);
+  border-radius: 50%;
+}
+.profile-photo-options {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  font-size: 0.87rem;
+  text-align: center;
+}
+.profile-photo-options :is(img, .setup-avatar) {
+  width: 136px;
+  height: 136px;
+  font-size: 2rem;
+  margin-bottom: 6px;
+}
