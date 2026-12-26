@@ -28,7 +28,8 @@ test("only the selected track generates questions and shared proof appears once"
     [],
   );
   assert.equal(needed.teas, true);
-  assert.equal(needed.labels.length, 2);
+  assert.equal(needed.labels.length, 3);
+  assert.ok(needed.labels.includes("Current LVN license"));
   const lottery = {
     ...directory,
     method: "lottery",
@@ -132,7 +133,9 @@ test("only a confirmed college award waives high school evidence for the Generic
   row.file.reading.record.awards[0].date = "2024-05-15";
   assert.equal(degreeShown([row]), true);
   assert.equal(evidence([adn], [], [], false, true).labels.length, 0);
-  assert.equal(evidence([adn, bridge], [], [], false, true).labels.length, 1);
+  assert.deepEqual(evidence([adn, bridge], [], [], false, true).labels, [
+    ...bridge.required,
+  ]);
   row.file.reading.record.awards[0].level = "certificate";
   assert.equal(degreeShown([row]), false);
 });

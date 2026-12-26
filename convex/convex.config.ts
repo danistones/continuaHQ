@@ -6,8 +6,11 @@ export default defineApp({
     CLERK_JWT_ISSUER_DOMAIN: v.string(),
     STUDENT_EMAIL_MODE: v.optional(v.string()),
     STUDENT_EMAIL_TEST_TO: v.optional(v.string()),
+    STAFF_EMAIL_FROM: v.optional(v.string()),
+    STAFF_EMAIL_TEST_TO: v.optional(v.string()),
     STUDENT_EMAIL_FROM: v.optional(v.string()),
     RESEND_API_KEY: v.optional(v.string()),
+    CONTINUA_OWNER_CLERK_ID: v.optional(v.string()),
     CLERK_SECRET_KEY: v.optional(v.string()),
   },
 });

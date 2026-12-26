@@ -2,7 +2,12 @@ import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { env, mutation, query, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
-import { currentStudent, documentsFor, guideFor } from "./onboarding.ts";
+import {
+  currentStudent,
+  documentsFor,
+  guideFor,
+  releasedPlans,
+} from "./onboarding.ts";
 import { find, slot } from "./transcripts.ts";
 import { requirements } from "./evidence.ts";
 import { requireProgram } from "./portals.ts";
@@ -33,7 +38,7 @@ function pathways(s: Student) {
     pathways: qualify(schools, s.pathways ?? []),
   });
 }
-const studentName = (s: Student) =>
+export const studentName = (s: Student) =>
   [s.firstName, s.lastName].filter(Boolean).join(" ");
 const plansFor = (ctx: QueryCtx, s: Student) =>
   ctx.db
@@ -43,7 +48,11 @@ const plansFor = (ctx: QueryCtx, s: Student) =>
 
 async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
   const staff = pathway !== undefined;
-  const programs = pathways(s).filter((p) => !staff || p.id === pathway);
+  const rules = await releasedPlans(ctx, s.schools ?? []);
+  const programs = selectedPlans(
+    { schools: s.schools ?? [], pathways: pathways(s).map((p) => p.id) },
+    rules,
+  ).filter((p) => !staff || p.id === pathway);
   const [docs, plans] = await Promise.all([
     documentsFor(ctx, s, true, true),
     plansFor(ctx, s),
@@ -53,6 +62,7 @@ async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
         { schools: s.schools ?? [], pathways: programs.map((p) => p.id) },
         s.documentRequests ?? [],
         (await guideFor(ctx, s))?.courses,
+        rules,
       )
     : [];
   const links = programs.map((p) => ({
@@ -418,7 +428,7 @@ export const setShared = mutation({
       });
   },
 });
-async function authorized(ctx: QueryCtx, g: Doc<"recordShares">) {
+export async function authorized(ctx: QueryCtx, g: Doc<"recordShares">) {
   const s = await ctx.db.get(g.studentId);
   if (!s || s.completedAt === undefined || !consent(s)) return;
   const user = await ctx.db.get(s.userId);

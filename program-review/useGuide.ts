@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ConvexHttpClient } from "convex/browser";
+import { ConvexClient } from "convex/browser";
 import { api } from "../convex/_generated/api";
 import type { Catalog } from "./transfer";
 import type { RecordSet } from "./model";
@@ -12,9 +12,15 @@ let cached:
     }
   | undefined;
 export type Guide = RecordSet & { catalog: Catalog };
-async function readGuide(slug: string): Promise<Guide> {
-  const client = new ConvexHttpClient(import.meta.env.VITE_CONVEX_URL);
-  const data = await client.query(api.guides.get, { slug });
+// A separate unauthenticated subscription only reads the published guide.
+let publicConnection: ConvexClient | undefined;
+export const publicGuides = () =>
+  (publicConnection ??= new ConvexClient(import.meta.env.VITE_CONVEX_URL));
+async function readGuide(
+  slug: string,
+  data: FunctionReturnType<typeof api.guides.get>,
+): Promise<Guide> {
+  const client = publicGuides();
   if (!data) throw Error("Unavailable guide");
   // Only public versioned course data is shared between guide views. Re-read
   // the active release on every visit, even when its catalog is unchanged.
@@ -39,8 +45,6 @@ async function readGuide(slug: string): Promise<Guide> {
   };
   return { program: data.program, sources: data.sources, catalog };
 }
-// Coalesce concurrent requests for public data only. Never cache a student record.
-const pending = new Map<string, Promise<Guide>>();
 export function useGuide(slug: string) {
   const [state, set] = useState<{
     slug: string;
@@ -48,20 +52,31 @@ export function useGuide(slug: string) {
     error?: boolean;
   }>({ slug });
   useEffect(() => {
-    let active = true;
-    const request =
-      pending.get(slug) ?? readGuide(slug).finally(() => pending.delete(slug));
-    pending.set(slug, request);
-    request.then(
-      (guide) => {
-        if (active) set({ slug, guide });
+    let latest = 0;
+    const fail = () => {
+      latest++;
+      set({ slug, error: true });
+    };
+    const off = publicGuides().onUpdate(
+      api.guides.get,
+      { slug },
+      (data) => {
+        const request = ++latest;
+        // Reuse the immutable catalog, never an earlier scoring release.
+        readGuide(slug, data).then(
+          (guide) => {
+            if (request === latest) set({ slug, guide });
+          },
+          () => {
+            if (request === latest) fail();
+          },
+        );
       },
-      () => {
-        if (active) set({ slug, error: true });
-      },
+      fail,
     );
     return () => {
-      active = false;
+      latest++;
+      off();
     };
   }, [slug]);
   return state.slug === slug ? state : { slug };

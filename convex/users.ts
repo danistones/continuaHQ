@@ -1,3 +1,4 @@
+import { logStaff } from "./staffAccess.ts";
 import { ConvexError, v } from "convex/values";
 import {
   mutation,
@@ -142,8 +143,9 @@ export const assignStaff = internalMutation({
     clerkUserId: v.string(),
     programId: v.id("programs"),
     role: staffRole,
+    displayName: v.optional(v.string()),
   },
-  handler: async (ctx, { clerkUserId, programId, role }) => {
+  handler: async (ctx, { clerkUserId, programId, role, displayName }) => {
     const issuer = env.CLERK_JWT_ISSUER_DOMAIN;
     const program = await ctx.db.get(programId);
     if (
@@ -153,6 +155,13 @@ export const assignStaff = internalMutation({
       !(await ctx.db.get(program.institutionId))?.active
     )
       throw new ConvexError("Check the Clerk user and program.");
+    if (
+      env.CONVEX_CLOUD_URL === "https://kindred-shark-107.convex.cloud" &&
+      !program.activeRules
+    )
+      throw new ConvexError(
+        "Publish program requirements before provisioning staff.",
+      );
     const tokenIdentifier = issuer + "|" + clerkUserId;
     const prior = await byToken(ctx, tokenIdentifier);
     if (prior && (prior.role !== "staff" || prior.status !== "active"))
@@ -174,14 +183,43 @@ export const assignStaff = internalMutation({
         q.eq("programId", programId).eq("userId", userId),
       )
       .unique();
-    if (membership)
-      await ctx.db.patch(membership._id, { role, updatedAt: now });
-    else
-      await ctx.db.insert("programMemberships", {
+    const name = displayName?.trim();
+    if (displayName !== undefined && (!name || name.length > 80))
+      throw new ConvexError("Enter a staff name up to 80 characters.");
+    if (membership) {
+      if (membership.groupProgramId)
+        throw new ConvexError(
+          "Use the owner directory to manage this entire program.",
+        );
+      if (
+        membership.role === role &&
+        (!name || membership.displayName === name)
+      )
+        return;
+      await ctx.db.patch(membership._id, {
+        role,
+        displayName: name ?? membership.displayName,
+        revision: (membership.revision ?? 0) + 1,
+        updatedAt: now,
+      });
+      await logStaff(ctx, {
+        programId,
+        member: membership._id,
+        action: "Updated program membership · " + role,
+      });
+    } else {
+      const member = await ctx.db.insert("programMemberships", {
         userId,
         programId,
         role,
+        displayName: name,
         updatedAt: now,
       });
+      await logStaff(ctx, {
+        programId,
+        member,
+        action: "Added program membership · " + role,
+      });
+    }
   },
 });

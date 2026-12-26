@@ -261,11 +261,12 @@ export function Findings({
         profile.documents,
         profile.requests,
         profile.coverage,
+        profile.programRules,
       )
     : [];
   const missingTargets = new Set(missing.map((m) => m.target));
   const proofs = new Map(
-    selectedPlans(profile.draft).flatMap((plan) =>
+    selectedPlans(profile.draft, profile.programRules).flatMap((plan) =>
       plan.questions.flatMap((q) =>
         q.options.map((o) => [plan.id + ":" + o.id, o.proof] as const),
       ),

@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import type { Snapshot } from "./cohorts.ts";
 import { selectedSchools } from "./adnSchools.ts";
 
 // The directory confirms ADN only. Add additional tracks and evidence here
@@ -177,18 +178,84 @@ export function offerings(ids: string[]): Plan[] {
         ...base,
         id: s.id + ":lvn-rn",
         name: "LVN to RN",
-        unavailable: true,
         description: "Bridge for licensed vocational nurses",
         method: "gpa",
-        required: [schoolProof],
+        required: [schoolProof, "Current LVN license"],
       },
     ];
   });
 }
-export function selectedPlans(d: { schools: string[]; pathways: string[] }) {
-  return offerings(d.schools).filter(
-    (p) => !p.unavailable && d.pathways.includes(p.id),
-  );
+export type ProgramRules = (Snapshot & { id: string; revision: number })[];
+const factorFor = (id: string) =>
+  id.startsWith("course-")
+    ? "points-courses"
+    : ["degree", "certificate"].includes(id)
+      ? "points-degree"
+      : ["income", "first", "foster", "disability"].includes(id)
+        ? "points-life"
+        : ["veteran", "dependent", "calvet"].includes(id)
+          ? "points-veteran"
+          : "points-" + id;
+export function selectedPlans(
+  d: { schools: string[]; pathways: string[] },
+  rules: ProgramRules = [],
+) {
+  return offerings(d.schools)
+    .filter((p) => !p.unavailable && d.pathways.includes(p.id))
+    .map((plan): Plan => {
+      const live = rules.find((r) => r.id === plan.id);
+      if (!live) return plan;
+      const due = live.requirements.filter((r) => r.due === "application");
+      const school = due.find((r) => r.sourceKey === "school");
+      const required = due
+        .filter(
+          (r) =>
+            r.kind === "document" &&
+            !r.conditional &&
+            (!r.sourceKey ||
+              r.sourceKey === "license" ||
+              r.sourceKey.startsWith("custom-")),
+        )
+        .map((r) => r.title);
+      if (school) required.push(schoolProof);
+      const questions = plan.questions.flatMap((g) => {
+        const factors = new Map(live.criteria.map((c) => [c.sourceKey, c]));
+        const options = g.options
+          .filter((o) => factors.has(factorFor(o.id)))
+          .map((o) => ({
+            ...o,
+            label: o.label.replace(/ \((up to )?\d+\)$/, ""),
+          }));
+        if (!options.length) return [];
+        const relevant = [...new Set(options.map((o) => factorFor(o.id)))].map(
+          (k) => factors.get(k)!,
+        );
+        return [
+          {
+            ...g,
+            options,
+            note: relevant
+              .map(
+                (c) =>
+                  c.title +
+                  " · up to " +
+                  c.maximum +
+                  (c.maximum === 1 ? " point" : " points"),
+              )
+              .join(" · "),
+          },
+        ];
+      });
+      return {
+        ...plan,
+        questions,
+        required: [...new Set(required)],
+        degreeWaiver: !!school?.conditional,
+        teas: due.some(
+          (r) => r.kind === "exam" && !r.conditional && r.sourceKey === "teas",
+        ),
+      };
+    });
 }
 // Pre-v2 choices were global. Only map to supported combinations.
 export function qualify(schools: string[], ids: string[]) {

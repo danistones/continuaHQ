@@ -1,6 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
-import { generic } from "../../convex/intake";
+import { generic } from "../../convex/intake.ts";
 export function confirmedRecords(
   profile: FunctionReturnType<typeof api.onboarding.get>,
 ) {

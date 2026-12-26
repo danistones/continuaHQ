@@ -261,6 +261,10 @@ const catalog = {
     "Program",
     "A department or training program at one institution. Several entry pathways can share a program.",
     {
+      department: "Staff program shared by pathways within one college.",
+      activeRules:
+        "Current published configuration for students and new cohorts.",
+      activeRevision: "Revision of the active program configuration.",
       institutionId: "College responsible for the program.",
       name: "Program title, such as Registered Nursing.",
       code: "Short identifier unique within this college by convention.",
@@ -401,13 +405,40 @@ const catalog = {
         "Latest source update seen from Clerk, used to prevent stale updates.",
     },
   ],
+  staffInvitations: [
+    "Staff invitations",
+    "Owner-only invitation and provider delivery state. No sign-in ticket is retained.",
+    {
+      pathwayIds: "Exact pathways authorized when the invitation was issued.",
+      institutionId: "College selected at review.",
+      department: "Program selected at review.",
+      programId: "Authorized program.",
+      email: "Expected verified primary address.",
+      firstName: "Recipient given name.",
+      lastName: "Recipient family name.",
+      role: "Role to apply after verification.",
+      state: "One-time invitation lifecycle.",
+      providerId: "Clerk invitation identifier.",
+      revocationPending: "Clerk cancellation awaits confirmation.",
+      member: "Assignment created at acceptance.",
+      createdAt: "Creation time.",
+      updatedAt: "Latest change.",
+      expiresAt: "Last valid instant, exclusive.",
+    },
+  ],
   programMemberships: [
     "Program staff",
     "Links a staff user to a program with a scoped role. No program access follows from a student saving the school.",
     {
+      groupProgramId:
+        "First pathway of a shared program grant for this staff member.",
       userId: "Staff account receiving the assignment.",
       programId: "Program governed by the assignment.",
       role: "Program-specific responsibility used for role checks.",
+      displayName: "Operator-provided name for program staff.",
+      paused:
+        "Disables this program membership without affecting sibling programs.",
+      revision: "Version checked before editing access.",
       updatedAt: "Last time the assignment was written.",
     },
   ],
@@ -570,15 +601,162 @@ const catalog = {
       after: "Resulting fields including the correction note.",
     },
   ],
+  collegeInterests: [
+    "College interest",
+    "A student-selected college, separate from permission to read a record.",
+    {
+      studentId: owner,
+      schoolCode: "Canonical school directory key.",
+      listed:
+        "The student saw the school listing notice when selecting this college.",
+    },
+  ],
+  applicationProgress: [
+    "Application progress",
+    "Backend milestones per applicant, program and cohort.",
+    {
+      studentId: owner,
+      programId: "Selected program.",
+      cohort: "Application intake.",
+      step: "Zero at start, then the last active application section.",
+      status: "Latest operational state.",
+      request: "Outstanding evidence request.",
+      submittedAt: "First submission time in milliseconds.",
+      revision: "Concurrent write protection.",
+    },
+  ],
+  programCohorts: [
+    "Program cohorts",
+    "Program intake windows, capacity and pinned rule snapshots.",
+    {
+      programId: "Owning program.",
+      termKey: "Normalized cohort key.",
+      revision: "Edit version.",
+      ruleRevision: "Program revision at creation.",
+      snapshot: "Immutable JSON copy of requirements and scoring rules.",
+      held: "Seats reserved by active offers or confirmations.",
+      editor: "Last program editor.",
+      updatedAt: "Time of latest cohort edit.",
+      settings: "Application and offer schedule.",
+      "settings.name": "Cohort name.",
+      "settings.opens": "First local application date.",
+      "settings.closes": "Last local application date.",
+      "settings.seats": "Maximum seats.",
+      "settings.confirmBy": "Optional response deadline.",
+      "settings.session": "Mandatory session after confirmation.",
+      "settings.sessionDate": "Session date.",
+      "settings.location": "Meeting details.",
+    },
+  ],
+  programRuleVersions: [
+    "Published rules",
+    "Immutable versions of the rules for each pathway.",
+    {
+      programId: "Owning pathway.",
+      revision: "Published version.",
+      rules: "Snapshot of eligibility and scoring.",
+      actor: "Publishing owner or director.",
+      at: "Publication time.",
+    },
+  ],
+  rubricDrafts: [
+    "Rubric drafts",
+    "Internal scoring sandbox, separate from published guides.",
+    {
+      programId: "Owning program.",
+      revision: "Draft version.",
+      updatedAt: "Last change time.",
+      editor: "Last staff editor.",
+      requirements: "Eligibility rules.",
+      "requirements[].title": "Name.",
+      "requirements[].sourceKey": "Stable guide entry reference.",
+      "requirements[].kind": "Check type.",
+      "requirements[].due": "When due.",
+      "requirements[].conditional": "Applies only in specific cases.",
+      "requirements[].evidence": "Proof instructions.",
+      "requirements[].courses": "Included course codes.",
+      "requirements[].grade": "Required grade.",
+      "requirements[].years": "Recency limit.",
+      "requirements[].inPersonLab": "Physical lab required.",
+      "requirements[].minimum": "GPA or score minimum.",
+      criteria: "Evaluation criteria.",
+      library: "Previously saved criteria.",
+      ...Object.fromEntries(
+        ["criteria", "library"].flatMap((prefix) =>
+          Object.entries({
+            sourceKey: "Stable scoring reference.",
+            title: "Criterion name.",
+            proof: "Required evidence.",
+            maximum: "Point cap.",
+            mode: "How options combine.",
+            bands: "Scoring options.",
+            "bands[].label": "Evidence category or range.",
+            "bands[].points": "Points awarded.",
+            "bands[].low": "Lower threshold.",
+            "bands[].high": "Upper threshold.",
+            "bands[].excludeLow": "Exclusive minimum.",
+            "bands[].aliases": "Approved equivalents.",
+            "bands[].evidence": "Additional proof.",
+            policy: "Calculation and evidence inputs.",
+            "policy.kind": "Rule type.",
+            "policy.scope": "GPA basis.",
+            "policy.included": "Courses included.",
+            "policy.excluded": "Courses excluded.",
+            "policy.repeats": "Repeat handling.",
+            "policy.weighting": "GPA weighting.",
+            "policy.precision": "Treatment of decimals.",
+            "policy.fields": "Eligible award fields.",
+            "policy.posted": "Conferred or issued.",
+            "policy.accreditation": "Issuer conditions.",
+            "policy.minimumGrade": "Course completion standard.",
+            "policy.languages": "Qualifying language groups.",
+            "policy.issuers": "Accepted letter writers.",
+            "policy.letterhead": "Official letterhead required.",
+            "policy.contact": "Contact details required.",
+            "policy.codes": "ZIP pool.",
+            "policy.source": "ZIP list provenance.",
+            "policy.asOf": "Pool version date.",
+            "policy.approved": "Staff approval of the list.",
+            "policy.attempt": "Exam attempt selection.",
+            "policy.minimum": "Exam threshold.",
+          }).map(([key, description]) => [prefix + "[]." + key, description]),
+        ),
+      ),
+    },
+  ],
   recordShares: [
     "Record access",
-    "Revocable student permission for a program’s staff to read the live record.",
+    "Revocable permission for program staff to read the live record.",
     {
       studentId: owner,
       programId: "Authorized program workspace.",
       pathway:
         "Selected college and pathway checked against both workspace codes.",
       sharedAt: "Time the student granted access, in milliseconds.",
+    },
+  ],
+  staffEvents: [
+    "Staff activity",
+    "Program-specific policy, membership and assessment changes.",
+    {
+      programId: "Workspace that owns this event.",
+      actor: "Acting staff membership. Absent for operator actions.",
+      member: "Target staff membership.",
+      action: "Server-defined change label.",
+      at: "Server time in milliseconds.",
+    },
+  ],
+  programChecks: [
+    "Assessment preparation",
+    "Internal preparation checklist for college review.",
+    {
+      programId: "Workspace that owns this check.",
+      item: "Stable assessment item key.",
+      state: "Current internal review state.",
+      reference: "Evidence locator or obstacle description.",
+      owner: "Staff member who recorded the current revision.",
+      revision: "Checked on each update to reject stale reviews.",
+      updatedAt: "Last change in milliseconds.",
     },
   ],
   studentEmails: [
@@ -720,6 +898,7 @@ const indexNotes = {
   by_entry_stage: "Read chronologically ordered decisions for a review stage.",
   by_cycle: "Find releases for the cohort in publication order.",
   by_revision: "Locate releases using this revision.",
+  by_invitee: "Check outstanding invitations by normalized recipient address.",
   by_token: "Resolve the current authenticated identity.",
   by_clerk: "Locate a synchronized Clerk account.",
   by_email:
@@ -731,7 +910,14 @@ const indexNotes = {
   by_student_school: "Find the transcript for one attended school.",
   by_student: "Load the student's records in this table.",
   by_student_program: "Find grants from one student to a program.",
-  by_program: "List sharing grants in an authorized program.",
+  by_program_revision:
+    "Find the exact published rules for a pathway and version.",
+  by_program_term: "Find cohorts by program and normalized name.",
+  by_program: "List grants or staff events for an authorized program.",
+  by_program_item: "Resolve one program checklist item.",
+  by_interest_student: "Synchronize saved college selections.",
+  by_school_code: "Load the authorized college pool.",
+  by_application: "Find a student’s program and cohort progress.",
   by_student_label: "Find a supporting file by student and title.",
   by_student_kind: "Locate a scheduled message by student and template.",
 };
@@ -767,6 +953,15 @@ function fields(obj, notes) {
         usage = notes[name];
       if (!usage) throw Error("Unmapped field " + name);
       const item = t.type === "array" ? t.value : t;
+      // Union members can share one discriminator path (for example policy.kind).
+      const discriminator =
+        key === "kind" &&
+        t.type === "literal" &&
+        rows.find((r) => r.name === name);
+      if (discriminator) {
+        discriminator.type += " / " + describe(t);
+        continue;
+      }
       rows.push({
         name,
         type: describe(t),
@@ -823,6 +1018,7 @@ export function dictionary() {
       "programs",
       "programPathways",
       "admissionCycles",
+      "programCohorts",
     ].includes(name)
       ? "Program structure"
       : name in catalogTables
@@ -830,8 +1026,15 @@ export function dictionary() {
         : [
               "users",
               "programMemberships",
+              "staffInvitations",
               "students",
               "recordShares",
+              "collegeInterests",
+              "applicationProgress",
+              "programRuleVersions",
+              "rubricDrafts",
+              "programChecks",
+              "staffEvents",
               "recordCourses",
               "recordHistory",
             ].includes(name)

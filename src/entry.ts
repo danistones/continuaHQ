@@ -1,6 +1,6 @@
 import { authOrigin, portal, localStudent, liveStudent } from "./authTarget";
 
-const privateRoute = /^\/(student|staff|sign-in|sign-up)(\/|$)/.test(
+const privateRoute = /^\/(student|staff|admin|sign-in|sign-up)(\/|$)/.test(
   location.pathname,
 );
 // Start the current illustration before the route's JS and CSS arrive.
@@ -16,7 +16,9 @@ if (!portal && artwork && !location.hash.startsWith("#/")) {
   preload.href = artwork;
   document.head.append(preload);
 }
-if (portal && !/^\/(sign-in|sign-up)(\/|$)/.test(location.pathname)) {
+if (/^\/principles\/?$/.test(location.pathname)) {
+  void import("./principlesPage");
+} else if (portal && !/^\/(sign-in|sign-up)(\/|$)/.test(location.pathname)) {
   void import("./local");
 } else if (
   (localStudent && /^\/local\/?$/.test(location.pathname)) ||

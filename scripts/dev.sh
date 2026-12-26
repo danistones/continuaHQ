@@ -15,6 +15,7 @@ if [[ ! "$url" =~ ^https://[a-z0-9-]+\.convex\.cloud$ ]]; then
   exit 1
 fi
 
+echo "Owner portal       http://localhost:3000/admin"
 echo "Student sign-in    http://localhost:3000/sign-in"
 echo "Student sign-up    http://localhost:3000/sign-up"
 echo "Local diagnostics  http://localhost:3000/local"

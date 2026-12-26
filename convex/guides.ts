@@ -1,3 +1,6 @@
+import { effectiveGuide, programFor, bridgeSource } from "./programRelease.ts";
+import type { Snapshot } from "./cohorts.ts";
+import { lbccId } from "./intake.ts";
 import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server.js";
 import { collegeFields, guideFields } from "./guideSchema.ts";
@@ -121,6 +124,19 @@ export const publish = internalMutation({
           JSON.stringify(old.guidance.scoring) !== JSON.stringify(policy)))
     )
       throw Error("Use a new scoring revision");
+    if (old) {
+      const program = await programFor(ctx, old.schoolCode, old.pathway.code);
+      if (
+        program?.activeRules &&
+        (old.schoolCode !== data.schoolCode ||
+          old.pathway.code !== data.pathway.code ||
+          JSON.stringify(old.pathway.entries) !==
+            JSON.stringify(data.pathway.entries))
+      )
+        throw Error(
+          "Reconcile the proposed reference with the published program rules before replacing it.",
+        );
+    }
     const row = { ...data, publishedAt: Date.now() };
     if (old) await ctx.db.replace(old._id, row);
     else await ctx.db.insert("programGuides", row);
@@ -131,10 +147,13 @@ export const publish = internalMutation({
 export const get = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
-    const row = await ctx.db
-      .query("programGuides")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .unique();
+    const row = await effectiveGuide(
+      ctx,
+      await ctx.db
+        .query("programGuides")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .unique(),
+    );
     if (!row) return null;
     const {
       school,
@@ -159,6 +178,21 @@ export const get = query({
       sources,
       guidance,
       catalogVersion,
+    };
+  },
+});
+export const bridge = query({
+  args: {},
+  handler: async (ctx) => {
+    const program = await programFor(ctx, lbccId, "lvn-rn");
+    if (!program?.activeRules) return null;
+    const snapshot: Snapshot = JSON.parse(program.activeRules);
+    return {
+      name: program.name,
+      revision: program.activeRevision ?? 0,
+      source: bridgeSource,
+      requirements: snapshot.requirements,
+      criteria: snapshot.criteria,
     };
   },
 });

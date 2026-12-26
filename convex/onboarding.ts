@@ -1,3 +1,4 @@
+import { syncInterests } from "./poolInterests.ts";
 import { matchHolder } from "./names.ts";
 import { matchesIssuer } from "./documentIdentity.ts";
 import { college, type Catalog } from "../program-review/transfer.ts";
@@ -121,12 +122,36 @@ export async function documentsFor(
     })),
   ];
 }
+import { effectiveGuide, programFor } from "./programRelease.ts";
+import type { Snapshot } from "./cohorts.ts";
+export async function releasedPlans(ctx: QueryCtx, schools: string[]) {
+  if (!schools.includes("long-beach-city-college")) return [];
+  const rows = await Promise.all(
+    ["adn", "lvn-rn"].map((code) =>
+      programFor(ctx, "long-beach-city-college", code),
+    ),
+  );
+  return rows.flatMap((p) =>
+    p?.activeRules
+      ? [
+          {
+            id: "long-beach-city-college:" + p.code,
+            revision: p.activeRevision ?? 0,
+            ...(JSON.parse(p.activeRules) as Snapshot),
+          },
+        ]
+      : [],
+  );
+}
 export async function guideFor(ctx: QueryCtx, s: Doc<"students">) {
   if (!qualify(s.schools ?? [], s.pathways ?? []).includes(generic)) return;
-  const row = await ctx.db
-    .query("programGuides")
-    .withIndex("by_slug", (q) => q.eq("slug", "lbcc/adn"))
-    .unique();
+  const row = await effectiveGuide(
+    ctx,
+    await ctx.db
+      .query("programGuides")
+      .withIndex("by_slug", (q) => q.eq("slug", "lbcc/adn"))
+      .unique(),
+  );
   if (row)
     return {
       awardScope: row.pathway.entries.flatMap((e) =>
@@ -154,6 +179,7 @@ export async function validLink(ctx: QueryCtx, program: string, key: string) {
       { schools, pathways },
       s.documentRequests ?? [],
       guide?.courses,
+      await releasedPlans(ctx, schools),
     ).some((r) => r.program === program && r.key === key)
   )
     throw new ConvexError("Choose a current program requirement.");
@@ -162,75 +188,85 @@ export async function validLink(ctx: QueryCtx, program: string, key: string) {
 export const get = query({
   args: { version: v.optional(v.literal(2)) },
   handler: async (ctx, { version }) => {
-    const s = await currentStudent(ctx);
-    const [documents, user, guide] = await Promise.all([
-      documentsFor(ctx, s, !!version),
-      ctx.db.get(s.userId),
-      guideFor(ctx, s),
+    return (await profileFor(ctx, await currentStudent(ctx), version)).profile;
+  },
+});
+export async function profileFor(
+  ctx: QueryCtx,
+  s: Doc<"students">,
+  version?: 2,
+) {
+  const [documents, user, guide] = await Promise.all([
+    documentsFor(ctx, s, !!version),
+    ctx.db.get(s.userId),
+    guideFor(ctx, s),
+  ]);
+  const schools = currentSchoolIds(s.schools ?? []);
+  const paths = qualify(schools, s.pathways ?? []);
+  const programRules = await releasedPlans(ctx, schools);
+  const current = canonicalStep(s.currentStep);
+  const selection = {
+    schools,
+    pathways: paths,
+    responses: currentResponses(s.responses).filter((r) =>
+      paths.includes(r.program),
+    ),
+  };
+  // Read the receiving and actual issuing campuses only, from one pinned release.
+  let catalog: Catalog | undefined;
+  if (
+    guide &&
+    version &&
+    documents.some(
+      (d) =>
+        d.target.kind === "school" && d.file?.reading?.record?.courses.length,
+    )
+  ) {
+    const names = new Set([
+      guide.school,
+      ...documents.flatMap(
+        (d) =>
+          d.file?.reading?.record?.courses.map((c) => college(c.campus)) ?? [],
+      ),
     ]);
-    const schools = currentSchoolIds(s.schools ?? []);
-    const paths = qualify(schools, s.pathways ?? []);
-    const current = canonicalStep(s.currentStep);
-    const selection = {
-      schools,
-      pathways: paths,
-      responses: currentResponses(s.responses).filter((r) =>
-        paths.includes(r.program),
+    const colleges = await Promise.all(
+      [...names].map((name) =>
+        ctx.db
+          .query("guideCatalogs")
+          .withIndex("by_version_college", (q) =>
+            q.eq("version", guide.catalogVersion).eq("college", name),
+          )
+          .unique(),
+      ),
+    );
+    catalog = {
+      school: guide.school,
+      guidance: guide.guidance,
+      index: Object.fromEntries(
+        colleges.flatMap((c) =>
+          c
+            ? [
+                [
+                  c.college,
+                  Object.fromEntries(
+                    c.subjects.map((s) => [s.descriptor, s.approvals]),
+                  ),
+                ],
+              ]
+            : [],
+        ),
       ),
     };
-    // Read the receiving and actual issuing campuses only, from one pinned release.
-    let catalog: Catalog | undefined;
-    if (
-      guide &&
-      version &&
-      documents.some(
-        (d) =>
-          d.target.kind === "school" && d.file?.reading?.record?.courses.length,
-      )
-    ) {
-      const names = new Set([
-        guide.school,
-        ...documents.flatMap(
-          (d) =>
-            d.file?.reading?.record?.courses.map((c) => college(c.campus)) ??
-            [],
-        ),
-      ]);
-      const colleges = await Promise.all(
-        [...names].map((name) =>
-          ctx.db
-            .query("guideCatalogs")
-            .withIndex("by_version_college", (q) =>
-              q.eq("version", guide.catalogVersion).eq("college", name),
-            )
-            .unique(),
-        ),
-      );
-      catalog = {
-        school: guide.school,
-        guidance: guide.guidance,
-        index: Object.fromEntries(
-          colleges.flatMap((c) =>
-            c
-              ? [
-                  [
-                    c.college,
-                    Object.fromEntries(
-                      c.subjects.map((s) => [s.descriptor, s.approvals]),
-                    ),
-                  ],
-                ]
-              : [],
-          ),
-        ),
-      };
-    }
-    const requests = version
-      ? (s.documentRequests ?? []).filter((r) => paths.includes(r.program))
-      : [];
-    const courseIndex = supplementaryIndex(documents, guide?.guidance, catalog);
-    const providers = confirmedProviders(guide?.guidance);
-    return {
+  }
+  const requests = version
+    ? (s.documentRequests ?? []).filter((r) => paths.includes(r.program))
+    : [];
+  const courseIndex = supplementaryIndex(documents, guide?.guidance, catalog);
+  const providers = confirmedProviders(guide?.guidance);
+  return {
+    catalog,
+    profile: {
+      programRules,
       requests,
       providers,
       courseIndex,
@@ -272,7 +308,12 @@ export const get = query({
           : {}),
       },
       documents,
-      requirements: requirements(selection, requests, guide?.courses),
+      requirements: requirements(
+        selection,
+        requests,
+        guide?.courses,
+        programRules,
+      ),
       checks: evidenceChecks(
         selection,
         documents,
@@ -281,16 +322,18 @@ export const get = query({
         guide?.awardScope,
         courseIndex,
         providers,
+        programRules,
       ),
-    };
-  },
-});
+    },
+  };
+}
 
 // Only the server moves the checkpoint. Editing the finished profile cannot restart setup.
 export const save = mutation({
   args: {
     revision: v.number(),
     draft: draftValidator,
+    collegeNotice: v.optional(v.literal(1)),
     revisit: v.optional(
       v.union(
         v.literal("personal-information"),
@@ -307,7 +350,7 @@ export const save = mutation({
       v.literal("edit"),
     ),
   },
-  handler: async (ctx, { revision, draft, intent, revisit }) => {
+  handler: async (ctx, { revision, draft, intent, revisit, collegeNotice }) => {
     const s = await currentStudent(ctx);
     if (s.revision !== revision)
       throw new ConvexError(
@@ -357,6 +400,7 @@ export const save = mutation({
         rows,
         s.documentRequests ?? [],
         s.transcriptCoverage,
+        await releasedPlans(ctx, draft.schools),
       );
       if (missing.length) throw new ConvexError(missing[0].message);
     }
@@ -382,6 +426,14 @@ export const save = mutation({
       currentStep: completedAt === undefined ? next : undefined,
       completedAt,
     });
+    const before = currentSchoolIds(s.schools ?? []);
+    const selected = currentSchoolIds(draft.schools);
+    await syncInterests(
+      ctx,
+      s._id,
+      selected,
+      collegeNotice ? selected.filter((code) => !before.includes(code)) : [],
+    );
     if (finished) {
       const paths = qualify(draft.schools, draft.pathways);
       const shares = await ctx.db

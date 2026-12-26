@@ -202,6 +202,31 @@ test("staff and unverified users cannot queue student emails", async (t) => {
     code: "nursing",
     name: "Nursing",
   });
+  await assert.rejects(
+    m.db.mutation(internal.users.assignStaff, {
+      clerkUserId: student.subject,
+      role: "counselor",
+      programId,
+    }),
+    /Publish program requirements/,
+  );
+  await m.db.run((ctx) =>
+    ctx.db.patch(programId, {
+      activeRevision: 0,
+      activeRules: JSON.stringify({
+        criteria: [],
+        requirements: [
+          {
+            kind: "document",
+            title: "Transcript",
+            evidence: "College transcript",
+            due: "application",
+            conditional: false,
+          },
+        ],
+      }),
+    }),
+  );
   await m.db.mutation(internal.users.assignStaff, {
     clerkUserId: student.subject,
     role: "counselor",

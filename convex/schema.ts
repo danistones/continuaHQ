@@ -1,3 +1,6 @@
+import { settings } from "./cohorts.ts";
+import { requirement } from "./programPolicy.ts";
+import { criterion, applicationStatus } from "./poolModel.ts";
 import { coursework, edit } from "./recordFields.ts";
 import { guideTables } from "./guideSchema.ts";
 import { defineSchema, defineTable } from "convex/server";
@@ -7,10 +10,13 @@ import { reading } from "./readings.ts";
 import { draftValidator, step } from "./setup.ts";
 
 export const staffRole = v.union(
+  v.literal("program_administrator"),
   v.literal("program_director"),
+  v.literal("program_co_director"),
   v.literal("program_coordinator"),
   v.literal("counselor"),
 );
+const editor = v.union(v.id("programMemberships"), v.literal("owner"));
 export const documentFile = v.object({
   corrections: v.optional(v.array(edit)),
   checkedKind: v.optional(
@@ -118,6 +124,71 @@ export default defineSchema({
   })
     .index("by_student_program", ["studentId", "programId"])
     .index("by_program", ["programId"]),
+  collegeInterests: defineTable({
+    studentId: v.id("students"),
+    schoolCode: v.string(),
+    listed: v.boolean(),
+  })
+    .index("by_interest_student", ["studentId"])
+    .index("by_school_code", ["schoolCode"]),
+  applicationProgress: defineTable({
+    studentId: v.id("students"),
+    programId: v.id("programs"),
+    cohort: v.string(),
+    step: v.number(),
+    status: applicationStatus,
+    request: v.optional(v.string()),
+    submittedAt: v.optional(v.number()),
+    revision: v.number(),
+  }).index("by_application", ["studentId", "programId", "cohort"]),
+  programCohorts: defineTable({
+    programId: v.id("programs"),
+    termKey: v.string(),
+    settings,
+    revision: v.number(),
+    ruleRevision: v.number(),
+    snapshot: v.string(),
+    held: v.number(),
+    editor,
+    updatedAt: v.number(),
+  }).index("by_program_term", ["programId", "termKey"]),
+  programRuleVersions: defineTable({
+    programId: v.id("programs"),
+    revision: v.number(),
+    rules: v.string(),
+    actor: editor,
+    at: v.number(),
+  }).index("by_program_revision", ["programId", "revision"]),
+  rubricDrafts: defineTable({
+    programId: v.id("programs"),
+    revision: v.number(),
+    criteria: v.array(criterion),
+    requirements: v.optional(v.array(requirement)),
+    library: v.optional(v.array(criterion)),
+    updatedAt: v.number(),
+    editor,
+  }).index("by_program", ["programId"]),
+  staffEvents: defineTable({
+    programId: v.id("programs"),
+    actor: v.optional(editor),
+    member: v.optional(v.id("programMemberships")),
+    action: v.string(),
+    at: v.number(),
+  }).index("by_program", ["programId"]),
+  programChecks: defineTable({
+    programId: v.id("programs"),
+    item: v.string(),
+    state: v.union(
+      v.literal("open"),
+      v.literal("blocked"),
+      v.literal("prepared"),
+      v.literal("reviewed"),
+    ),
+    reference: v.string(),
+    owner: editor,
+    revision: v.number(),
+    updatedAt: v.number(),
+  }).index("by_program_item", ["programId", "item"]),
   studentEmails: defineTable({
     studentId: v.id("students"),
     kind: v.union(
@@ -147,15 +218,45 @@ export default defineSchema({
     active: v.boolean(),
   }).index("by_code", ["code"]),
   programs: defineTable({
+    department: v.optional(v.string()),
+    activeRules: v.optional(v.string()),
+    activeRevision: v.optional(v.number()),
     institutionId: v.id("institutions"),
     name: v.string(),
     code: v.string(),
     active: v.boolean(),
   }).index("by_institution_code", ["institutionId", "code"]),
+  staffInvitations: defineTable({
+    pathwayIds: v.optional(v.array(v.id("programs"))),
+    institutionId: v.optional(v.id("institutions")),
+    department: v.optional(v.string()),
+    programId: v.id("programs"),
+    email: v.string(),
+    firstName: v.string(),
+    lastName: v.string(),
+    role: staffRole,
+    state: v.union(
+      v.literal("creating"),
+      v.literal("pending"),
+      v.literal("revoked"),
+      v.literal("accepted"),
+      v.literal("failed"),
+    ),
+    providerId: v.optional(v.string()),
+    revocationPending: v.optional(v.boolean()),
+    member: v.optional(v.id("programMemberships")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    expiresAt: v.number(),
+  }).index("by_invitee", ["email"]),
   programMemberships: defineTable({
+    groupProgramId: v.optional(v.id("programs")),
     userId: v.id("users"),
     programId: v.id("programs"),
     role: staffRole,
+    displayName: v.optional(v.string()),
+    paused: v.optional(v.boolean()),
+    revision: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_program_user", ["programId", "userId"])

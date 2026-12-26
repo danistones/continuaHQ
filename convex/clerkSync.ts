@@ -1,3 +1,4 @@
+import { staffRole } from "./schema.ts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import {
@@ -65,7 +66,7 @@ type ClerkUser = {
   locked?: boolean;
   deprovisioned?: boolean;
   private_metadata?: { role?: unknown };
-  public_metadata?: { role?: unknown };
+  public_metadata?: { role?: unknown; continuaStaffInvite?: unknown };
   unsafe_metadata?: { registrationSource?: unknown };
   updated_at: number;
   last_sign_in_at: number | null;
@@ -76,7 +77,7 @@ type ClerkUser = {
     verification?: { status: string } | null;
   }[];
 };
-function clerkKey() {
+export function clerkKey() {
   const key = env.CLERK_SECRET_KEY?.trim();
   // A key can only be used with the matching deployment and Clerk issuer.
   const development =
@@ -252,7 +253,13 @@ export const recoverSignups = internalAction({
             user.created_at <= since
       )
         return [];
-      if (user.private_metadata?.role || user.public_metadata?.role) return [];
+      if (
+        user.private_metadata?.role ||
+        user.public_metadata?.role ||
+        user.public_metadata?.continuaStaffInvite ||
+        user.id === env.CONTINUA_OWNER_CLERK_ID
+      )
+        return [];
       const record = verifiedRecord(user);
       return record ? [{ ...record, created: user.created_at }] : [];
     });
@@ -268,8 +275,7 @@ export const recoverSignups = internalAction({
   },
 });
 
-// An unlinked login is eligible only for student registration. Manual staff
-// must already have a server-side identity and never use this path.
+// Resolve an invitation from Clerk before considering public student signup.
 export const activateSignup = action({
   args: {},
   handler: async (ctx): Promise<boolean> => {
@@ -288,22 +294,66 @@ export const activateSignup = action({
     const user = (await clerkUsers(key, url)).find(
       (u) => u.id === auth.subject,
     );
+    if (!user || auth.subject === env.CONTINUA_OWNER_CLERK_ID) return false;
+    const record = verifiedRecord(user);
+    const email = record?.email.trim().toLowerCase();
+    if (!record || !email || email !== auth.email.trim().toLowerCase())
+      return false;
+    const marker = user.public_metadata?.continuaStaffInvite;
+    if (marker !== undefined) {
+      if (
+        typeof marker !== "string" ||
+        user.unsafe_metadata?.registrationSource === "continua-student"
+      )
+        return false;
+      return ctx.runMutation(internal.admin.accept, {
+        marker,
+        email,
+        subject: auth.subject,
+      });
+    }
     if (
-      !user ||
       user.private_metadata?.role ||
       user.public_metadata?.role ||
       user.unsafe_metadata?.registrationSource !== "continua-student"
-    )
-      return false;
-    const record = verifiedRecord(user);
-    if (
-      !record ||
-      record.email.trim().toLowerCase() !== auth.email.trim().toLowerCase()
     )
       return false;
     await ctx.runMutation(internal.clerkSync.provisionMissing, {
       records: [{ ...record, created: user.created_at }],
     });
     return true;
+  },
+});
+
+// Used after an operator verifies a staff invitation in the Clerk dashboard.
+// Neither the public signup tag nor an email match can provision a program.
+export const linkInvitedStaff = internalAction({
+  args: {
+    clerkUserId: v.string(),
+    expectedEmail: v.string(),
+    programId: v.id("programs"),
+    role: staffRole,
+    displayName: v.string(),
+  },
+  handler: async (ctx, { expectedEmail, ...target }): Promise<void> => {
+    const key = clerkKey();
+    if (!key || !/^user_[a-zA-Z0-9]+$/.test(target.clerkUserId))
+      throw Error("Check Clerk environment and user ID.");
+    const url = new URL("https://api.clerk.com/v1/users");
+    url.searchParams.set("user_id", target.clerkUserId);
+    const user = (await clerkUsers(key, url)).find(
+      (u) => u.id === target.clerkUserId,
+    );
+    const record = user && verifiedRecord(user);
+    if (
+      !user ||
+      !record ||
+      user.unsafe_metadata?.registrationSource === "continua-student" ||
+      record.email.trim().toLowerCase() !== expectedEmail.trim().toLowerCase()
+    )
+      throw Error(
+        "Confirm a separate active staff account and its verified primary email.",
+      );
+    await ctx.runMutation(internal.users.assignStaff, target);
   },
 });

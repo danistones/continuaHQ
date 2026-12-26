@@ -737,7 +737,11 @@ export function evaluate(
         : undefined
       : policy?.teasAttempt === "highest"
         ? [...passing].sort((a, b) => b.score - a.score)[0]
-        : passing[0];
+        : policy?.teasAttempt === "latest"
+          ? inWindow.at(-1) === passing.at(-1)
+            ? passing.at(-1)
+            : undefined
+          : passing[0];
   const needsRemediation = !!(
     selected &&
     policy?.remediationReview &&
@@ -1151,7 +1155,9 @@ export function evaluate(
             ? "Highest passing"
             : policy?.teasAttempt === "first"
               ? "First"
-              : "Earliest passing") +
+              : policy?.teasAttempt === "latest"
+                ? "Latest passing"
+                : "Earliest passing") +
             " TEAS 7 result in the supplied reports. Confirm that your attempt history is complete. Practice scores are excluded.",
           [sourceLine("teas", exam.page)],
         );

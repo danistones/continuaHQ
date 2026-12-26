@@ -36,6 +36,8 @@ import { AccessFrame } from "./auth/AccessFrame";
 import { clerkEmail } from "./auth/clerkEmail";
 import type { Intent } from "./auth/emailCode";
 import { destination } from "./portalRoutes";
+import { StaffInvitation } from "./auth/StaffInvitation";
+import { OwnerPortal } from "./staff/OwnerPortal";
 import { StaffPortal } from "./StaffPortal";
 import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
 import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
@@ -59,7 +61,7 @@ function navigate(to: string, replace = false) {
   const dest = new URL(to, location.href);
   if (
     dest.origin !== location.origin ||
-    !/^\/(sign-in|sign-up|student|staff|local)(\/|$)/.test(dest.pathname)
+    !/^\/(sign-in|sign-up|student|staff|admin|local)(\/|$)/.test(dest.pathname)
   ) {
     if (replace) location.replace(dest.href);
     else location.assign(dest.href);
@@ -275,6 +277,33 @@ function PortalRoute({ page }: { page: string }) {
     return <Waiting />;
   if (identity.kind === "unlinked" && activation === "failed")
     return <Failure />;
+  if (identity.kind === "owner") {
+    const ownStudent = identity.ownStudentProfile === true;
+    if (
+      ownStudent &&
+      page === "student" &&
+      (portal === "student" ||
+        location.pathname.startsWith("/student/") ||
+        intentQuery())
+    ) {
+      const target = destination(
+        "student",
+        page,
+        location.origin,
+        liveStudent,
+        location.pathname,
+        location.hash,
+      );
+      return target ? (
+        <Redirect to={target + intentQuery()} />
+      ) : (
+        <Student page={page} />
+      );
+    }
+    if (page !== "admin" || portal)
+      return <Redirect to={authOrigin + "/admin"} />;
+    return <OwnerPortal ownStudent={ownStudent} />;
+  }
   if (identity.kind === "staff" || identity.kind === "student") {
     const target = destination(
       identity.kind,
@@ -308,7 +337,7 @@ function PortalRoute({ page }: { page: string }) {
           ? "Sign out and sign in again with a verified email."
           : identity.kind === "blocked"
             ? "Contact your account administrator for help."
-            : "Ask your administrator to confirm your program assignment."}
+            : "You need an active program assignment. If your invitation expired or access was paused, contact your administrator."}
       </p>
       <Button onClick={() => void signOut({ redirectUrl: signInPath })}>
         Sign out
@@ -322,7 +351,7 @@ function Routes({ page }: { page: string }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
   if (!isLoaded) return <Waiting />;
   if (!isSignedIn) {
-    if (page === "student" || page === "staff")
+    if (page === "student" || page === "staff" || page === "admin")
       return (
         <Redirect
           to={
@@ -417,15 +446,20 @@ function Access({ intent }: { intent: Intent }) {
 
 function Pages() {
   const page = useSyncExternalStore(subscribePage, currentPage);
+  const [ticket] = useState(() =>
+    new URLSearchParams(location.search).get("__clerk_ticket"),
+  );
   useEffect(() => {
     const title = {
       "sign-in": "Sign in",
       "sign-up": "Sign up",
       student: "Student",
       staff: "Staff",
+      admin: "Owner portal",
     }[page];
     document.title = (title || "Local testing") + " | Continua";
   }, [page]);
+  if (ticket && page === "sign-up") return <StaffInvitation ticket={ticket} />;
   if (page === "sign-in" || page === "sign-up") return <Access intent={page} />;
   const content = (
     <>
@@ -442,7 +476,8 @@ function Pages() {
       </ClerkLoading>
     </>
   );
-  if (page === "student" || page === "staff") return content;
+  if (page === "student" || page === "staff" || page === "admin")
+    return content;
   return (
     <main
       style={{ margin: 0 }}

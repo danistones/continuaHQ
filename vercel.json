@@ -3,17 +3,29 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/:accountRoute(admin|sign-up|sign-in|staff)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "private, no-store" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/sign-in", "destination": "/index.html" },
     { "source": "/sign-in/:path*", "destination": "/index.html" },
     { "source": "/sign-up", "destination": "/index.html" },
     { "source": "/sign-up/:path*", "destination": "/index.html" },
+    { "source": "/admin", "destination": "/index.html" },
     { "source": "/staff", "destination": "/index.html" },
     { "source": "/staff/:path*", "destination": "/index.html" },
     { "source": "/:portalPath(home|profile|record|points|interests|documents)", "has": [{ "type": "host", "value": "student.continua.sh" }], "destination": "/index.html" },
     { "source": "/onboarding/:path*", "has": [{ "type": "host", "value": "student.continua.sh" }], "destination": "/index.html" },
     { "source": "/student", "destination": "/index.html" },
     { "source": "/student/:path*", "destination": "/index.html" },
+    { "source": "/principles", "destination": "/index.html" },
     { "source": "/demo", "destination": "/index.html" },
     { "source": "/adn", "destination": "https://continua-agents.vercel.app/adn" },
     { "source": "/adn/:path*", "destination": "https://continua-agents.vercel.app/adn/:path*" },

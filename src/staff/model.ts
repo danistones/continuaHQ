@@ -1,0 +1,74 @@
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import type { api } from "../../convex/_generated/api";
+import type { Applicant } from "../../convex/poolModel.ts";
+export type Board = FunctionReturnType<typeof api.staff.board>;
+export type Check = Board["checks"][number];
+export type Commands = {
+  confirmRules?: (revision: number) => Promise<unknown>;
+  saveCohort: (
+    args: Omit<FunctionArgs<typeof api.staff.saveCohort>, "programId">,
+  ) => Promise<unknown>;
+  updateCheck: (
+    args: Omit<FunctionArgs<typeof api.staff.updateCheck>, "programId">,
+  ) => Promise<unknown>;
+  saveRules: (
+    args: Omit<FunctionArgs<typeof api.staff.saveRules>, "programId">,
+  ) => Promise<unknown>;
+};
+export const memberName = (d: Board, id: string) =>
+  id === "owner"
+    ? "Continua owner"
+    : (d.members.find((m) => m.id === id)?.name ?? "Former staff");
+export const day = (at: number) =>
+  new Date(at).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+export type Program = {
+  institutionId?: string;
+  school?: string;
+  department?: string;
+  value: string;
+  label: string;
+  cohorts?: string[];
+  templates?: Board["rules"]["criteria"];
+};
+export const initial = {
+  query: "",
+  program: "all",
+  cohort: "all",
+  stage: "all",
+  status: "all",
+};
+export type Sort =
+  "name" | "stage" | "documented" | "projected" | "submittedAt" | "status";
+export function filterPool(
+  rows: Applicant[],
+  filters: typeof initial,
+  sort: Sort | null,
+  desc: boolean,
+) {
+  const matches = (key: string, current: string) =>
+    key === "all" || key === current;
+  const list = rows.filter(
+    (r) =>
+      r.name.toLowerCase().includes(filters.query.trim().toLowerCase()) &&
+      matches(filters.program, r.programId ?? "none") &&
+      matches(filters.cohort, r.cohort ? "term:" + r.cohort : "none") &&
+      matches(filters.stage, String(r.stage)) &&
+      matches(filters.status, r.status),
+  );
+  if (!sort) return list;
+  const value = (r: Applicant) =>
+    sort === "documented" || sort === "projected" ? r.score?.[sort] : r[sort];
+  return list.sort((a, b) => {
+    const x = value(a),
+      y = value(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    return (
+      (desc ? -1 : 1) *
+      (typeof x === "number" ? x - Number(y) : x.localeCompare(String(y)))
+    );
+  });
+}

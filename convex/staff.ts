@@ -1,0 +1,637 @@
+import {
+  recordRelease,
+  checkRules,
+  projectGuide,
+  effectiveGuide,
+} from "./programRelease.ts";
+import {
+  settings,
+  cohortError,
+  library,
+  termKey,
+  holdsSeat,
+  statusError,
+  type Snapshot,
+} from "./cohorts.ts";
+import {
+  requirement,
+  guideRequirements,
+  requirementsError,
+} from "./programPolicy.ts";
+import { ConvexError, v } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+  query,
+  mutation,
+  internalMutation,
+  type QueryCtx,
+} from "./_generated/server.js";
+import {
+  requireProgram,
+  configurationAccess,
+  requireOwner,
+  activeProgram,
+} from "./portals.ts";
+import { authorized, studentName } from "./records.ts";
+import { profileFor } from "./onboarding.ts";
+import { generic, qualify } from "./intake.ts";
+import { currentSchoolIds } from "./adnSchools.ts";
+import { canonicalStep } from "./setup.ts";
+import { confirmedRecords } from "../src/onboarding/confirmed.ts";
+import { compareSaved } from "../src/onboarding/estimate.ts";
+import { reviewEstimate } from "../src/onboarding/reviewEstimate.ts";
+import { logStaff } from "./staffAccess.ts";
+import { assessments, states } from "./staffChecks.ts";
+import {
+  steps,
+  applicationStatus,
+  criterion,
+  ruleError,
+  type Applicant,
+  guideCriteria,
+} from "./poolModel.ts";
+import { syncInterests } from "./poolInterests.ts";
+
+const programId = v.id("programs"),
+  revision = v.number();
+function checkVersion(old: number | undefined, expected: number) {
+  if ((old ?? 0) !== expected)
+    throw new ConvexError(
+      "This item changed. Reopen it to see the latest version.",
+    );
+}
+async function baseGuide(ctx: QueryCtx, key: string) {
+  if (key !== generic) return null;
+  return ctx.db
+    .query("programGuides")
+    .withIndex("by_slug", (q) => q.eq("slug", "lbcc/adn"))
+    .unique();
+}
+async function liveGuide(ctx: QueryCtx, key: string) {
+  return effectiveGuide(ctx, await baseGuide(ctx, key));
+}
+async function ruleEditor(ctx: QueryCtx, id: Id<"programs">) {
+  const me = await configurationAccess(ctx, id);
+  if (
+    me.membershipId !== "owner" &&
+    (!("role" in me) || me.role !== "program_director")
+  )
+    throw new ConvexError(
+      "Owner access or an active program director assignment is required.",
+    );
+  return me;
+}
+export const board = query({
+  args: { programId },
+  handler: async (ctx, { programId }) => {
+    const me = await configurationAccess(ctx, programId);
+    const program = await ctx.db.get(programId),
+      school = await ctx.db.get(me.institutionId);
+    const [members, checks, events, draft, guide, cohorts] = await Promise.all([
+      ctx.db
+        .query("programMemberships")
+        .withIndex("by_program_user", (q) => q.eq("programId", programId))
+        .collect(),
+      ctx.db
+        .query("programChecks")
+        .withIndex("by_program_item", (q) => q.eq("programId", programId))
+        .collect(),
+      ctx.db
+        .query("staffEvents")
+        .withIndex("by_program", (q) => q.eq("programId", programId))
+        .order("desc")
+        .take(60),
+      ctx.db
+        .query("rubricDrafts")
+        .withIndex("by_program", (q) => q.eq("programId", programId))
+        .unique(),
+      liveGuide(ctx, school!.code + ":" + program!.code),
+      ctx.db
+        .query("programCohorts")
+        .withIndex("by_program_term", (q) => q.eq("programId", programId))
+        .collect(),
+    ]);
+    const published = guideCriteria(guide?.pathway.entries ?? []);
+    const editor =
+      me.membershipId === "owner" ||
+      ("role" in me && me.role === "program_director");
+    const active = program!.activeRules
+      ? (JSON.parse(program!.activeRules) as Snapshot)
+      : null;
+    return {
+      me: me.membershipId,
+      programId,
+      name: program!.name,
+      activeRevision: program!.activeRevision ?? null,
+      activeRules: active,
+      members: members.map((m) => ({
+        id: m._id,
+        name: m.displayName || "Staff · " + m._id.slice(-6),
+        role: m.role,
+      })),
+      checks: checks.map(({ item, state, reference, revision, owner }) => ({
+        item,
+        state,
+        reference,
+        revision,
+        owner,
+      })),
+      events: events.map((e) => ({
+        id: e._id,
+        at: e.at,
+        action: e.action,
+        actor: e.actor ?? null,
+        member: e.member ?? null,
+      })),
+      cohorts: cohorts.map(
+        ({ settings, revision, ruleRevision, snapshot, held }) => ({
+          settings,
+          revision,
+          ruleRevision,
+          held,
+          snapshot: JSON.parse(snapshot) as Snapshot,
+        }),
+      ),
+      rules: {
+        requirements:
+          (editor ? draft?.requirements : undefined) ??
+          active?.requirements ??
+          guideRequirements(guide?.pathway.entries ?? []),
+        library: editor ? (draft?.library ?? draft?.criteria ?? []) : [],
+        published,
+        criteria:
+          (editor ? draft?.criteria : undefined) ??
+          active?.criteria ??
+          published,
+        revision:
+          (editor ? draft?.revision : undefined) ??
+          program!.activeRevision ??
+          0,
+        updatedAt: editor ? (draft?.updatedAt ?? null) : null,
+      },
+    };
+  },
+});
+
+export const saveRules = mutation({
+  args: {
+    programId,
+    revision,
+    criteria: v.array(criterion),
+    requirements: v.optional(v.array(requirement)),
+  },
+  handler: async (ctx, { programId, revision, criteria, requirements }) => {
+    const me = await ruleEditor(ctx, programId);
+    const program = await activeProgram(ctx, programId);
+    const error =
+      criteria.length || program.code !== "lvn-rn" ? ruleError(criteria) : "";
+    if (error) throw new ConvexError(error);
+    const prior = await ctx.db
+      .query("rubricDrafts")
+      .withIndex("by_program", (q) => q.eq("programId", programId))
+      .unique();
+    checkVersion(prior?.revision ?? program.activeRevision, revision);
+    const list =
+      requirements ??
+      prior?.requirements ??
+      (program.activeRules
+        ? (JSON.parse(program.activeRules) as Snapshot).requirements
+        : undefined);
+    const problem = requirementsError(list ?? []);
+    if (problem) throw new ConvexError(problem);
+    const row = {
+      programId,
+      revision: revision + 1,
+      criteria,
+      requirements: list,
+      library: library(prior?.library ?? prior?.criteria ?? [], criteria),
+      editor: me.membershipId,
+      updatedAt: Date.now(),
+    };
+    if (
+      JSON.stringify(row).length > 230000 ||
+      JSON.stringify({ criteria, requirements: list }).length > 120000
+    )
+      throw new ConvexError("Shorten the program configuration before saving.");
+    if (prior) await ctx.db.replace(prior._id, row);
+    else await ctx.db.insert("rubricDrafts", row);
+    await logStaff(ctx, {
+      programId,
+      actor: me.membershipId,
+      action: "Saved scoring draft · revision " + (revision + 1),
+    });
+  },
+});
+
+// Existing selections are intentionally anonymous absent a record grant.
+export const backfillInterests = internalMutation({
+  args: { cursor: v.union(v.null(), v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const batch = await ctx.db
+      .query("students")
+      .paginate({ cursor, numItems: 50 });
+    for (const s of batch.page)
+      await syncInterests(ctx, s._id, currentSchoolIds(s.schools ?? []));
+    return { done: batch.isDone, cursor: batch.continueCursor };
+  },
+});
+
+// Applications own this projection. Only trusted backend writers can create
+// milestones. Onboarding completion is never an application submission.
+export const recordProgress = internalMutation({
+  args: {
+    programId,
+    studentId: v.id("students"),
+    cohort: v.string(),
+    step: v.number(),
+    status: applicationStatus,
+    request: v.optional(v.string()),
+    revision,
+  },
+  handler: async (ctx, a) => {
+    const p = await ctx.db.get(a.programId),
+      s = await ctx.db.get(a.studentId);
+    const college = p && (await ctx.db.get(p.institutionId));
+    if (
+      !p?.active ||
+      !college?.active ||
+      s?.completedAt === undefined ||
+      !qualify(s.schools ?? [], s.pathways ?? []).includes(
+        college.code + ":" + p.code,
+      )
+    )
+      throw new ConvexError(
+        "A completed profile and selected program are required.",
+      );
+    const config = await ctx.db
+      .query("programCohorts")
+      .withIndex("by_program_term", (q) =>
+        q.eq("programId", a.programId).eq("termKey", termKey(a.cohort)),
+      )
+      .unique();
+    const cohort = config?.settings.name ?? a.cohort.trim();
+    if (
+      !cohort ||
+      cohort.length > 80 ||
+      !Number.isInteger(a.step) ||
+      a.step < 0 ||
+      a.step > steps.length
+    )
+      throw new ConvexError("Check the cohort and step.");
+    const row = await ctx.db
+      .query("applicationProgress")
+      .withIndex("by_application", (q) =>
+        q
+          .eq("studentId", a.studentId)
+          .eq("programId", a.programId)
+          .eq("cohort", cohort),
+      )
+      .unique();
+    checkVersion(row?.revision, a.revision);
+    if (
+      (row?.submittedAt && a.status === "Draft") ||
+      (!row?.submittedAt && a.status !== "Draft" && a.status !== "Submitted") ||
+      (a.status !== "Draft" && a.step !== steps.length)
+    )
+      throw new ConvexError("Invalid submission transition.");
+    if (row?.submittedAt) {
+      const problem = statusError(
+        row.status,
+        a.status,
+        config?.settings,
+        config?.held ?? 0,
+        a.request,
+      );
+      if (problem) throw new ConvexError(problem);
+      if (config && holdsSeat(row.status) !== holdsSeat(a.status))
+        await ctx.db.patch(config._id, {
+          held: config.held + (holdsSeat(a.status) ? 1 : -1),
+        });
+    }
+    const record = {
+      ...a,
+      request: a.status === "Needs information" ? a.request?.trim() : undefined,
+      cohort,
+      revision: a.revision + 1,
+      submittedAt:
+        row?.submittedAt ?? (a.status === "Submitted" ? Date.now() : undefined),
+    };
+    if (row) await ctx.db.replace(row._id, record);
+    else await ctx.db.insert("applicationProgress", record);
+  },
+});
+
+const setupLabels = {
+  "personal-information": "Personal details",
+  colleges: "Colleges",
+  pathways: "Pathways",
+  documents: "Documents",
+  review: "Review",
+};
+async function estimate(
+  ctx: QueryCtx,
+  s: Doc<"students">,
+  guide: Doc<"programGuides"> | null,
+): Promise<Pick<Applicant, "score" | "reason">> {
+  if (!guide) return { score: null, reason: "No rubric" };
+  const { profile, catalog } = await profileFor(ctx, s, 2);
+  const { files, choices } = confirmedRecords(profile);
+  if (!files.length && !choices.length)
+    return { score: null, reason: "No evidence" };
+  try {
+    const result = compareSaved(guide.pathway, files, choices, catalog);
+    const value = result && reviewEstimate(result, choices);
+    if (value)
+      return {
+        score: {
+          documented: value.documented,
+          projected: value.projected,
+          maximum: value.maximum,
+        },
+        reason: "",
+      };
+  } catch {
+    /* Unreconciled reports must never become zero scores. */
+  }
+  return { score: null, reason: "Check evidence" };
+}
+export const pool = query({
+  args: { programId, paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { programId, paginationOpts }) => {
+    const viewer = await requireProgram(ctx, programId);
+    const school = (await ctx.db.get(viewer.institutionId))!;
+    const me = (await ctx.db.get(viewer.membershipId))!;
+    const memberships = await ctx.db
+      .query("programMemberships")
+      .withIndex("by_user", (q) => q.eq("userId", me.userId))
+      .collect();
+    const programs = (
+      await Promise.all(
+        memberships
+          .filter((m) => !m.paused)
+          .map((m) => ctx.db.get(m.programId)),
+      )
+    ).filter((p) => p?.active && p.institutionId === school._id);
+    const batch = await ctx.db
+      .query("collegeInterests")
+      .withIndex("by_school_code", (q) => q.eq("schoolCode", school.code))
+      .order("desc")
+      .paginate(paginationOpts);
+    const guide = await liveGuide(ctx, school.code + ":adn");
+    const page = await Promise.all(
+      batch.page.map(async (interest): Promise<Applicant[]> => {
+        const s = await ctx.db.get(interest.studentId);
+        if (!s || !currentSchoolIds(s.schools ?? []).includes(school.code))
+          return [];
+        const user = await ctx.db.get(s.userId);
+        if (user?.status !== "active" || user.role !== "student") return [];
+        const paths = qualify(s.schools ?? [], s.pathways ?? []).filter((k) =>
+          k.startsWith(school.code + ":"),
+        );
+        const name = studentName(s) || "New student";
+        const basic = {
+          stage: s.completedAt === undefined ? 1 : 2,
+          detail:
+            s.completedAt === undefined
+              ? setupLabels[canonicalStep(s.currentStep)]
+              : "Onboarding complete",
+          status:
+            s.completedAt === undefined
+              ? ("Prospect" as const)
+              : ("Ready to apply" as const),
+        };
+        const hidden = interest.listed ? name : "Private prospect";
+        if (!paths.length)
+          return [
+            {
+              id: interest._id,
+              name: hidden,
+              programId: null,
+              cohort: null,
+              ...basic,
+              submittedAt: null,
+              score: null,
+              reason: "No program",
+            },
+          ];
+        const rows: Applicant[] = [];
+        for (const p of programs) {
+          if (!p || !paths.includes(school.code + ":" + p.code)) continue;
+          const grant = await ctx.db
+            .query("recordShares")
+            .withIndex("by_student_program", (q) =>
+              q.eq("studentId", s._id).eq("programId", p._id),
+            )
+            .unique();
+          const shared = grant && (await authorized(ctx, grant));
+          const points = shared
+            ? await estimate(ctx, s, grant.pathway === generic ? guide : null)
+            : { score: null, reason: "Private" };
+          const apps = await ctx.db
+            .query("applicationProgress")
+            .withIndex("by_application", (q) =>
+              q.eq("studentId", s._id).eq("programId", p._id),
+            )
+            .collect();
+          const base = {
+            id: interest._id + "-" + p._id,
+            programId: p._id,
+            name: shared ? name : hidden,
+            ...points,
+          };
+          if (!apps.length)
+            rows.push({ ...base, ...basic, cohort: null, submittedAt: null });
+          for (const app of apps)
+            rows.push({
+              ...base,
+              id: app._id,
+              name,
+              cohort: app.cohort,
+              stage: app.submittedAt ? 5 : app.step ? 4 : 3,
+              detail: app.submittedAt
+                ? "Submitted"
+                : app.step
+                  ? steps[app.step - 1]
+                  : "Application started",
+              status: app.status,
+              ...(app.request ? { request: app.request } : {}),
+              submittedAt: app.submittedAt ?? null,
+            });
+        }
+        return rows;
+      }),
+    );
+    return { ...batch, page: page.flat() };
+  },
+});
+export const updateCheck = mutation({
+  args: {
+    programId,
+    item: v.string(),
+    state: v.union(
+      v.literal("open"),
+      v.literal("blocked"),
+      v.literal("prepared"),
+      v.literal("reviewed"),
+    ),
+    reference: v.string(),
+    revision,
+  },
+  handler: async (ctx, { programId, item, state, reference, revision }) => {
+    const me = await configurationAccess(ctx, programId);
+    const definition = assessments
+      .flatMap((a) => [...a.items])
+      .find(([key]) => key === item);
+    if (!definition) throw new ConvexError("Unknown assessment item.");
+    const old = await ctx.db
+      .query("programChecks")
+      .withIndex("by_program_item", (q) =>
+        q.eq("programId", programId).eq("item", item),
+      )
+      .unique();
+    checkVersion(old?.revision, revision);
+    const note = reference.trim();
+    if (note.length > 240 || (!note && state !== "open"))
+      throw new ConvexError(
+        "Enter an evidence reference or blocker of up to 240 characters.",
+      );
+    const data = {
+      programId,
+      item,
+      state,
+      reference: note,
+      revision: revision + 1,
+      owner: me.membershipId,
+      updatedAt: Date.now(),
+    };
+    if (old) await ctx.db.replace(old._id, data);
+    else await ctx.db.insert("programChecks", data);
+    await logStaff(ctx, {
+      programId,
+      actor: me.membershipId,
+      action: definition[1] + " · " + states[state],
+    });
+  },
+});
+
+export const saveCohort = mutation({
+  args: { programId, revision, ruleRevision: v.number(), settings },
+  handler: async (ctx, a) => {
+    await requireOwner(ctx);
+    const me = await configurationAccess(ctx, a.programId);
+    const error = cohortError(a.settings);
+    if (error) throw new ConvexError(error);
+    const key = termKey(a.settings.name);
+    const prior = await ctx.db
+      .query("programCohorts")
+      .withIndex("by_program_term", (q) =>
+        q.eq("programId", a.programId).eq("termKey", key),
+      )
+      .unique();
+    if (prior && a.revision === 0)
+      throw new ConvexError("This cohort already exists in this program.");
+    checkVersion(prior?.revision, a.revision);
+    if (prior && prior.settings.name !== a.settings.name)
+      throw new ConvexError("Keep the existing cohort name.");
+    if ((prior?.held ?? 0) > a.settings.seats)
+      throw new ConvexError(
+        "Capacity cannot be lower than seats already held.",
+      );
+    let snapshot = prior?.snapshot;
+    if (prior) checkVersion(prior.ruleRevision, a.ruleRevision);
+    else {
+      const draft = await ctx.db
+        .query("rubricDrafts")
+        .withIndex("by_program", (q) => q.eq("programId", a.programId))
+        .unique();
+      const program = await ctx.db.get(a.programId),
+        school = await ctx.db.get(me.institutionId);
+      const guide = await liveGuide(ctx, school!.code + ":" + program!.code);
+      const active = program?.activeRules
+        ? (JSON.parse(program.activeRules) as Snapshot)
+        : null;
+      checkVersion(program?.activeRevision ?? draft?.revision, a.ruleRevision);
+      const criteria =
+        active?.criteria ??
+        draft?.criteria ??
+        guideCriteria(guide?.pathway.entries ?? []);
+      const requirements =
+        active?.requirements ??
+        draft?.requirements ??
+        guideRequirements(guide?.pathway.entries ?? []);
+      if (
+        (!criteria.length && program?.code !== "lvn-rn") ||
+        !requirements.length
+      )
+        throw new ConvexError(
+          "Save requirements and scoring rules before creating a cohort.",
+        );
+      const issue =
+        (criteria.length ? ruleError(criteria) : "") ||
+        requirementsError(requirements);
+      if (issue) throw new ConvexError(issue);
+      snapshot = JSON.stringify({ criteria, requirements });
+      if (snapshot.length > 120000)
+        throw new ConvexError(
+          "Shorten the configuration before creating a cohort.",
+        );
+    }
+    const row = {
+      ...a,
+      settings: { ...a.settings, name: a.settings.name.trim() },
+      revision: a.revision + 1,
+      termKey: key,
+      snapshot: snapshot!,
+      held: prior?.held ?? 0,
+      editor: me.membershipId,
+      updatedAt: Date.now(),
+    };
+    if (prior) await ctx.db.replace(prior._id, row);
+    else await ctx.db.insert("programCohorts", row);
+    await logStaff(ctx, {
+      programId: a.programId,
+      actor: me.membershipId,
+      action:
+        (prior ? "Updated " : "Created ") +
+        row.settings.name +
+        " · " +
+        a.settings.seats +
+        " seats · rules " +
+        a.ruleRevision,
+    });
+  },
+});
+
+export const confirmRules = mutation({
+  args: { programId, revision },
+  handler: async (ctx, { programId, revision }) => {
+    const me = await ruleEditor(ctx, programId);
+    const program = await activeProgram(ctx, programId);
+    const draft = await ctx.db
+      .query("rubricDrafts")
+      .withIndex("by_program", (q) => q.eq("programId", programId))
+      .unique();
+    checkVersion(draft?.revision ?? program.activeRevision, revision);
+    if (program.activeRevision === revision && program.activeRules) return;
+    if (!draft) throw new ConvexError("Save a draft before publishing.");
+    const snapshot = {
+      criteria: draft.criteria,
+      requirements: draft.requirements ?? [],
+    };
+    const rules = checkRules(snapshot, program.code === "lvn-rn");
+    const school = await ctx.db.get(program.institutionId);
+    const guide = await baseGuide(ctx, school!.code + ":" + program.code);
+    if (guide) projectGuide(guide, snapshot, revision);
+    else if (school?.code + ":" + program.code === generic)
+      throw new ConvexError(
+        "Load the public ADN guide before publishing changes.",
+      );
+    await recordRelease(ctx, program, revision, rules, me.membershipId);
+    await logStaff(ctx, {
+      programId,
+      actor: me.membershipId,
+      action: "Published program rules · revision " + revision,
+    });
+  },
+});

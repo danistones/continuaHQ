@@ -297,6 +297,7 @@ function Editor({
   ) {
     const op = queue.current.then(async () => {
       revision.current = await save({
+        collegeNotice: 1,
         draft,
         revision: revision.current,
         intent,
@@ -387,6 +388,7 @@ function Editor({
           profile.documents,
           profile.requests,
           profile.coverage,
+          profile.programRules,
         )
       : [];
   const permissionNeeded =

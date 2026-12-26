@@ -504,7 +504,7 @@ export function Documents({
   const [label, setLabel] = useState("");
   const [related, setRelated] = useState<RequirementLink>();
   const link = useMutation(api.transcripts.link);
-  const plans = selectedPlans(data);
+  const plans = selectedPlans(data, profile.programRules);
   const answers = data.responses ?? [];
   const checks = evidenceChecks(
     data,
@@ -514,6 +514,7 @@ export function Documents({
     profile.awardScope,
     profile.courseIndex,
     profile.providers,
+    profile.programRules,
   );
   const schools = rows.filter(
     (r) => !r.target.fileKey && r.target.kind === "school",
@@ -884,6 +885,37 @@ export function Documents({
   return (
     <FileGroup.Provider value={rows}>
       <StudentNotes profile={{ ...profile, checks }} />
+      {profile.programRules
+        ?.filter((r) => data.pathways.includes(r.id))
+        .map((r) => (
+          <details className="setup-part" key={r.id}>
+            <summary>
+              {plans.find((p) => p.id === r.id)?.name} · Application
+              requirements ·{" "}
+              {r.revision ? "Revision " + r.revision : "Program reference"}
+            </summary>
+            {r.requirements
+              .filter((a) => a.due === "application")
+              .map((a) => (
+                <p className="setup-hint" key={a.title}>
+                  <strong>
+                    {a.title}
+                    {a.minimum != null ? " ≥ " + a.minimum : ""}
+                    {a.conditional ? " · If applicable" : ""}
+                  </strong>{" "}
+                  {[
+                    a.courses,
+                    a.grade ? "Minimum grade " + a.grade : "",
+                    a.years ? a.years + " years" : "",
+                    a.inPersonLab ? "In-person lab" : "",
+                    a.evidence,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              ))}
+          </details>
+        ))}
       <p className="setup-hint">
         Use fictional PDFs for this pilot. Reducto checks each upload
         automatically. Up to 5 MB and 40 pages per PDF.

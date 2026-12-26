@@ -487,10 +487,11 @@ function Sharing({ close }: Close) {
       }}
     >
       <p className="sr-hint">
-        Sharing gives the selected program’s assigned staff read-only access to
-        your name, all coursework, corrections, document labels and extracted
-        details, including sensitive evidence and future updates. Original PDFs
-        and contact details stay private. Stop sharing here at any time.
+        Sharing gives the selected program’s staff read-only access to your
+        name, provisional points, all coursework, corrections, document labels
+        and extracted details, including sensitive evidence and future updates.
+        Original PDFs and contact details stay private. Stop sharing here at any
+        time.
       </p>
       {!options ? (
         <p role="status">Loading programs…</p>

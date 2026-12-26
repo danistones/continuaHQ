@@ -502,6 +502,7 @@ export function Landing({ route }: { route: string }) {
       <footer className="mk-footer">
         <Brand />
         <nav aria-label="Footer">
+          <a href="/principles">Our principles</a>
           {links.map(([id, label]) => (
             <a href={"#" + id} key={id}>
               {label}

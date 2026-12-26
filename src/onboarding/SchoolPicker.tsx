@@ -18,7 +18,10 @@ export function SchoolPicker({ selected, onChange }: Props) {
     <div ref={input} className="school-picker">
       <p className="school-intro">
         Choose from {schools.length} California schools with an ADN program. You
-        can select more than one.
+        can select more than one. When you add a college, its program staff can
+        see your name and progress. Your files and point estimates stay private
+        until you share your record. Remove a college to stop listing your
+        interest.
       </p>
       <CollegeSearch
         items={schools}
@@ -74,15 +77,26 @@ export function SchoolPicker({ selected, onChange }: Props) {
 export function SchoolGuide({ school }: { school: School }) {
   return (
     school.id === "long-beach-city-college" && (
-      <a
-        className="school-guide"
-        href="/programs/lbcc/adn/"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="View LBCC Generic ADN program (opens in a new tab)"
-      >
-        View Generic ADN <Icon name="arrow-up-right" size={14} />
-      </a>
+      <>
+        <a
+          className="school-guide"
+          href="/programs/lbcc/adn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="View LBCC Generic ADN program (opens in a new tab)"
+        >
+          View Generic ADN <Icon name="arrow-up-right" size={14} />
+        </a>
+        <a
+          className="school-guide"
+          href="/programs/lbcc/lvn-rn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="View LBCC LVN to RN program (opens in a new tab)"
+        >
+          View LVN to RN <Icon name="arrow-up-right" size={14} />
+        </a>
+      </>
     )
   );
 }

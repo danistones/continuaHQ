@@ -1,0 +1,63 @@
+import { ruleSummary, optionLabel, reviewNote } from "./ruleSummary";
+import type { Snapshot } from "../../convex/cohorts";
+export function SavedRules({
+  snapshot,
+  title,
+}: {
+  snapshot: Snapshot;
+  title: string;
+}) {
+  const flags = snapshot.criteria.filter((r) => reviewNote(r));
+  return (
+    <details>
+      <summary>
+        {title} · {snapshot.requirements.length} requirements ·{" "}
+        {snapshot.criteria.reduce((sum, r) => sum + r.maximum, 0)} possible
+        points
+      </summary>
+      {!!flags.length && (
+        <p className="pc-warning">
+          Manual review ·{" "}
+          {flags.map((r) => r.title + " (" + reviewNote(r) + ")").join(" · ")}
+        </p>
+      )}
+      <div className="pc-grid">
+        <div>
+          <h3>Eligibility</h3>
+          {snapshot.requirements.map((r) => (
+            <p key={r.title}>
+              <strong>{r.title}</strong>{" "}
+              {r.minimum !== undefined ? " ≥ " + r.minimum : ""}{" "}
+              {[
+                r.courses,
+                r.grade ? "Grade " + r.grade + " or higher" : "",
+                r.years ? r.years + " years" : "",
+                r.inPersonLab ? "In-person lab" : "",
+                r.conditional ? "Conditional" : "Required",
+                r.due === "application"
+                  ? "Before submission"
+                  : "After acceptance",
+                r.evidence,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ))}
+        </div>
+        <div>
+          <h3>Scoring</h3>
+          {snapshot.criteria.map((r) => (
+            <p key={r.title}>
+              <strong>
+                {r.title} · {r.maximum} pts
+              </strong>{" "}
+              {r.proof} {ruleSummary(r)}
+              <br />
+              {r.bands.map((b) => optionLabel(r, b)).join(" · ")}
+            </p>
+          ))}
+        </div>
+      </div>
+    </details>
+  );
+}

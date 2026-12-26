@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { build } from "esbuild";
+import {
+  seed,
+  sampleRows,
+  programs,
+  demoCommands,
+} from "../src/staff/fixture.ts";
+import { initial, filterPool } from "../src/staff/model.ts";
+import { ruleError, simulate } from "../convex/poolModel.ts";
+test("filter combinations are exact and missing points always sort last", () => {
+  const rows = filterPool(
+    sampleRows,
+    {
+      ...initial,
+      program: "adn",
+      cohort: "term:Spring 2027",
+      stage: "5",
+      status: "Submitted",
+      query: " brooks ",
+    },
+    "projected",
+    true,
+  );
+  assert.deepEqual(
+    rows.map((r) => r.name),
+    ["Amelia Brooks"],
+  );
+  assert.ok(
+    filterPool(sampleRows, { ...initial, cohort: "none" }, null, false).every(
+      (r) => r.stage <= 2,
+    ),
+  );
+  for (const desc of [true, false])
+    assert.equal(
+      filterPool(sampleRows, initial, "documented", desc).at(-1).score,
+      null,
+    );
+  assert.equal(new Set(sampleRows.map((r) => r.stage)).size, 5);
+});
+test("draft simulator caps options and leaves published evidence unchanged", async () => {
+  const data = seed(0),
+    row = data.rules.criteria[3];
+  assert.equal(simulate({ ...row, maximum: 3 }, [0, 1, 2]), 3);
+  assert.equal(simulate(row, [0, 0]), 2);
+  assert.equal(data.rules.published.length, 11);
+  assert.equal(
+    data.rules.published.reduce((v, r) => v + r.maximum, 0),
+    100,
+  );
+  assert.equal(simulate({ ...row, mode: "chooseOne" }, [0, 1]), 2);
+  assert.ok(ruleError([{ ...row, maximum: -1 }]));
+  assert.ok(ruleError([{ ...row, maximum: NaN }]));
+  let edited;
+  await demoCommands(data, (d) => (edited = d)).saveRules({
+    revision: 0,
+    criteria: [{ ...row, maximum: 5 }],
+  });
+  assert.equal(edited.rules.revision, 1);
+  assert.equal(edited.rules.published[3].maximum, 10);
+  assert.equal(edited.rules.criteria[0].maximum, 5);
+});
+test("all staff roles get the same Spendix applicant table and program controls", async () => {
+  const output = await build({
+    stdin: {
+      contents: `
+ import {Workspace} from "./src/staff/Workspace";
+ import {Principles} from "./src/Principles";
+ import {Rules} from "./src/staff/Rules";
+ import {Cohorts} from "./src/staff/Cohorts";
+ import {CriterionFields} from "./src/staff/Criteria";
+ export const cohorts=data=>render(<Cohorts data={data} preview/>);
+ export const policy=row=>render(<CriterionFields row={row}/>);
+ export const rules=data=>render(<Rules data={data}/>);
+ import {renderToStaticMarkup as render} from "react-dom/server";
+ export const screen=(data,rows,programs)=>render(<Workspace data={data} school="Sample" rows={rows} programs={programs} preview/>);
+ export const admin=(data,rows)=>render(<Workspace data={{...data,me:"owner"}} directory={{programs:[{id:"adn",name:"Generic ADN",school:"Example College",institutionId:"school",department:"Nursing"}],canSend:true,rows}} school="Sample" rows={[]} programs={[]} />);
+ export const principles=()=>render(<Principles preview/>);
+ `,
+      resolveDir: process.cwd(),
+      loader: "tsx",
+    },
+    jsx: "automatic",
+    write: false,
+    bundle: true,
+    platform: "node",
+    packages: "external",
+    format: "cjs",
+    loader: { ".css": "empty" },
+  });
+  const mod = { exports: {} };
+  const require = createRequire(import.meta.url);
+  new Function("module", "exports", "require", output.outputFiles[0].text)(
+    mod,
+    mod.exports,
+    require,
+  );
+  const { screen, principles } = mod.exports;
+  const d = seed(0);
+  for (const m of d.members) {
+    const html = screen({ ...d, me: m.id }, sampleRows, programs);
+    for (const phrase of [
+      "Applicant pool",
+      "Program rules",
+      "Assessments",
+      "Cohorts",
+      "From files",
+      "Projected",
+      "Amelia Brooks",
+      'data-slot="request-table"',
+      "#/applicants/sample-1",
+    ])
+      assert.ok(html.includes(phrase), phrase);
+    assert.doesNotMatch(
+      html,
+      /Assign counselor|My caseload|People &amp; access|sw-school/,
+    );
+  }
+  const { initialEntries } = await import("../src/staff/previewDirectory.ts");
+  const owner = mod.exports.admin(d, initialEntries([d, seed(1)]));
+  for (const label of [
+    "Staff member",
+    "Program co-director",
+    "Invite staff",
+    "Manage",
+    "Filter access",
+    "Filter roles",
+    "Filter programs",
+    "Program rules",
+    "Assessments",
+  ])
+    assert.ok(owner.includes(label), label);
+  assert.doesNotMatch(
+    owner,
+    /Amelia Brooks|Applicant pool|View as staff|Preview email|Reset preview/,
+  );
+  const rubric = mod.exports.rules(d);
+  assert.match(rubric, /Science GPA/);
+  assert.doesNotMatch(rubric, /Test this criterion/);
+  assert.match(rubric, /Coursework counted/);
+  assert.match(rubric, /Excluded course codes/);
+  assert.match(rubric, /Requirements/);
+  assert.match(rubric, /100 possible points/);
+  assert.match(rubric, /Save draft/);
+  for (const member of d.members.filter((m) => m.role !== "program_director")) {
+    assert.doesNotMatch(
+      mod.exports.rules({ ...d, me: member.id }),
+      /Save draft|Discard changes|Publish rules/,
+    );
+  }
+  assert.doesNotMatch(mod.exports.cohorts(d), /Create cohort|Edit cohort/);
+  assert.match(mod.exports.rules({ ...d, me: "owner" }), /Save draft/);
+  const intakes = mod.exports.cohorts({ ...d, me: "owner" });
+  assert.match(intakes, /Create cohort/);
+  assert.match(intakes, /Fall 2027/);
+  assert.match(intakes, /48/);
+  assert.match(intakes, /Mandatory session/);
+  assert.match(intakes, /Overlapping score ranges/);
+  assert.match(intakes, /ZIP list awaiting approval/);
+  for (const [i, label] of [
+    [1, "Required courses"],
+    [2, "Eligible fields"],
+    [3, "Qualifying courses"],
+    [4, "Attempt used"],
+    [8, "Accepted letter writers"],
+    [10, "Eligible ZIP codes"],
+  ]) {
+    const fields = mod.exports.policy(d.rules.criteria[i]);
+    assert.ok(fields.includes(label), label);
+    assert.doesNotMatch(fields, /Test this criterion/);
+  }
+  const page = principles();
+  assert.match(page, /60–80% reduction/);
+  assert.doesNotMatch(page, /15 minutes/);
+});

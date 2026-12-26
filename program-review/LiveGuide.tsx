@@ -49,6 +49,7 @@ export function LiveGuide({
     <DossierContext.Provider value={guide}>
       <CatalogContext.Provider value={guide.catalog}>
         <ProgramPage
+          key={path.digest}
           path={path}
           actions={actions ?? <Badge tone="neutral">Independent guide</Badge>}
           initialTab={comparison ? "comparison" : undefined}

@@ -1,0 +1,130 @@
+@font-face {
+  font-family: Newsreader;
+  src: url("@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2")
+    format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+.principles {
+  min-height: 100dvh;
+  background: #fcfcf9;
+  color: #142f45;
+  font:
+    16px/1.65 Geist,
+    sans-serif;
+  --blue: #0766ab;
+  padding: 0 6vw;
+}
+.principles header,
+.pr-end {
+  max-width: 1050px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 23px 0;
+  border-bottom: 1px solid #d5e0e4;
+}
+.principles a {
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 520;
+}
+.principles header a:first-child {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 21px;
+  letter-spacing: -0.05em;
+  font-weight: 625;
+  color: #152e40;
+}
+.principles main {
+  max-width: 795px;
+  margin: auto;
+}
+.pr-intro {
+  padding: clamp(54px, 8vw, 108px) 0 56px;
+}
+.principles .pr-label {
+  color: var(--blue);
+  font-size: 12px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-weight: 640;
+  margin: 0 0 22px;
+}
+.principles h1,
+.principles h2 {
+  font-family: Newsreader, Georgia, serif;
+  font-weight: 455;
+  text-wrap: balance;
+}
+.principles h1 {
+  font-size: clamp(42px, 6.25vw, 78px);
+  letter-spacing: -0.051em;
+  line-height: 1.04;
+  margin-bottom: 26px;
+}
+.principles h2 {
+  font-size: clamp(26px, 3vw, 33px);
+  letter-spacing: -0.032em;
+  line-height: 1.15;
+  margin-bottom: 10px;
+}
+.principles p {
+  color: #425767;
+  max-width: 66ch;
+  font-size: 17px;
+  line-height: 1.7;
+}
+.pr-intro p:last-child {
+  font-size: clamp(18px, 2vw, 21px);
+  letter-spacing: -0.017em;
+}
+.principles li {
+  display: grid;
+  grid-template-columns: clamp(36px, 7vw, 95px) 1fr;
+  padding: 34px 0;
+  border-top: 1px solid #d5e0e4;
+}
+.principles li span {
+  color: var(--blue);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.principles section {
+  background: #e8f3fa;
+  border-radius: 16px;
+  padding: clamp(22px, 5vw, 47px);
+  margin: 26px 0 48px;
+}
+.principles section p + p {
+  margin-top: 16px;
+}
+.principles section strong {
+  font-size: inherit;
+}
+.pr-end {
+  border-top: 1px solid #d5e0e4;
+  border-bottom: 0;
+  color: #455f70;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+@media print {
+  .principles {
+    padding: 0;
+  }
+  .principles li,
+  .principles section {
+    break-inside: avoid;
+  }
+  .pr-intro {
+    padding: 20px 0;
+  }
+  .principles p {
+    font-size: 12pt;
+  }
+}

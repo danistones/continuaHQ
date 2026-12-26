@@ -18,6 +18,7 @@ const guidance = v.object({
         v.literal("firstPassing"),
         v.literal("first"),
         v.literal("highest"),
+        v.literal("latest"),
       ),
       remediationReview: v.boolean(),
       volunteerAggregate: v.union(v.literal("review"), v.literal("largest")),

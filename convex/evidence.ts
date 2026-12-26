@@ -8,6 +8,7 @@ import {
   type Response,
   type Request,
   type Plan,
+  type ProgramRules,
   type RequirementLink,
 } from "./intake.ts";
 import type { Reading } from "./readings.ts";
@@ -169,8 +170,9 @@ export function missingEvidence(
   rows: Document[],
   requests: Request[],
   coverage?: Coverage,
+  rules?: ProgramRules,
 ) {
-  const plans = selectedPlans(data);
+  const plans = selectedPlans(data, rules);
   const { labels, assigned, teas } = evidence(
     plans,
     data.responses ?? [],
@@ -253,8 +255,9 @@ export function requirements(
   data: DraftChoices,
   requests: Request[],
   courses: { key: string; title: string }[] = [],
+  rules?: ProgramRules,
 ) {
-  return selectedPlans(data).flatMap((p) => {
+  return selectedPlans(data, rules).flatMap((p) => {
     const entries = [
       ...(p.teas
         ? [{ key: "teas-remediation", title: "TEAS remediation approval" }]
@@ -320,8 +323,9 @@ export function evidenceChecks(
   awardScope: "healthcare" | "anyField" = "healthcare",
   courseIndex?: ReturnType<typeof supplementaryIndex>,
   providers = confirmedProviders(guidance),
+  rules?: ProgramRules,
 ) {
-  const plans = selectedPlans(data);
+  const plans = selectedPlans(data, rules);
   return plans.flatMap((p) => {
     const answer = data.responses?.find((a) => a.program === p.id);
     return p.questions.flatMap((g) =>

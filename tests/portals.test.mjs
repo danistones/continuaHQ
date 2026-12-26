@@ -28,6 +28,7 @@ function make(t) {
     CLERK_JWT_ISSUER_DOMAIN: issuer,
     CONVEX_CLOUD_URL: "https://abundant-crocodile-963.convex.cloud",
     CLERK_SECRET_KEY: "sk_test_stub",
+    CONTINUA_OWNER_CLERK_ID: "user_Owner",
     STUDENT_EMAIL_MODE: "off",
   };
   Object.assign(process.env, values);
@@ -43,6 +44,7 @@ function make(t) {
         "users",
         "students",
         "portals",
+        "staff",
         "records",
         "syllabi",
         "transcripts",
@@ -501,7 +503,7 @@ test("course plans respect directory IDs, ownership, current versions, repeat te
   ]);
 });
 test("only a selected workspace can see a shared read-only projection and revocation is live", async (t) => {
-  const { first, db, id, school, program, staff, assign } =
+  const { first, db, id, school, program, staff, assign, user } =
     await withRecords(t);
   const programId = await program(await school(lbccId)),
     other = await program(await school("other"));
@@ -727,4 +729,378 @@ test("unfinished setup permits private planning only in development", async (t) 
   assert.equal((await db.run((ctx) => ctx.db.get(id))).currentStep, "colleges");
   process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
   await assert.rejects(first.query(api.records.mine, {}), /setup/);
+});
+
+async function poolSetup(t) {
+  const setup = await withRecords(t),
+    { db, user, program, school } = setup;
+  const college = await school(lbccId),
+    programId = await program(college),
+    sibling = await program(college, "lvn-rn"),
+    other = await program(await school("other"));
+  const clients = [];
+  for (const role of ["counselor", "program_director", "program_coordinator"]) {
+    const clerkUserId = "user_P" + clients.length;
+    await db.mutation(internal.users.assignStaff, {
+      clerkUserId,
+      programId,
+      role,
+    });
+    clients.push(user(clerkUserId));
+  }
+  const pool = async (client = clients[0], id = programId) =>
+    (
+      await client.query(api.staff.pool, {
+        programId: id,
+        paginationOpts: { cursor: null, numItems: 12 },
+      })
+    ).page;
+  const backfill = () =>
+    db.mutation(internal.staff.backfillInterests, { cursor: null });
+  return { ...setup, programId, sibling, other, clients, pool, backfill };
+}
+test("a saved school appears at onboarding and removing it removes the prospect", async (t) => {
+  const { pool, db, first, id } = await poolSetup(t);
+  await db.run((ctx) =>
+    ctx.db.patch(id, {
+      completedAt: undefined,
+      schools: [],
+      pathways: [],
+      currentStep: "colleges",
+    }),
+  );
+  const profile = await first.query(api.onboarding.get, { version: 2 });
+  const update = (revision, schools) =>
+    first.mutation(api.onboarding.save, {
+      revision,
+      draft: { ...profile.draft, schools },
+      intent: "draft",
+      collegeNotice: 1,
+    });
+  await update(0, [lbccId]);
+  const [row] = await pool();
+  assert.equal(row.name, "Alex Example");
+  assert.equal(row.stage, 1);
+  assert.equal(row.programId, null);
+  assert.equal(row.score, null);
+  await update(1, []);
+  assert.deepEqual(await pool(), []);
+});
+test("school interest, consent, scoring and program membership are independent", async (t) => {
+  const {
+    db,
+    first,
+    id,
+    programId,
+    pool,
+    backfill,
+    clients,
+    other,
+    sibling,
+    assign,
+    staff,
+  } = await poolSetup(t);
+  await backfill();
+  await backfill();
+  assert.equal((await pool()).length, 2);
+  assert.ok(
+    (await pool()).every(
+      (r) => r.name === "Private prospect" && r.score === null && r.stage === 2,
+    ),
+  );
+  await assert.rejects(pool(first));
+  await assert.rejects(pool(clients[0], other));
+  await assign(sibling);
+  assert.deepEqual(await pool(staff, sibling), []);
+  const { readRelease } = await import("../scripts/import-guide.mjs");
+  const {
+    guide: { colleges, ...guide },
+  } = await readRelease();
+  await db.run(async (ctx) => {
+    await ctx.db.insert("programGuides", { ...guide, publishedAt: 1 });
+    await ctx.db.patch(id, {
+      responses: [{ program: generic, choices: ["language"] }],
+    });
+  });
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  for (const client of clients) {
+    const list = await pool(client),
+      row = list.find((r) => r.name === "Alex Example");
+    assert.ok(row.score.maximum > 0);
+    assert.ok(row.score.projected > row.score.documented);
+    assert.doesNotMatch(
+      JSON.stringify(list),
+      /private.pdf|language|storageId|studentId|email|clerkUserId/,
+    );
+    assert.equal(
+      (await client.query(api.records.roster, { programId })).length,
+      1,
+    );
+  }
+  await first.mutation(api.records.setShared, { programId, enabled: false });
+  assert.ok((await pool()).every((r) => r.score === null));
+  const me = (await clients[0].query(api.portals.workspace, { programId }))
+    .membershipId;
+  await db.run((ctx) => ctx.db.patch(me, { paused: true }));
+  await assert.rejects(pool());
+});
+test("application steps, submission and post-submission statuses use trusted events", async (t) => {
+  const { db, id, programId, pool, backfill } = await poolSetup(t);
+  await backfill();
+  const change = (revision, step, status = "Draft") =>
+    db.mutation(internal.staff.recordProgress, {
+      studentId: id,
+      programId,
+      revision,
+      cohort: "Fall 2027",
+      step,
+      status,
+    });
+  const row = async () => (await pool()).find((r) => r.cohort);
+  await assert.rejects(change(0, 3, "Submitted"));
+  await change(0, 0);
+  assert.equal((await row()).stage, 3);
+  await change(1, 2);
+  assert.equal((await row()).stage, 4);
+  assert.equal((await row()).detail, "Coursework");
+  await assert.rejects(change(1, 4, "Submitted"));
+  await change(2, 4, "Submitted");
+  const submitted = await row();
+  assert.equal(submitted.stage, 5);
+  assert.ok(submitted.submittedAt);
+  await change(3, 4, "In review");
+  assert.equal((await row()).status, "In review");
+  assert.equal((await row()).submittedAt, submitted.submittedAt);
+  await assert.rejects(change(4, 1));
+});
+test("only the owner and assigned program director can read and write drafts", async (t) => {
+  const { clients, programId, first, other, user } = await poolSetup(t);
+  const owner = user("user_Owner");
+  const criteria = [
+    {
+      title: "Coursework",
+      proof: "Transcript",
+      mode: "add",
+      maximum: 5,
+      bands: [{ label: "Completed lab", points: 2 }],
+    },
+  ];
+  const save = (actor, revision, id = programId) =>
+    actor.mutation(api.staff.saveRules, { programId: id, revision, criteria });
+  await assert.rejects(save(first, 0));
+  await assert.rejects(save(clients[0], 0, other));
+  for (const [i, client] of clients.entries()) {
+    if (i === 1) await save(client, i);
+    else {
+      await assert.rejects(save(client, i), /Owner access/);
+      await save(owner, i);
+    }
+    await client.mutation(api.staff.updateCheck, {
+      programId,
+      item: "keyboard",
+      state: "reviewed",
+      reference: "Sample 1",
+      revision: i,
+    });
+  }
+  await assert.rejects(save(owner, 0), /changed/);
+  const board = await clients[0].query(api.staff.board, { programId });
+  assert.equal(board.rules.revision, 0);
+  assert.equal(
+    (await clients[1].query(api.staff.board, { programId })).rules.revision,
+    3,
+  );
+  assert.equal(
+    (await owner.query(api.staff.board, { programId })).rules.revision,
+    3,
+  );
+  assert.deepEqual(board.rules.published, []);
+  assert.equal(board.checks[0].state, "reviewed");
+  assert.equal(
+    board.events.filter((e) => e.action.includes("draft")).length,
+    3,
+  );
+  await assert.rejects(
+    clients[1].mutation(api.staff.updateCheck, {
+      programId,
+      item: "fake",
+      state: "blocked",
+      reference: "example",
+      revision: 0,
+    }),
+  );
+});
+test("Clerk staff linking requires a matching active verified identity and a manual program grant", async (t) => {
+  const { db, program, school, user } = make(t);
+  const programId = await program(await school("school"));
+  const target = {
+    programId,
+    displayName: "Sample Reviewer",
+    role: "counselor",
+    clerkUserId: "user_Pending",
+    expectedEmail: "test@example.test",
+  };
+  const client = user(target.clerkUserId);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let active = false,
+    student = false;
+  globalThis.fetch = async (url) => {
+    assert.equal(new URL(url).searchParams.get("user_id"), target.clerkUserId);
+    return Response.json([
+      {
+        id: target.clerkUserId,
+        primary_email_address_id: "addr",
+        email_addresses: [
+          {
+            id: "addr",
+            email_address: "test@example.test",
+            verification: { status: active ? "verified" : "unverified" },
+          },
+        ],
+        unsafe_metadata: student
+          ? { registrationSource: "continua-student" }
+          : {},
+      },
+    ]);
+  };
+  const link = (input = target) =>
+    db.action(internal.clerkSync.linkInvitedStaff, input);
+  await assert.rejects(link());
+  active = true;
+  await assert.rejects(
+    link({ ...target, expectedEmail: "wrong@example.test" }),
+  );
+  student = true;
+  await assert.rejects(link());
+  student = false;
+  assert.equal((await client.query(api.portals.session, {})).kind, "unlinked");
+  await link();
+  await link();
+  const session = await client.query(api.portals.session, {});
+  assert.equal(session.kind, "staff");
+  assert.equal(session.workspaces.length, 1);
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("students").collect())).length,
+    0,
+  );
+});
+
+test("only the owner creates intakes, preserving snapshots for seat and attendance events", async (t) => {
+  const { clients, programId, other, first, db, id, pool, backfill, user } =
+    await poolSetup(t);
+  const owner = user("user_Owner");
+  const settings = {
+    name: "Fall 2027",
+    seats: 4,
+    opens: "2027-02-08",
+    closes: "2027-02-12",
+    confirmBy: "2027-05-01",
+    session: true,
+    sessionDate: "2027-05-15",
+    location: "Sample classroom",
+  };
+  const make = (who, args = {}) =>
+    who.mutation(api.staff.saveCohort, {
+      programId,
+      revision: 0,
+      ruleRevision: 1,
+      settings,
+      ...args,
+    });
+  const rules = {
+    programId,
+    revision: 0,
+    criteria: [
+      {
+        title: "ZIP",
+        mode: "chooseOne",
+        maximum: 3,
+        proof: "Current residential ZIP",
+        policy: {
+          kind: "zip",
+          codes: "00123",
+          source: "Synthetic pool",
+          asOf: "2026-01-01",
+          approved: true,
+        },
+        bands: [{ label: "ZIP match", points: 3 }],
+      },
+    ],
+    requirements: [
+      {
+        title: "Eligibility",
+        kind: "gpa",
+        minimum: 2.5,
+        due: "application",
+        evidence: "College transcripts",
+        conditional: false,
+      },
+    ],
+  };
+  await owner.mutation(api.staff.saveRules, rules);
+  await assert.rejects(make(first));
+  for (const client of clients)
+    await assert.rejects(make(client), /Owner access/);
+  await assert.rejects(make(clients[0], { programId: other }));
+  await assert.rejects(
+    make(owner, { settings: { ...settings, seats: 0 } }),
+    /seats/,
+  );
+  await assert.rejects(make(owner, { ruleRevision: 0 }), /changed/);
+  await make(owner);
+  await assert.rejects(
+    make(owner, { settings: { ...settings, name: " fall  2027  " } }),
+    /already/,
+  );
+  await owner.mutation(api.staff.saveRules, {
+    ...rules,
+    revision: 1,
+    requirements: [{ ...rules.requirements[0], minimum: 3.1 }],
+  });
+  await make(owner, { revision: 1, settings: { ...settings, seats: 1 } });
+  await assert.rejects(make(owner, { revision: 1 }), /changed/);
+  const board = () => clients[0].query(api.staff.board, { programId });
+  const view = await board();
+  assert.equal(
+    (await owner.query(api.staff.board, { programId })).rules.requirements[0]
+      .minimum,
+    3.1,
+  );
+  assert.equal(view.rules.requirements.length, 0);
+  assert.equal(view.cohorts[0].snapshot.requirements[0].minimum, 2.5);
+  assert.equal(view.cohorts[0].settings.seats, 1);
+  await backfill();
+  const progress = (revision, status, request) =>
+    db.mutation(internal.staff.recordProgress, {
+      programId,
+      studentId: id,
+      revision,
+      cohort: settings.name,
+      step: 4,
+      status,
+      ...(request ? { request } : {}),
+    });
+  await progress(0, "Submitted");
+  await assert.rejects(progress(1, "Accepted"), /transition/);
+  await progress(1, "In review");
+  await assert.rejects(progress(2, "Needs information"), /missing item/);
+  await progress(2, "Needs information", "Provide lab credit.");
+  const row = async () =>
+    (await pool()).find((r) => r.cohort === settings.name);
+  const submitted = (await row()).submittedAt;
+  assert.equal((await row()).request, "Provide lab credit.");
+  await progress(3, "In review");
+  assert.equal((await row()).request, undefined);
+  await progress(4, "Waitlisted");
+  await progress(5, "Accepted");
+  assert.equal((await board()).cohorts[0].held, 1);
+  await assert.rejects(progress(6, "Session attended"), /transition/);
+  await progress(6, "Seat confirmed");
+  await progress(7, "Session attended");
+  assert.equal((await row()).submittedAt, submitted);
+  assert.equal((await board()).cohorts[0].held, 1);
+  assert.equal((await row()).stage, 5);
 });

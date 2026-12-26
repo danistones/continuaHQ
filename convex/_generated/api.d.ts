@@ -8,9 +8,11 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
 import type * as adnSchools from "../adnSchools.js";
 import type * as classify from "../classify.js";
 import type * as clerkSync from "../clerkSync.js";
+import type * as cohorts from "../cohorts.js";
 import type * as collegeDirectory from "../collegeDirectory.js";
 import type * as crons from "../crons.js";
 import type * as documentIdentity from "../documentIdentity.js";
@@ -25,11 +27,20 @@ import type * as mail from "../mail.js";
 import type * as mailTest from "../mailTest.js";
 import type * as names from "../names.js";
 import type * as onboarding from "../onboarding.js";
+import type * as poolInterests from "../poolInterests.js";
+import type * as programRelease from "../programRelease.js";
+import type * as poolModel from "../poolModel.js";
 import type * as portals from "../portals.js";
+import type * as programPolicy from "../programPolicy.js";
 import type * as readings from "../readings.js";
 import type * as recordFields from "../recordFields.js";
 import type * as records from "../records.js";
 import type * as setup from "../setup.js";
+import type * as staff from "../staff.js";
+import type * as staffAccess from "../staffAccess.js";
+import type * as staffChecks from "../staffChecks.js";
+import type * as staffEmail from "../staffEmail.js";
+import type * as staffIdentity from "../staffIdentity.js";
 import type * as students from "../students.js";
 import type * as syllabi from "../syllabi.js";
 import type * as transcripts from "../transcripts.js";
@@ -42,9 +53,11 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
   adnSchools: typeof adnSchools;
   classify: typeof classify;
   clerkSync: typeof clerkSync;
+  cohorts: typeof cohorts;
   collegeDirectory: typeof collegeDirectory;
   crons: typeof crons;
   documentIdentity: typeof documentIdentity;
@@ -59,11 +72,20 @@ declare const fullApi: ApiFromModules<{
   mailTest: typeof mailTest;
   names: typeof names;
   onboarding: typeof onboarding;
+  poolInterests: typeof poolInterests;
+  programRelease: typeof programRelease;
+  poolModel: typeof poolModel;
   portals: typeof portals;
+  programPolicy: typeof programPolicy;
   readings: typeof readings;
   recordFields: typeof recordFields;
   records: typeof records;
   setup: typeof setup;
+  staff: typeof staff;
+  staffAccess: typeof staffAccess;
+  staffChecks: typeof staffChecks;
+  staffEmail: typeof staffEmail;
+  staffIdentity: typeof staffIdentity;
   students: typeof students;
   syllabi: typeof syllabi;
   transcripts: typeof transcripts;

@@ -8,7 +8,11 @@ export default defineConfig({
   build: {
     target: "es2022",
     rollupOptions: {
-      input: ["index.html", "programs/lbcc/adn/index.html"],
+      input: [
+        "index.html",
+        "programs/lbcc/adn/index.html",
+        "programs/lbcc/lvn-rn/index.html",
+      ],
     },
   },
 });

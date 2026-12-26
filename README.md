@@ -68,7 +68,7 @@ Clerk verifies the email address. On the first hosted visit, Convex verifies the
 | `institutions` | College name, code and active status | Each college is a tenant. |
 | `programs` | Program name, code and active status | Owned by one institution. |
 | `studentEmails` | [Onboarding email sequence](docs/student-email.md), delivery state and scheduled time | Internal jobs for one student. |
-| `programMemberships` | Program director, program coordinator or counselor for one program | Operators assign one role per staff user and program. |
+| `programMemberships` | Program administrator, director, co-director, coordinator or counselor | The [owner](docs/owner-access.md) assigns one role across the reviewed pathways at a college. |
 | `students` | Version 3 profile, contact permission, addresses, interests and onboarding progress | One student per `userId`. Each write checks ownership and the current revision. |
 | `collegeDirectory` | Searchable IPEDS institutions | Public names and IDs, maintained by operators. |
 | `transcripts` | An attended college and its PDF | Linked by `studentId` and directory UnitID. |

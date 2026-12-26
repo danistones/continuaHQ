@@ -9,7 +9,7 @@ import { Application, useDraft } from "./Application";
 import { Details } from "./Details";
 import "./review.css";
 import "./comparison.css";
-import { Articulation } from "./Articulation";
+import { Articulation } from "./Articulation.tsx";
 import "./courseCheck.css";
 import { Notes } from "./Notes";
 import { useCatalog } from "./catalogData";
