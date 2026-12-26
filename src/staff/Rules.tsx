@@ -350,15 +350,6 @@ export function Rules({
             : requirements.length + " requirements"}
         </span>
       </header>
-      {data.activeRevision != null && (
-        <p className="pc-banner" role="status">
-          Published ·{" "}
-          {data.activeRevision === 0
-            ? "Program reference"
-            : "Revision " + data.activeRevision}
-          . Later edits stay private until published.
-        </p>
-      )}
       {data.activeRules && (
         <section className="pc-intake">
           <SavedRules snapshot={data.activeRules} title="View active rules" />
@@ -411,14 +402,12 @@ export function Rules({
           </p>
         </Dialog>
       )}
-      {readOnly ? (
+      {readOnly && data.activeRevision == null && (
         <p className="pc-banner">
-          View only ·{" "}
-          {data.activeRevision == null
-            ? "No rules have been confirmed for new cohorts."
-            : "The program director and Continua owner manage these rules."}
+          No rules have been confirmed for new cohorts.
         </p>
-      ) : (
+      )}
+      {!readOnly && (
         <div className="pc-actions">
           <div>
             <Button

@@ -103,15 +103,15 @@
   max-width: 95ch;
 }
 .ap-edit {
-  border-block: 1px solid var(--fu-line);
+  border-top: 1px solid var(--fu-line);
   display: grid;
-  grid-template-columns: minmax(205px, 30%) 1fr;
+  grid-template-columns: minmax(230px, 30%) minmax(0, 1fr);
   font-size: 14px;
   min-width: 0;
 }
 .ap-criteria {
   background: #f9fbfd;
-  padding: 16px;
+  padding: 16px var(--inset);
   border-right: 1px solid var(--fu-line);
   display: flex;
   flex-direction: column;
@@ -135,9 +135,9 @@
   font-weight: 550;
 }
 .ap-fields {
-  padding: 22px;
+  padding: 16px var(--inset);
   display: grid;
-  gap: 15px;
+  gap: 16px;
   min-width: 0;
 }
 .ap-pair,
@@ -208,9 +208,6 @@
   .ap-criteria {
     border-bottom: 1px solid var(--fu-line);
     border-right: none;
-  }
-  .ap-fields {
-    padding: 15px;
   }
   .ap-pair {
     grid-template-columns: minmax(0, 1fr) 80px;
@@ -308,7 +305,7 @@
   flex-wrap: wrap;
 }
 .pc-actions {
-  padding: 0 18px 16px;
+  padding: 0 var(--inset) 16px;
   justify-content: space-between;
 }
 .pc-actions .sw-error {
@@ -377,9 +374,40 @@
   padding: 20px;
   overflow-wrap: anywhere;
 }
+.ap-rules,
 .pc-windows {
   container-type: inline-size;
   --inset: clamp(16px, 2vw, 24px);
+}
+.ap-rules > .sw-head {
+  margin: 0;
+  padding: 16px var(--inset);
+  justify-content: flex-start;
+}
+.ap-rules > .sw-head fieldset {
+  display: flex;
+  min-width: 0;
+}
+.ap-rules > .pc-intake {
+  padding: 14px var(--inset);
+}
+.ap-rules > .pc-banner {
+  margin-inline: var(--inset);
+}
+@container (max-width: 540px) {
+  .ap-rules > .sw-head fieldset {
+    flex-basis: 100%;
+  }
+  .ap-rules [role="radiogroup"] {
+    width: 100%;
+  }
+  .ap-rules [role="radio"] {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .ap-rules > .sw-head .ml-auto {
+    font-size: 13px;
+  }
 }
 .pc-windows > .sw-head {
   padding: 18px var(--inset);
@@ -484,9 +512,6 @@
   .ap-edit {
     background: white;
   }
-  .pc-actions {
-    padding-inline: 12px;
-  }
   .pc-box,
   .pc-option {
     padding: 9px;
@@ -507,16 +532,6 @@
   }
   .pc-actions > div {
     gap: 5px;
-  }
-  .ap-rules .sw-head {
-    padding-inline: 12px;
-  }
-  .ap-rules [role="radiogroup"] {
-    max-width: 100%;
-  }
-  .ap-rules [role="radio"] {
-    font-size: 12px;
-    padding-inline: 6px;
   }
 }
 
