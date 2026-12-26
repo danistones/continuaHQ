@@ -35,7 +35,7 @@ A student who follows a staff link returns to their student area without seeing 
 
 Match the institution code to the directory school ID and the program code to the pathway suffix. For example, the Generic ADN pathway uses `long-beach-city-college` and `adn`. A different code, an inactive program or an inactive college cannot receive a new grant. Membership checks apply to the roster and every individual record read. The server verifies the student's active account, document consent, selected pathway and grant on each read.
 
-After the record disclosure, completing setup or saving a new pathway creates a read-only grant for each matching active workspace. Student record → Record access shows current grants. Existing private selections can still be shared manually. Stop sharing is disabled in the interface. Removing the pathway or withdrawing document permission revokes access. The pool shows estimates, never a raw document. Contact details stay private. Revoking a grant removes the read and the estimates. Removing a college ends its listing.
+After the record disclosure, completing setup or saving a new pathway creates a read-only grant for each matching active workspace. Student record → Record access shows current grants. Existing private selections can still be shared manually. Shared programs show a Shared badge at the end of the row. Removing the pathway or withdrawing document permission revokes access. The pool shows estimates, never a raw document. Contact details stay private. Revoking a grant removes the read and the estimates. Removing a college ends its listing.
 
 ## Manual staff setup
 

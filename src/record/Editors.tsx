@@ -479,7 +479,6 @@ function Sharing({ close }: Close) {
   return (
     <Dialog
       title="Record access"
-      description="Only you can change this record."
       className="sr-dialog"
       open
       onOpenChange={(o) => {
@@ -502,47 +501,28 @@ function Sharing({ close }: Close) {
                 {o.label}
                 {o.cohort && " · " + o.cohort}
               </b>{" "}
-              <Badge tone={o.shared ? "positive" : "neutral"}>
-                {o.active === false
-                  ? "Inactive"
-                  : o.shared
-                    ? "Shared"
-                    : "Private"}
-              </Badge>
+              {o.active !== false && !o.shared && <Badge>Private</Badge>}
             </div>
-            {o.active !== false &&
-              (o.shared ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled
-                  aria-describedby="record-access-info"
-                >
-                  Stop sharing
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    run(() => update({ programId: o.programId, enabled: true }))
-                  }
-                >
-                  Share record
-                </Button>
-              ))}
+            {o.active === false ? (
+              <Badge>Inactive</Badge>
+            ) : o.shared ? (
+              <Badge tone="positive">Shared</Badge>
+            ) : (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  run(() => update({ programId: o.programId, enabled: true }))
+                }
+              >
+                Share record
+              </Button>
+            )}
           </div>
         ))
       ) : (
         <p className="sr-grant">
           No programs currently have access to your record.
-        </p>
-      )}
-      {options?.some((o) => o.shared) && (
-        <p className="sr-hint" id="record-access-info">
-          Sharing is on by default. To end access for a program, remove its
-          pathway from your profile. Withdrawing document permission ends access
-          for all programs.
         </p>
       )}
       {error}

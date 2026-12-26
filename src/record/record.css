@@ -315,8 +315,7 @@
   padding: 12px 0 2px;
   width: 100%;
 }
-.sr-entry > div,
-.sr-grant > div {
+.sr-entry > div {
   flex: 1;
   min-width: min(170px, 100%);
 }
@@ -327,8 +326,9 @@
 .sr-message {
   margin-top: 14px;
 }
-.sr-grant + .sr-hint {
-  margin-top: 14px;
+.sr-grant > div {
+  flex: 1;
+  min-width: 0;
 }
 .sr-delta {
   display: flex;
