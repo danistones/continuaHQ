@@ -31,6 +31,12 @@ const pacific = new Intl.DateTimeFormat("sv-SE", {
   hourCycle: "h23",
 });
 
+function pacificParts(time: number) {
+  return Object.fromEntries(
+    pacific.formatToParts(time).map((p) => [p.type, p.value]),
+  );
+}
+
 // A California wall time has one matching instant except near a DST change.
 // Reject both nonexistent and ambiguous times instead of silently rescheduling.
 function instant(date: string, time: string) {
@@ -39,9 +45,7 @@ function instant(date: string, time: string) {
   const matches = [7, 8]
     .map((h) => wall + h * 3600000)
     .filter((t) => {
-      const parts = Object.fromEntries(
-        pacific.formatToParts(t).map((p) => [p.type, p.value]),
-      );
+      const parts = pacificParts(t);
       return (
         [parts.year, parts.month, parts.day].join("-") === date &&
         parts.hour + ":" + parts.minute === time
@@ -80,9 +84,15 @@ export function sessionWindow(d: Details) {
 }
 
 export type Window = { startsAt: number; endsAt: number; closed: boolean };
-// Students receive the form from the presenter at the end of the meeting.
-// Leave time to verify email and finish the single submission.
-export const formDeadline = (endsAt: number) => endsAt + 30 * 60_000;
+// The exclusive cutoff is the next Pacific midnight. Advance the calendar
+// date before resolving the time zone, since a local day can be 23 or 25 hours.
+export function formDeadline(endsAt: number) {
+  const { year, month, day } = pacificParts(endsAt);
+  const next = new Date(
+    Date.UTC(Number(year), Number(month) - 1, Number(day) + 1),
+  );
+  return instant(next.toISOString().slice(0, 10), "00:00") ?? endsAt;
+}
 export function sessionState(d: Window, now: number) {
   return d.closed || now >= formDeadline(d.endsAt)
     ? "Closed"

@@ -43,11 +43,18 @@ export const clock = (date: number) =>
 export function useClock() {
   const [now, update] = useState(Date.now);
   useEffect(() => {
-    const tick = () => update(Date.now());
-    const timer = setInterval(tick, 5000);
+    // All opening and closing boundaries fall on whole minutes.
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      clearTimeout(timer);
+      const current = Date.now();
+      update(current);
+      timer = setTimeout(tick, 60_000 - (current % 60_000));
+    };
+    tick();
     document.addEventListener("visibilitychange", tick);
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", tick);
     };
   }, []);
@@ -87,11 +94,11 @@ export function Frame({
 export function Overview({
   session,
   now,
-  receipt = false,
+  receipt,
 }: {
   session: Session;
   now: number;
-  receipt?: boolean;
+  receipt?: Receipt;
 }) {
   const state = sessionState(session, now);
   return (
@@ -117,23 +124,27 @@ export function Overview({
       <h2>{session.name || session.program}</h2>
       <div>
         <Icon name="CalendarCheckBulk" size={19} />
-        {sessionDate(session.startsAt)}
+        {sessionDate(receipt?.at ?? session.startsAt)}
       </div>
-      <div>
-        <Icon name="ClockBulk" size={19} />
-        {clock(session.startsAt)} – {clock(session.endsAt)} PT
-      </div>
+      {!receipt && (
+        <div>
+          <Icon name="ClockBulk" size={19} />
+          {clock(session.startsAt)} – {clock(session.endsAt)} PT
+        </div>
+      )}
       <div>
         <Icon name="MapPinBulk" size={19} />
-        {session.mode} · {session.place}
+        {receipt
+          ? (receipt.mode ?? session.mode)
+          : session.mode + " · " + session.place}
       </div>
       {!receipt && state !== "Closed" && (
         <div>
           <Icon name="ClockBulk" size={19} />
-          Submit by {clock(formDeadline(session.endsAt))} PT
+          Submit by {clock(formDeadline(session.endsAt) - 1)} PT
         </div>
       )}
-      {session.excluded && (
+      {!receipt && session.excluded && (
         <small>
           The current program requires in-person attendance. This online
           attendance will still be saved.

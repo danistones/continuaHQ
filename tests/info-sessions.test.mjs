@@ -5,10 +5,17 @@ import { convexTest } from "convex-test";
 import schema from "../convex/schema.ts";
 import { api, internal } from "../convex/_generated/api.js";
 import {
+  formDeadline,
   sessionState,
   sessionWindow,
   sessionName,
 } from "../convex/sessionModel.ts";
+import {
+  formatLegalName,
+  formatPhoneInput,
+  displayPhone,
+  canonicalPhone,
+} from "../convex/setup.ts";
 import { qrMatrix, qrSvg } from "../src/sessions/qr.ts";
 import { requiresInPersonSession } from "../convex/programPolicy.ts";
 import { generic, lbccId } from "../convex/intake.ts";
@@ -38,8 +45,10 @@ test("Pacific wall times reject invalid dates, ambiguous DST boundaries and unsa
   assert.equal(sessionState(row, start - 1), "Scheduled");
   assert.equal(sessionState(row, start), "Open");
   assert.equal(sessionState(row, start + 3600000), "Open");
-  assert.equal(sessionState(row, start + 5399999), "Open");
-  assert.equal(sessionState(row, start + 5400000), "Closed");
+  const midnight = Date.parse("2027-01-14T08:00:00Z");
+  assert.equal(formDeadline(row.endsAt), midnight);
+  assert.equal(sessionState(row, midnight - 1), "Open");
+  assert.equal(sessionState(row, midnight), "Closed");
   assert.equal(sessionState({ ...row, closed: true }, start), "Closed");
   for (const patch of [
     { date: "2027-02-29" },
@@ -56,6 +65,39 @@ test("Pacific wall times reject invalid dates, ambiguous DST boundaries and unsa
     sessionWindow({ ...draft, date: "2027-06-13" }).startsAt,
     Date.parse("2027-06-13T17:00:00Z"),
   );
+});
+test("Pacific midnight follows the actual day across clock and year changes", () => {
+  for (const [date, cutoff] of [
+    ["2027-03-14", "2027-03-15T07:00:00Z"],
+    ["2027-11-07", "2027-11-08T08:00:00Z"],
+    ["2027-12-31", "2028-01-01T08:00:00Z"],
+    ["2028-02-29", "2028-03-01T08:00:00Z"],
+  ]) {
+    for (const end of ["00:30", "23:59"]) {
+      const times = sessionWindow({ ...draft, date, start: "00:00", end });
+      assert.equal(formDeadline(times.endsAt), Date.parse(cutoff));
+    }
+  }
+});
+test("student inputs format names and phones without losing spelling or extra digits", () => {
+  assert.equal(formatLegalName("   maYA   "), "maYA");
+  assert.equal(formatLegalName("  élodie   "), "Élodie");
+  assert.equal(formatLegalName("ANNA-MARIE  O’NEILL"), "Anna-Marie O’Neill");
+  assert.equal(formatLegalName("de  la Cruz"), "de la Cruz");
+  assert.equal(formatLegalName("McDonald"), "McDonald");
+  assert.equal(formatLegalName("李"), "李");
+  let phone = "";
+  for (const digit of "3105550123") phone = formatPhoneInput(phone + digit);
+  assert.equal(phone, "(310) 555-0123");
+  assert.equal(formatPhoneInput(phone.slice(0, -1)), "(310) 555-012");
+  assert.equal(formatPhoneInput("+1 310.555.0123"), phone);
+  assert.equal(formatPhoneInput("13105550123"), phone);
+  assert.equal(canonicalPhone(phone), "+13105550123");
+  assert.equal(
+    displayPhone(formatPhoneInput("+44 20 7946 0123")),
+    "+442079460123",
+  );
+  assert.equal(formatPhoneInput(phone + "4"), phone + "4");
 });
 test("publication can explicitly allow online attendance or restrict it to in-person sessions", () => {
   const old = {
@@ -143,10 +185,11 @@ test("verified new students receive a single linked draft and receipt without au
     emailVerified: true,
   };
   const student = db.withIdentity(claims);
+  let signup = claims;
   globalThis.fetch = async () =>
     Response.json([
       {
-        id: claims.subject,
+        id: signup.subject,
         created_at: start,
         updated_at: start,
         last_sign_in_at: start,
@@ -154,7 +197,7 @@ test("verified new students receive a single linked draft and receipt without au
         email_addresses: [
           {
             id: "verified",
-            email_address: claims.email,
+            email_address: signup.email,
             verification: { status: "verified" },
           },
         ],
@@ -229,10 +272,15 @@ test("verified new students receive a single linked draft and receipt without au
     /Verify/,
   );
   await assert.rejects(record({ firstName: "" }), /legal/);
-  const receipt = await record();
+  const receipt = await record({
+    firstName: "  maya ",
+    lastName: " EXAMPLE  ",
+    phone: "310.555.0100",
+  });
   assert.deepEqual(await record(), receipt);
   const profile = await student.query(api.onboarding.get, { version: 2 });
   assert.equal(profile.draft.firstName, "Maya");
+  assert.equal(profile.draft.lastName, "Example");
   assert.equal(profile.draft.phone, "(310) 555-0100");
   assert.deepEqual(profile.draft.pathways, [generic]);
   assert.equal(profile.step, "personal-information");
@@ -253,6 +301,133 @@ test("verified new students receive a single linked draft and receipt without au
       "applicationProgress",
     ])
       assert.equal(await ctx.db.query(name).first(), null);
+    const saved = await ctx.db.query("programAttendance").unique();
+    assert.equal(saved.confirmation, receipt.code);
+    assert.equal(saved.sessionId, sessionId);
+    assert.equal(person.phone, "+13105550100");
+  });
+  // A live edit leaves the link and past attendance intact.
+  const update = {
+    programId,
+    sessionId,
+    revision: 2,
+    details: {
+      ...draft,
+      mode: "Online",
+      place: "Zoom",
+      link: "https://example.test/room",
+    },
+  };
+  await db.mutation(internal.infoSessions.save, update);
+  assert.equal(
+    (await db.query(api.infoSessions.show, { token })).mode,
+    "Online",
+  );
+  assert.deepEqual(await record(), receipt);
+  await assert.rejects(
+    db.mutation(internal.infoSessions.save, update),
+    /changed/,
+  );
+
+  signup = { ...claims, subject: "user_Second", email: "second@example.test" };
+  const otherStudent = db.withIdentity(signup);
+  assert.equal(
+    await otherStudent.action(api.clerkSync.activateSignup, {}),
+    true,
+  );
+  const otherAnswers = { ...input, firstName: "Alex", phone: "3105550134" };
+  assert.equal(
+    await otherStudent.mutation(internal.infoSessions.record, {
+      ...otherAnswers,
+      confirmation: receipt.code,
+    }),
+    null,
+  );
+  const untouched = await otherStudent.query(api.infoSessions.mine, { token });
+  assert.equal(untouched.kind, "form");
+  assert.equal(untouched.revision, 0);
+  const midnight = Date.parse("2027-01-14T08:00:00Z");
+  now = midnight - 1;
+  const second = await otherStudent.action(
+    api.infoSessions.checkIn,
+    otherAnswers,
+  );
+  assert.notEqual(second.code, receipt.code);
+  assert.equal(second.mode, "Online");
+  assert.equal(receipt.mode, "In person");
+  assert.equal(
+    (await db.query(internal.infoSessions.list, { programId }))[0].count,
+    2,
+  );
+  now = midnight;
+  assert.equal((await db.query(api.infoSessions.show, { token })).closed, true);
+  assert.equal(
+    (await db.query(internal.infoSessions.list, { programId }))[0].closed,
+    true,
+  );
+  assert.deepEqual(
+    (await otherStudent.query(api.infoSessions.mine, { token })).receipt,
+    second,
+  );
+  assert.deepEqual(
+    (await student.query(api.infoSessions.mine, { token })).receipt,
+    receipt,
+  );
+  await assert.rejects(
+    db.mutation(internal.infoSessions.save, {
+      ...update,
+      revision: 3,
+      details: { ...draft, date: "2027-01-14" },
+    }),
+    /closed/,
+  );
+  signup = { ...claims, subject: "user_Third", email: "third@example.test" };
+  const late = db.withIdentity(signup);
+  await late.action(api.clerkSync.activateSignup, {});
+  assert.deepEqual(await late.query(api.infoSessions.mine, { token }), {
+    kind: "closed",
+  });
+  await assert.rejects(
+    late.action(api.infoSessions.checkIn, input),
+    /only available/,
+  );
+
+  const next = await db.mutation(internal.infoSessions.save, {
+    programId,
+    revision: 0,
+    details: { ...draft, date: "2027-01-14", start: "00:00" },
+  });
+  const nextToken = "d".repeat(32);
+  await db.mutation(internal.infoSessions.change, {
+    sessionId: next,
+    programId,
+    revision: 1,
+    command: "activate",
+    token: nextToken,
+  });
+  const nextAnswers = { ...input, revision: 1, token: nextToken };
+  assert.equal(
+    await student.mutation(internal.infoSessions.record, {
+      ...nextAnswers,
+      confirmation: second.code,
+    }),
+    null,
+  );
+  const another = await student.action(api.infoSessions.checkIn, nextAnswers);
+  assert.notEqual(another.code, receipt.code);
+  assert.deepEqual(await record(), receipt);
+  assert.equal(
+    await db.query(internal.infoSessions.verify, {
+      programId,
+      sessionId,
+      code: another.code,
+    }),
+    null,
+  );
+  await db.run(async (ctx) => {
+    const account = (await ctx.db.query("users").collect()).find(
+      (u) => u.email === claims.email,
+    );
     await ctx.db.patch(account._id, { status: "suspended" });
   });
   await assert.rejects(

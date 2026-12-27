@@ -416,16 +416,3 @@ header.is-details h2 {
 .is-sample p {
   margin-top: 4px;
 }
-
-.is-prefill {
-  width: 100%;
-  border: 1px solid #d7e6f0;
-  border-radius: 12px;
-  padding: 14px;
-  font-size: 15px;
-  line-height: 1.5;
-}
-.is-prefill p {
-  font-size: 14px;
-  margin: 4px 0;
-}

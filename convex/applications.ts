@@ -319,15 +319,19 @@ export const sessionPrefill = query({
       4,
     );
     const date = await sessionDateFor(ctx, student, c, session, year, today);
+    // Older QR pages render a panel for any non-null response.
+    if (
+      !date &&
+      currentYearSession(session) &&
+      !saved.attendedOn.startsWith(year + "-")
+    )
+      return null;
     return {
       date,
       cohort,
       note: date
         ? "Information session attended"
-        : currentYearSession(session) &&
-            !saved.attendedOn.startsWith(year + "-")
-          ? "This application requires a session in " + year + "."
-          : "This cohort requires in-person attendance.",
+        : "This cohort requires in-person attendance.",
     };
   },
 });

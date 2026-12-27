@@ -229,6 +229,7 @@ export default defineSchema({
   })
     .index("by_attendance", ["studentId", "programId", "attendedOn"])
     .index("by_session_student", ["sessionId", "studentId"])
+    .index("by_confirmation", ["confirmation"])
     .index("by_session_code", ["sessionId", "confirmation"]),
   applicationProgress: defineTable({
     studentId: v.id("students"),

@@ -12,19 +12,27 @@ import {
   type Answers,
   type Receipt,
 } from "./shared";
+import {
+  displayPhone,
+  formatLegalName,
+  formatPhoneInput,
+} from "../../convex/setup";
 import { sessionState } from "../../convex/sessionModel";
 
 export function StudentFrame({
   session,
   tools,
   receipt,
+  recovery,
   children,
 }: {
   session: Session;
   tools?: ReactNode;
-  receipt?: boolean;
+  receipt?: Receipt;
+  recovery?: ReactNode;
   children: ReactNode;
 }) {
+  const [recover, setRecover] = useState(false);
   const now = useClock();
   const state = sessionState(session, now);
   return (
@@ -33,6 +41,8 @@ export function StudentFrame({
       <div className="is-task">
         {state === "Open" || receipt ? (
           children
+        ) : state === "Closed" && recovery && recover ? (
+          recovery
         ) : (
           <FormSurface>
             <FormIntro
@@ -43,9 +53,14 @@ export function StudentFrame({
               }
             >
               {state === "Closed"
-                ? "If you need help confirming attendance, contact the program."
+                ? recovery
+                  ? "Already submitted? Sign in with the same email to see your confirmation code."
+                  : "If you need help confirming attendance, contact the program."
                 : "Return during the session or leave this page open. The form will open automatically."}
             </FormIntro>
+            {state === "Closed" && recovery && (
+              <Button onClick={() => setRecover(true)}>View my code</Button>
+            )}
           </FormSurface>
         )}
       </div>
@@ -65,6 +80,8 @@ export function DetailsForm({
   const [firstName, setFirst] = useState(data.firstName);
   const [lastName, setLast] = useState(data.lastName);
   const [phone, setPhone] = useState(data.phone);
+  const name = (value: string, original: string) =>
+    value === original ? original : formatLegalName(value);
   const [programId, choose] = useState(data.programId);
   const program =
     data.options.find((p) => p.id === programId) ??
@@ -97,9 +114,9 @@ export function DetailsForm({
           wait(true);
           try {
             await submit({
-              firstName,
-              lastName,
-              phone,
+              firstName: name(firstName, data.firstName),
+              lastName: name(lastName, data.lastName),
+              phone: displayPhone(phone),
               revision: data.revision,
               interestProgramId: program.id,
               interestCohortId: selected?.id ?? null,
@@ -122,6 +139,10 @@ export function DetailsForm({
             autoComplete={preview ? "off" : "given-name"}
             value={firstName}
             onChange={(e) => setFirst(e.target.value)}
+            autoCapitalize="words"
+            onBlur={(e) =>
+              setFirst(name(e.currentTarget.value, data.firstName))
+            }
           />
           <Input
             {...common}
@@ -129,6 +150,8 @@ export function DetailsForm({
             autoComplete={preview ? "off" : "family-name"}
             value={lastName}
             onChange={(e) => setLast(e.target.value)}
+            autoCapitalize="words"
+            onBlur={(e) => setLast(name(e.currentTarget.value, data.lastName))}
           />
         </div>
         <Input
@@ -138,7 +161,13 @@ export function DetailsForm({
           label="Phone number"
           autoComplete={preview ? "off" : "tel"}
           value={phone}
-          onChange={(e) => setPhone(e.target.value)}
+          onChange={(e) => {
+            const { value, selectionStart } = e.currentTarget;
+            setPhone(
+              selectionStart === value.length ? formatPhoneInput(value) : value,
+            );
+          }}
+          onBlur={(e) => setPhone(displayPhone(e.currentTarget.value))}
         />
         {data.completed && !preview && (
           <a href="/student/profile" rel="noopener noreferrer" target="_blank">
@@ -209,11 +238,9 @@ export function Confirmation({
   receipt,
   done,
   doneLabel = "Continue to Continua",
-  children,
 }: {
   receipt: Receipt;
   doneLabel?: string;
-  children?: ReactNode;
   done: () => void;
 }) {
   return (
@@ -222,10 +249,8 @@ export function Confirmation({
         <Icon name="CircleCheckBulk" size={45} />
         <h1>Attendance recorded</h1>
         <p>
-          Submitted at {clock(receipt.at)} PT.{" "}
-          {receipt.excluded
-            ? "Your attendance is saved for reference."
-            : "Eligible applications will use this date automatically."}
+          Submitted at {clock(receipt.at)} PT. Your code is saved to your
+          student account.
         </p>
         <div data-private="">
           <span>Private confirmation code</span>
@@ -235,7 +260,6 @@ export function Confirmation({
           Take a screenshot for your records. Share this code only with the
           program if you need help.
         </p>
-        {children}
         <Button size="lg" onClick={done}>
           {doneLabel}
         </Button>

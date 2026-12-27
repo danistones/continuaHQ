@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ConvexError } from "convex/values";
 import {
   sessionWindow,
+  formDeadline,
   mainProgramName,
   sessionName,
 } from "../../convex/sessionModel";
@@ -33,7 +34,7 @@ function samples(): Sample[] {
     count: number,
   ): Sample => {
     const startsAt = Math.floor(now / hour) * hour + days * 24 * hour,
-      endsAt = startsAt + 2 * hour;
+      endsAt = Math.min(startsAt + 2 * hour, formDeadline(startsAt) - 60_000);
     const fmt = (x: number) =>
       new Date(x).toLocaleString("sv-SE", { timeZone: "America/Los_Angeles" });
     return {
@@ -82,7 +83,9 @@ export function useSessionPreview(
       if (sessionId)
         save(
           rows.map((r) =>
-            r.id === sessionId ? { ...r, ...times, details } : r,
+            r.id === sessionId
+              ? { ...r, ...times, details, revision: r.revision + 1 }
+              : r,
           ),
         );
       else
@@ -105,7 +108,12 @@ export function useSessionPreview(
       save(
         rows.map((r) =>
           r.id === sessionId
-            ? { ...r, token: r.id, closed: command === "close" }
+            ? {
+                ...r,
+                token: r.token ?? r.id,
+                revision: r.revision + 1,
+                closed: command === "close",
+              }
             : r,
         ),
       ),
@@ -198,7 +206,7 @@ export function useSessionPreview(
     <StudentFrame
       session={session}
       tools={tools}
-      receipt={!!receipt && stage !== "email"}
+      receipt={stage !== "email" ? receipt : undefined}
     >
       {stage === "email" ? (
         <div className="grid gap-3">
@@ -238,7 +246,7 @@ export function useSessionPreview(
           <Input
             label="Information session date"
             readOnly
-            value={receipt.excluded ? "" : sessionDate(current.startsAt)}
+            value={receipt.excluded ? "" : sessionDate(receipt.at)}
             placeholder="In-person attendance required"
           />
           <p>
@@ -267,7 +275,11 @@ export function useSessionPreview(
               throw new ConvexError(
                 "Enter both names and a complete phone number.",
               );
-            const code = (100000000000 + current.count).toString();
+            const code = crypto
+              .randomUUID()
+              .replaceAll("-", "")
+              .slice(0, 12)
+              .toUpperCase();
             save(
               rows.map((r) =>
                 r.id === id
@@ -278,6 +290,7 @@ export function useSessionPreview(
                         ...r.receipts,
                         [key]: {
                           at: Date.now(),
+                          mode: session.mode,
                           code,
                           excluded: session.excluded,
                         },

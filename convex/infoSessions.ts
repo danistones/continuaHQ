@@ -33,6 +33,7 @@ import {
 import { lbccId, offerings } from "./intake.ts";
 import {
   canonicalPhone,
+  formatLegalName,
   cleanText,
   displayPhone,
   validPhone,
@@ -73,7 +74,7 @@ export const list = internalQuery({
         revision: row.revision,
         startsAt: row.startsAt,
         endsAt: row.endsAt,
-        closed: row.closed,
+        closed: sessionState(row, Date.now()) === "Closed",
         token: row.token ?? null,
         count: row.token
           ? (
@@ -100,7 +101,11 @@ export const save = internalMutation({
   handler: async (ctx, { programId, sessionId, revision, details }) => {
     await activeProgram(ctx, programId);
     const prior = sessionId ? await scoped(ctx, programId, sessionId) : null;
-    if (prior?.token || (prior?.revision ?? 0) !== revision)
+    if (prior?.token && sessionState(prior, Date.now()) === "Closed")
+      throw new ConvexError(
+        "This session is closed. Create a new session instead.",
+      );
+    if ((prior?.revision ?? 0) !== revision)
       throw new ConvexError(
         "This session has changed. Refresh before editing.",
       );
@@ -265,7 +270,7 @@ export const show = query({
       name: sessionName(row.details.name, departmentFor(program)),
       startsAt: row.startsAt,
       endsAt: row.endsAt,
-      closed: row.closed,
+      closed: sessionState(row, Date.now()) === "Closed",
       excluded,
     };
   },
@@ -279,8 +284,21 @@ function prior(ctx: QueryCtx, id: Id<"infoSessions">, student: Id<"students">) {
     )
     .unique();
 }
+// Edits to a live meeting never change the format an attendee recorded.
+function excludedFor(
+  attendance: Doc<"programAttendance">,
+  session: NonNullable<Awaited<ReturnType<typeof resolve>>>,
+) {
+  const mode = attendance.sessionMode ?? session.row.details.mode;
+  return mode === "Online" && session.paths.every(needsInPerson);
+}
 function receipt(row: Doc<"programAttendance">, excluded: boolean) {
-  return { code: row.confirmation!, at: row.checkedInAt!, excluded };
+  return {
+    code: row.confirmation!,
+    at: row.checkedInAt!,
+    mode: row.sessionMode,
+    excluded,
+  };
 }
 async function choices(
   ctx: QueryCtx,
@@ -317,8 +335,10 @@ export const mine = query({
     if (found)
       return {
         kind: "receipt" as const,
-        receipt: receipt(found, session.excluded),
+        receipt: receipt(found, excludedFor(found, session)),
       };
+    if (sessionState(row, Date.now()) === "Closed")
+      return { kind: "closed" as const };
     const user = await ctx.db.get(s.userId);
     if (!user?.email)
       throw new ConvexError("Verify your email to submit your information.");
@@ -367,16 +387,23 @@ export const checkIn = action({
   handler: async (ctx, args): Promise<ReturnType<typeof receipt>> => {
     if (!(await ctx.auth.getUserIdentity())?.emailVerified)
       throw new ConvexError("Verify your email to submit your information.");
-    const confirmation = Array.from(
-      crypto.getRandomValues(new Uint8Array(6)),
-      (b) => b.toString(16).padStart(2, "0"),
-    )
-      .join("")
-      .toUpperCase();
-    return ctx.runMutation(internal.infoSessions.record, {
-      ...args,
-      confirmation,
-    });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const confirmation = Array.from(
+        crypto.getRandomValues(new Uint8Array(6)),
+        (b) => b.toString(16).padStart(2, "0"),
+      )
+        .join("")
+        .toUpperCase();
+      const result: ReturnType<typeof receipt> | null = await ctx.runMutation(
+        internal.infoSessions.record,
+        {
+          ...args,
+          confirmation,
+        },
+      );
+      if (result) return result;
+    }
+    throw new ConvexError("Couldn’t issue a confirmation. Please try again.");
   },
 });
 
@@ -388,11 +415,11 @@ export const record = internalMutation({
     if (!session) throw unavailable();
     const { row, school, excluded } = session;
     const found = await prior(ctx, row._id, s._id);
-    if (found) return receipt(found, session.excluded);
+    if (found) return receipt(found, excludedFor(found, session));
     const now = Date.now();
     if (sessionState(row, now) !== "Open")
       throw new ConvexError(
-        "This form is only available during the session and for 30 minutes afterward.",
+        "This form is only available from the session start through 11:59 PM Pacific that day, unless closed early.",
       );
     const { interestProgramId, interestCohortId, confirmation } = args;
     const options = await choices(ctx, session.paths, row.details.date);
@@ -402,8 +429,14 @@ export const record = internalMutation({
       throw new ConvexError(
         "Choose a current program and cohort at this college.",
       );
-    const firstName = cleanText(args.firstName),
-      lastName = cleanText(args.lastName),
+    const firstName =
+        args.firstName === s.firstName
+          ? s.firstName
+          : formatLegalName(args.firstName),
+      lastName =
+        args.lastName === s.lastName
+          ? s.lastName
+          : formatLegalName(args.lastName),
       phone = canonicalPhone(args.phone);
     if (
       !firstName ||
@@ -421,6 +454,13 @@ export const record = internalMutation({
       throw new ConvexError(
         "Your profile has changed. Reload to review your details.",
       );
+    // Reserve codes across all sessions in the same transaction as the
+    // attendance insert. A collision retries before any profile writes.
+    const taken = await ctx.db
+      .query("programAttendance")
+      .withIndex("by_confirmation", (q) => q.eq("confirmation", confirmation))
+      .first();
+    if (taken) return null;
     if (s.completedAt !== undefined) {
       if (
         firstName !== s.firstName ||
@@ -453,14 +493,6 @@ export const record = internalMutation({
           : {}),
       });
     }
-    const taken = await ctx.db
-      .query("programAttendance")
-      .withIndex("by_session_code", (q) =>
-        q.eq("sessionId", row._id).eq("confirmation", confirmation),
-      )
-      .first();
-    if (taken)
-      throw new ConvexError("Couldn’t issue a confirmation. Please try again.");
     await ctx.db.insert("programAttendance", {
       studentId: s._id,
       programId: interestProgramId,
@@ -472,7 +504,7 @@ export const record = internalMutation({
       ...(interestCohortId ? { interestCohortId } : {}),
       sessionMode: row.details.mode,
     });
-    return { at: now, code: confirmation, excluded };
+    return { at: now, code: confirmation, mode: row.details.mode, excluded };
   },
 });
 
@@ -589,7 +621,7 @@ export const phoneTest = internalMutation({
     const details: Details = {
       date,
       start: "00:00",
-      end: "23:29",
+      end: "23:59",
       mode: "In person",
       place: "Development test · LBCC ADN",
       link: "",

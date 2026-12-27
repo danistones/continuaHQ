@@ -133,7 +133,7 @@ export function AccessForm({
         await client.verify(code);
       } else {
         if (operation === "send") {
-          const address = email.trim();
+          const address = checkIn ? email.trim().toLowerCase() : email.trim();
           changeEmail(address);
           await client.send(address);
         } else {
@@ -289,6 +289,12 @@ export function AccessForm({
               required
               readOnly={!!pending}
               value={email}
+              onBlur={
+                checkIn
+                  ? (e) =>
+                      changeEmail(e.currentTarget.value.trim().toLowerCase())
+                  : undefined
+              }
               error={error}
               onChange={(e) => {
                 changeEmail(e.target.value);

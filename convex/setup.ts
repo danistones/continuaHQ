@@ -89,6 +89,25 @@ export const maxBytes = 5 * 1024 * 1024;
 
 export const cleanText = (s: string) =>
   s.normalize("NFC").trim().replace(/\s+/gu, " ");
+// Preserve intentional capitalization, including names like de la Cruz
+// and McDonald. Only suggest casing for uniformly typed names.
+export function formatLegalName(value: string) {
+  const name = cleanText(value);
+  if (name !== name.toLowerCase() && name !== name.toUpperCase()) return name;
+  return name
+    .toLowerCase()
+    .replace(/(^|[\s'’\p{Pd}])\p{L}/gu, (start) => start.toUpperCase());
+}
+
+export function formatPhoneInput(value: string) {
+  // Do not reinterpret a partial country code or discard extra digits.
+  if (!/^[\d ().-]+$/.test(value)) return displayPhone(value);
+  const digits = value.replace(/\D/g, "");
+  if (digits.length > 10 || digits.startsWith("1")) return displayPhone(value);
+  if (digits.length <= 3) return digits;
+  const area = "(" + digits.slice(0, 3) + ") " + digits.slice(3, 6);
+  return digits.length > 6 ? area + "-" + digits.slice(6) : area;
+}
 export const formatZip = (s: string) =>
   cleanText(s).replace(/^(\d{5})[ -]?(\d{4})$/, "$1-$2");
 const states = new Set(

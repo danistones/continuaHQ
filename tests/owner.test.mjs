@@ -1480,23 +1480,42 @@ test("only a confirmed owner may publish, share and close a QR under its own sch
   assert.equal(publicView.closed, false);
   assert.ok(publicView.excluded);
   assert.ok(!JSON.stringify(publicView).includes("example.test"));
+  const edit = {
+    sessionId,
+    revision: 2,
+    details: {
+      ...draft.details,
+      place: "Teams",
+      name: "New title",
+      link: "https://example.test/teams",
+    },
+  };
+  assert.equal((await send("saveSession", edit)).status, 403);
   assert.equal(
-    (await send("saveSession", { ...draft, sessionId, revision: 2 }, true))
-      .status,
+    (await send("saveSession", { ...edit, programId: other }, true)).status,
     409,
   );
+  assert.equal((await send("saveSession", edit, true)).status, 200);
+  assert.equal((await show()).place, "Teams");
+  assert.equal((await show()).name, "New title");
+  assert.equal((await list())[0].token, token);
+  assert.equal((await send("saveSession", edit, true)).status, 409);
   assert.equal((await send("changeSession", activate, true)).status, 409);
   assert.equal(
     (
       await send(
         "changeSession",
-        { sessionId, command: "close", revision: 2 },
+        { sessionId, command: "close", revision: 3 },
         true,
       )
     ).status,
     200,
   );
   assert.equal((await show()).closed, true);
+  assert.equal(
+    (await send("saveSession", { ...edit, revision: 4 }, true)).status,
+    409,
+  );
   assert.equal(await db.query(api.infoSessions.show, { token: "x" }), null);
   assert.deepEqual(
     await (await send("infoSessions", { programId: other })).json(),

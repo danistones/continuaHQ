@@ -89,7 +89,9 @@ function Editor({
         sessionId: prior?.id,
       });
       close(
-        "Draft saved. Activate the session to create the school’s QR page.",
+        prior?.token
+          ? "Session updated. The school’s QR code and existing receipts still work."
+          : "Draft saved. Activate the session to create the school’s QR page.",
       );
     } catch (e) {
       fail(errorText(e));
@@ -103,7 +105,10 @@ function Editor({
       title={prior ? "Edit information session" : "New information session"}
       description={
         name +
-        " · Pacific time. Share the QR at the end. The form closes 30 minutes after the session."
+        " · Submissions close at 11:59 PM Pacific on the session date." +
+        (prior?.token
+          ? " The QR code stays the same. Previous submissions keep their original date and format."
+          : " Share the QR at the end.")
       }
       onOpenChange={(o) => {
         if (!o && !saving) close();
@@ -114,7 +119,7 @@ function Editor({
             Cancel
           </Button>
           <Button disabled={saving} onClick={save}>
-            {saving ? "Saving…" : "Save draft"}
+            {saving ? "Saving…" : prior?.token ? "Save changes" : "Save draft"}
           </Button>
         </>
       }
@@ -446,23 +451,24 @@ export default function Admin({
                   )}
                 </div>
                 <div className="is-row-tools">
+                  {(!row.token || live) && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => edit(row)}
+                    >
+                      Edit
+                    </Button>
+                  )}
                   {!row.token ? (
-                    <>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => edit(row)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        disabled={busy || status === "Expired"}
-                        size="sm"
-                        onClick={() => void change(row, "activate")}
-                      >
-                        Activate
-                      </Button>
-                    </>
+                    <Button
+                      disabled={busy || status === "Expired"}
+                      size="sm"
+                      onClick={() => void change(row, "activate")}
+                    >
+                      Activate
+                    </Button>
                   ) : (
                     <>
                       {live && (

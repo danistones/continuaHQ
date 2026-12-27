@@ -2,25 +2,13 @@ import { useState } from "react";
 import { useClerk, useSignIn, useSignUp } from "@clerk/react";
 import { useAction, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { Button, Skeleton, formatDay } from "../ui";
+import { Button, Skeleton } from "../ui";
 import { AccessForm } from "../auth/AccessForm";
-import { checkInEmail } from "../auth/clerkEmail";
+import { checkInEmail, clerkEmail } from "../auth/clerkEmail";
 import { Confirmation, DetailsForm, StudentFrame } from "./Student";
 import { Frame, Unavailable, useToken, type Receipt } from "./shared";
 
-function Prefill({ token }: { token: string }) {
-  const field = useQuery(api.applications.sessionPrefill, { token });
-  if (field === undefined) return <p>Checking the application date…</p>;
-  if (!field) return null;
-  return (
-    <section className="is-prefill">
-      <b>Application prefill{field.cohort ? " · " + field.cohort : ""}</b>
-      <p>{field.note}</p>
-      {field.date && <b>{formatDay(field.date)}</b>}
-    </section>
-  );
-}
-function Verification() {
+function Verification({ existingOnly = false }: { existingOnly?: boolean }) {
   const { signIn } = useSignIn(),
     { signUp } = useSignUp();
   const [email, changeEmail] = useState("");
@@ -31,7 +19,11 @@ function Verification() {
       email={email}
       changeEmail={changeEmail}
       switchMode={() => {}}
-      client={checkInEmail(signIn, signUp)}
+      client={
+        existingOnly
+          ? clerkEmail("sign-in", signIn, signUp, () => {})
+          : checkInEmail(signIn, signUp)
+      }
       challenge={<div id="clerk-captcha" />}
     />
   );
@@ -52,11 +44,13 @@ function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
         <Skeleton />
       </Frame>
     );
-  const receipt = data?.kind === "receipt" ? data.receipt : saved;
+  const receipt =
+    data?.kind === "receipt" ? data.receipt : signedIn ? saved : undefined;
   return (
     <StudentFrame
       session={session}
-      receipt={!!receipt}
+      receipt={receipt}
+      recovery={!signedIn && <Verification existingOnly />}
       tools={
         signedIn && (
           <Button
@@ -73,9 +67,7 @@ function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
         <Confirmation
           receipt={receipt}
           done={() => location.assign("/student")}
-        >
-          <Prefill token={token} />
-        </Confirmation>
+        />
       ) : data?.kind === "form" ? (
         <DetailsForm
           data={data}
