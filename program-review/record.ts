@@ -122,6 +122,7 @@ export type ProofFact = {
   usage: "basis" | "excluded" | "review";
 };
 export type FactorResult = {
+  numericValue?: number;
   trace?: ProofFact[];
   band?: string;
   formula?: string;
@@ -1016,6 +1017,7 @@ export function evaluate(
           [s.note, why].filter(Boolean).join(" "),
           refs,
         ),
+        numericValue: compared,
         ...(s.band ? { band: s.band } : {}),
       };
     };

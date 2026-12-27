@@ -15,6 +15,14 @@ export const emptyForm: Form = {
 const condition = v.object({
   title: v.string(),
   detail: v.string(),
+  course: v.optional(
+    v.object({
+      source: v.string(),
+      matched: v.boolean(),
+      rule: v.string(),
+      note: v.string(),
+    }),
+  ),
   state: v.union(
     v.literal("matched"),
     v.literal("review"),
@@ -45,6 +53,17 @@ export const packet = v.object({
   questions: v.array(v.string()),
   responses: v.array(response),
   conditions: v.array(condition),
+  metrics: v.optional(
+    v.array(
+      v.object({
+        title: v.string(),
+        value: v.string(),
+        points: v.union(v.number(), v.null()),
+        maximum: v.number(),
+        provisional: v.boolean(),
+      }),
+    ),
+  ),
   notices: v.array(v.string()),
   files: v.array(
     v.object({

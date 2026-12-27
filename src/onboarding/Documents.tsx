@@ -115,7 +115,9 @@ function FileRow(props: Parameters<typeof SingleFile>[0]) {
     </div>
   );
 }
-function SingleFile({
+export function SingleFile({
+  uploadOnly = false,
+  replaceAt,
   row,
   run,
   added,
@@ -123,6 +125,8 @@ function SingleFile({
   requirement,
 }: {
   row: { target: Target; file: Rows[number]["file"] };
+  uploadOnly?: boolean;
+  replaceAt?: number;
   run: Run;
   requirement?: RequirementLink;
   added?: () => void;
@@ -157,7 +161,7 @@ function SingleFile({
         : status === "review"
           ? "review"
           : "saved";
-  const slot = { target, uploadedAt: file?.uploadedAt ?? null };
+  const slot = { target, uploadedAt: file?.uploadedAt ?? replaceAt ?? null };
   const [pending, setPending] = useState<{
     pdf: File;
     holder: string;
@@ -317,7 +321,7 @@ function SingleFile({
             >
               {file ? "Replace" : "Upload PDF"}
             </Button>
-            {(file || target.kind === "school") && (
+            {!uploadOnly && (file || target.kind === "school") && (
               <Button
                 type="button"
                 size="sm"

@@ -703,7 +703,7 @@ const catalog = {
       "form.attendedOn":
         "Date the student reports attending an information session.",
       "form.extras":
-        "Additional individual file versions explicitly selected by the student.",
+        "Additional file versions selected by the student. A draft may also hold upload requests that must be resolved before review.",
       status: "Latest operational state.",
       request: "Outstanding evidence request.",
       submittedAt: "First submission time in milliseconds.",
@@ -748,6 +748,24 @@ const catalog = {
       "packet.questions": "Selected criterion labels from this program.",
       "packet.conditions":
         "Individual checks against the selected cohort requirements.",
+      "packet.conditions[].course":
+        "Transcript match, separate from final program eligibility.",
+      "packet.conditions[].course.source":
+        "Course, college, term and grade on the transcript.",
+      "packet.conditions[].course.matched":
+        "A single course matches the prerequisite for planning.",
+      "packet.conditions[].course.rule":
+        "Published course, grade, recency and lab requirements.",
+      "packet.conditions[].course.note":
+        "Reason for further verification or student action.",
+      "packet.metrics": "Scored GPA and test criteria for this release.",
+      "packet.metrics[].title": "Scoring criterion label.",
+      "packet.metrics[].value": "GPA or percentage used by the scoring rule.",
+      "packet.metrics[].points":
+        "File-based estimate, null if not yet scorable.",
+      "packet.metrics[].maximum": "Points available under this criterion.",
+      "packet.metrics[].provisional":
+        "Whether incomplete evidence can affect the estimate.",
       "packet.conditions[].title": "Requirement label.",
       "packet.conditions[].detail": "Evidence and policy behind the result.",
       "packet.conditions[].state": "Match, manual review or outstanding issue.",

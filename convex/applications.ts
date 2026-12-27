@@ -20,12 +20,14 @@ import {
   type Condition,
   type Packet,
 } from "./applicationModel.ts";
+import { college } from "../program-review/transfer.ts";
 import { evidence, qualify, selectedPlans } from "./intake.ts";
 import {
   hasCertificate,
   degreeShown,
   missingEvidence,
   proofFor,
+  proofStatus,
 } from "./evidence.ts";
 import { cleanText, maxBytes, validateDraft } from "./setup.ts";
 import { currentYearSession, validDay } from "./programPolicy.ts";
@@ -196,6 +198,7 @@ function academic(
 async function prepare(
   ctx: QueryCtx,
   env: Awaited<ReturnType<typeof envelope>>,
+  nextForm?: Packet["form"],
 ) {
   const { s, c, row } = env;
   const { pathway, release, zone, today, period } = await resolve(ctx, s, c);
@@ -207,7 +210,7 @@ async function prepare(
   const plans = selectedPlans(draft, programRules);
   const plan = plans[0];
   if (!plan) return fail("Select this program in Pathways first.");
-  const answers = row?.form ?? emptyForm;
+  const answers = nextForm ?? row?.form ?? emptyForm;
   const due = release.rules.requirements.filter((r) => r.due === "application");
   const idRule = due.find((r) => r.sourceKey === "id" && !r.conditional);
   const session = due.find((r) => r.kind === "attendance" && !r.conditional);
@@ -258,12 +261,51 @@ async function prepare(
         "Attend an information session in " + year + " before applying.",
       );
   }
-  const docs = profile.documents.filter(
+  const scoped = profile.documents.filter(
     (d) =>
       !("requirement" in d) ||
       !d.requirement ||
       d.requirement.program === pathway,
   );
+  const raw = await originalDocuments(ctx, s);
+  const originals = [...raw.transcripts, ...raw.teas, ...raw.supplements];
+  // Verify each PDF against storage before allowing a waiver, points or Review.
+  const byDocument = new Map<
+    (typeof scoped)[number],
+    (typeof originals)[number]
+  >();
+  const available = new Set<(typeof scoped)[number]>();
+  await Promise.all(
+    scoped.map(async (d) => {
+      const t = d.target,
+        f = d.file;
+      if (!f || (t.kind === "teas" && !plan.teas)) return;
+      const original = originals.find(
+        (o) =>
+          o.fileKey === t.fileKey &&
+          (t.kind === "school"
+            ? "school" in o && o.school === t.school
+            : t.kind === "supplemental"
+              ? "label" in o && o.label === t.label
+              : !("label" in o) && !("school" in o)),
+      );
+      if (!original?.file || original.file.uploadedAt !== f.uploadedAt)
+        return fail("The files changed. Reopen your draft.");
+      byDocument.set(d, original);
+      const meta = await ctx.db.system.get("_storage", original.file.storageId);
+      if (
+        meta &&
+        meta.size > 0 &&
+        meta.size === f.size &&
+        meta.size <= maxBytes &&
+        meta.contentType === "application/pdf" &&
+        f.uploadedAt > 0 &&
+        f.name.trim()
+      )
+        available.add(d);
+    }),
+  );
+  const docs = scoped.filter((d) => !d.file || available.has(d));
   const needs = evidence(
     plans,
     draft.responses ?? [],
@@ -276,42 +318,63 @@ async function prepare(
     const proof = proofFor(plans, docs, label);
     if (proof?.target.kind === "supplemental") labels.add(proof.target.label);
   }
-  const included = docs.filter((d) => {
-    const t = d.target;
-    return (
-      t.kind === "school" ||
-      (t.kind === "teas" ? needs.teas : labels.has(t.label))
-    );
-  });
-  const raw = await originalDocuments(ctx, s);
-  const originals = [...raw.transcripts, ...raw.teas, ...raw.supplements];
-  const options = docs.flatMap((d) => {
+  // An upload intent is only a draft selection. It can never become an attachment.
+  type Target = (typeof scoped)[number]["target"];
+  const uploads: { target: Target; required: boolean; key: string }[] = [];
+  function request(target: Target, required: boolean) {
+    uploads.push({ target, required, key: "upload:" + JSON.stringify(target) });
+  }
+  for (const d of docs)
+    if (
+      d.target.kind === "school" &&
+      "collegeId" in d &&
+      d.collegeId &&
+      !d.file
+    )
+      request(d.target, true);
+  if (
+    needs.teas &&
+    !scoped.some((d) => d.target.kind === "teas" && !d.target.fileKey)
+  )
+    request({ kind: "teas" }, true);
+  for (const label of new Set([...labels, ...plan.required])) {
+    if (
+      !proofFor(plans, docs, label) &&
+      !profile.documents.some(
+        (d) =>
+          d.target.kind === "supplemental" &&
+          d.target.label === label &&
+          !d.target.fileKey,
+      )
+    )
+      request({ kind: "supplemental", label }, labels.has(label));
+  }
+  const options = scoped.flatMap((d) => {
     const t = d.target,
       f = d.file;
     if (!f || (t.kind === "teas" && !needs.teas)) return [];
-    const original = originals.find(
-      (o) =>
-        o.fileKey === t.fileKey &&
-        (t.kind === "school"
-          ? "school" in o && o.school === t.school
-          : t.kind === "supplemental"
-            ? "label" in o && o.label === t.label
-            : !("label" in o) && !("school" in o)),
-    );
-    if (!original?.file || original.file.uploadedAt !== f.uploadedAt)
-      return fail("The files changed. Reopen your draft.");
+    const original = byDocument.get(d);
+    if (!original?.file) return fail("The files changed. Reopen your draft.");
     const key = original._id + "." + f.uploadedAt;
     const title =
       t.kind === "teas" ? "ATI TEAS" : t.kind === "school" ? t.school : t.label;
-    const required = included.includes(d);
+    const required =
+      t.kind === "school" || t.kind === "teas" || labels.has(t.label);
     const selected = required || form.extras.includes(key);
     const valid =
+      available.has(d) &&
       f.checkedKind === t.kind &&
       !!f.reading &&
       f.reading.method !== "unreadable" &&
-      f.nameMatch !== "different";
-    if (selected && !valid)
-      documentIssues.push("Check the file and name for " + title + ".");
+      f.nameMatch !== "different" &&
+      (t.kind !== "supplemental" || proofStatus(plans, d, t.label) !== "wrong");
+    if (required && !valid)
+      documentIssues.push(
+        available.has(d)
+          ? "Check the file and name for " + title + "."
+          : "File unavailable. Replace " + title + ".",
+      );
+
     return [
       {
         document: d,
@@ -323,13 +386,9 @@ async function prepare(
       },
     ];
   });
-  const attachments = options.filter((o) => o.selected);
-  if (form.extras.some((k) => !attachments.some((a) => a.summary.key === k)))
-    documentIssues.push(
-      "An optional file changed. Review and save your documents again.",
-    );
+  const attachments = options.filter((o) => o.selected && o.valid);
   const chosen = docs.filter(
-    (d) => included.includes(d) || attachments.some((a) => a.document === d),
+    (d) => !d.file || attachments.some((a) => a.document === d),
   );
   const missing = missingEvidence(
     draft,
@@ -375,9 +434,11 @@ async function prepare(
       const match = evaluation?.matches.find((m) => m.row.key === key);
       const a = match?.attempt;
       const result = match?.status;
-      const desc = [a?.code, a?.term, a?.grade, match?.reason]
-        .filter(Boolean)
-        .join(" · ");
+      const source = a
+        ? [a.code, college(a.campus), a.term, a.grade && "Grade " + a.grade]
+            .filter(Boolean)
+            .join(" · ")
+        : "";
       const need = [
         r.courses,
         r.grade && r.grade + " minimum",
@@ -392,12 +453,29 @@ async function prepare(
         result === "missing" ||
         !!match?.lowGradeMatch ||
         !!(a && !a.grade);
-      academic(
-        conditions,
-        r.title,
-        [need, desc].filter(Boolean).join(" — "),
-        blocked ? "blocked" : result === "met" ? "matched" : "review",
-      );
+      const matched =
+        !!a &&
+        !blocked &&
+        (match?.courseStatus === "met" || !!match?.usableForEstimate);
+      conditions.push({
+        title: r.title,
+        state: blocked ? "blocked" : result === "met" ? "matched" : "review",
+        detail: [need, source, match?.reason].filter(Boolean).join(" — "),
+        course: {
+          source,
+          matched,
+          rule: need,
+          note:
+            matched && result !== "met"
+              ? !match?.courseMatched
+                ? "The college still needs to verify transfer credit" +
+                  (r.inPersonLab ? " and the lab format." : ".")
+                : match?.labOnly
+                  ? "The college still needs to verify the lab format."
+                  : "The college will confirm equivalency."
+              : (match?.reason ?? "Check with the program"),
+        },
+      });
     } else if (r.kind === "gpa") {
       const science = key === "gpa-life";
       const value = science
@@ -446,6 +524,13 @@ async function prepare(
   if (guide && due.some((r) => r.kind === "course") && !evaluation)
     documentIssues.push(
       "Resolve conflicting or unreadable transcripts in Documents.",
+    );
+  const requiredIssues = [...new Set(documentIssues)];
+  if (form.extras.some((k) => !attachments.some((a) => a.summary.key === k)))
+    documentIssues.push(
+      form.extras.some((k) => k.startsWith("upload:"))
+        ? "Upload the selected PDF or clear Include."
+        : "An optional file changed. Check your selection in Documents.",
     );
   for (const condition of conditions)
     if (condition.state === "blocked")
@@ -507,6 +592,30 @@ async function prepare(
     ),
     responses: draft.responses ?? [],
     conditions,
+    metrics:
+      estimate?.rows.flatMap((row) => {
+        const factor = evaluation?.results.find((f) => f.row.key === row.key);
+        if (
+          !factor ||
+          (!factor.row.value.gpaScope && row.key !== "points-teas")
+        )
+          return [];
+        const value = factor.numericValue;
+        return [
+          {
+            title: row.title,
+            value:
+              value === undefined
+                ? factor.summary
+                : row.key === "points-teas"
+                  ? value + "%"
+                  : value.toFixed(2),
+            maximum: factor.row.value.max,
+            points: factor.points,
+            provisional: !!factor.provisional,
+          },
+        ];
+      }) ?? [],
     notices,
     files: attachments.map((a) => a.summary),
     score: estimate
@@ -542,6 +651,7 @@ async function prepare(
       ],
       readiness: {
         courseIndexes,
+        requiredIssues,
         questionIssues: [...new Set(questionIssues)],
         documentIssues: [...new Set(documentIssues)],
       },
@@ -563,9 +673,12 @@ async function prepare(
         session && currentYearSession(session)
           ? session.evidence + " Apply with a " + year + " session."
           : session?.evidence,
+      uploads,
       options: options.map((o) => ({
         ...o.summary,
         target: o.document.target,
+        requirement:
+          "requirement" in o.document ? o.document.requirement : undefined,
         required: o.required,
         valid: o.valid,
       })),
@@ -618,7 +731,7 @@ export const save = mutation({
       studentNumber.length > 40 ||
       (attendedOn && !validDay(attendedOn)) ||
       form.extras.length > 100 ||
-      form.extras.some((k) => k.length > 120)
+      form.extras.some((k) => k.length > (k.startsWith("upload:") ? 512 : 120))
     )
       return fail("Check your application details.");
     const state = {
@@ -626,6 +739,11 @@ export const save = mutation({
       revision: revision + 1,
       step,
     };
+    if (step === steps.length) {
+      const { view } = await prepare(ctx, { s, c, row }, state.form);
+      if (view.readiness.documentIssues.length)
+        return fail(view.readiness.documentIssues[0]);
+    }
     if (row) await ctx.db.patch(row._id, state);
     else {
       await syncInterests(ctx, s._id, s.schools ?? []);
@@ -661,6 +779,8 @@ export const submit = mutation({
     const { attachments, view } = await prepare(ctx, env);
     if (view.period !== "Open")
       return fail("This application window is not open.");
+    if (view.readiness.documentIssues.length)
+      return fail(view.readiness.documentIssues[0]);
     if (view.version !== version)
       return fail(
         "The record, files or requirements changed. Review and sign again.",

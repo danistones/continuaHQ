@@ -1975,7 +1975,11 @@ test("application packet cannot mix cohorts or sign an unavailable file", async 
   const other = (await first.query(api.applications.list, {})).terms.find(
     (x) => x.cohortId !== cohortId,
   );
-  await saveDraft(0, 4, { extras: ["ineligible-key"] });
+  await assert.rejects(
+    saveDraft(0, 4, { extras: ["ineligible-key"] }),
+    /optional file changed/,
+  );
+  await saveDraft(0, 3, { extras: ["ineligible-key"] });
   assert.match((await preview()).issues.join(" "), /optional file changed/);
   await assert.rejects(submit((await preview()).version));
   await saveDraft(1, 4);
@@ -1999,6 +2003,118 @@ test("application packet cannot mix cohorts or sign an unavailable file", async 
     0,
   );
 });
+test("application packet keeps optional upload intent across drafts but requires a current, readable PDF to review", async (t) => {
+  const { db, preview, saveDraft, submit, id } = await applicationFixture(t);
+  const start = await preview();
+  const pending = start.uploads.find((o) => !o.required);
+  assert.match(pending.target.label, /high school/i);
+  const extras = [pending.key];
+  await saveDraft(0, 3, { extras });
+  const draft = await preview();
+  assert.deepEqual(draft.packet.form.extras, extras);
+  assert.equal(draft.packet.files.length, 2);
+  assert.ok(draft.readiness.documentIssues.length);
+  await assert.rejects(saveDraft(1, 4, { extras }), /Upload/);
+  await assert.rejects(submit(draft.version), /Review/);
+  await saveDraft(1, 2, { extras });
+  await assert.rejects(saveDraft(2, 4, { extras }), /Upload/);
+  const storageId = await db.run(async (ctx) => {
+    const storageId = await ctx.storage.store(
+      new Blob(["synthetic"], { type: "application/pdf" }),
+    );
+    const file = {
+      name: "proof.pdf",
+      storageId,
+      uploadedAt: 12,
+      size: 9,
+      checkedKind: "supplemental",
+      reading: {
+        method: "text",
+        pages: 1,
+        clues: [{ kind: "school", page: 1 }],
+      },
+    };
+    await ctx.db.insert("supplementalDocuments", {
+      studentId: id,
+      label: pending.target.label,
+      file,
+    });
+    return storageId;
+  });
+  const uploaded = await preview();
+  assert.equal(uploaded.uploads.length, 0);
+  assert.equal(uploaded.packet.files.length, 2);
+  const key = uploaded.options.find((o) => o.name === "proof.pdf").key;
+  const updateProof = async (clues) =>
+    db.run(async (ctx) => {
+      const proof = (
+        await ctx.db.query("supplementalDocuments").collect()
+      ).find((d) => d.file.storageId === storageId);
+      proof.file.reading.clues = clues;
+      await ctx.db.patch(proof._id, { file: proof.file });
+    });
+  await updateProof([]);
+  await assert.rejects(
+    saveDraft(2, 4, { extras: [key] }),
+    /optional file changed/,
+  );
+  await updateProof([{ kind: "school", page: 1 }]);
+  await saveDraft(2, 4, { extras: [key] });
+  const view = await preview();
+  assert.deepEqual(view.issues, []);
+  assert.equal(view.packet.files.length, 3);
+  await db.run((ctx) => ctx.storage.delete(storageId));
+  const expired = await preview();
+  assert.equal(expired.packet.files.length, 2);
+  assert.ok(expired.readiness.documentIssues.length);
+  await assert.rejects(submit(view.version), /optional file changed/);
+  await assert.rejects(
+    saveDraft(3, 4, { extras: [key] }),
+    /optional file changed/,
+  );
+  await saveDraft(3, 4);
+  assert.deepEqual((await preview()).issues, []);
+});
+
+test("application packet separates scoring GPA from minimums and keeps incomplete or repeated attempts out of matched counts", async (t) => {
+  const { db, fileId, preview } = await applicationFixture(t);
+  const patch = async (change) =>
+    db.run(async (ctx) => {
+      const { file } = await ctx.db.get(fileId);
+      change(file.reading.record);
+      await ctx.db.patch(fileId, { file });
+    });
+  await patch((r) => {
+    r.total.points = 60;
+    Object.assign(r.courses[2], { code: "MICRO 020", campus: "LACC" });
+  });
+  const scored = await preview();
+  const micro = scored.packet.conditions[2];
+  assert.match(micro.course.source, /MICRO 020 · Los Angeles City College/);
+  assert.equal(micro.course.matched, true);
+  assert.equal(micro.state, "review");
+  assert.match(micro.course.note, /transfer/i);
+  assert.equal(scored.packet.metrics[0].value, "4.00");
+  assert.match(
+    scored.packet.conditions.find((c) => c.title === "Cumulative GPA").detail,
+    /3.00/,
+  );
+  await patch((r) => {
+    r.courses.push({ ...r.courses[0], term: "Fall 2024" });
+    delete r.courses[1].grade;
+    r.courses[2].grade = "D";
+  });
+  const { packet } = await preview();
+  assert.deepEqual(
+    packet.conditions.slice(0, 3).map((c) => c.course.matched),
+    [false, false, false],
+  );
+  assert.deepEqual(
+    packet.conditions.slice(0, 3).map((c) => c.state),
+    ["review", "blocked", "blocked"],
+  );
+});
+
 test("application packet uses the college local date at both edges of a window", async () => {
   const { calendarDay, phase } = await import("../convex/applicationModel.ts");
   const status = (d) =>
@@ -2058,6 +2174,10 @@ test("application packet keeps bridge requirements separate from ADN and never s
   assert.ok(bridge.issues.some((s) => /high school/i.test(s)));
   assert.ok(!bridge.options.some((x) => x.title === "ATI TEAS"));
   assert.equal(bridge.packet.score, null);
+  assert.deepEqual(bridge.packet.metrics, []);
+  assert.ok(
+    bridge.uploads.some((u) => u.required && /licen/i.test(u.target.label)),
+  );
   assert.ok(bridge.packet.responses.every((x) => x.program === program));
   assert.equal((await preview()).packet.pathway, generic);
   await saveDraft(0, 1);
@@ -2121,6 +2241,20 @@ test("application packet separates missing documents, blocked prerequisites and 
   );
   assert.equal(courses.filter((c) => c.state === "matched").length, 2);
   assert.equal(courses.filter((c) => c.state === "review").length, 3);
+  assert.equal(courses.filter((c) => c.course.matched).length, 5);
+  assert.match(
+    courses[0].course.source,
+    /ANATOMY 1 · Long Beach City College · Fall .*Grade A/,
+  );
+  assert.match(courses[0].course.note, /lab/);
+  assert.deepEqual(
+    start.packet.metrics.map((m) => [m.value, m.points, m.maximum]),
+    [
+      ["4.00", 15, 15],
+      ["4.00", 25, 25],
+      ["95%", 30, 30],
+    ],
+  );
   assert.equal(
     start.breakdown.reduce((sum, r) => sum + r.documented, 0),
     start.packet.score.documented,
@@ -2147,6 +2281,10 @@ test("application packet separates missing documents, blocked prerequisites and 
     ),
   );
   assert.ok(incomplete.packet.score.documented < start.packet.score.documented);
+  assert.ok(
+    incomplete.uploads.some((u) => u.required && u.target.kind === "teas"),
+  );
+  await assert.rejects(saveDraft(1, 4), /TEAS/);
   await assert.rejects(submit(incomplete.version), /TEAS/);
 });
 

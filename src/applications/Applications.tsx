@@ -6,7 +6,9 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { applicationChoices } from "./choices";
 import { StudentTools } from "../points/TrackButton";
-import { Readiness } from "./Readiness";
+import { Classes } from "./Coursework";
+import { Attachments, incompleteFiles } from "./Attachments";
+import { Readiness, PointBreakdown } from "./Readiness";
 import { steps } from "../../convex/poolModel";
 import { emptyForm, type Packet } from "../../convex/applicationModel";
 import {
@@ -426,35 +428,6 @@ function Details({ packet }: { packet: Packet }) {
     </dl>
   );
 }
-function Classes({ packet }: { packet: Packet }) {
-  return (
-    <div className="apply-list">
-      {packet.conditions.map((r, i) => (
-        <div key={i} className="apply-line">
-          <div>
-            <b>{r.title}</b>
-            <div>{r.detail}</div>
-          </div>
-          <Badge
-            tone={
-              r.state === "matched"
-                ? "positive"
-                : r.state === "blocked"
-                  ? "negative"
-                  : "warning"
-            }
-          >
-            {r.state === "matched"
-              ? "Matched"
-              : r.state === "blocked"
-                ? "Action needed"
-                : "College review"}
-          </Badge>
-        </div>
-      ))}
-    </div>
-  );
-}
 function Summary({
   receipt = false,
   packet,
@@ -534,7 +507,7 @@ function ApplicationDialog(props: Props) {
   return (
     <Dialog
       open
-      className="apply-dialog"
+      className={data ? "apply-dialog apply-draft" : "apply-dialog"}
       title="Program application"
       onOpenChange={(o) => {
         if (!o && !busy) (saveOnClose.current ?? props.close)();
@@ -603,14 +576,14 @@ function Draft({
       setError("Check the file in Documents and review the latest version.");
     }
   }
-  const step = Math.max(1, data.step);
-  const allowed = new Set(
-    data.options.filter((o) => !o.required).map((o) => o.key),
-  );
-  const [form, setForm] = useState({
-    ...packet.form,
-    extras: packet.form.extras.filter((k) => allowed.has(k)),
-  });
+  const [form, setForm] = useState(packet.form);
+  const [showPoints, setShowPoints] = useState(false);
+  const blocked = incompleteFiles(data, form.extras);
+  const step =
+    data.step === 4 && incompleteFiles(data, packet.form.extras)
+      ? 3
+      : Math.max(1, data.step);
+  const scroll = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
   const [sign, setSign] = useState({
     version: data.version,
@@ -620,8 +593,8 @@ function Draft({
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
-    heading.current?.closest(".modal")?.scrollTo({ top: 0 });
-  }, [step]);
+    scroll.current?.scrollTo({ top: 0 });
+  }, [step, showPoints]);
   const same = sign.version === data.version;
   const signature = same ? sign.signature : "",
     certify = same && sign.certify;
@@ -629,7 +602,7 @@ function Draft({
     next: number,
     exit?: Parameters<Links["open"]>[0] | "close",
   ) {
-    if (busy) return;
+    if (busy || (next >= 4 && blocked)) return;
     setError("");
     setBusy(true);
     try {
@@ -694,231 +667,222 @@ function Draft({
             data={data}
             step={step}
             busy={busy}
+            blocked={blocked}
+            showPoints={showPoints}
+            togglePoints={() => setShowPoints(!showPoints)}
             changedFiles={
               JSON.stringify(form.extras) !== JSON.stringify(packet.form.extras)
             }
             go={(next) => {
-              if (next === step) heading.current?.focus();
-              else void change(next);
+              setShowPoints(false);
+              if (next === step) {
+                scroll.current?.scrollTo({ top: 0 });
+                heading.current?.focus({ preventScroll: true });
+              } else void change(next);
             }}
           />
         )}
-        <h3 tabIndex={-1} ref={heading}>
+      </div>
+      <div className="apply-scroll" ref={scroll}>
+        <h3 className="sr-only" tabIndex={-1} ref={heading}>
           <span>{step} of 4</span> {steps[step - 1]}
         </h3>
-      </div>
-      {closed ? (
-        <p role="alert">This window closed on {formatDay(packet.closes)}.</p>
-      ) : (
-        <>
-          {step === 1 && (
-            <>
-              <div className="apply-line">
-                <b>From your student profile</b>
-                {edit("personal-information", "Edit profile")}
-              </div>
-              <Details packet={{ ...packet, form: emptyForm }} />
-              {data.idPrompt && (
-                <Input
-                  label="College student ID"
-                  required
-                  maxLength={40}
-                  hint={data.idPrompt}
-                  value={form.studentNumber}
-                  onChange={(e) =>
-                    setForm({ ...form, studentNumber: e.target.value })
-                  }
-                />
-              )}
-              {packet.sessionRecorded ? (
+        {!closed && showPoints && <PointBreakdown data={data} />}
+        {closed ? (
+          <p role="alert">This window closed on {formatDay(packet.closes)}.</p>
+        ) : (
+          <>
+            {step === 1 && (
+              <>
                 <div className="apply-line">
-                  <div>
-                    <b>Information session attended</b>
-                    <div>{formatDay(packet.form.attendedOn)}</div>
-                  </div>
-                  <Badge tone="positive">Program check-in</Badge>
+                  <b>From your student profile</b>
+                  {edit("personal-information", "Edit profile")}
                 </div>
-              ) : (
-                data.attendancePrompt && (
+                <Details packet={{ ...packet, form: emptyForm }} />
+                {data.idPrompt && (
                   <Input
-                    type="date"
-                    max={data.today}
+                    label="College student ID"
                     required
-                    label="Information session attended"
-                    hint={"Self-reported. " + data.attendancePrompt}
-                    value={form.attendedOn}
+                    maxLength={40}
+                    hint={data.idPrompt}
+                    value={form.studentNumber}
                     onChange={(e) =>
-                      setForm({ ...form, attendedOn: e.target.value })
+                      setForm({ ...form, studentNumber: e.target.value })
                     }
                   />
-                )
-              )}
-              {data.step > 0 &&
-                data.readiness.questionIssues.length > 0 &&
-                form.studentNumber === packet.form.studentNumber &&
-                form.attendedOn === packet.form.attendedOn && (
-                  <Issues
-                    title="Before you submit"
-                    items={data.readiness.questionIssues}
-                  />
                 )}
-              <Instructions packet={packet} />
-              {packet.notices.length > 0 && (
-                <details>
-                  <summary>Program instructions</summary>
-                  {packet.notices.map((n) => (
-                    <p key={n}>{n}</p>
-                  ))}
-                </details>
-              )}
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <p>
-                Resolve items marked “Action needed” before submitting. The
-                college checks equivalencies and lab details during review.
-              </p>
-              <Classes packet={packet} />
-              <div className="apply-buttons">
-                {edit("record", "Student record")}
-                {edit("documents", "Update documents")}
-              </div>
-            </>
-          )}
-          {step === 3 && (
-            <>
-              <Issues
-                title="Check your documents"
-                items={data.readiness.documentIssues}
-              />
-              <p>
-                Required files and evidence for your selections are included
-                automatically. You can include extra PDFs below. Files are sent
-                only when you submit.
-              </p>
-              {packet.questions.length > 0 && (
-                <p>
-                  <b>Selected criteria</b> · {packet.questions.join(" · ")}
-                </p>
-              )}
-              <div className="apply-list">
-                {data.options.map((o) => (
-                  <div key={o.key} className="apply-line">
+                {packet.sessionRecorded ? (
+                  <div className="apply-line">
                     <div>
-                      <b>{o.title}</b>
-                      <div>
-                        {o.name} · {formatDay(o.uploadedAt)}
-                      </div>
+                      <b>Information session attended</b>
+                      <div>{formatDay(packet.form.attendedOn)}</div>
                     </div>
-                    {o.required ? (
-                      <Badge tone={o.valid ? "positive" : "negative"}>
-                        {o.valid ? "Included" : "Check file"}
-                      </Badge>
-                    ) : (
-                      <Checkbox
-                        label={o.valid ? "Include" : "Check file"}
-                        disabled={!o.valid && !form.extras.includes(o.key)}
-                        checked={form.extras.includes(o.key)}
-                        onCheckedChange={(yes) =>
-                          setForm({
-                            ...form,
-                            extras: yes
-                              ? [...form.extras, o.key]
-                              : form.extras.filter((k) => k !== o.key),
-                          })
-                        }
-                      />
-                    )}
+                    <Badge tone="positive">Program check-in</Badge>
                   </div>
-                ))}
-              </div>
-              <div>{edit("documents", "Manage documents")}</div>
-            </>
-          )}
-          {step === 4 && (
-            <>
-              {period === "Upcoming" && (
-                <p className="apply-info">
-                  Your draft can be submitted from {formatDay(packet.opens)}{" "}
-                  through {formatDay(packet.closes)} ({packet.zone}).
-                </p>
-              )}
-              {issues.length > 0 && (
-                <div className="apply-issues">
-                  <b>Before you can submit</b>
-                  <ul>
-                    {issues.map((i) => (
-                      <li key={i}>{i}</li>
+                ) : (
+                  data.attendancePrompt && (
+                    <Input
+                      type="date"
+                      max={data.today}
+                      required
+                      label="Information session attended"
+                      hint={"Self-reported. " + data.attendancePrompt}
+                      value={form.attendedOn}
+                      onChange={(e) =>
+                        setForm({ ...form, attendedOn: e.target.value })
+                      }
+                    />
+                  )
+                )}
+                {data.step > 0 &&
+                  data.readiness.questionIssues.length > 0 &&
+                  form.studentNumber === packet.form.studentNumber &&
+                  form.attendedOn === packet.form.attendedOn && (
+                    <Issues
+                      title="Before you submit"
+                      items={data.readiness.questionIssues}
+                    />
+                  )}
+                <Instructions packet={packet} />
+                {packet.notices.length > 0 && (
+                  <details>
+                    <summary>Program instructions</summary>
+                    {packet.notices.map((n) => (
+                      <p key={n}>{n}</p>
                     ))}
-                  </ul>
-                  <div className="apply-buttons">
-                    <Button
-                      disabled={busy}
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void change(1)}
-                    >
-                      Program questions
-                    </Button>
-                    {packet.conditions.some((c) => c.state === "blocked") && (
+                  </details>
+                )}
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <Classes packet={packet} />
+                <div className="apply-buttons">
+                  {edit("record", "Student record")}
+                  {edit("documents", "Update documents")}
+                </div>
+              </>
+            )}
+            {step === 3 && (
+              <>
+                <Issues
+                  title="Check your documents"
+                  items={
+                    data.readiness.requiredIssues ??
+                    data.readiness.documentIssues
+                  }
+                />
+                <Attachments
+                  data={data}
+                  extras={form.extras}
+                  busy={busy}
+                  select={(extras) =>
+                    setForm((current) => ({ ...current, extras }))
+                  }
+                  run={async (work) => {
+                    if (busy) return;
+                    setBusy(true);
+                    setError("");
+                    try {
+                      await work();
+                    } catch (e) {
+                      setError(errorText(e));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+                <div>{edit("documents", "Manage documents")}</div>
+              </>
+            )}
+            {step === 4 && (
+              <>
+                {period === "Upcoming" && (
+                  <p className="apply-info">
+                    Your draft can be submitted from {formatDay(packet.opens)}{" "}
+                    through {formatDay(packet.closes)} ({packet.zone}).
+                  </p>
+                )}
+                {issues.length > 0 && (
+                  <div className="apply-issues">
+                    <b>Before you can submit</b>
+                    <ul>
+                      {issues.map((i) => (
+                        <li key={i}>{i}</li>
+                      ))}
+                    </ul>
+                    <div className="apply-buttons">
                       <Button
                         disabled={busy}
                         size="sm"
                         variant="secondary"
-                        onClick={() => void change(2)}
+                        onClick={() => void change(1)}
                       >
-                        Check coursework
+                        Program questions
                       </Button>
-                    )}
-                    {edit("documents", "Manage documents")}
-                    {edit("personal-information", "Edit profile")}
+                      {packet.conditions.some((c) => c.state === "blocked") && (
+                        <Button
+                          disabled={busy}
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void change(2)}
+                        >
+                          Check coursework
+                        </Button>
+                      )}
+                      {edit("documents", "Manage documents")}
+                      {edit("personal-information", "Edit profile")}
+                    </div>
                   </div>
-                </div>
-              )}
-              {!issues.length && (
+                )}
+                {!issues.length && (
+                  <p className="apply-info">
+                    All required files are attached. The college will confirm
+                    eligibility after submission.
+                  </p>
+                )}
+                <Summary packet={packet} download={download} />
                 <p className="apply-info">
-                  All required files are attached. The college will confirm
-                  eligibility after submission.
+                  This submits to the program’s Continua workspace. If your
+                  college requires its own application portal, complete that
+                  step separately.
                 </p>
-              )}
-              <Summary packet={packet} download={download} />
-              <p className="apply-info">
-                This submits to the program’s Continua workspace. If your
-                college requires its own application portal, complete that step
-                separately.
-              </p>
-              {period === "Open" && !issues.length && (
-                <>
-                  <Checkbox
-                    checked={certify}
-                    label={data.attestation}
-                    onCheckedChange={(value) =>
-                      setSign({
-                        version: data.version,
-                        signature,
-                        certify: value,
-                      })
-                    }
-                  />
-                  <Input
-                    label="Type your full legal name to sign"
-                    autoComplete="off"
-                    maxLength={322}
-                    placeholder={packet.applicant.name}
-                    value={signature}
-                    onChange={(e) =>
-                      setSign({
-                        version: data.version,
-                        signature: e.target.value,
-                        certify,
-                      })
-                    }
-                  />
-                </>
-              )}
-            </>
-          )}
+                {period === "Open" && !issues.length && (
+                  <>
+                    <Checkbox
+                      checked={certify}
+                      label={data.attestation}
+                      onCheckedChange={(value) =>
+                        setSign({
+                          version: data.version,
+                          signature,
+                          certify: value,
+                        })
+                      }
+                    />
+                    <Input
+                      label="Type your full legal name to sign"
+                      autoComplete="off"
+                      maxLength={322}
+                      placeholder={packet.applicant.name}
+                      value={signature}
+                      onChange={(e) =>
+                        setSign({
+                          version: data.version,
+                          signature: e.target.value,
+                          certify,
+                        })
+                      }
+                    />
+                  </>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+      {!closed && (
+        <>
           {error && (
             <p className="apply-issues" role="alert">
               {error}
@@ -946,7 +910,10 @@ function Draft({
               Save &amp; close
             </Button>
             {step < 4 ? (
-              <Button disabled={busy} onClick={() => void change(step + 1)}>
+              <Button
+                disabled={busy || (step === 3 && blocked)}
+                onClick={() => void change(step + 1)}
+              >
                 {step === 3 ? "Review application" : "Continue"}
               </Button>
             ) : (

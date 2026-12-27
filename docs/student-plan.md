@@ -163,7 +163,7 @@ The Documents step includes a volunteer section. Students can add up to eight PD
 
 ### Student applications
 
-Implemented on the feature branch. Students can use **Apply** or **My programs** on their profile to select a published cohort. A student adding a college can choose pathways and cohorts after saving it. Drafts show estimated points, attachment status, prerequisite matches and college review items on every step. Students can jump between sections, sign during the application window and reopen the receipt. A recorded program check-in prefills attendance. The QR check-in page remains to be built. The [application checklist](student-applications.md) describes college requirements, evidence access and release checks. No filing through an external college portal occurs.
+Implemented on the feature branch. Students can use **Apply** or **My programs** on their profile to select a published cohort. A student adding a college can choose pathways and cohorts after saving it. Drafts keep the score, document status, prerequisite count and navigation in view. Coursework shows the source college and class, separates lab and transfer verification from matching, and lists ranking GPAs and exam points. Uploaded evidence can be reused. Missing selections prompt for a PDF and block Review on the client and server. Students can jump between sections, sign during the application window and reopen the receipt. A recorded program check-in prefills attendance. The QR check-in page remains to be built. The [application checklist](student-applications.md) describes college requirements, evidence access and release checks. No filing through an external college portal occurs.
 
 ### Next development sequence
 
