@@ -1,7 +1,16 @@
+import { mainProgramName } from "../../convex/sessionModel";
+import type { SessionActions } from "../sessions/Admin";
 import { Overview, OverviewLoading, type Reports } from "./Overview";
 import { StaffDirectory, type DirectoryProps } from "./StaffDirectory";
 import type { PreviewStatus } from "./Status";
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  lazy,
+  Suspense,
+  type ReactNode,
+} from "react";
 import { BrandMark } from "../BrandMark";
 import { Badge, Icon, Button, Select, SidebarNav, type IconName } from "../ui";
 import { roles } from "../../convex/staffChecks";
@@ -18,6 +27,7 @@ import { Cohorts } from "./Cohorts";
 import { Rules } from "./Rules";
 import "./workspace.css";
 import "./pool.css";
+const InfoSessions = lazy(() => import("../sessions/Admin"));
 function Events({ data }: { data: Board }) {
   return (
     <ol data-slot="timeline" className="sw-panel sw-log">
@@ -74,6 +84,7 @@ type Props = {
   directory?: DirectoryProps;
   ownerName?: string;
   reports?: Reports;
+  sessions?: SessionActions;
 };
 const tabs: { label: string; icon: IconName }[] = [
   { label: "Applicant pool", icon: "Users" },
@@ -84,7 +95,9 @@ const tabs: { label: string; icon: IconName }[] = [
 const ownerTabs: typeof tabs = [
   { label: "Overview", icon: "ChartLineBulk" },
   { label: "Staff", icon: "Users" },
-  ...tabs.slice(1),
+  ...tabs.slice(1, 3),
+  { label: "Info sessions", icon: "UserCheckBulk" },
+  ...tabs.slice(3),
 ];
 const subtitles: Record<string, string> = {
   Overview: "Student onboarding and document processing across all programs.",
@@ -94,6 +107,8 @@ const subtitles: Record<string, string> = {
   "Program rules":
     "Publish eligibility and scoring rules for students and future cohorts.",
   Cohorts: "Set application dates, capacity and seat confirmation deadlines.",
+  "Info sessions":
+    "Schedule a session, share its QR code with the college and track attendance.",
   Activity: "The latest 60 staff changes in this program.",
 };
 const route = () =>
@@ -209,6 +224,7 @@ export function Workspace({
   directory,
   ownerName,
   reports,
+  sessions,
   startTab,
   rememberTab,
 }: Props) {
@@ -412,7 +428,10 @@ export function Workspace({
                       value={current.department ?? current.label}
                       options={departments.map((p) => ({
                         value: p.department ?? p.label,
-                        label: p.department ?? p.label,
+                        label:
+                          tab === "Info sessions"
+                            ? mainProgramName(p.department ?? p.label)
+                            : (p.department ?? p.label),
                       }))}
                       onValueChange={(dept) =>
                         changePath(
@@ -423,15 +442,17 @@ export function Workspace({
                       }
                     />
                   </div>
-                  <div>
-                    <span>Pathway</span>
-                    <Select
-                      ariaLabel="Pathway"
-                      value={data.programId}
-                      options={paths}
-                      onValueChange={changePath}
-                    />
-                  </div>
+                  {tab !== "Info sessions" && (
+                    <div>
+                      <span>Pathway</span>
+                      <Select
+                        ariaLabel="Pathway"
+                        value={data.programId}
+                        options={paths}
+                        onValueChange={changePath}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
               {message && (
@@ -489,6 +510,20 @@ export function Workspace({
               notify={notify}
             />
           )}
+          {tab === "Info sessions" &&
+            directory &&
+            (sessions ? (
+              <Suspense fallback={<p role="status">Loading sessions…</p>}>
+                <InfoSessions
+                  key={data.programId}
+                  actions={sessions}
+                  name={mainProgramName(current?.department ?? data.name)}
+                  notify={notify}
+                />
+              </Suspense>
+            ) : (
+              <p>Session management is unavailable in this preview.</p>
+            ))}
           {tab === "Activity" && <Events data={data} />}
         </main>
       </div>

@@ -107,6 +107,8 @@ export function canonicalPhone(input: string) {
   if (digits.length === 11 && digits[0] === "1") return "+" + digits;
   return value;
 }
+export const validPhone = (phone: string) =>
+  /^\+(?:1\d{10}|[2-9]\d{7,14})$/.test(phone);
 export function displayPhone(input: string) {
   return canonicalPhone(input).replace(
     /^\+1(\d{3})(\d{3})(\d{4})$/,
@@ -196,7 +198,7 @@ export function validateDraft(
     return "Enter both parts of each other name or remove the unused row.";
   if (duplicateName(data))
     return "List each name once. Your legal and preferred names are already checked.";
-  if (!/^\+(?:1\d{10}|[2-9]\d{7,14})$/.test(data.phone))
+  if (!validPhone(data.phone))
     return "Enter a 10-digit phone number or include an international country code.";
   const dob = new Date(data.dateOfBirth + "T00:00:00Z");
   if (

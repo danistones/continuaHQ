@@ -681,13 +681,41 @@ const catalog = {
         "The student saw the school listing notice when selecting this college.",
     },
   ],
+  infoSessions: [
+    "Information sessions",
+    "Program events that accept student forms while active.",
+    {
+      pathwayIds: "Pathways offered by the same college and program when the form was activated.",
+      testCohortId: "Cohort selected for a development phone test only.",
+      programId: "Program hosting this information session.",
+      details: "Schedule and meeting details managed by the owner.",
+      "details.name": "Optional session title. A blank title uses the main program name.",
+      "details.date": "Local session day in California.",
+      "details.start": "Start time in 24-hour Pacific time.",
+      "details.end": "End time on the same day in Pacific time.",
+      "details.mode": "Online or in person.",
+      "details.place": "Building and room or meeting platform.",
+      "details.link": "HTTPS meeting link, empty for in-person sessions.",
+      startsAt: "First permitted submission time in epoch milliseconds.",
+      endsAt: "Scheduled end in epoch milliseconds. Forms stay open 30 minutes later.",
+      revision: "Rejects changes to a stale schedule.",
+      token: "Random QR link identifier issued on activation.",
+      closed: "The owner closed the form early.",
+    },
+  ],
   programAttendance: [
     "Information session attendance",
     "Attendance recorded by the program for a student, separate from applicant answers.",
     {
       studentId: owner,
-      programId: "Program hosting the session.",
-      attendedOn: "Local date of the program check-in.",
+      programId: "One pathway credited for this session submission.",
+      attendedOn: "Local date of the information session.",
+      sessionId: "Source event for a QR submission.",
+      checkedInAt: "Server timestamp when attendance was first recorded.",
+      confirmation: "Private receipt reference for this session and student.",
+      interestProgramId: "Student’s program preference at the host college.",
+      interestCohortId: "Selected intake when one is available.",
+      sessionMode: "Meeting format evaluated against each cohort’s attendance rule.",
     },
   ],
   applicationProgress: [
@@ -881,6 +909,7 @@ const catalog = {
       "requirements[].grade": "Required grade.",
       "requirements[].years": "Recency limit.",
       "requirements[].inPersonLab": "Physical lab required.",
+      "requirements[].inPersonSession": "Only an in-person check-in meets this attendance rule.",
       "requirements[].sameCalendarYear":
         "Whether attendance must be in the calendar year of submission.",
       "requirements[].minimum": "GPA or score minimum.",
@@ -1139,6 +1168,10 @@ const indexNotes = {
     "Retrieve the owner’s syllabus for one attempt or document row.",
   by_student_school: "Find the transcript for one attended school.",
   by_student: "Load the student's records in this table.",
+  by_program_time: "Order one program’s sessions by start time.",
+  by_session_token: "Resolve the QR link issued for an activated session.",
+  by_session_student: "Find a student's existing session receipt before recording attendance.",
+  by_session_code: "Check a private confirmation code for one session.",
   by_attendance: "Find a student’s program check-ins by local date.",
   by_student_program: "Find grants from one student to a program.",
   by_program_revision:
@@ -1253,6 +1286,7 @@ export function dictionary() {
       "programPathways",
       "admissionCycles",
       "programCohorts",
+      "infoSessions",
     ].includes(name)
       ? "Program structure"
       : ["readerImport", "readerUsage", "readerPricing"].includes(name) ? "Owner analytics"

@@ -1,3 +1,4 @@
+import { useSessionPreview } from "../sessions/preview";
 import {
   covers,
   scopeOf,
@@ -156,8 +157,19 @@ function Preview() {
       sessionStorage.setItem(storage + ".directory", JSON.stringify(entries));
     } catch {}
   }, [boards, entries]);
-  if (principles) return <Principles preview />;
   const d = boards[program];
+  const info = useSessionPreview(
+    d,
+    programs[program].school,
+    boards.filter(
+      (_, i) =>
+        programs[i].institutionId === programs[program].institutionId &&
+        programs[i].department === programs[program].department,
+    ),
+    programs[program].department,
+  );
+  if (principles) return <Principles preview />;
+  if (info.screen) return info.screen;
   const person = entries.find(
     (m) => m.email === viewer && covers(m, d.programId) && m.state === "active",
   );
@@ -234,7 +246,14 @@ function Preview() {
   return (
     <Workspace
       key={version + "-" + (viewer ?? "owner")}
-      startTab={person ? undefined : "Overview"}
+      startTab={
+        person
+          ? undefined
+          : document.body.dataset.sessions
+            ? "Info sessions"
+            : "Overview"
+      }
+      sessions={person ? undefined : info.actions}
       reports={person ? undefined : reports}
       directory={person ? undefined : directory}
       ownerName="Dani Stones"
@@ -356,6 +375,7 @@ function Preview() {
             onClick={() => {
               history.replaceState(null, "", "#staff");
               const reset = fresh();
+              info.reset();
               setBoards(reset);
               setEntries(initialEntries(reset));
               setRows(sampleRows);

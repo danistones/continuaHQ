@@ -62,6 +62,7 @@ type Props = {
   challenge?: ReactNode;
   initial?: InitialState;
   preview?: "gallery" | "page";
+  checkIn?: boolean;
 };
 
 export function AccessForm({
@@ -75,6 +76,7 @@ export function AccessForm({
   challenge,
   initial,
   preview,
+  checkIn,
 }: Props) {
   const [verifying, setVerifying] = useState(initial?.stage === "code");
   const [pending, setPending] = useState<Operation | undefined>(
@@ -200,7 +202,7 @@ export function AccessForm({
                 onClick={() => void run("resend")}
               />
             </div>
-          ) : (
+          ) : checkIn ? null : (
             <>
               {registering ? "Already have an account?" : "New student?"}{" "}
               {switchLink}
@@ -214,9 +216,11 @@ export function AccessForm({
             title={
               verifying
                 ? "Check your email"
-                : registering
-                  ? "Create your account"
-                  : "Welcome back"
+                : checkIn
+                  ? "Session form"
+                  : registering
+                    ? "Create your account"
+                    : "Welcome back"
             }
           >
             {verifying ? (
@@ -226,6 +230,8 @@ export function AccessForm({
                   : "Enter the six-digit code sent to "}
                 <b>{email}</b>.
               </>
+            ) : checkIn ? (
+              "Use your application email. We’ll send a six-digit code to verify it before showing your details."
             ) : registering ? (
               "Use your email to start your student profile."
             ) : (
@@ -299,9 +305,11 @@ export function AccessForm({
           )}
           <FormAction pending={pendingLabel} disabled={!ready}>
             {verifying
-              ? registering
-                ? "Create account"
-                : "Sign in"
+              ? checkIn
+                ? "Verify email"
+                : registering
+                  ? "Create account"
+                  : "Sign in"
               : "Send code"}
           </FormAction>
         </form>

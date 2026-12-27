@@ -42,6 +42,7 @@ async function setup(t) {
   const modules = Object.fromEntries(
     [
       "users",
+      "infoSessions",
       "admin",
       "http",
       "ownerGate",
@@ -1415,5 +1416,90 @@ test("historical reads keep original dates and survive replacement without dupli
   assert.equal(
     (await db.run((ctx) => ctx.db.query("readerUsage").collect())).length,
     5,
+  );
+});
+
+test("only a confirmed owner may publish, share and close a QR under its own school and program", async (t) => {
+  const {
+    request,
+    code,
+    fields: { programId, pathwayIds },
+    db,
+  } = await gate(t);
+  const { session } = await (await request({ op: "open", code })).json();
+  const send = (op, args, confirm = false) =>
+    request({
+      op,
+      session,
+      args: { programId, ...args },
+      ...(confirm ? { code } : {}),
+    });
+  const date = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const draft = {
+    revision: 0,
+    details: {
+      date,
+      start: "16:00",
+      end: "18:00",
+      mode: "Online",
+      place: "Zoom",
+      link: "https://example.test/meeting",
+    },
+  };
+  assert.equal(
+    (await request({ op: "infoSessions", args: { programId } })).status,
+    401,
+  );
+  assert.equal((await send("saveSession", draft)).status, 403);
+  assert.equal(
+    (
+      await send(
+        "saveSession",
+        { ...draft, details: { ...draft.details, link: "javascript:void(0)" } },
+        true,
+      )
+    ).status,
+    409,
+  );
+  const sessionId = await (await send("saveSession", draft, true)).json();
+  const list = async () => (await send("infoSessions", {})).json();
+  assert.equal((await list())[0].token, null);
+  const activate = { sessionId, revision: 1, command: "activate" };
+  assert.equal((await send("changeSession", activate)).status, 403);
+  const other = pathwayIds.find((p) => p !== programId);
+  assert.equal(
+    (await send("changeSession", { ...activate, programId: other }, true))
+      .status,
+    409,
+  );
+  assert.equal((await send("changeSession", activate, true)).status, 200);
+  const [{ token }] = await list();
+  assert.match(token, /^[a-f0-9]{32}$/);
+  const show = () => db.query(api.infoSessions.show, { token });
+  const publicView = await show();
+  assert.equal(publicView.closed, false);
+  assert.ok(publicView.excluded);
+  assert.ok(!JSON.stringify(publicView).includes("example.test"));
+  assert.equal(
+    (await send("saveSession", { ...draft, sessionId, revision: 2 }, true))
+      .status,
+    409,
+  );
+  assert.equal((await send("changeSession", activate, true)).status, 409);
+  assert.equal(
+    (
+      await send(
+        "changeSession",
+        { sessionId, command: "close", revision: 2 },
+        true,
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await show()).closed, true);
+  assert.equal(await db.query(api.infoSessions.show, { token: "x" }), null);
+  assert.deepEqual(
+    await (await send("infoSessions", { programId: other })).json(),
+    [],
   );
 });

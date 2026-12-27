@@ -1,0 +1,245 @@
+import { useState, type ReactNode } from "react";
+import { ConvexError } from "convex/values";
+import { Button, Icon, Input, Select } from "../ui";
+import { FormSurface, FormAction, FormIntro } from "../patterns/Form";
+import {
+  Frame,
+  Overview,
+  clock,
+  useClock,
+  type Session,
+  type StudentForm,
+  type Answers,
+  type Receipt,
+} from "./shared";
+import { sessionState } from "../../convex/sessionModel";
+
+export function StudentFrame({
+  session,
+  tools,
+  receipt,
+  children,
+}: {
+  session: Session;
+  tools?: ReactNode;
+  receipt?: boolean;
+  children: ReactNode;
+}) {
+  const now = useClock();
+  const state = sessionState(session, now);
+  return (
+    <Frame tools={tools}>
+      <Overview session={session} now={now} receipt={receipt} />
+      <div className="is-task">
+        {state === "Open" || receipt ? (
+          children
+        ) : (
+          <FormSurface>
+            <FormIntro
+              title={
+                state === "Closed"
+                  ? "Submissions are closed"
+                  : "The form opens at " + clock(session.startsAt) + " PT"
+              }
+            >
+              {state === "Closed"
+                ? "If you need help confirming attendance, contact the program."
+                : "Return during the session or leave this page open. The form will open automatically."}
+            </FormIntro>
+          </FormSurface>
+        )}
+      </div>
+    </Frame>
+  );
+}
+
+export function DetailsForm({
+  data,
+  submit,
+  preview = false,
+}: {
+  data: StudentForm;
+  submit: (answers: Answers) => Promise<void>;
+  preview?: boolean;
+}) {
+  const [firstName, setFirst] = useState(data.firstName);
+  const [lastName, setLast] = useState(data.lastName);
+  const [phone, setPhone] = useState(data.phone);
+  const [programId, choose] = useState(data.programId);
+  const program =
+    data.options.find((p) => p.id === programId) ??
+    data.options.find((p) => p.id === data.programId)!;
+  const [cohort, select] = useState<Answers["interestCohortId"] | undefined>(
+    () =>
+      program.cohorts.find((c) => c.name === data.preferred)?.id ??
+      program.cohorts[0]?.id,
+  );
+  const selected = program.cohorts.find((c) => c.id === cohort);
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const common = {
+    fieldSize: "lg" as const,
+    readOnly: data.completed || busy,
+    required: true,
+    maxLength: 160,
+  };
+  return (
+    <FormSurface>
+      <FormIntro title="Your information">
+        Verified email · <b>{data.email}</b>
+      </FormIntro>
+      <form
+        className="is-fields"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          fail("");
+          wait(true);
+          try {
+            await submit({
+              firstName,
+              lastName,
+              phone,
+              revision: data.revision,
+              interestProgramId: program.id,
+              interestCohortId: selected?.id ?? null,
+            });
+          } catch (e) {
+            fail(
+              e instanceof ConvexError
+                ? String(e.data)
+                : "We couldn’t save your details. You can try again safely.",
+            );
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        <div className="is-pair">
+          <Input
+            {...common}
+            label="Legal first name"
+            autoComplete={preview ? "off" : "given-name"}
+            value={firstName}
+            onChange={(e) => setFirst(e.target.value)}
+          />
+          <Input
+            {...common}
+            label="Legal last name"
+            autoComplete={preview ? "off" : "family-name"}
+            value={lastName}
+            onChange={(e) => setLast(e.target.value)}
+          />
+        </div>
+        <Input
+          {...common}
+          type="tel"
+          maxLength={32}
+          label="Phone number"
+          autoComplete={preview ? "off" : "tel"}
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+        {data.completed && !preview && (
+          <a href="/student/profile" rel="noopener noreferrer" target="_blank">
+            Update contact details in your profile
+          </a>
+        )}
+        <div className="is-pair">
+          <div>
+            <span>Pathway of interest</span>
+            <Select
+              ariaLabel="Pathway of interest"
+              disabled={busy}
+              value={program.id}
+              options={data.options.map((p) => ({
+                label: p.name,
+                value: p.id,
+              }))}
+              onValueChange={(id) => {
+                const next = data.options.find((p) => p.id === id);
+                if (next) {
+                  choose(next.id);
+                  select(next.cohorts[0]?.id);
+                }
+              }}
+            />
+          </div>
+          <div>
+            <span>Cohort of interest</span>
+            <Select
+              ariaLabel="Cohort of interest"
+              disabled={busy || !program.cohorts.length}
+              value={selected?.id ?? ""}
+              options={
+                program.cohorts.length
+                  ? program.cohorts.map((c) => ({ value: c.id, label: c.name }))
+                  : [{ label: "Undecided", value: "" }]
+              }
+              onValueChange={(id) =>
+                select(program.cohorts.find((c) => c.id === id)?.id)
+              }
+            />
+          </div>
+        </div>
+        {data.meeting && !preview && (
+          <a target="_blank" href={data.meeting} rel="noopener noreferrer">
+            Open online meeting
+          </a>
+        )}
+        <p>
+          Submitting this form records your attendance for {program.name}.{" "}
+          {data.completed
+            ? "Your saved program choices will stay the same."
+            : "Your contact details will be saved to your student profile."}
+        </p>
+        {error && <div role="alert">{error}</div>}
+        <FormAction
+          pending={busy ? "Submitting…" : undefined}
+          disabled={!!program.cohorts.length && !selected}
+        >
+          Submit info
+        </FormAction>
+      </form>
+    </FormSurface>
+  );
+}
+
+export function Confirmation({
+  receipt,
+  done,
+  doneLabel = "Continue to Continua",
+  children,
+}: {
+  receipt: Receipt;
+  doneLabel?: string;
+  children?: ReactNode;
+  done: () => void;
+}) {
+  return (
+    <FormSurface>
+      <div className="is-success" role="status">
+        <Icon name="CircleCheckBulk" size={45} />
+        <h1>Attendance recorded</h1>
+        <p>
+          Submitted at {clock(receipt.at)} PT.{" "}
+          {receipt.excluded
+            ? "Your attendance is saved for reference."
+            : "Eligible applications will use this date automatically."}
+        </p>
+        <div data-private="">
+          <span>Private confirmation code</span>
+          <strong>{receipt.code.match(/.{4}/g)?.join("-")}</strong>
+        </div>
+        <p>
+          Take a screenshot for your records. Share this code only with the
+          program if you need help.
+        </p>
+        {children}
+        <Button size="lg" onClick={done}>
+          {doneLabel}
+        </Button>
+      </div>
+    </FormSurface>
+  );
+}

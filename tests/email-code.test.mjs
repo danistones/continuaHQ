@@ -186,7 +186,10 @@ test("an interrupted sign-up challenge can be retried before any code is sent", 
   assert.deepEqual(events, []);
   signUp.create = create;
   await client.send(emailAddress);
-  assert.deepEqual(events.map(([event]) => event), ["create", "prepare"]);
+  assert.deepEqual(
+    events.map(([event]) => event),
+    ["create", "prepare"],
+  );
 });
 
 test("a failed finalization retries the same verified attempt and honors Clerk navigation", async () => {
@@ -204,4 +207,52 @@ test("a failed finalization retries the same verified attempt and honors Clerk n
   };
   await client.verify("123456");
   assert.deepEqual(events.at(-1), ["finish", "/student?returning"]);
+});
+
+test("session sign-in transfers only a verified new email to student registration", async () => {
+  const { checkInEmail } = await import("../src/auth/clerkEmail.ts");
+  for (const fresh of [false, true, "transfer-response"]) {
+    const { events, signIn, signUp } = transaction();
+    signIn.create = async (opts) => {
+      events.push(["start", opts]);
+      return ok;
+    };
+    signIn.emailCode.verifyCode = async ({ code }) => {
+      if (code !== "123456") return { error: { code: "form_code_incorrect" } };
+      if (fresh === "transfer-response")
+        return { error: { code: "sign_up_if_missing_transfer" } };
+      signIn.isTransferable = fresh;
+      if (!fresh) signIn.status = "complete";
+      return ok;
+    };
+    signUp.create = async (opts) => {
+      events.push(["transfer", opts]);
+      signUp.status = "complete";
+      return ok;
+    };
+    const client = checkInEmail(signIn, signUp);
+    await client.send(emailAddress);
+    await client.resend();
+    await assert.rejects(client.verify("000001"));
+    assert.deepEqual(events, [
+      ["start", { identifier: emailAddress, signUpIfMissing: true }],
+      ["send", undefined],
+      ["send", undefined],
+    ]);
+    await client.verify("123456");
+    assert.deepEqual(
+      events.slice(3),
+      fresh
+        ? [
+            [
+              "transfer",
+              {
+                transfer: true,
+                unsafeMetadata: { registrationSource: "continua-student" },
+              },
+            ],
+          ]
+        : [],
+    );
+  }
 });

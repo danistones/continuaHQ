@@ -38,6 +38,8 @@ const tasks = {
   saveRules: "Save rule draft",
   confirmRules: "Publish program rules",
   saveCohort: "Save cohort",
+  saveSession: "Save information session",
+  changeSession: "Confirm session change",
 };
 type Task = keyof typeof tasks;
 const endpoint = localStudent
@@ -46,7 +48,15 @@ const endpoint = localStudent
 class Locked extends Error {}
 class InvalidCode extends Error {}
 async function request<T>(
-  op: Task | "metrics" | "open" | "lock" | "board" | "directory",
+  op:
+    | Task
+    | "infoSessions"
+    | "verifyCheckIn"
+    | "metrics"
+    | "open"
+    | "lock"
+    | "board"
+    | "directory",
   session?: string,
   args?: unknown,
   code?: string,
@@ -59,7 +69,11 @@ async function request<T>(
     headers: { "Content-Type": "application/json" },
     redirect: "error",
     signal:
-      op === "metrics" || op === "directory" || op === "board"
+      op === "metrics" ||
+      op === "infoSessions" ||
+      op === "verifyCheckIn" ||
+      op === "directory" ||
+      op === "board"
         ? AbortSignal.timeout(20000)
         : undefined,
     body: JSON.stringify({ op, session, args, code }),
@@ -257,6 +271,17 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
       ask({ task, args, resolve: (value) => resolve(value as T), reject });
     });
   }
+  async function sessionRead<T>(
+    op: "infoSessions" | "verifyCheckIn",
+    args: unknown,
+  ) {
+    try {
+      return await request<T>(op, session, args);
+    } catch (e) {
+      if (e instanceof Locked) lock();
+      throw e;
+    }
+  }
   const cancel = () => {
     if (!sending) {
       challenge?.reject(new ConvexError("Cancelled. No changes were made."));
@@ -287,6 +312,19 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
   };
   const program = currentProgram(dir, selected);
   const programId = program?.id;
+  // Program sessions always use the same host, regardless of the pathway
+  // previously selected in the rules or cohort editor.
+  const sessionProgramId = dir?.programs
+    .filter(
+      (p) =>
+        p.institutionId === program?.institutionId &&
+        p.department === program?.department,
+    )
+    .sort(
+      (a, b) =>
+        Number(b.code === "adn") - Number(a.code === "adn") ||
+        a.code.localeCompare(b.code),
+    )[0]?.id;
   const loading =
     !dir ||
     !!(
@@ -369,6 +407,20 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
             invite: (a) => write("invite", a),
             cancel: (id) => write<boolean>("cancel", { id }),
             manage: (a) => write("manage", a),
+          }}
+          sessions={{
+            list: () =>
+              sessionRead("infoSessions", { programId: sessionProgramId }),
+            save: (args) =>
+              write("saveSession", { ...args, programId: sessionProgramId }),
+            change: (args) =>
+              write("changeSession", { ...args, programId: sessionProgramId }),
+            verify: (sessionId, code) =>
+              sessionRead("verifyCheckIn", {
+                programId: sessionProgramId,
+                sessionId,
+                code,
+              }),
           }}
           commands={{
             saveRules: (a) => write("saveRules", { ...a, programId }),

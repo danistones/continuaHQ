@@ -1,4 +1,7 @@
-import { currentYearSession } from "../../convex/programPolicy";
+import {
+  currentYearSession,
+  requiresInPersonSession,
+} from "../../convex/programPolicy";
 import { ruleSummary, optionLabel, reviewNote } from "./ruleSummary";
 import type { Snapshot } from "../../convex/cohorts";
 export function SavedRules({
@@ -37,6 +40,7 @@ export function SavedRules({
                 r.courses,
                 r.grade ? "Grade " + r.grade + " or higher" : "",
                 r.years ? r.years + " years" : "",
+                requiresInPersonSession(r) ? "In-person attendance only" : "",
                 r.inPersonLab ? "In-person lab" : "",
                 r.kind === "attendance" &&
                 r.due === "application" &&

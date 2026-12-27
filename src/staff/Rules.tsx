@@ -13,6 +13,7 @@ import {
 import { ruleError, type Criterion } from "../../convex/poolModel";
 import {
   currentYearSession,
+  requiresInPersonSession,
   requirementsError,
   type Requirement,
 } from "../../convex/programPolicy";
@@ -91,11 +92,18 @@ function RequirementFields({
         onCheckedChange={(conditional) => patch({ conditional })}
       />
       {r.kind === "attendance" && r.due === "application" && (
-        <Checkbox
-          label="Attendance must be in the year of application"
-          checked={currentYearSession(r)}
-          onCheckedChange={(sameCalendarYear) => patch({ sameCalendarYear })}
-        />
+        <>
+          <Checkbox
+            label="Attendance must be in person"
+            checked={requiresInPersonSession(r)}
+            onCheckedChange={(inPersonSession) => patch({ inPersonSession })}
+          />
+          <Checkbox
+            label="Attendance must be in the year of application"
+            checked={currentYearSession(r)}
+            onCheckedChange={(sameCalendarYear) => patch({ sameCalendarYear })}
+          />
+        </>
       )}
       {(r.kind === "course" || r.kind === "gpa") && (
         <Lines

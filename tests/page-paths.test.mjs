@@ -9,6 +9,8 @@ test("known pages remain valid, unknown app routes do not open the demo or the a
     "/demo",
     "/principles",
     "/admin",
+    "/info-session",
+    "/check-in",
     "/staff",
     "/sign-up",
     "/student/points",
@@ -19,6 +21,7 @@ test("known pages remain valid, unknown app routes do not open the demo or the a
     assert.ok(isPage(path), path);
   for (const path of [
     "/admin/rules",
+    "/check-in/missing",
     "/staff/missing",
     "/student/other",
     "/student/onboarding/other",
@@ -33,7 +36,16 @@ test("known pages remain valid, unknown app routes do not open the demo or the a
   const rules = JSON.parse(
     readFileSync(new URL("../vercel.json", import.meta.url)),
   ).rewrites;
-  for (const path of ["/adn", "/v2", "/map", "/demo", "/student", "/admin"])
+  for (const path of [
+    "/adn",
+    "/v2",
+    "/map",
+    "/demo",
+    "/student",
+    "/admin",
+    "/info-session",
+    "/check-in",
+  ])
     assert.ok(rules.some((r) => r.source === path));
   assert.ok(
     !rules.some(

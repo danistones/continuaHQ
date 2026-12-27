@@ -25,6 +25,8 @@ The [student schema](../convex/schema.ts) remains version 3. The directory, sour
 | `teasTranscripts` | `studentId`, `file`. One primary exam report and additional reports with a stable `fileKey`. |
 | `supplementalDocuments` | `studentId`, `label`, `file` and optional `requirement` with a program and key. Additional files in a group have a stable `fileKey`. Covers all other supporting PDFs, including high school evidence. |
 | `recordCourses` | Student owner, IPEDS college ID, server-resolved college name, course code and title, term, units and system, lab format, status, self-reported grade and last update. |
+| `infoSessions` | A program’s information sessions, Pacific check-in windows, meeting details and owner activation state. |
+| `programAttendance` | A student’s program attendance, local date, source session, server time, meeting format, preferences and private receipt. |
 | `applicationProgress` | One draft or submitted status per student, program and cohort. |
 | `applicationPackets` | Signed application, exact program and cohort versions, results and attachment list. |
 | `applicationFiles` | Retained PDF versions and hashes for the submitted application. |
@@ -163,12 +165,12 @@ The Documents step includes a volunteer section. Students can add up to eight PD
 
 ### Student applications
 
-Implemented on the feature branch. Students can use **Apply** or **My programs** on their profile to select a published cohort. A student adding a college can choose pathways and cohorts after saving it. Drafts keep the score, document status, prerequisite count and navigation in view. Coursework shows the source college and class, separates lab and transfer verification from matching, and lists ranking GPAs and exam points. Uploaded evidence can be reused. Missing selections prompt for a PDF and block Review on the client and server. Students can jump between sections, sign during the application window and reopen the receipt. A recorded program check-in prefills attendance. The QR check-in page remains to be built. The [application checklist](student-applications.md) describes college requirements, evidence access and release checks. No filing through an external college portal occurs.
+Implemented on the feature branch. Students can use **Apply** or **My programs** on their profile to select a published cohort. A student adding a college can choose pathways and cohorts after saving it. Drafts keep the score, document status, prerequisite count and navigation in view. Coursework shows the source college and class, separates lab and transfer verification from matching, and lists ranking GPAs and exam points. Uploaded evidence can be reused. Missing selections prompt for a PDF and block Review on the client and server. Students can jump between sections, sign during the application window and reopen the receipt. The [information session form](information-sessions.md) records attendance when a verified student submits their details at the end of a session. Nursing sessions use a shared program schedule with an optional custom title. The selected pathway receives attendance and the application prefills the latest eligible date. The [application checklist](student-applications.md) describes college requirements, evidence access and release checks. No filing through an external college portal occurs.
 
 ### Next development sequence
 
 1. Confirm the remaining LBCC ranking, repeat and equivalency policies before activating a cohort. Synthetic score parity in the [staff applicant pool](staff-workspace.md) is covered. Both Nursing pathways now have predefined rules. The [development invitation test](owner-access.md) passed for both.
-2. Verify the submission handoff on the hosted development portals with synthetic records. Confirm the official application channel, transcript delivery and retention arrangements with the college before opening a real intake.
+2. Scan the session form with a physical phone and verify a completed student’s draft and submission handoff on the hosted development portals with synthetic records. The mobile browser test passed for a new account, receipt, prefill and student setup on December 26, 2026. Confirm the official application channel, transcript delivery and retention arrangements with the college before opening a real intake.
 3. Return to the staff workflow for application queues, requests for information and decisions. Use actual submission and review events for student-facing statuses.
 
 ### Remaining student and program work

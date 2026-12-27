@@ -72,6 +72,7 @@ export const requirement = v.object({
   years: v.optional(v.number()),
   inPersonLab: v.optional(v.boolean()),
   sameCalendarYear: v.optional(v.boolean()),
+  inPersonSession: v.optional(v.boolean()),
   minimum: v.optional(v.number()),
 });
 export type Requirement = Infer<typeof requirement>;
@@ -84,6 +85,17 @@ export function currentYearSession(rule: Requirement) {
       /valid (?:only )?for (?:that|the same) calendar year/i.test(
         rule.evidence,
       ))
+  );
+}
+
+// The two original Nursing releases stated their format in the title or
+// evidence. A saved program setting takes precedence over these legacy labels.
+export function requiresInPersonSession(rule: Requirement) {
+  return (
+    rule.kind === "attendance" &&
+    (rule.inPersonSession ??
+      (rule.title === "In-person information session" ||
+        rule.evidence === "Attend an in-person session before applying."))
   );
 }
 

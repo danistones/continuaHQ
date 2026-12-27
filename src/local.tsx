@@ -42,6 +42,7 @@ import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
 import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
 
 import { comparisonIntent, studentReturnPath } from "./guideRoutes";
+const CheckIn = lazy(() => import("./sessions/CheckIn"));
 const CompareRoute = lazy(() => import("./onboarding/CompareRoute"));
 const intentQuery = () => comparisonIntent(location.search);
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -195,6 +196,12 @@ function Student({ page }: { page: string }) {
   if (failed) return <Failure />;
   if (!student) return <Waiting />;
 
+  if (page === "check-in")
+    return (
+      <Suspense fallback={<Waiting />}>
+        <CheckIn signedIn />
+      </Suspense>
+    );
   if (page === "student")
     return intentQuery() ? (
       <Suspense fallback={<StudentLoading />}>
@@ -277,6 +284,22 @@ function PortalRoute({ page }: { page: string }) {
   if (identity.kind === "unlinked" && activation === "failed")
     return <Failure />;
   if (identity.kind === "staff" || identity.kind === "student") {
+    if (page === "check-in") {
+      if (identity.kind === "student") return <Student page={page} />;
+      return (
+        <section className="mx-auto max-w-md space-y-4 p-6">
+          <h1>Use a student account</h1>
+          <p>Staff accounts can’t record student attendance.</p>
+          <Button
+            onClick={() =>
+              void signOut({ redirectUrl: "/check-in" + location.hash })
+            }
+          >
+            Switch account
+          </Button>
+        </section>
+      );
+    }
     const target = destination(
       identity.kind,
       page,
@@ -323,6 +346,12 @@ function Routes({ page }: { page: string }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
   if (!isLoaded) return <Waiting />;
   if (!isSignedIn) {
+    if (page === "check-in")
+      return (
+        <Suspense fallback={<Waiting />}>
+          <CheckIn signedIn={false} />
+        </Suspense>
+      );
     if (page === "student" || page === "staff")
       return (
         <Redirect
@@ -423,6 +452,7 @@ function Pages() {
   );
   useEffect(() => {
     const title = {
+      "check-in": "Information session",
       "sign-in": "Sign in",
       "sign-up": "Sign up",
       student: "Student",
@@ -447,7 +477,8 @@ function Pages() {
       </ClerkLoading>
     </>
   );
-  if (page === "student" || page === "staff") return content;
+  if (page === "student" || page === "staff" || page === "check-in")
+    return content;
   return (
     <main
       style={{ margin: 0 }}

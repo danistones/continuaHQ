@@ -19,6 +19,13 @@ if (!portal && artwork && !location.hash.startsWith("#/")) {
 }
 if (!isPage(location.pathname, portal === "student", localStudent)) {
   void import("./notFound");
+} else if (/^\/(info-session|check-in)\/?$/.test(location.pathname)) {
+  if (liveStudent && location.origin !== authOrigin)
+    location.replace(authOrigin + location.pathname + location.hash);
+  else if (!liveStudent && !localStudent) void import("./notFound");
+  else if (location.pathname.startsWith("/info-session"))
+    void import("./sessions/display");
+  else void import("./local");
 } else if (/^\/admin\/?$/.test(location.pathname)) {
   if (
     location.origin === "https://continua.sh" ||

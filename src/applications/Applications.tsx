@@ -414,7 +414,7 @@ function Details({ packet }: { packet: Packet }) {
         "Mailing address": a.mailing,
         "Student ID": form.studentNumber,
         [packet.sessionRecorded
-          ? "Session · Program check-in"
+          ? "Session · Session form"
           : "Session · Self-reported"]:
           form.attendedOn && formatDay(form.attendedOn),
       }).map(([label, value]) =>
@@ -645,7 +645,7 @@ function Draft({
   useEffect(() => {
     const dirty =
       form.studentNumber !== packet.form.studentNumber ||
-      form.attendedOn !== packet.form.attendedOn ||
+      (!packet.sessionRecorded && form.attendedOn !== packet.form.attendedOn) ||
       JSON.stringify(form.extras) !== JSON.stringify(packet.form.extras);
     saveOnClose.current =
       !closed && dirty ? () => void change(step, "close") : null;
@@ -717,7 +717,7 @@ function Draft({
                       <b>Information session attended</b>
                       <div>{formatDay(packet.form.attendedOn)}</div>
                     </div>
-                    <Badge tone="positive">Program check-in</Badge>
+                    <Badge tone="positive">Session form</Badge>
                   </div>
                 ) : (
                   data.attendancePrompt && (
@@ -737,7 +737,8 @@ function Draft({
                 {data.step > 0 &&
                   data.readiness.questionIssues.length > 0 &&
                   form.studentNumber === packet.form.studentNumber &&
-                  form.attendedOn === packet.form.attendedOn && (
+                  (packet.sessionRecorded ||
+                    form.attendedOn === packet.form.attendedOn) && (
                     <Issues
                       title="Before you submit"
                       items={data.readiness.questionIssues}

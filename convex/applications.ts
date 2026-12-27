@@ -31,7 +31,12 @@ import {
   proofStatus,
 } from "./evidence.ts";
 import { cleanText, maxBytes, validateDraft } from "./setup.ts";
-import { currentYearSession, validDay } from "./programPolicy.ts";
+import {
+  type Requirement,
+  currentYearSession,
+  requiresInPersonSession,
+  validDay,
+} from "./programPolicy.ts";
 import { steps } from "./poolModel.ts";
 import { workspaces, syncInterests } from "./poolInterests.ts";
 import { confirmedRecords } from "../src/onboarding/confirmed.ts";
@@ -198,6 +203,135 @@ function academic(
   due.push({ title, detail, state });
 }
 
+async function sessionDateFor(
+  ctx: QueryCtx,
+  s: Doc<"students">,
+  c: Doc<"programCohorts">,
+  session: Requirement | undefined,
+  year: string,
+  today: string,
+) {
+  const candidates = session
+    ? ctx.db
+        .query("programAttendance")
+        .withIndex("by_attendance", (q) =>
+          q
+            .eq("studentId", s._id)
+            .eq("programId", c.programId)
+            .gte(
+              "attendedOn",
+              currentYearSession(session) ? year + "-01-01" : "",
+            )
+            .lte("attendedOn", today),
+        )
+        .order("desc")
+    : null;
+  const eligible =
+    session && requiresInPersonSession(session)
+      ? candidates?.filter((q) => q.neq(q.field("sessionMode"), "Online"))
+      : candidates;
+  const attendance = await eligible?.first();
+  const recorded =
+    attendance && validDay(attendance.attendedOn)
+      ? attendance.attendedOn
+      : null;
+  return recorded;
+}
+
+// This receipt can be opened during onboarding. It reads the same cohort
+// release and attendance selection as prepare, without starting an application.
+export const sessionPrefill = query({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    const student = await currentStudent(ctx);
+    if (!/^[a-f0-9]{32}$/.test(token)) return null;
+    const event = await ctx.db
+      .query("infoSessions")
+      .withIndex("by_session_token", (q) => q.eq("token", token))
+      .unique();
+    if (!event) return null;
+    const saved = await ctx.db
+      .query("programAttendance")
+      .withIndex("by_session_student", (q) =>
+        q.eq("sessionId", event._id).eq("studentId", student._id),
+      )
+      .unique();
+    if (!saved) return null;
+    const own =
+      saved.interestProgramId === saved.programId &&
+      (event.pathwayIds ?? [event.programId]).includes(saved.programId);
+    if (!own || !saved.interestCohortId)
+      return {
+        note: own
+          ? "Choose an application cohort later to see whether this session qualifies."
+          : "Your selected program differs from the host. This date applies to the host program only.",
+        date: null,
+        cohort: null,
+      };
+    const c = await ctx.db.get(saved.interestCohortId);
+    if (!c || c.programId !== saved.programId) return null;
+    const program = await activeProgram(ctx, saved.programId),
+      school = await ctx.db.get(program.institutionId);
+    if (!school?.active) return null;
+    const cohort = c.settings.name;
+    const row = await progress(ctx, student, c);
+    if (row?.submittedAt !== undefined)
+      return {
+        note: "Your submitted application remains unchanged.",
+        date: null,
+        cohort,
+      };
+    const release = await publishedProgram(
+      ctx,
+      school.code,
+      program.code,
+      undefined,
+      cohort,
+    );
+    if (
+      !release ||
+      release.window?.name !== cohort ||
+      release.revision !== c.ruleRevision
+    )
+      return {
+        note: "This cohort’s requirements are unavailable.",
+        date: null,
+        cohort,
+      };
+    const today = calendarDay(
+      Date.now(),
+      release.guide?.pathway.zone ?? "America/Los_Angeles",
+    );
+    if (today > c.settings.closes)
+      return { note: "This application window is closed.", date: null, cohort };
+    const session = release.rules.requirements.find(
+      (r) =>
+        r.due === "application" && r.kind === "attendance" && !r.conditional,
+    );
+    if (!session)
+      return {
+        note: "This cohort has no required session date.",
+        date: null,
+        cohort,
+      };
+    const year = (today < c.settings.opens ? c.settings.opens : today).slice(
+      0,
+      4,
+    );
+    const date = await sessionDateFor(ctx, student, c, session, year, today);
+    return {
+      date,
+      cohort,
+      note: date
+        ? "Information session attended"
+        : currentYearSession(session) &&
+            !saved.attendedOn.startsWith(year + "-")
+          ? "This application requires a session in " + year + "."
+          : "This cohort requires in-person attendance.",
+    };
+  },
+});
+
 async function prepare(
   ctx: QueryCtx,
   env: Awaited<ReturnType<typeof envelope>>,
@@ -218,26 +352,7 @@ async function prepare(
   const idRule = due.find((r) => r.sourceKey === "id" && !r.conditional);
   const session = due.find((r) => r.kind === "attendance" && !r.conditional);
   const year = (period === "Upcoming" ? c.settings.opens : today).slice(0, 4);
-  const attendance = session
-    ? await ctx.db
-        .query("programAttendance")
-        .withIndex("by_attendance", (q) =>
-          q
-            .eq("studentId", s._id)
-            .eq("programId", c.programId)
-            .gte(
-              "attendedOn",
-              currentYearSession(session) ? year + "-01-01" : "",
-            )
-            .lte("attendedOn", today),
-        )
-        .order("desc")
-        .first()
-    : null;
-  const recorded =
-    attendance && validDay(attendance.attendedOn)
-      ? attendance.attendedOn
-      : null;
+  const recorded = await sessionDateFor(ctx, s, c, session, year, today);
   const form = recorded ? { ...answers, attendedOn: recorded } : answers;
   const questionIssues: string[] = [];
   const documentIssues: string[] = [];

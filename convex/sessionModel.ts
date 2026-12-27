@@ -1,0 +1,92 @@
+import { v, type Infer } from "convex/values";
+import { validDay } from "./programPolicy.ts";
+
+export const maxSessionName = 100;
+export function mainProgramName(department: string) {
+  return department.trim() === "Nursing"
+    ? "Associate’s of Nursing"
+    : department.trim();
+}
+export function sessionName(name: string | undefined, department: string) {
+  return name?.trim().replace(/\s+/g, " ") || mainProgramName(department);
+}
+export const details = v.object({
+  name: v.optional(v.string()),
+  date: v.string(),
+  start: v.string(),
+  end: v.string(),
+  mode: v.union(v.literal("In person"), v.literal("Online")),
+  place: v.string(),
+  link: v.string(),
+});
+export type Details = Infer<typeof details>;
+export const sessionZone = "America/Los_Angeles";
+const pacific = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: sessionZone,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+// A California wall time has one matching instant except near a DST change.
+// Reject both nonexistent and ambiguous times instead of silently rescheduling.
+function instant(date: string, time: string) {
+  if (!validDay(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+  const wall = Date.parse(date + "T" + time + ":00Z");
+  const matches = [7, 8]
+    .map((h) => wall + h * 3600000)
+    .filter((t) => {
+      const parts = Object.fromEntries(
+        pacific.formatToParts(t).map((p) => [p.type, p.value]),
+      );
+      return (
+        [parts.year, parts.month, parts.day].join("-") === date &&
+        parts.hour + ":" + parts.minute === time
+      );
+    });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export function sessionWindow(d: Details) {
+  if (d.name && d.name.trim().length > maxSessionName)
+    return "Use a session name of 100 characters or fewer.";
+  const startsAt = instant(d.date, d.start),
+    endsAt = instant(d.date, d.end);
+  if (startsAt === null || endsAt === null)
+    return "Choose a valid date and Pacific times outside a clock change.";
+  if (endsAt <= startsAt) return "Choose an end time later on the same day.";
+  if (d.place.length > 180 || !d.place.trim())
+    return d.mode === "Online"
+      ? "Enter the meeting platform."
+      : "Enter the building and room.";
+  if (d.mode === "Online") {
+    let url;
+    try {
+      url = new URL(d.link);
+    } catch {}
+    if (
+      !url ||
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      d.link.length > 2048
+    )
+      return "Enter an HTTPS meeting link without embedded credentials.";
+  } else if (d.link) return "Remove the meeting link for an in-person session.";
+  return { startsAt, endsAt };
+}
+
+export type Window = { startsAt: number; endsAt: number; closed: boolean };
+// Students receive the form from the presenter at the end of the meeting.
+// Leave time to verify email and finish the single submission.
+export const formDeadline = (endsAt: number) => endsAt + 30 * 60_000;
+export function sessionState(d: Window, now: number) {
+  return d.closed || now >= formDeadline(d.endsAt)
+    ? "Closed"
+    : now < d.startsAt
+      ? "Scheduled"
+      : "Open";
+}

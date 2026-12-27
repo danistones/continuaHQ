@@ -12,7 +12,7 @@ December 26, 2026 · Implementation and pilot checklist
 
 ## Attendance and readiness
 
-The application reads the latest eligible program check-in for this student. It excludes future dates and applies the published session-year rule. A recorded date is read-only and its source is part of the signed packet. In its absence, the student can still enter a self-reported date. The separate QR page will supply check-ins later. Draft saves cannot create attendance records.
+The application reads the latest eligible session date for this student. It excludes future dates and applies the published session-year rule. A recorded date is read-only and its source is part of the signed packet. In its absence, the student can still enter a self-reported date. The [QR form](information-sessions.md) records attendance only when the verified student selects **Submit info**. Each cohort’s saved delivery-format rule determines whether an online session qualifies. Draft saves cannot create attendance records.
 
 The readiness summary and submission checks use the same published requirements, applicant responses and included file versions. The program, readiness summary, navigation and footer stay in view while the step scrolls. Select **Documents** to check evidence. A draft can remember a missing optional PDF, but only a stored file version can enter the packet. Both the Review tab and the server check for missing, invalid or replaced selections. Changing optional files updates the estimate on save or navigation.
 

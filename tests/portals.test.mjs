@@ -41,6 +41,7 @@ function make(t) {
     Object.fromEntries(
       [
         "users",
+        "infoSessions",
         "students",
         "portals",
         "staff",
@@ -1842,7 +1843,10 @@ test("application packet reuses only relevant files, submits once and keeps a re
   assert.equal(snapshots.length, 1);
   assert.equal(snapshots[0].progressId, progressId);
   const target = { programId, row: progressId };
-  assert.equal(await clients[0].query(api.applicantReview.profile, target), null);
+  assert.equal(
+    await clients[0].query(api.applicantReview.profile, target),
+    null,
+  );
   const staffView = await clients[1].query(api.applicantReview.profile, target);
   assert.deepEqual(
     staffView.files.map((f) => f.key),
@@ -2335,6 +2339,9 @@ test("application packet uses only a current check-in for the same applicant and
   await checkIn(programId, "2019-01-01");
   const manual = await preview();
   assert.equal(manual.packet.sessionRecorded, undefined);
+  const online = await checkIn(programId, when(0));
+  await db.run((ctx) => ctx.db.patch(online, { sessionMode: "Online" }));
+  assert.equal((await preview()).packet.sessionRecorded, undefined);
   const entry = await checkIn(programId, when(0));
   const recorded = await preview();
   assert.equal(recorded.packet.sessionRecorded, true);
@@ -2351,4 +2358,261 @@ test("application packet uses only a current check-in for the same applicant and
   });
   assert.equal(packet.sessionRecorded, true);
   assert.equal(packet.form.attendedOn, when(0));
+});
+
+test("QR check-in verifies ownership, credits the host once, and refreshes an existing application", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2027-01-13T19:20:00Z"));
+  const {
+    db,
+    first,
+    second,
+    id,
+    programId,
+    sibling,
+    cohortId,
+    when,
+    preview,
+    saveDraft,
+    submit,
+  } = await applicationFixture(t);
+  const token = "a".repeat(32);
+  const details = {
+    date: when(0),
+    start: "11:00",
+    end: "12:00",
+    mode: "In person",
+    place: "Room 5",
+    link: "",
+  };
+  const sessionId = await db.mutation(internal.infoSessions.save, {
+    programId,
+    details,
+    revision: 0,
+  });
+  await db.mutation(internal.infoSessions.change, {
+    programId,
+    sessionId,
+    revision: 1,
+    command: "activate",
+    token,
+  });
+  const mine = () => first.query(api.infoSessions.mine, { token });
+  await assert.rejects(db.query(api.infoSessions.mine, { token }));
+  const profile = await mine();
+  assert.equal(profile.kind, "form");
+  assert.equal(profile.firstName, "Alex");
+  const { firstName, lastName, phone, revision } = profile;
+  const fields = {
+    firstName,
+    lastName,
+    phone,
+    revision,
+    token,
+    interestProgramId: programId,
+    interestCohortId: cohortId,
+  };
+  const check = (patch = {}) =>
+    first.action(api.infoSessions.checkIn, { ...fields, ...patch });
+  await assert.rejects(
+    check({ interestProgramId: sibling }),
+    /current program/,
+  );
+  await assert.rejects(check({ phone: "123" }), /phone/);
+  await assert.rejects(check({ studentId: id }));
+  await assert.rejects(check({ firstName: "Wrong" }), /profile/);
+  await saveDraft(0, 4, { attendedOn: "" });
+  const before = await preview();
+  assert.equal(before.packet.sessionRecorded, undefined);
+  const prefill = (who) =>
+    who.query(api.applications.sessionPrefill, { token });
+  assert.equal(await prefill(first), null);
+  const receipt = await check();
+  assert.equal((await prefill(first)).date, when(0));
+  assert.match(receipt.code, /^[A-F0-9]{12}$/);
+  assert.deepEqual(await check(), receipt);
+  assert.deepEqual((await mine()).receipt, receipt);
+  await second.mutation(api.students.ensure, {});
+  assert.equal(await prefill(second), null);
+  assert.equal(
+    (await second.query(api.infoSessions.mine, { token })).kind,
+    "form",
+  );
+  const verify = (code) =>
+    db.query(internal.infoSessions.verify, { programId, sessionId, code });
+  assert.equal(await verify(receipt.code), receipt.at);
+  assert.equal(await verify("bad"), null);
+  assert.equal(
+    (await db.query(internal.infoSessions.list, { programId }))[0].count,
+    1,
+  );
+  assert.ok(
+    !JSON.stringify(await db.query(api.infoSessions.show, { token })).includes(
+      receipt.code,
+    ),
+  );
+  const after = await preview();
+  assert.equal(after.packet.form.attendedOn, when(0));
+  assert.equal(after.packet.sessionRecorded, true);
+  assert.notEqual(before.version, after.version);
+  await assert.rejects(submit(before.version), /changed/);
+  await db.mutation(internal.infoSessions.change, {
+    programId,
+    sessionId,
+    revision: 2,
+    command: "close",
+    token: "",
+  });
+  assert.deepEqual(await check(), receipt);
+  await assert.rejects(
+    second.action(api.infoSessions.checkIn, fields),
+    /only available/,
+  );
+  assert.equal((await preview()).packet.sessionRecorded, true);
+});
+
+test("the dev phone test creates one usable same-year session and refuses production", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-27T01:42:00Z"));
+  const { db, programId, first, cohortId } = await applicationFixture(t);
+  const token = "8".repeat(32);
+  const run = () => db.mutation(internal.infoSessions.phoneTest, { token });
+  process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
+  await assert.rejects(run(), /development/);
+  process.env.CONVEX_CLOUD_URL = "https://abundant-crocodile-963.convex.cloud";
+  const pilot = await run();
+  assert.equal(pilot.date, "2026-12-26");
+  assert.equal(pilot.cohort, "Intake A");
+  assert.deepEqual(await run(), pilot);
+  const { firstName, lastName, phone, revision, preferred } = await first.query(
+    api.infoSessions.mine,
+    { token },
+  );
+  assert.equal(preferred, pilot.cohort);
+  assert.equal(
+    await first.query(api.applications.sessionPrefill, { token }),
+    null,
+  );
+  await first.action(api.infoSessions.checkIn, {
+    token,
+    firstName,
+    lastName,
+    phone,
+    revision,
+    interestProgramId: programId,
+    interestCohortId: cohortId,
+  });
+  const field = await first.query(api.applications.sessionPrefill, { token });
+  assert.equal(field.date, pilot.date);
+  assert.equal(field.cohort, pilot.cohort);
+  assert.equal(
+    (await db.query(internal.infoSessions.list, { programId })).length,
+    1,
+  );
+});
+test("a December session gets its own dev test cohort when the intake opens next year", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-27T01:42:00Z"));
+  const { db, programId, create } = await withIntakes(t);
+  await create(programId, "Next year", "2027-01-01", "2027-02-01");
+  const token = "9".repeat(32);
+  const pilot = await db.mutation(internal.infoSessions.phoneTest, { token });
+  assert.match(pilot.cohort, /QR test/);
+  const rows = await db.run((ctx) =>
+    ctx.db
+      .query("programCohorts")
+      .withIndex("by_program_term", (q) => q.eq("programId", programId))
+      .collect(),
+  );
+  assert.equal(rows.length, 2);
+  assert.equal(
+    rows.find((r) => r.settings.name === "Next year").settings.opens,
+    "2027-01-01",
+  );
+});
+
+test("a shared Nursing form records one receipt for the chosen pathway and keeps unrelated programs out", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2027-01-13T19:20:00Z"));
+  const {
+    db,
+    programId,
+    first,
+    sibling,
+    create,
+    when,
+    preview,
+    saveDraft,
+    other,
+  } = await applicationFixture(t);
+  await create(sibling, "Bridge intake", when(-1), when(5));
+  const bridgeId = await db.run(
+    async (ctx) =>
+      (
+        await ctx.db
+          .query("programCohorts")
+          .withIndex("by_program_term", (q) => q.eq("programId", sibling))
+          .unique()
+      )._id,
+  );
+  const unrelated = await db.run(async (ctx) =>
+    ctx.db.insert("programs", {
+      institutionId: (await ctx.db.get(programId)).institutionId,
+      name: "Dental Hygiene",
+      code: "dental",
+      active: true,
+    }),
+  );
+  const token = "d".repeat(32);
+  const details = {
+    name: "  Nursing   overview ",
+    date: when(0),
+    start: "11:00",
+    end: "12:00",
+    mode: "In person",
+    place: "Room 5",
+    link: "",
+  };
+  const sessionId = await db.mutation(internal.infoSessions.save, {
+    programId,
+    details,
+    revision: 0,
+  });
+  await db.mutation(internal.infoSessions.change, {
+    programId,
+    sessionId,
+    token,
+    command: "activate",
+    revision: 1,
+  });
+  const shown = await db.query(api.infoSessions.show, { token });
+  assert.equal(shown.name, "Nursing overview");
+  assert.equal(shown.program, "Associate’s of Nursing");
+  const { firstName, lastName, phone, revision, options } = await first.query(
+    api.infoSessions.mine,
+    { token },
+  );
+  assert.deepEqual(
+    new Set(options.map((o) => o.id)),
+    new Set([programId, sibling]),
+  );
+  const submit = (interestProgramId, interestCohortId) =>
+    first.action(api.infoSessions.checkIn, {
+      token,
+      firstName,
+      lastName,
+      phone,
+      revision,
+      interestProgramId,
+      interestCohortId,
+    });
+  for (const id of [other, unrelated])
+    await assert.rejects(submit(id, null), /current program/);
+  await saveDraft(0, 1, { attendedOn: "" });
+  const receipt = await submit(sibling, bridgeId);
+  assert.deepEqual(await submit(sibling, bridgeId), receipt);
+  const field = await first.query(api.applications.sessionPrefill, { token });
+  assert.equal(field.cohort, "Bridge intake");
+  assert.equal((await preview()).packet.sessionRecorded, undefined);
+  const rows = await db.run((ctx) =>
+    ctx.db.query("programAttendance").collect(),
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].programId, sibling);
 });

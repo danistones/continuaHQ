@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "headers": [
     {
-      "source": "/:accountRoute(admin|sign-up|sign-in|staff)",
+      "source": "/:accountRoute(admin|info-session|check-in|sign-up|sign-in|staff)",
       "headers": [
         {
           "key": "Referrer-Policy",
@@ -36,6 +36,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/info-session", "destination": "/index.html" },
+    { "source": "/check-in", "destination": "/index.html" },
     {
       "source": "/sign-in",
       "destination": "/index.html"

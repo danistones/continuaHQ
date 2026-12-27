@@ -60,7 +60,11 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
   const operation =
     op === "open" || op === "lock"
       ? op
-      : op === "directory" || op === "board" || op === "metrics"
+      : op === "directory" ||
+          op === "board" ||
+          op === "metrics" ||
+          op === "infoSessions" ||
+          op === "verifyCheckIn"
         ? "read"
         : "confirm";
   const token =
@@ -117,6 +121,26 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         return reply(
           200,
           await ctx.runMutation(internal.staff.ownerSaveRules, args),
+        );
+      case "infoSessions":
+        return reply(200, await ctx.runQuery(internal.infoSessions.list, args));
+      case "verifyCheckIn":
+        return reply(
+          200,
+          await ctx.runQuery(internal.infoSessions.verify, args),
+        );
+      case "saveSession":
+        return reply(
+          200,
+          await ctx.runMutation(internal.infoSessions.save, args),
+        );
+      case "changeSession":
+        return reply(
+          200,
+          await ctx.runMutation(internal.infoSessions.change, {
+            ...args,
+            token: hex(crypto.getRandomValues(new Uint8Array(16))),
+          }),
         );
       case "saveCohort":
         return reply(

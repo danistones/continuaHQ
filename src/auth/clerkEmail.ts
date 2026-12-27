@@ -67,3 +67,58 @@ export function clerkEmail(
     },
   };
 }
+
+// Keep the QR route mounted while Clerk establishes the session. A transfer
+// only happens after Clerk has verified the code and found no existing account.
+export function checkInEmail(
+  signIn: ReturnType<typeof useSignIn>["signIn"],
+  signUp: ReturnType<typeof useSignUp>["signUp"],
+): EmailCodeClient {
+  const resend = () => check(signIn.emailCode.sendCode());
+  return {
+    async send(identifier) {
+      await check(signIn.create({ identifier, signUpIfMissing: true }));
+      await resend();
+    },
+    resend,
+    async verify(code) {
+      let transfer = signIn.isTransferable;
+      if (signIn.status !== "complete" && !transfer) {
+        try {
+          await check(signIn.emailCode.verifyCode({ code }));
+          transfer = signIn.isTransferable;
+        } catch (error) {
+          // Clerk signals a verified new address with this specific response.
+          // Only a provider-issued transfer can register a new student.
+          if (
+            !error ||
+            typeof error !== "object" ||
+            !("code" in error) ||
+            error.code !== "sign_up_if_missing_transfer"
+          )
+            throw error;
+          transfer = true;
+        }
+      }
+      let attempt: typeof signIn | typeof signUp = signIn;
+      if (transfer) {
+        if (signUp.status !== "complete")
+          await check(
+            signUp.create({
+              transfer: true,
+              unsafeMetadata: { registrationSource: "continua-student" },
+            }),
+          );
+        attempt = signUp;
+      }
+      if (attempt.status !== "complete") throw { code: "additional_step" };
+      await check(
+        attempt.finalize({
+          navigate: ({ session }) => {
+            if (session.currentTask) throw { code: "additional_step" };
+          },
+        }),
+      );
+    },
+  };
+}

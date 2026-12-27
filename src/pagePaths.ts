@@ -7,7 +7,7 @@ export function isPage(pathname: string, studentHost = false, dev = false) {
   const path = pathname.replace(/\/$/, "");
   if (
     !path ||
-    /^\/(admin|staff|student|sign-up|sign-in|principles|demo|index\.html)$/.test(
+    /^\/(admin|info-session|check-in|staff|student|sign-up|sign-in|principles|demo|index\.html)$/.test(
       path,
     )
   )

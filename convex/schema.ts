@@ -1,3 +1,4 @@
+import { details } from "./sessionModel.ts";
 import { applicationForm, packet } from "./applicationModel.ts";
 import { settings } from "./cohorts.ts";
 import { requirement } from "./programPolicy.ts";
@@ -199,12 +200,36 @@ export default defineSchema({
   })
     .index("by_interest_student", ["studentId"])
     .index("by_school_code", ["schoolCode"]),
-  // Written only by the future program check-in service, never by draft saves.
+  infoSessions: defineTable({
+    pathwayIds: v.optional(v.array(v.id("programs"))),
+    testCohortId: v.optional(v.id("programCohorts")),
+    programId: v.id("programs"),
+    details,
+    startsAt: v.number(),
+    endsAt: v.number(),
+    revision: v.number(),
+    token: v.optional(v.string()),
+    closed: v.boolean(),
+  })
+    .index("by_program_time", ["programId", "startsAt"])
+    .index("by_session_token", ["token"]),
+  // Older program check-ins predate session receipts. A draft cannot create either kind.
   programAttendance: defineTable({
     studentId: v.id("students"),
     programId: v.id("programs"),
     attendedOn: v.string(),
-  }).index("by_attendance", ["studentId", "programId", "attendedOn"]),
+    sessionId: v.optional(v.id("infoSessions")),
+    checkedInAt: v.optional(v.number()),
+    confirmation: v.optional(v.string()),
+    interestProgramId: v.optional(v.id("programs")),
+    interestCohortId: v.optional(v.id("programCohorts")),
+    sessionMode: v.optional(
+      v.union(v.literal("In person"), v.literal("Online")),
+    ),
+  })
+    .index("by_attendance", ["studentId", "programId", "attendedOn"])
+    .index("by_session_student", ["sessionId", "studentId"])
+    .index("by_session_code", ["sessionId", "confirmation"]),
   applicationProgress: defineTable({
     studentId: v.id("students"),
     programId: v.id("programs"),
