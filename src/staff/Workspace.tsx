@@ -1,14 +1,7 @@
 import { Overview, OverviewLoading, type Reports } from "./Overview";
 import { StaffDirectory, type DirectoryProps } from "./StaffDirectory";
 import type { PreviewStatus } from "./Status";
-import {
-  lazy,
-  Suspense,
-  useState,
-  useEffect,
-  useRef,
-  type ReactNode,
-} from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { BrandMark } from "../BrandMark";
 import { Badge, Icon, Button, Select, SidebarNav, type IconName } from "../ui";
 import { roles } from "../../convex/staffChecks";
@@ -25,9 +18,6 @@ import { Cohorts } from "./Cohorts";
 import { Rules } from "./Rules";
 import "./workspace.css";
 import "./pool.css";
-const Submission = lazy(() =>
-  import("../applications/Applications").then((m) => ({ default: m.Receipt })),
-);
 function Events({ data }: { data: Board }) {
   return (
     <ol data-slot="timeline" className="sw-panel sw-log">
@@ -63,6 +53,7 @@ function Events({ data }: { data: Board }) {
 }
 
 type Props = {
+  applicant?: (row: Applicant) => ReactNode;
   demo?: {
     poolIntro: ReactNode;
     applicant: (row: Applicant) => ReactNode;
@@ -202,6 +193,7 @@ export function OwnerLoading({
   );
 }
 export function Workspace({
+  applicant,
   demo,
   data,
   commands,
@@ -341,31 +333,35 @@ export function Workspace({
               >
                 Applicant pool
               </Button>
-              <section className="sw-guide">
+              <section className="sw-title">
                 <h1 ref={focusTarget} tabIndex={-1}>
                   {focused?.name ??
                     (loading ? "Loading applicant…" : "Applicant unavailable")}
                 </h1>
-                {focused?.packetId && !demo && (
-                  <Suspense fallback={<p role="status">Loading submission…</p>}>
-                    <Submission
-                      asStaff
-                      progressId={focused.packetId}
-                      close={() => go("Applicant pool")}
-                    />
-                  </Suspense>
-                )}
-                {!focused?.packetId && !(demo && focused) && (
+                {focused ? (
                   <p>
-                    {focused
-                      ? "Applicant review is planned for the next build."
-                      : loading
-                        ? "Checking the applicant pool."
-                        : "This row is outside the current pool."}
+                    {[
+                      programs.find((p) => p.value === focused.programId)
+                        ?.label ?? "Undecided",
+                      focused.cohort,
+                      focused.status,
+                      focused.submittedAt
+                        ? day(focused.submittedAt)
+                        : focused.detail,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                ) : (
+                  <p>
+                    {loading
+                      ? "Checking the applicant pool."
+                      : "This row is outside the current pool."}
                   </p>
                 )}
+                {focused?.request && !demo && <p>{focused.request}</p>}
               </section>
-              {focused && demo?.applicant(focused)}
+              {focused && (demo?.applicant(focused) ?? applicant?.(focused))}
             </>
           ) : (
             <>

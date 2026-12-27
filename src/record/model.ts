@@ -1,5 +1,4 @@
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "../../convex/_generated/api";
+import type { recordFor } from "../../convex/records";
 import {
   courseKey,
   termPeriod,
@@ -15,9 +14,10 @@ import {
   teachingCollege,
 } from "../../program-review/courseIdentity.ts";
 import { recordLinks } from "../../program-review/record.ts";
-import type { Guide } from "../../program-review/useGuide";
+import type { Path } from "../../program-review/model";
+import type { Catalog } from "../../program-review/transfer";
 
-export type StudentData = FunctionReturnType<typeof api.records.mine>;
+export type StudentData = Awaited<ReturnType<typeof recordFor>>;
 export type DocumentRow = StudentData["documents"][number];
 export type Plan = StudentData["plans"][number];
 export type ReadingRow = { doc: DocumentRow; item: RecordItem };
@@ -115,7 +115,14 @@ export function currentStatus(status: string, term: string, now: Date) {
   if (status === "Grade pending" && period === "future") return "Planned";
   return status;
 }
-export function rowsFor(data: StudentData, guide?: Guide, now = new Date()) {
+export function rowsFor(
+  data: StudentData,
+  guide?: {
+    program: { paths: Path[] };
+    catalog: Catalog;
+  },
+  now = new Date(),
+) {
   const rows: ClassRow[] = [];
   const known = new Map<string, ReadingRow[]>();
   function add(

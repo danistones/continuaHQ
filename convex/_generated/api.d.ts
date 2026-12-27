@@ -10,6 +10,7 @@
 
 import type * as admin from "../admin.js";
 import type * as adnSchools from "../adnSchools.js";
+import type * as applicantReview from "../applicantReview.js";
 import type * as applicationModel from "../applicationModel.js";
 import type * as applications from "../applications.js";
 import type * as calculation from "../calculation.js";
@@ -42,6 +43,7 @@ import type * as programRelease from "../programRelease.js";
 import type * as readings from "../readings.js";
 import type * as recordFields from "../recordFields.js";
 import type * as records from "../records.js";
+import type * as reviewModel from "../reviewModel.js";
 import type * as setup from "../setup.js";
 import type * as staff from "../staff.js";
 import type * as staffAccess from "../staffAccess.js";
@@ -62,6 +64,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   adnSchools: typeof adnSchools;
+  applicantReview: typeof applicantReview;
   applicationModel: typeof applicationModel;
   applications: typeof applications;
   calculation: typeof calculation;
@@ -94,6 +97,7 @@ declare const fullApi: ApiFromModules<{
   readings: typeof readings;
   recordFields: typeof recordFields;
   records: typeof records;
+  reviewModel: typeof reviewModel;
   setup: typeof setup;
   staff: typeof staff;
   staffAccess: typeof staffAccess;

@@ -16,6 +16,8 @@ import { StatusDialog, statusLabel, type PreviewStatus } from "../staff/Status";
 import { demoCommands, programs } from "../staff/fixture";
 import { PointsWorkspace } from "../points/PointsWorkspace";
 import { samplePaper } from "./papers";
+import { ApplicantReview } from "../staff/ApplicantReview";
+import { exampleProfile, exampleSave } from "./reviewFixture";
 import type { Applicant } from "../../convex/poolModel";
 import type { Status } from "../../convex/cohorts";
 import {
@@ -153,10 +155,21 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
   const change = (status: Status, reason = "") =>
     save(changeStatus(s, row.id, status, reason));
   const pickUp = main && row.status === "Needs information";
-  const original = main && s.shared ? estimateFor(false).documented : null;
+  const profile = main && s.shared ? exampleProfile(s.letter, s.review) : null;
+  const original = profile && s.letter ? estimateFor(false).documented : null;
   return (
     <>
-      <div className={main && s.shared ? "id-review" : undefined}>
+      {profile && (
+        <ApplicantReview
+          key={profile.version}
+          data={profile}
+          load={samplePaper}
+          save={async (selection, reason) =>
+            save({ ...s, review: exampleSave(profile, selection, reason) })
+          }
+        />
+      )}
+      <div>
         <section className="id-card">
           <div className="id-line">
             <div>
@@ -181,9 +194,7 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
                 ? "The program makes the decision. Estimates do not determine admission."
                 : row.detail + " · No application has been submitted.")}
           </p>
-          {main && s.shared ? (
-            <Score s={s} />
-          ) : row.score ? (
+          {profile ? null : row.score ? (
             <p>
               From files{" "}
               <b>
@@ -196,6 +207,25 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
             </p>
           ) : (
             <p>{row.reason} · File-based estimates are unavailable.</p>
+          )}
+          {original !== null && row.score && (
+            <div className="id-change">
+              <span>From files</span>
+              <strong>
+                {original} → {row.score.documented}
+              </strong>
+              <Badge tone="positive">
+                +{row.score.documented - original} pts · 240 hours
+              </Badge>
+            </div>
+          )}
+          {profile && (
+            <p>
+              {s.letter
+                ? "Confirm the service site, dates and eligibility on the letter."
+                : "Amelia reported volunteer service. The site letter is missing."}{" "}
+              Check the lab format for each science course.
+            </p>
           )}
           {main && (
             <div className="id-actions">
@@ -225,6 +255,14 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
               {(pickUp || row.status === "Accepted") && (
                 <Button onClick={() => student()}>View as Amelia</Button>
               )}
+              {profile && (
+                <Button
+                  variant="secondary"
+                  onClick={() => student("Point tracker")}
+                >
+                  Inspect evidence as Amelia
+                </Button>
+              )}
             </div>
           )}
           {!main && (
@@ -233,63 +271,6 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
             </small>
           )}
         </section>
-        {main && s.shared && (
-          <section className="id-card">
-            <h2>
-              {s.letter
-                ? "What changed after resubmission?"
-                : "What supports this estimate?"}
-            </h2>
-            {s.letter && row.score && original !== null && (
-              <div className="id-change">
-                <span>From files</span>
-                <strong>
-                  {original} → {row.score.documented}
-                </strong>
-                <Badge tone="positive">
-                  +{row.score.documented - original} pts · 240 hours
-                </Badge>
-              </div>
-            )}
-            <p>
-              {s.letter
-                ? "The service letter adds " +
-                  (estimateFor(true).documented -
-                    estimateFor(false).documented) +
-                  " provisional points. Confirm the site, dates and eligibility before relying on them."
-                : "Amelia reported volunteer service. Her file has no site letter, so those hours earn no documented points."}{" "}
-              Her language claim affects the projection only.
-            </p>
-            <details>
-              <summary>See the calculation by criterion</summary>
-              <div className="id-breakdown">
-                {estimateFor(s.letter).rows.map((x) => (
-                  <div key={x.key}>
-                    <div>
-                      {x.title}
-                      <small>{x.summary}</small>
-                    </div>
-                    <b>{x.scored ? x.documented : "—"} pts</b>
-                  </div>
-                ))}
-              </div>
-            </details>
-            <p>
-              Check the lab format for anatomy, physiology and microbiology.
-              Course grades alone cannot establish that the labs took place in
-              person.
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() => student("Point tracker")}
-            >
-              Inspect evidence as Amelia
-            </Button>
-            <small>
-              Planned staff summary. Only Amelia’s view shows the sample PDFs.
-            </small>
-          </section>
-        )}
       </div>
       {main && s.shared && <Timeline s={s} />}
       {dialog && (

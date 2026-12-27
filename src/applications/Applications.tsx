@@ -938,7 +938,9 @@ export function Receipt({
   progressId,
   close,
   asStaff = false,
+  downloadNames,
 }: {
+  downloadNames?: ReadonlyMap<string, string>;
   progressId: ReceiptId;
   close: () => void;
   asStaff?: boolean;
@@ -950,7 +952,7 @@ export function Receipt({
     setError("");
     try {
       const bytes = await get({ progressId, key, asStaff });
-      savePDF(bytes, name);
+      savePDF(bytes, downloadNames?.get(key) ?? name);
     } catch {
       setError("We couldn’t open that attachment. Please try again.");
     }

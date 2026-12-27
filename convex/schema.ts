@@ -168,6 +168,30 @@ export default defineSchema({
   })
     .index("by_student_program", ["studentId", "programId"])
     .index("by_program", ["programId"]),
+  applicationAcademics: defineTable({
+    progressId: v.id("applicationProgress"),
+    snapshot: v.string(),
+  }).index("by_progress", ["progressId"]),
+  applicantReviews: defineTable({
+    share: v.union(v.id("recordShares"), v.id("applicationPackets")),
+    row: v.string(),
+    cohort: v.string(),
+    revision: v.number(),
+    version: v.string(),
+    member: v.id("programMemberships"),
+    science: v.array(v.number()),
+    relevant: v.array(v.number()),
+    values: v.array(v.union(v.number(), v.null())),
+    included: v.array(v.string()),
+    reason: v.string(),
+    at: v.number(),
+  }).index("by_record", ["share", "row", "cohort", "revision"]),
+  applicantDownloads: defineTable({
+    progressId: v.id("applicationProgress"),
+    member: v.id("programMemberships"),
+    key: v.string(),
+    at: v.number(),
+  }).index("by_progress", ["progressId"]),
   collegeInterests: defineTable({
     studentId: v.id("students"),
     schoolCode: v.string(),

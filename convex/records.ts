@@ -39,7 +39,7 @@ const plansFor = (ctx: QueryCtx, s: Student) =>
     .withIndex("by_student", (q) => q.eq("studentId", s._id))
     .collect();
 
-async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
+export async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
   const staff = pathway !== undefined;
   const rules = await releasedPlans(ctx, s.schools ?? [], s.cohorts);
   const programs = selectedPlans(

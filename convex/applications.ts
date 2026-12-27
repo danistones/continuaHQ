@@ -4,6 +4,7 @@ import {
   mutation,
   action,
   internalQuery,
+  internalMutation,
   type QueryCtx,
 } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
@@ -36,6 +37,8 @@ import { workspaces, syncInterests } from "./poolInterests.ts";
 import { confirmedRecords } from "../src/onboarding/confirmed.ts";
 import { compareSaved } from "../src/onboarding/estimate.ts";
 import { reviewEstimate } from "../src/onboarding/reviewEstimate.ts";
+
+import { submittedRecord } from "./reviewModel.ts";
 
 const target = { cohortId: v.id("programCohorts") };
 const fail = (message: string): never => {
@@ -643,6 +646,29 @@ async function prepare(
   );
   return {
     attachments,
+    academics: (at: number) =>
+      submittedRecord(
+        { firstName, lastName },
+        attachments.map(({ document, file, summary }) => ({
+          target: document.target,
+          reading: file.reading!,
+          uploadedAt: summary.uploadedAt,
+          key: summary.key,
+        })),
+        guide && catalog
+          ? {
+              path: guide.pathway,
+              catalog: {
+                ...catalog,
+                guidance: guide.guidance,
+                pathName: guide.pathway.name,
+              },
+            }
+          : undefined,
+        evaluation,
+        choices,
+        new Date(at),
+      ),
     view: {
       packet,
       version,
@@ -776,7 +802,7 @@ export const submit = mutation({
       if (prior?.version === version) return row._id;
       return fail("Already submitted. Open the receipt in your profile.");
     }
-    const { attachments, view } = await prepare(ctx, env);
+    const { attachments, view, academics } = await prepare(ctx, env);
     if (view.period !== "Open")
       return fail("This application window is not open.");
     if (view.readiness.documentIssues.length)
@@ -813,6 +839,10 @@ export const submit = mutation({
         file: original,
       });
     }
+    await ctx.db.insert("applicationAcademics", {
+      progressId: row._id,
+      snapshot: JSON.stringify(academics(signedAt)),
+    });
     await ctx.db.insert("applicationPackets", {
       progressId: row._id,
       studentId: s._id,
@@ -838,15 +868,15 @@ const packetRef = {
   progressId: v.id("applicationProgress"),
   asStaff: v.optional(v.boolean()),
 };
-async function authorizedPacket(
+export async function authorizedPacket(
   ctx: QueryCtx,
   progressId: Id<"applicationProgress">,
   asStaff = false,
 ) {
   const app = await ctx.db.get(progressId);
   if (!app?.submittedAt) return fail("Receipt unavailable.");
-  if (asStaff) {
-    const viewer = await requireProgram(ctx, app.programId);
+  const viewer = asStaff ? await requireProgram(ctx, app.programId) : null;
+  if (viewer) {
     if (viewer.role === "counselor") return fail("Admissions access required.");
   } else if (app.studentId !== (await student(ctx))._id)
     return fail("Receipt unavailable.");
@@ -854,10 +884,11 @@ async function authorizedPacket(
   if (
     !copy ||
     copy.programId !== app.programId ||
-    copy.studentId !== app.studentId
+    copy.studentId !== app.studentId ||
+    copy.packet.cohort !== app.cohort
   )
     return fail("Receipt unavailable.");
-  return { copy, app };
+  return { copy, app, viewer };
 }
 export const submitted = query({
   args: packetRef,
@@ -890,6 +921,20 @@ export const source = internalQuery({
     return { id: f.storageId, hash: f.hash };
   },
 });
+export const logAccess = internalMutation({
+  args: { progressId: packetRef.progressId, key: v.string() },
+  handler: async (ctx, { progressId, key }) => {
+    const { copy, viewer } = await authorizedPacket(ctx, progressId, true);
+    if (!viewer || !copy.packet.files.some((f) => f.key === key))
+      return fail("Unknown attachment.");
+    await ctx.db.insert("applicantDownloads", {
+      progressId,
+      key,
+      member: viewer.membershipId,
+      at: Date.now(),
+    });
+  },
+});
 export const download = action({
   args: fileRef,
   handler: async (ctx, args): Promise<ArrayBuffer> => {
@@ -904,6 +949,11 @@ export const download = action({
       (await ctx.runQuery(ref, args)).id !== id
     )
       return fail("Check this document with the program.");
+    if (args.asStaff)
+      await ctx.runMutation(internal.applications.logAccess, {
+        progressId: args.progressId,
+        key: args.key,
+      });
     return bytes;
   },
 });

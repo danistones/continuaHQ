@@ -3,7 +3,7 @@ import { Checkbox as C } from "@base-ui/react/checkbox";
 import { Icon } from "./icons";
 
 export interface CheckboxProps {
-  label?: string;
+  label?: import("react").ReactNode;
   checked?: boolean;
   disabled?: boolean;
   defaultChecked?: boolean;

@@ -120,6 +120,7 @@ export function fresh() {
     score: null,
   };
   return {
+    review: undefined as import("./reviewFixture.ts").ExampleReview | undefined,
     boards: [seed(0), seed(1)],
     rows,
     letter: false,

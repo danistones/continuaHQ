@@ -52,6 +52,7 @@ function make(t) {
         "clerkSync",
         "onboarding",
         "applications",
+        "applicantReview",
         "_generated/server.js",
       ].map((name) => {
         const path = "../convex/" + name + (name.endsWith(".js") ? "" : ".ts");
@@ -1786,6 +1787,7 @@ test("application packet reuses only relevant files, submits once and keeps a re
     second,
     db,
     cohortId,
+    programId,
     saveDraft,
     preview,
     submit,
@@ -1834,6 +1836,19 @@ test("application packet reuses only relevant files, submits once and keeps a re
   const copy = await first.query(api.applications.submitted, { progressId });
   assert.equal(copy.status, "Submitted");
   assert.deepEqual(copy.packet, view.packet);
+  const snapshots = await db.run((ctx) =>
+    ctx.db.query("applicationAcademics").collect(),
+  );
+  assert.equal(snapshots.length, 1);
+  assert.equal(snapshots[0].progressId, progressId);
+  const target = { programId, row: progressId };
+  assert.equal(await clients[0].query(api.applicantReview.profile, target), null);
+  const staffView = await clients[1].query(api.applicantReview.profile, target);
+  assert.deepEqual(
+    staffView.files.map((f) => f.key),
+    view.packet.files.map((f) => f.key),
+  );
+  assert.deepEqual(staffView.history, []);
   await assert.rejects(
     second.query(api.applications.submitted, { progressId }),
   );
@@ -1956,6 +1971,12 @@ test("application packet detects replaced evidence and keeps the reviewed PDF af
     await get(clients[1], { asStaff: true }),
   ])
     assert.equal(new TextDecoder().decode(pdf), "synthetic");
+  const downloads = await db.run((ctx) =>
+    ctx.db.query("applicantDownloads").collect(),
+  );
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].progressId, progressId);
+  assert.equal(downloads[0].key, key);
 });
 test("application packet cannot mix cohorts or sign an unavailable file", async (t) => {
   const {

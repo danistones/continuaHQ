@@ -8,13 +8,20 @@ import type { AccessRow } from "../../convex/staffIdentity";
 import { holdsSeat } from "../../convex/cohorts";
 import type { Applicant } from "../../convex/poolModel";
 import { createRoot } from "react-dom/client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "../app.css";
 import { Button } from "../ui";
 
 import { summarize } from "../../convex/metricSummary";
 import type { Reports } from "./Overview";
 import { Workspace } from "./Workspace";
+import { ApplicantReview } from "./ApplicantReview";
+import {
+  exampleProfile,
+  exampleSave,
+  type ExampleReview,
+} from "../demo/reviewFixture";
+import { samplePaper } from "../demo/papers";
 import { Principles } from "../Principles";
 import type { Board } from "./model";
 import { seed, programs as nursing, sampleRows, demoCommands } from "./fixture";
@@ -102,6 +109,8 @@ function sampleReports(): Reports {
   };
 }
 function Preview() {
+  const [review, updateReview] = useState<ExampleReview>();
+  const profile = useMemo(() => exampleProfile(false, review), [review]);
   const [reports] = useState(sampleReports);
   const [rows, setRows] = useState<Applicant[]>(() => {
     try {
@@ -230,6 +239,29 @@ function Preview() {
       directory={person ? undefined : directory}
       ownerName="Dani Stones"
       data={data}
+      applicant={(r) =>
+        r.id === sampleRows[0].id ? (
+          <ApplicantReview
+            data={{
+              ...profile,
+              canEdit: person?.role !== "counselor",
+              files:
+                person?.role === "counselor"
+                  ? profile.files.map((f) => ({ ...f, available: false }))
+                  : profile.files,
+            }}
+            load={samplePaper}
+            save={async (selection, reason) =>
+              updateReview(exampleSave(profile, selection, reason))
+            }
+          />
+        ) : (
+          <section className="sw-guide">
+            This sample contains only a summary. Open Amelia Brooks for the full
+            academic record.
+          </section>
+        )
+      }
       commands={commands}
       school={programs[program].school}
       programs={programs
@@ -245,7 +277,11 @@ function Preview() {
         person &&
         programs[program].institutionId === "lbcc" &&
         programs[program].department === "Nursing"
-          ? rows.filter((r) => !r.programId || permitted(r.programId))
+          ? rows
+              .filter((r) => !r.programId || permitted(r.programId))
+              .map((r) =>
+                r.id === sampleRows[0].id ? { ...r, score: profile.points } : r,
+              )
           : []
       }
       previewStatus={{
@@ -323,6 +359,7 @@ function Preview() {
               setBoards(reset);
               setEntries(initialEntries(reset));
               setRows(sampleRows);
+              updateReview(undefined);
               switchTo(0);
               view(undefined);
               bump(version + 1);

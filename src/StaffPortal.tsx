@@ -1,11 +1,30 @@
-import { Component, useMemo, useState, useEffect, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  Component,
+  useMemo,
+  useState,
+  useEffect,
+  type ReactNode,
+} from "react";
 import { useClerk } from "@clerk/react";
-import { useQueries, useMutation, usePaginatedQuery } from "convex/react";
+import {
+  useQueries,
+  useMutation,
+  usePaginatedQuery,
+  useQuery,
+  useAction,
+} from "convex/react";
+import type { Id } from "../convex/_generated/dataModel";
+import { ApplicantReview } from "./staff/ApplicantReview";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import { Button, Select, Skeleton, Panel } from "./ui";
 import { authOrigin } from "./authTarget";
 import { Workspace } from "./staff/Workspace";
+const Submission = lazy(() =>
+  import("./applications/Applications").then((m) => ({ default: m.Receipt })),
+);
 type Program = Extract<
   FunctionReturnType<typeof api.portals.session>,
   { kind: "staff" }
@@ -171,6 +190,21 @@ function ProgramBoard({
   return (
     <Workspace
       data={board}
+      applicant={(row) => {
+        const target = scoped.find((w) => w.programId === row.programId);
+        return target ? (
+          <LiveApplicant
+            key={row.id}
+            programId={target.programId}
+            row={row.id}
+            packetId={row.packetId}
+          />
+        ) : (
+          <div className="sw-guide">
+            No program has been selected for this prospect.
+          </div>
+        );
+      }}
       rows={results}
       loading={status !== "Exhausted"}
       commands={{
@@ -218,5 +252,79 @@ function ProgramBoard({
       }
       tools={tools}
     />
+  );
+}
+
+function LiveApplicant({
+  packetId,
+  ...target
+}: {
+  programId: Id<"programs">;
+  row: string;
+  packetId?: Id<"applicationProgress">;
+}) {
+  const [receipt, setReceipt] = useState(false);
+  const data = useQuery(api.applicantReview.profile, target);
+  const save = useMutation(api.applicantReview.save),
+    load = useAction(api.applications.download);
+  if (data === undefined)
+    return (
+      <div className="sw-guide" role="status">
+        Loading academic record…
+        <Skeleton />
+      </div>
+    );
+  if (!data)
+    return (
+      <section className="sw-guide">
+        <h2>Private record</h2>
+        <p>
+          Coursework and points are available after record sharing or a signed
+          submission. Only admissions staff can open signed applications.
+        </p>
+      </section>
+    );
+  return (
+    <>
+      {receipt && packetId && (
+        <Suspense fallback={<p role="status">Loading submission…</p>}>
+          <Submission
+            asStaff
+            progressId={packetId}
+            close={() => setReceipt(false)}
+            downloadNames={new Map(data.files.map((f) => [f.key!, f.name]))}
+          />
+        </Suspense>
+      )}
+      <ApplicantReview
+        key={data.version}
+        data={data}
+        signed={
+          packetId && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setReceipt(true)}
+            >
+              View signed application
+            </Button>
+          )
+        }
+        save={async (selection, reason) => {
+          await save({
+            ...target,
+            ...selection,
+            reason,
+            revision: data.history[0]?.revision ?? 0,
+            version: data.version,
+          });
+        }}
+        load={async (index) => {
+          const key = data.files[index]?.key;
+          if (!packetId || !key) throw Error("No signed attachment");
+          return load({ asStaff: true, progressId: packetId, key });
+        }}
+      />
+    </>
   );
 }

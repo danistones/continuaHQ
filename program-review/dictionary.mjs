@@ -792,6 +792,42 @@ const catalog = {
       hash: "SHA-256 digest checked when reading the signed PDF.",
     },
   ],
+  applicationAcademics: [
+    "Submitted academic record",
+    "Point explanations and transcript courses frozen when a student signs an application.",
+    {
+      progressId: "Application receiving this record.",
+      snapshot: "Versioned academic evidence for the submitted files and cohort rules.",
+    },
+  ],
+  applicantReviews: [
+    "Applicant GPA reviews",
+    "Staff course selections and calculated averages for a particular record and cohort.",
+    {
+      share: "Signed receipt or record grant authorizing this review.",
+      row: "Applicant pool entry.",
+      cohort: "Application cycle or prospective term.",
+      revision: "Sequential review number for conflict detection.",
+      version: "File, course and program rule versions used to calculate the review.",
+      member: "Reviewer's active program membership at save time.",
+      science: "Science course positions in that version.",
+      relevant: "Relevant coursework positions in that version.",
+      included: "Course, college, term, grade and units for each saved selection.",
+      values: "Science and relevant averages. Empty selections have no average.",
+      reason: "Staff explanation for the course selection.",
+      at: "Review time in milliseconds.",
+    },
+  ],
+  applicantDownloads: [
+    "Applicant PDF access",
+    "Program staff access to student-approved PDF versions.",
+    {
+      progressId: "Application authorizing this download.",
+      member: "Staff membership that accessed the PDF.",
+      key: "Exact attachment in the signed application.",
+      at: "Access time in milliseconds.",
+    },
+  ],
   programCohorts: [
     "Program cohorts",
     "Program intake windows, capacity and pinned rule snapshots.",
@@ -1070,6 +1106,7 @@ const formats = {
   },
 };
 const indexNotes = {
+  by_record: "Find GPA reviews for a specific applicant and cohort.",
   by_time: "Find reader activity by its original date.",
   by_unit: "Check the IPEDS identifier before adding an attended college.",
   by_name: "Browse the directory in alphabetical order.",
@@ -1112,7 +1149,7 @@ const indexNotes = {
   by_interest_student: "Synchronize saved college selections.",
   by_school_code: "Load the authorized college pool.",
   by_application: "Find a student’s program and cohort progress.",
-  by_progress: "Load a receipt by its application.",
+  by_progress: "Load the receipt, academic record or access events for an application.",
   by_storage: "Check for signed copies before removing a profile file.",
   by_progress_key: "Find an authorized attachment from a receipt.",
   by_student_label: "Find a supporting file by student and title.",
@@ -1232,6 +1269,8 @@ export function dictionary() {
               "programAttendance",
               "applicationProgress",
               "applicationPackets",
+              "applicantReviews",
+              "applicantDownloads",
               "programRuleVersions",
               "rubricDrafts",
               "programChecks",
