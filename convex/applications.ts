@@ -1,3 +1,4 @@
+import { reviewStatus } from "./poolModel.ts";
 import { ConvexError, v } from "convex/values";
 import {
   query,
@@ -174,8 +175,7 @@ export const list = query({
           progressId: r.progressId,
           signedAt: r.signedAt,
           zone: r.packet.zone,
-          status: item?.status ?? "Submitted",
-          request: item?.request,
+          status: reviewStatus(item?.status ?? "Submitted"),
         };
       }),
     );
@@ -1018,8 +1018,7 @@ export const submitted = query({
       signedAt: copy.signedAt,
       signature: copy.signature,
       attestation: copy.attestation,
-      status: app.status,
-      request: app.request,
+      status: reviewStatus(app.status),
     };
   },
 });

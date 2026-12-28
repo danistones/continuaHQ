@@ -1,3 +1,4 @@
+import { sessionReceipts } from "./poolInterests.ts";
 import { ConvexError, v } from "convex/values";
 import {
   query,
@@ -22,6 +23,7 @@ import {
   type SubmittedSource,
   academicReview,
   reviewNames,
+  rubricSections,
   includedCourses,
   average,
   scopes,
@@ -39,12 +41,47 @@ const stale = () =>
     "The file or review has changed. Reload the applicant before continuing.",
   );
 
-async function access(ctx: QueryCtx, { programId, row }: Target) {
-  const viewer = await requireProgram(ctx, programId);
+async function resolveRow(ctx: QueryCtx, { programId, row }: Target) {
   const appId = ctx.db.normalizeId("applicationProgress", row);
   const app = appId ? await ctx.db.get(appId) : null;
-  // Counselors can still see the independently shared live projection, never a signed packet.
   if (app && app.programId !== programId) return null;
+  const interestId = row.endsWith("-" + programId)
+    ? ctx.db.normalizeId(
+        "collegeInterests",
+        row.slice(0, -programId.length - 1),
+      )
+    : null;
+  const interest = interestId ? await ctx.db.get(interestId) : null;
+  const studentId =
+    app?.programId === programId ? app.studentId : interest?.studentId;
+  if (!studentId) return null;
+  if (interest) {
+    const p = await ctx.db.get(programId);
+    if (!p || (await ctx.db.get(p.institutionId))?.code !== interest.schoolCode)
+      return null;
+  }
+  return { studentId, app, interest };
+}
+// Receipts are detail-only. A QR prospect has no academic grant.
+export const receipts = query({
+  args: target,
+  handler: async (ctx, args) => {
+    await requireProgram(ctx, args.programId);
+    const entry = await resolveRow(ctx, args);
+    if (!entry) return [];
+    const student = await ctx.db.get(entry.studentId);
+    const user = student && (await ctx.db.get(student.userId));
+    if (!user || user.role !== "student" || user.status !== "active") return [];
+    return sessionReceipts(ctx, entry.studentId, args.programId);
+  },
+});
+
+async function access(ctx: QueryCtx, { programId, row }: Target) {
+  const viewer = await requireProgram(ctx, programId);
+  const resolved = await resolveRow(ctx, { programId, row });
+  if (!resolved) return null;
+  const { studentId, app, interest } = resolved;
+  // Counselors can still see independently shared data, never a signed packet.
   // A historical application milestone may exist without a signed packet.
   if (
     app?.submittedAt !== undefined &&
@@ -61,16 +98,6 @@ async function access(ctx: QueryCtx, { programId, row }: Target) {
       row,
     };
   }
-  const interestId = row.endsWith("-" + programId)
-    ? ctx.db.normalizeId(
-        "collegeInterests",
-        row.slice(0, -programId.length - 1),
-      )
-    : null;
-  const interest = interestId ? await ctx.db.get(interestId) : null;
-  const studentId =
-    app?.programId === programId ? app.studentId : interest?.studentId;
-  if (!studentId) return null;
   const grant = await ctx.db
     .query("recordShares")
     .withIndex("by_student_program", (q) =>
@@ -274,7 +301,7 @@ async function reading(ctx: QueryCtx, a: Access) {
   // program matches and term status, without storing a second copy of the files.
   const stamp = JSON.stringify([
     grant._id,
-    pack.files,
+    pack.files.map(({ requirement, ...file }) => file),
     release?.revision,
     guide?.pathway.digest,
     cohort,
@@ -288,6 +315,7 @@ async function reading(ctx: QueryCtx, a: Access) {
   return {
     ...data,
     version,
+    sections: rubricSections(guide?.pathway),
     // PDF permissions are independent of grade calculations and review versions.
     files: pack.files.map((f, i) => {
       const source = pack.sources[i];
@@ -373,9 +401,7 @@ export const save = mutation({
       try {
         return average(data, scope, args[scope]).value;
       } catch {
-        throw new ConvexError(
-          "Choose each graded transcript course only once.",
-        );
+        throw new ConvexError("Choose each course in this record only once.");
       }
     });
     await ctx.db.insert("applicantReviews", {

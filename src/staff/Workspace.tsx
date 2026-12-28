@@ -1,3 +1,4 @@
+import { ContinuaId, ReceiptCodes } from "../record/RecordIdentity";
 import { mainProgramName } from "../../convex/sessionModel";
 import type { SessionActions } from "../sessions/Admin";
 import { Overview, OverviewLoading, type Reports } from "./Overview";
@@ -64,6 +65,7 @@ function Events({ data }: { data: Board }) {
 
 type Props = {
   applicant?: (row: Applicant) => ReactNode;
+  receiptCodes?: (row: Applicant) => ReactNode;
   demo?: {
     poolIntro: ReactNode;
     applicant: (row: Applicant) => ReactNode;
@@ -209,6 +211,7 @@ export function OwnerLoading({
 }
 export function Workspace({
   applicant,
+  receiptCodes,
   demo,
   data,
   commands,
@@ -360,10 +363,6 @@ export function Workspace({
                       programs.find((p) => p.value === focused.programId)
                         ?.label ?? "Undecided",
                       focused.cohort,
-                      focused.status,
-                      focused.submittedAt
-                        ? day(focused.submittedAt)
-                        : focused.detail,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -375,7 +374,27 @@ export function Workspace({
                       : "This row is outside the current pool."}
                   </p>
                 )}
-                {focused?.request && !demo && <p>{focused.request}</p>}
+                {focused?.continuaId && (
+                  <div className="ct-identity">
+                    <ContinuaId value={focused.continuaId} />
+                    {focused.attendedOn &&
+                      (preview ? (
+                        <ReceiptCodes
+                          receipts={[
+                            {
+                              date: focused.attendedOn,
+                              program: "",
+                              code:
+                                "DEMO-2026-" +
+                                focused.id.split("-").pop()!.padStart(4, "0"),
+                            },
+                          ]}
+                        />
+                      ) : (
+                        receiptCodes?.(focused)
+                      ))}
+                  </div>
+                )}
               </section>
               {focused && (demo?.applicant(focused) ?? applicant?.(focused))}
             </>

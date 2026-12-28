@@ -1,6 +1,6 @@
 import { holdsSeat, statusError, type Status } from "../../convex/cohorts.ts";
 import { generic } from "../../convex/intake.ts";
-import type { Applicant } from "../../convex/poolModel.ts";
+import { statusLabel, type Applicant } from "../../convex/poolModel.ts";
 import type { Reading } from "../../convex/readings.ts";
 import type { Guide } from "../../program-review/useGuide.ts";
 import info from "../../program-review/published/info.json" with { type: "json" };
@@ -36,8 +36,6 @@ export const courses = [
   units: 4,
   page: 1,
 }));
-export const requestText =
-  "Please provide a volunteer site letter showing the dates, location and total hours on letterhead.";
 type ExampleFile = {
   name: string;
   uploadedAt: number;
@@ -124,6 +122,7 @@ export function fresh() {
     boards: [seed(0), seed(1)],
     rows,
     letter: false,
+    offerAccepted: false,
     shared: true,
     correction: false,
     log: ["Amelia completed onboarding and selected Generic ADN."],
@@ -152,7 +151,6 @@ export function changeStatus(
   s: Scenario,
   id: string,
   status: Status,
-  request = "",
   actor: "Student" | "Staff" = "Staff",
 ): Scenario {
   const row = s.rows.find((r) => r.id === id);
@@ -167,22 +165,21 @@ export function changeStatus(
     row.status === "Prospect"
   )
     throw Error("No application for this cohort.");
-  const error = statusError(
-    row.status,
-    status,
-    cohort.settings,
-    cohort.held,
-    request,
-  );
+  const error = statusError(row.status, status, cohort.settings, cohort.held);
   if (error) throw Error(error);
+  if (
+    (actor === "Student") !==
+      (status === "Submitted" || status === "Offer declined") ||
+    (status === "Offer declined" && s.offerAccepted)
+  )
+    throw Error("Invalid action for this applicant.");
   const now = Date.now();
-  const action = actor + " · " + row.name + " · " + status;
+  const action = actor + " · " + row.name + " · " + statusLabel(status);
   const next: Applicant = {
     ...row,
     stage: 5,
     detail: "Submitted",
     status,
-    request: status === "Needs information" ? request.trim() : undefined,
     submittedAt: row.submittedAt ?? Date.UTC(2027, 1, 9, 18),
   };
   const updated: Board = {
@@ -218,17 +215,21 @@ export function changeStatus(
     log: id === caseId ? [action, ...s.log] : s.log,
   };
 }
-export function sendLetter(s: Scenario) {
-  if (
-    s.rows[0].status !== "Needs information" ||
-    s.rows[0].request !== requestText ||
-    s.letter
-  )
-    throw Error("No open service letter request.");
-  const next = changeStatus(s, caseId, "In review", "", "Student");
+export function attachLetter(s: Scenario): Scenario {
+  if (s.rows[0].status !== "Draft" || s.letter)
+    throw Error("Attach a letter only once before submission.");
   return {
-    ...next,
+    ...s,
     letter: true,
-    log: ["Amelia submitted the 240-hour site letter for review.", ...s.log],
+    log: ["Amelia attached the 240-hour site letter.", ...s.log],
+  };
+}
+export function acceptOffer(s: Scenario): Scenario {
+  if (s.rows[0].status !== "Accepted" || s.offerAccepted)
+    throw Error("No pending offer.");
+  return {
+    ...s,
+    offerAccepted: true,
+    log: ["Amelia accepted the offer of admission.", ...s.log],
   };
 }

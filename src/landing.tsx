@@ -287,8 +287,9 @@ export function Landing({ route }: { route: string }) {
             See both sides of <em>one application.</em>
           </h2>
           <p>
-            Submit a sample application as a student. Switch to staff view to
-            request a missing service letter and see how it changes the score.
+            Attach a volunteer letter and see how it changes the score. Submit
+            the sample application, then switch to staff view to review the
+            evidence and choose an outcome.
           </p>
           <DemoButton />
           <small>Fictional records only. No notices go out.</small>

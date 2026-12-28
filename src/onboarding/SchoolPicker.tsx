@@ -18,9 +18,10 @@ export function SchoolPicker({ selected, onChange }: Props) {
     <div ref={input} className="school-picker">
       <p className="school-intro">
         Choose from {schools.length} California schools with an ADN program.
-        Adding a college lists your name and progress with its staff. When you
-        complete setup, staff in your selected pathways get read-only access to
-        your record. Removing a college ends its access.
+        Adding a college shows its staff your name, Continua ID and progress.
+        When you complete setup, staff in your selected pathways get read-only
+        access to your record. Removing a college ends live sharing. Session
+        attendance and signed applications stay on file.
       </p>
       <CollegeSearch
         items={schools}

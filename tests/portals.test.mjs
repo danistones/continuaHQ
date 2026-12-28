@@ -784,11 +784,65 @@ test("a saved school appears at onboarding and removing it removes the prospect"
   await update(0, [lbccId]);
   const [row] = await pool();
   assert.equal(row.name, "Alex Example");
+  assert.equal(row.attendedOn, null);
+  assert.match(row.continuaId, /^C-/);
   assert.equal(row.stage, 1);
   assert.equal(row.programId, null);
   assert.equal(row.score, null);
   await update(1, []);
   assert.deepEqual(await pool(), []);
+});
+test("authorized GPA reviews save pending classes in both sets and staff can later remove them", async (t) => {
+  const { db, first, programId, clients, pool, backfill } = await poolSetup(t);
+  const { readRelease } = await import("../scripts/import-guide.mjs");
+  const {
+    guide: { colleges, ...guide },
+  } = await readRelease();
+  await db.run((ctx) =>
+    ctx.db.insert("programGuides", { ...guide, publishedAt: 1 }),
+  );
+  await backfill();
+  await first.mutation(api.records.saveCourse, { course });
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  const row = (await pool()).find((row) => row.name === "Alex Example");
+  const target = { programId, row: row.id };
+  const profile = () => clients[1].query(api.applicantReview.profile, target);
+  const data = await profile();
+  const pending = data.courses.findIndex((c) => c.code === course.code);
+  assert.ok(pending >= 0);
+  assert.equal(data.canEdit, true);
+  const review = {
+    ...target,
+    version: data.version,
+    revision: 0,
+    science: [pending],
+    relevant: [pending],
+    reason: "Verify planned course",
+  };
+  await assert.rejects(clients[0].mutation(api.applicantReview.save, review));
+  await assert.rejects(
+    clients[1].mutation(api.applicantReview.save, {
+      ...review,
+      science: [pending, pending],
+    }),
+  );
+  await clients[1].mutation(api.applicantReview.save, review);
+  const saved = await profile();
+  assert.deepEqual(saved.history[0].values, [null, null]);
+  assert.deepEqual(saved.selection, {
+    science: [pending],
+    relevant: [pending],
+  });
+  assert.match(saved.history[0].included[0], /Pending/);
+  assert.deepEqual(saved.points, data.points);
+  await clients[1].mutation(api.applicantReview.save, {
+    ...review,
+    revision: 1,
+    science: [],
+    relevant: [],
+    reason: "Remove pending class",
+  });
+  assert.deepEqual((await profile()).selection, { science: [], relevant: [] });
 });
 test("school interest, consent, scoring and program membership are independent", async (t) => {
   const {
@@ -1095,20 +1149,36 @@ test("only the owner creates intakes, preserving snapshots for seat and attendan
   await progress(0, "Submitted");
   await assert.rejects(progress(1, "Accepted"), /transition/);
   await progress(1, "In review");
-  await assert.rejects(progress(2, "Needs information"), /missing item/);
-  await progress(2, "Needs information", "Provide lab credit.");
+  for (const status of ["Needs information", "Reviewed"])
+    await assert.rejects(progress(2, status), /transition/);
   const row = async () =>
     (await pool()).find((r) => r.cohort === settings.name);
   const submitted = (await row()).submittedAt;
-  assert.equal((await row()).request, "Provide lab credit.");
-  await progress(3, "In review");
+  assert.equal((await row()).status, "In review");
+  const setLegacy = async (status) => {
+    const current = await row();
+    await db.run((ctx) =>
+      ctx.db.patch(current.id, {
+        status,
+        request:
+          status === "Needs information" ? "Prior evidence note" : undefined,
+      }),
+    );
+  };
+  await setLegacy("Needs information");
+  assert.equal((await row()).status, "In review");
   assert.equal((await row()).request, undefined);
-  await progress(4, "Waitlisted");
-  await progress(5, "Accepted");
+  await setLegacy("Reviewed");
+  assert.equal((await row()).status, "In review");
+  await progress(2, "Waitlisted");
+  await progress(3, "Accepted");
   assert.equal((await board()).cohorts[0].held, 1);
-  await assert.rejects(progress(6, "Session attended"), /transition/);
-  await progress(6, "Seat confirmed");
-  await progress(7, "Session attended");
+  for (const status of ["Seat confirmed", "Session attended"]) {
+    await assert.rejects(progress(4, status), /transition/);
+    await setLegacy(status);
+    assert.equal((await row()).status, "Accepted");
+    assert.equal((await row()).attendedOn, null);
+  }
   assert.equal((await row()).submittedAt, submitted);
   assert.equal((await board()).cohorts[0].held, 1);
   assert.equal((await row()).stage, 5);
@@ -2532,6 +2602,9 @@ test("a shared Nursing form records one receipt for the chosen pathway and keeps
   t.mock.method(Date, "now", () => Date.parse("2027-01-13T19:20:00Z"));
   const {
     db,
+    user,
+    pool,
+    clients,
     programId,
     first,
     sibling,
@@ -2615,6 +2688,43 @@ test("a shared Nursing form records one receipt for the chosen pathway and keeps
   );
   assert.equal(rows.length, 1);
   assert.equal(rows[0].programId, sibling);
+  // The existing ADN application and the bridge prospect belong to the
+  // same student, but only the student's chosen pathway receives the code.
+  const own = await first.query(api.records.mine, {});
+  const clerkUserId = "user_BridgeCounselor";
+  await db.mutation(internal.users.assignStaff, {
+    clerkUserId,
+    programId: sibling,
+    role: "counselor",
+  });
+  const bridgeOfficer = user(clerkUserId);
+  const bridge = (await pool(bridgeOfficer, sibling)).filter(
+    (p) => p.continuaId === own.continuaId,
+  );
+  assert.equal(bridge.length, 1);
+  assert.equal(bridge[0].cohort, "Bridge intake");
+  assert.equal(bridge[0].attendedOn, details.date);
+  assert.equal(bridge[0].score, null);
+  const target = { programId: sibling, row: bridge[0].id };
+  assert.equal(
+    (await bridgeOfficer.query(api.applicantReview.receipts, target))[0].code,
+    own.receipts[0].code,
+  );
+  assert.equal(
+    await bridgeOfficer.query(api.applicantReview.profile, target),
+    null,
+  );
+  const [draft] = (await pool(clients[1])).filter(
+    (p) => p.cohort === "Intake A",
+  );
+  assert.equal(draft.attendedOn, null);
+  assert.deepEqual(
+    await clients[1].query(api.applicantReview.receipts, {
+      programId,
+      row: draft.id,
+    }),
+    [],
+  );
 });
 
 test("shared applicants see live evidence, and original previews require a current per-program PDF grant", async (t) => {

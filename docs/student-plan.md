@@ -81,6 +81,10 @@ Personal information includes a separate account permission for storing PDFs and
 
 Store `REDUCTO_API_KEY` as a server secret on each Convex deployment. A missing key or service failure stops the upload. Each accepted file version records the reader, consent version, server timestamp, extracted observations and source pages. The reader checks the document category and verifies the transcript issuer against the selected college before storing bytes in private Convex File Storage. The database references that file and stores structured observations. An incorrect issuer, invalid exam report or missing high school evidence blocks that upload. Other readable supplemental evidence can be saved for school review. The app uses posted awards independently from program history. A missing expected award keeps the verified transcript and creates a discrepancy in Notes.
 
+In the local review workflow, submitted applications stay In review until staff admit, waitlist or decline them. A saved GPA check alone never changes the admission status. Offer responses leave session attendance untouched. The synthetic walkthrough allows supporting evidence before signing and uses the same selection criteria for Points and the document filter.
+
+The student record now shows the Continua ID and saved QR receipts beneath the legal name. Each confirmed session also indexes the prospect for that pathway without creating a draft application or enabling transcript access. Staff can filter the pool by attendance and review GPA selections and document evidence separately. The [applicant pool contract](staff-workspace.md#applicant-pool-contract) covers the development sync and historical listings.
+
 The student's own profile displays the complete personal information from setup, including date of birth, both full addresses, phone, verified email, names and permissions. When the addresses match, both display the current mailing address. The staff record does not expose these additional details.
 
 Students can add former names and alternate spellings in Personal information or Profile. Each document check compares the extracted holder with the legal name, the preferred first name paired with the legal surname, and each complete additional name. It never combines parts of two additional names. Saved documents are checked again from their existing readings when the profile changes. Missing holder information remains unknown. A name match does not verify identity or change the legal name used for filing.
@@ -171,7 +175,7 @@ Implemented on the feature branch. Students can use **Apply** or **My programs**
 
 1. Confirm the remaining LBCC ranking, repeat and equivalency policies before activating a cohort. Synthetic score parity in the [staff applicant pool](staff-workspace.md) is covered. Both Nursing pathways now have predefined rules. The [development invitation test](owner-access.md) passed for both.
 2. Scan the session form with a physical phone and verify a completed student’s draft and submission handoff on the hosted development portals with synthetic records. The mobile browser test passed for a new account, receipt, prefill and student setup on December 26, 2026. Confirm the official application channel, transcript delivery and retention arrangements with the college before opening a real intake.
-3. Return to the staff workflow for application queues, requests for information and decisions. Use actual submission and review events for student-facing statuses.
+3. Connect the staff decision workflow to authorized review events. Preserve the reviewer, decision, rationale and time before releasing any outcome to the student. Evidence requests are paused.
 
 ### Remaining student and program work
 

@@ -8,7 +8,12 @@ import {
   requirementsError,
   sciences,
 } from "../convex/programPolicy.ts";
-import { evaluate, ruleError } from "../convex/poolModel.ts";
+import {
+  evaluate,
+  ruleError,
+  reviewStatus,
+  statusLabel,
+} from "../convex/poolModel.ts";
 import {
   cohortError,
   library,
@@ -20,14 +25,12 @@ const data = seed(0);
 const [overall, science, degree, courses, exam, hours, , , , , zip] =
   data.rules.criteria;
 const language = data.rules.criteria.find((r) => r.policy.kind === "language");
-const records = sciences
-  .split(", ")
-  .map((code, i) => ({
-    code,
-    term: 1,
-    gradePoints: i === 0 ? 4 : 3,
-    units: i === 0 ? 5 : 4,
-  }));
+const records = sciences.split(", ").map((code, i) => ({
+  code,
+  term: 1,
+  gradePoints: i === 0 ? 4 : 3,
+  units: i === 0 ? 5 : 4,
+}));
 records.push({ code: "OTHER 1", term: 1, gradePoints: 1, units: 5 });
 
 test("ADN separates eligibility checks from scoring factors", () => {
@@ -213,21 +216,30 @@ test("cohort form validates calendar, capacity and attendance and retains its or
   );
   assert.equal(seed(1).cohorts.length, 2);
 });
-test("confirmation, session attendance and requests follow the configured cohort", () => {
+test("decision choices ignore orientation and historical labels keep their meaning", () => {
   const c = data.cohorts[0].settings;
-  assert.ok(statusError("In review", "Needs information", c, 0));
-  assert.equal(
-    statusError("In review", "Needs information", c, 0, "Lab transcript"),
-    "",
-  );
+  assert.deepEqual(transitions("Submitted", c), ["In review"]);
+  for (const state of ["In review", "Reviewed", "Needs information"]) {
+    assert.equal(reviewStatus(state), "In review");
+    assert.deepEqual(transitions(state, c), [
+      "Accepted",
+      "Waitlisted",
+      "Rejected",
+    ]);
+  }
+  for (const old of ["Seat confirmed", "Session attended"]) {
+    assert.equal(statusLabel(reviewStatus(old)), "Admitted");
+    assert.deepEqual(transitions(old, c), ["Offer declined"]);
+  }
   assert.ok(statusError("In review", "Accepted", c, c.seats));
   assert.equal(statusError("Waitlisted", "Accepted", c, 0), "");
-  assert.ok(statusError("Accepted", "Session attended", c, 1));
-  assert.deepEqual(transitions("Seat confirmed", { ...c, session: false }), [
-    "Offer declined",
-  ]);
-  assert.equal(statusError("Seat confirmed", "Session attended", c, 1), "");
-  assert.ok(
-    sampleRows.some((r) => r.status === "Needs information" && r.request),
-  );
+  for (const status of [
+    "Reviewed",
+    "Seat confirmed",
+    "Session attended",
+    "Needs information",
+  ]) {
+    assert.ok(statusError("In review", status, c, 0));
+    assert.ok(!sampleRows.some((r) => r.status === status));
+  }
 });

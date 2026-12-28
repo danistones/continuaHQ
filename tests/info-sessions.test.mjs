@@ -169,6 +169,9 @@ test("verified new students receive a single linked draft and receipt without au
       "users.ts",
       "students.ts",
       "infoSessions.ts",
+      "staff.ts",
+      "records.ts",
+      "applicantReview.ts",
       "portals.ts",
       "onboarding.ts",
       "clerkSync.ts",
@@ -295,17 +298,64 @@ test("verified new students receive a single linked draft and receipt without au
       (await ctx.db.query("programAttendance").unique()).studentId,
       person._id,
     );
-    for (const name of [
-      "recordShares",
-      "collegeInterests",
-      "applicationProgress",
-    ])
+    for (const name of ["recordShares", "applicationProgress"])
       assert.equal(await ctx.db.query(name).first(), null);
     const saved = await ctx.db.query("programAttendance").unique();
     assert.equal(saved.confirmation, receipt.code);
     assert.equal(saved.sessionId, sessionId);
     assert.equal(person.phone, "+13105550100");
   });
+  const officer = db.withIdentity({
+    ...claims,
+    subject: "user_Officer",
+    email: "officer@example.test",
+  });
+  await db.mutation(internal.users.assignStaff, {
+    clerkUserId: "user_Officer",
+    programId,
+    role: "program_director",
+  });
+  const pool = async () =>
+    (
+      await officer.query(api.staff.pool, {
+        programId,
+        paginationOpts: { numItems: 12, cursor: null },
+      })
+    ).page;
+  const list = await pool();
+  assert.equal(list.length, 1);
+  const [prospect] = list;
+  assert.equal(prospect.name, "Maya Example");
+  assert.equal(prospect.attendedOn, draft.date);
+  assert.equal(prospect.status, "Prospect");
+  assert.equal(prospect.score, null);
+  assert.match(prospect.continuaId, /^C-([A-F0-9]{4}-){3}[A-F0-9]{4}$/);
+  assert.ok(!JSON.stringify(list).includes(receipt.code));
+  const target = { programId, row: prospect.id };
+  assert.equal(await officer.query(api.applicantReview.profile, target), null);
+  const codes = await officer.query(api.applicantReview.receipts, target);
+  const own = await student.query(api.records.mine, {});
+  assert.equal(own.continuaId, prospect.continuaId);
+  assert.equal(own.receipts[0].code, codes[0].code);
+  assert.equal(codes[0].code, receipt.code.match(/.{4}/g).join("-"));
+  await assert.rejects(
+    officer.query(api.applicantReview.receipts, {
+      ...target,
+      programId: otherProgram,
+    }),
+  );
+  await db.run(async (ctx) => {
+    const entry = await ctx.db.query("collegeInterests").unique();
+    assert.equal(entry.listed, false);
+    assert.equal(entry.schoolCode, lbccId);
+    await ctx.db.delete(entry._id);
+  });
+  assert.deepEqual(await pool(), []);
+  for (let i = 0; i < 2; i++)
+    await db.mutation(internal.staff.backfillInterests, { cursor: null });
+  const restored = await pool();
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].continuaId, prospect.continuaId);
   // A live edit leaves the link and past attendance intact.
   const update = {
     programId,
@@ -415,6 +465,18 @@ test("verified new students receive a single linked draft and receipt without au
   );
   const another = await student.action(api.infoSessions.checkIn, nextAnswers);
   assert.notEqual(another.code, receipt.code);
+  const repeat = (await pool()).filter(
+    (row) => row.continuaId === prospect.continuaId,
+  );
+  assert.equal(repeat.length, 1);
+  const visits = await officer.query(api.applicantReview.receipts, {
+    programId,
+    row: repeat[0].id,
+  });
+  assert.deepEqual(
+    visits.map((v) => v.code.replaceAll("-", "")),
+    [another.code, receipt.code],
+  );
   assert.deepEqual(await record(), receipt);
   assert.equal(
     await db.query(internal.infoSessions.verify, {

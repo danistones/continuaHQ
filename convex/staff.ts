@@ -50,12 +50,13 @@ import { assessments, states } from "./staffChecks.ts";
 import {
   steps,
   applicationStatus,
+  reviewStatus,
   criterion,
   ruleError,
   type Applicant,
   guideCriteria,
 } from "./poolModel.ts";
-import { syncInterests } from "./poolInterests.ts";
+import { continuaId, syncInterests } from "./poolInterests.ts";
 
 const programId = v.id("programs"),
   revision = v.number();
@@ -255,7 +256,6 @@ export const recordProgress = internalMutation({
     cohort: v.string(),
     step: v.number(),
     status: applicationStatus,
-    request: v.optional(v.string()),
     revision,
   },
   handler: async (ctx, a) => {
@@ -314,7 +314,6 @@ export const recordProgress = internalMutation({
         a.status,
         config?.settings,
         config?.held ?? 0,
-        a.request,
       );
       if (problem) throw new ConvexError(problem);
       if (config && holdsSeat(row.status) !== holdsSeat(a.status))
@@ -324,7 +323,6 @@ export const recordProgress = internalMutation({
     }
     const record = {
       ...a,
-      request: a.status === "Needs information" ? a.request?.trim() : undefined,
       cohort,
       revision: a.revision + 1,
       submittedAt:
@@ -432,7 +430,18 @@ export const pool = query({
             a.packet.pathway.startsWith(school.code + ":") &&
             programs.some((p) => p?._id === a.programId),
         );
-        if (!interested && !submitted.length) return [];
+        const visits = await ctx.db
+          .query("programAttendance")
+          .withIndex("by_attendance", (q) => q.eq("studentId", s._id))
+          .collect();
+        const attended = visits
+          .filter((v) => programs.some((p) => p?._id === v.programId))
+          .sort(
+            (a, b) =>
+              b.attendedOn.localeCompare(a.attendedOn) ||
+              (b.checkedInAt ?? 0) - (a.checkedInAt ?? 0),
+          );
+        if (!interested && !submitted.length && !attended.length) return [];
         const user = await ctx.db.get(s.userId);
         if (user?.status !== "active" || user.role !== "student") return [];
         const paths = qualify(s.schools ?? [], s.pathways ?? []).filter((k) =>
@@ -450,12 +459,21 @@ export const pool = query({
               ? ("Prospect" as const)
               : ("Ready to apply" as const),
         };
+        const ref = await continuaId(s._id);
         const hidden = interest.listed ? name : "Private prospect";
-        if (!paths.length && !submitted.length)
+        if (
+          !paths.length &&
+          !submitted.length &&
+          !attended.length &&
+          interested &&
+          (interest.listed || !visits.length)
+        )
           return [
             {
               id: interest._id,
               name: hidden,
+              ...(interest.listed ? { continuaId: ref } : {}),
+              attendedOn: null,
               programId: null,
               cohort: null,
               ...basic,
@@ -468,7 +486,12 @@ export const pool = query({
         for (const p of programs) {
           if (!p) continue;
           const selected = paths.includes(school.code + ":" + p.code);
-          if (!selected && !submitted.some((a) => a.programId === p._id))
+          const visit = attended.find((v) => v.programId === p._id);
+          if (
+            !selected &&
+            !visit &&
+            !submitted.some((a) => a.programId === p._id)
+          )
             continue;
           const grant = await ctx.db
             .query("recordShares")
@@ -485,18 +508,36 @@ export const pool = query({
                   await guideFor(grant.pathway, cohort, planning),
                 )
               : { score: null, reason: "Private" };
-          const apps = await ctx.db
+          const canReadPacket = memberships.some(
+            (m) => m.programId === p._id && !m.paused && m.role !== "counselor",
+          );
+          const progress = await ctx.db
             .query("applicationProgress")
             .withIndex("by_application", (q) =>
               q.eq("studentId", s._id).eq("programId", p._id),
             )
             .collect();
+          const apps = selected
+            ? progress
+            : progress.filter(
+                (app) =>
+                  canReadPacket &&
+                  submitted.some((packet) => packet.progressId === app._id),
+              );
+          if (!apps.length && !selected && !visit) continue;
           const base = {
             id: interest._id + "-" + p._id,
             programId: p._id,
-            name: shared ? name : hidden,
+            name: shared || visit ? name : hidden,
+            ...(shared || visit || interest.listed ? { continuaId: ref } : {}),
+            attendedOn: visit?.attendedOn ?? null,
           };
           if (!apps.length) {
+            const cohort = visit?.interestCohortId
+              ? await ctx.db.get(visit.interestCohortId)
+              : null;
+            const reported =
+              cohort?.programId === p._id ? cohort.settings.name : undefined;
             const target = shared
               ? s.cohorts?.find((c) => c.program === grant.pathway)?.name
               : undefined;
@@ -504,7 +545,7 @@ export const pool = query({
               ...base,
               ...basic,
               ...(await points(target, true)),
-              cohort: target ?? null,
+              cohort: target ?? reported ?? null,
               submittedAt: null,
             });
           }
@@ -512,13 +553,7 @@ export const pool = query({
             const packet = submitted.find(
               (a) => a.progressId === app._id,
             )?.packet;
-            const admissions =
-              packet &&
-              memberships.some(
-                (m) =>
-                  m.programId === p._id && !m.paused && m.role !== "counselor",
-              );
-            if (!selected && !admissions) continue;
+            const admissions = packet && canReadPacket;
             rows.push({
               ...base,
               ...(packet && admissions
@@ -528,7 +563,7 @@ export const pool = query({
                   }
                 : await points(app.cohort)),
               id: app._id,
-              ...(admissions ? { packetId: app._id } : {}),
+              ...(admissions ? { packetId: app._id, continuaId: ref } : {}),
               name: admissions ? packet.applicant.name : base.name,
               cohort: app.cohort,
               stage: app.submittedAt ? 5 : app.step ? 4 : 3,
@@ -537,8 +572,7 @@ export const pool = query({
                 : app.step
                   ? steps[app.step - 1]
                   : "Application started",
-              status: app.status,
-              ...(app.request ? { request: app.request } : {}),
+              status: reviewStatus(app.status),
               submittedAt: app.submittedAt ?? null,
             });
           }

@@ -16,7 +16,7 @@ import {
 } from "./onboarding.ts";
 import { find, slot } from "./transcripts.ts";
 import { requirements } from "./evidence.ts";
-import { workspaces } from "./poolInterests.ts";
+import { continuaId, sessionReceipts, workspaces } from "./poolInterests.ts";
 import { requireProgram } from "./portals.ts";
 import { evidence, qualify, selectedPlans } from "./intake.ts";
 import {
@@ -156,7 +156,14 @@ export async function recordFor(ctx: QueryCtx, s: Student, pathway?: string) {
 }
 export const mine = query({
   args: {},
-  handler: async (ctx) => recordFor(ctx, await owner(ctx)),
+  handler: async (ctx) => {
+    const student = await owner(ctx);
+    return {
+      ...(await recordFor(ctx, student)),
+      continuaId: await continuaId(student._id),
+      receipts: await sessionReceipts(ctx, student._id),
+    };
+  },
 });
 
 // A correction belongs to a single extracted row in a single file version.
@@ -590,6 +597,12 @@ export const shared = query({
     const g = await ctx.db.get(shareId);
     if (g?.programId !== programId) return null;
     const s = await authorized(ctx, g);
-    return s ? recordFor(ctx, s, g.pathway) : null;
+    return s
+      ? {
+          ...(await recordFor(ctx, s, g.pathway)),
+          continuaId: await continuaId(s._id),
+          receipts: await sessionReceipts(ctx, s._id, programId),
+        }
+      : null;
   },
 });

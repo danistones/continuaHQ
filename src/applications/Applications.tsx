@@ -1,3 +1,4 @@
+import { statusLabel } from "../../convex/poolModel";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -332,9 +333,10 @@ export default function Applications({
                   <div>
                     {r.cohort} · Submitted {sentOn(r.signedAt, r.zone)}
                   </div>
-                  {r.request && <p role="status">{r.request}</p>}
                 </div>
-                <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                <Badge tone={statusTone(r.status)}>
+                  {statusLabel(r.status)}
+                </Badge>
                 <Button
                   variant="secondary"
                   onClick={() => setModal({ receipt: r.progressId })}
@@ -383,11 +385,9 @@ function savePDF(bytes: ArrayBuffer, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 function statusTone(status: string) {
-  if (status === "Needs information" || status === "Waitlisted")
-    return "warning";
+  if (status === "Waitlisted") return "warning";
   if (status === "Rejected") return "negative";
-  if (["In review", "Reviewed", "Offer declined"].includes(status))
-    return "neutral";
+  if (["In review", "Offer declined"].includes(status)) return "neutral";
   return "positive";
 }
 function Instructions({ packet }: { packet: Packet }) {
@@ -972,10 +972,11 @@ export function Receipt({
       ) : (
         <div className="apply-body">
           <div className="apply-info">
-            <Badge tone={statusTone(data.status)}>{data.status}</Badge>{" "}
+            <Badge tone={statusTone(data.status)}>
+              {statusLabel(data.status)}
+            </Badge>{" "}
             Submitted in Continua · {sentOn(data.signedAt, data.packet.zone)}
             <p>Reference · {progressId}</p>
-            {data.request && <b>{data.request}</b>}
           </div>
           {error && <p role="alert">{error}</p>}
           <Summary receipt packet={data.packet} download={download} />

@@ -44,10 +44,10 @@ export function exampleProfile(
       ["PHIL 6", "Ethics"],
     ].map(([code, title], i) => ({
       id: ("sample-plan-" + i) as StudentData["plans"][number]["id"],
-      school: "Long Beach City College",
+      school: i % 2 ? "Cerritos College" : "Long Beach City College",
       updatedAt: at,
       course: {
-        collegeId: "sample-lbcc",
+        collegeId: i % 2 ? "sample-cerritos" : "sample-lbcc",
         code,
         title,
         term: i < 2 ? "Fall 2026" : "Spring 2027",

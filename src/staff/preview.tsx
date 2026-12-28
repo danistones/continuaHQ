@@ -7,7 +7,7 @@ import {
 } from "./previewDirectory";
 import type { AccessRow } from "../../convex/staffIdentity";
 import { holdsSeat } from "../../convex/cohorts";
-import type { Applicant } from "../../convex/poolModel";
+import { statusLabel, type Applicant } from "../../convex/poolModel";
 import { createRoot } from "react-dom/client";
 import { useEffect, useMemo, useState } from "react";
 import "../app.css";
@@ -307,17 +307,13 @@ function Preview() {
         cohorts: boards.flatMap((b) =>
           b.cohorts.map((c) => ({ ...c, programId: b.programId })),
         ),
-        update: (row, status, request) => {
+        update: (row, status) => {
           setRows(
             rows.map((r) =>
               r.id === row.id
                 ? {
                     ...r,
                     status,
-                    request:
-                      status === "Needs information"
-                        ? request.trim()
-                        : undefined,
                   }
                 : r,
             ),
@@ -346,7 +342,7 @@ function Preview() {
                         actor: data.me,
                         member: null,
                         at: Date.now(),
-                        action: row.name + " · " + status,
+                        action: row.name + " · " + statusLabel(status),
                       },
                       ...b.events,
                     ].slice(0, 60),

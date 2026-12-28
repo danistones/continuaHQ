@@ -36,9 +36,16 @@ export const initial = {
   cohort: "all",
   stage: "all",
   status: "all",
+  attendance: "all",
 };
 export type Sort =
-  "name" | "stage" | "documented" | "projected" | "submittedAt" | "status";
+  | "name"
+  | "stage"
+  | "documented"
+  | "projected"
+  | "submittedAt"
+  | "status"
+  | "attendedOn";
 export function filterPool(
   rows: Applicant[],
   filters: typeof initial,
@@ -49,7 +56,16 @@ export function filterPool(
     key === "all" || key === current;
   const list = rows.filter(
     (r) =>
-      r.name.toLowerCase().includes(filters.query.trim().toLowerCase()) &&
+      (r.name.toLowerCase().includes(filters.query.trim().toLowerCase()) ||
+        (!!r.continuaId &&
+          !!filters.query.replace(/[\s-]/g, "") &&
+          r.continuaId
+            .replace(/-/g, "")
+            .includes(filters.query.toUpperCase().replace(/[\s-]/g, "")))) &&
+      matches(
+        filters.attendance ?? "all",
+        r.attendedOn ? "attended" : "absent",
+      ) &&
       matches(filters.program, r.programId ?? "none") &&
       matches(filters.cohort, r.cohort ? "term:" + r.cohort : "none") &&
       matches(filters.stage, String(r.stage)) &&

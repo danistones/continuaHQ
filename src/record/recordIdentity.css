@@ -1,0 +1,49 @@
+.ct-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 22px;
+  margin-top: 8px;
+}
+.ct-id,
+.ct-receipts {
+  display: block;
+  color: var(--fu-muted);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.ct-id strong {
+  color: var(--fu-ink);
+  font-weight: 540;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+}
+.ct-receipts summary {
+  cursor: pointer;
+  color: var(--fu-accent);
+}
+.ct-receipts[open] {
+  flex-basis: 100%;
+}
+
+.ct-identity .ct-id {
+  display: flex;
+  gap: 2px 7px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.ct-identity .ct-id > span {
+  display: inline;
+}
+.ct-identity .ct-id > span:last-child::before {
+  content: "· ";
+  margin-right: 2px;
+}
+.sr-program .ct-id {
+  margin-top: 4px;
+}
+.sr-program .ct-id > span:last-child {
+  display: block;
+}

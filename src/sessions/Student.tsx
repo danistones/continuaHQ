@@ -217,7 +217,9 @@ export function DetailsForm({
           </a>
         )}
         <p>
-          Submitting this form records your attendance for {program.name}.{" "}
+          Submitting records your attendance for {program.name}. Program staff
+          can see your name, Continua ID, session date, code and cohort of
+          interest.{" "}
           {data.completed
             ? "Your saved program choices will stay the same."
             : "Your contact details will be saved to your student profile."}

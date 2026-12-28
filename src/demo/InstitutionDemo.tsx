@@ -1,3 +1,4 @@
+import { reviewStatus } from "../../convex/poolModel";
 import { useEffect, useState } from "react";
 import {
   Badge,
@@ -31,8 +32,8 @@ import {
   fresh,
   guide,
   replaceBoard,
-  requestText,
-  sendLetter,
+  attachLetter,
+  acceptOffer,
   visibleRows,
   type Scenario,
 } from "./scenario";
@@ -60,7 +61,14 @@ function initial() {
         s.boards.length === 2 &&
         Array.isArray(s.log)
       )
-        return s;
+        return {
+          ...s,
+          rows: s.rows.map((r) =>
+            r.status === "Prospect" || r.status === "Ready to apply"
+              ? r
+              : { ...r, status: reviewStatus(r.status) },
+          ),
+        };
     }
   } catch {}
   return fresh();
@@ -112,7 +120,7 @@ function Intro({ ctx }: { ctx: Context }) {
   const { s, student, staff } = ctx;
   const r = s.rows[0];
   const draft = r.stage < 5;
-  const needs = r.status === "Needs information" || r.status === "Accepted";
+  const needs = r.status === "Accepted" && !s.offerAccepted;
   return (
     <section className="id-intro">
       <div>
@@ -127,7 +135,7 @@ function Intro({ ctx }: { ctx: Context }) {
         </h2>
         <p>
           {draft
-            ? "Trace her score to a transcript and a TEAS report. Then request a missing service letter and see what changes."
+            ? "Trace her score to a transcript and a TEAS report. Attach a volunteer letter before submitting to see how her score changes."
             : needs
               ? "Switch to Amelia’s view to see what she needs to do next."
               : "Open the sample application to check the score and choose the next staff action."}
@@ -152,9 +160,7 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
   const [dialog, show] = useState(false);
   const main = row.id === caseId;
   const ready = row.stage === 5;
-  const change = (status: Status, reason = "") =>
-    save(changeStatus(s, row.id, status, reason));
-  const pickUp = main && row.status === "Needs information";
+  const change = (status: Status) => save(changeStatus(s, row.id, status));
   const profile = main && s.shared ? exampleProfile(s.letter, s.review) : null;
   const original = profile && s.letter ? estimateFor(false).documented : null;
   return (
@@ -184,15 +190,16 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
             </div>
             {ready && (
               <Button variant="secondary" onClick={() => show(true)}>
-                Review status
+                {row.status === "In review" || row.status === "Waitlisted"
+                  ? "Choose outcome"
+                  : "Review status"}
               </Button>
             )}
           </div>
           <p>
-            {row.request ??
-              (ready
-                ? "The program makes the decision. Estimates do not determine admission."
-                : row.detail + " · No application has been submitted.")}
+            {ready
+              ? "The program makes the decision. Estimates do not determine admission."
+              : row.detail + " · No application has been submitted."}
           </p>
           {profile ? null : row.score ? (
             <p>
@@ -237,22 +244,7 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
                   Start review
                 </Button>
               )}
-              {row.status === "In review" && !s.letter && (
-                <Button
-                  onClick={() => change("Needs information", requestText)}
-                >
-                  Request service letter
-                </Button>
-              )}
-              {row.status === "In review" && s.letter && (
-                <Button onClick={() => change("Reviewed")}>
-                  Mark reviewed
-                </Button>
-              )}
-              {row.status === "Reviewed" && (
-                <Button onClick={() => show(true)}>Choose outcome</Button>
-              )}
-              {(pickUp || row.status === "Accepted") && (
+              {row.status === "Accepted" && (
                 <Button onClick={() => student()}>View as Amelia</Button>
               )}
               {profile && (
@@ -283,12 +275,10 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
 function Application({ ctx }: { ctx: Context }) {
   const { s, save, student, staff } = ctx;
   const [confirmed, check] = useState(false);
-  const [attached, attach] = useState(false);
+
   const row = s.rows[0];
   const draft = row.status === "Draft";
-  const requested = row.status === "Needs information";
-  const service = requested && row.request === requestText && !s.letter;
-  const act = (v: Status) => save(changeStatus(s, caseId, v, "", "Student"));
+  const act = (v: Status) => save(changeStatus(s, caseId, v, "Student"));
   const cohort = s.boards[0].cohorts.find(
     (c) => c.settings.name === row.cohort,
   );
@@ -298,26 +288,33 @@ function Application({ ctx }: { ctx: Context }) {
         <section className="id-card">
           <div className="id-line">
             <p className="id-cap">{term}</p>
-            <Badge tone={requested ? "warning" : "accent"}>
-              {statusLabel(row.status)}
-            </Badge>
+            <Badge tone="accent">{statusLabel(row.status)}</Badge>
           </div>
           <h2>
             {draft
               ? "Review your application"
-              : requested
-                ? "Your program needs more information"
-                : row.status === "Accepted"
-                  ? "You have a seat offer"
-                  : statusLabel(row.status)}
+              : row.status === "Accepted"
+                ? s.offerAccepted
+                  ? "You accepted your offer"
+                  : "You have an admission offer"
+                : statusLabel(row.status)}
           </h2>
           {draft ? (
             <>
               <p>
-                Your transcript and TEAS report are attached. You reported
-                volunteer service and another language. Those claims still need
-                evidence.
+                Your transcript and TEAS report are attached.{" "}
+                {s.letter
+                  ? "Your 240-hour volunteer letter is on file."
+                  : "Add a volunteer letter to document your service hours."}
               </p>
+              {!s.letter && (
+                <Button
+                  variant="secondary"
+                  onClick={() => save(attachLetter(s))}
+                >
+                  Attach 240-hour sample letter
+                </Button>
+              )}
               <Checkbox
                 label="I’ve reviewed this sample application"
                 checked={confirmed}
@@ -327,42 +324,7 @@ function Application({ ctx }: { ctx: Context }) {
                 Submit sample application
               </Button>
             </>
-          ) : requested ? (
-            <>
-              <p>{row.request}</p>
-              {service ? (
-                <>
-                  <Button
-                    variant="secondary"
-                    aria-pressed={attached}
-                    onClick={() => attach(!attached)}
-                  >
-                    {attached
-                      ? "Remove sample letter"
-                      : "Attach 240-hour sample letter"}
-                  </Button>
-                  <Button
-                    disabled={!attached}
-                    onClick={() => {
-                      save(sendLetter(s));
-                      attach(false);
-                    }}
-                  >
-                    Resubmit evidence
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <p>
-                    Custom requests can be reviewed by staff. The guided
-                    attachment is available for the preset service letter
-                    request.
-                  </p>
-                  <Button onClick={staff}>Return to staff review</Button>
-                </>
-              )}
-            </>
-          ) : row.status === "Accepted" ? (
+          ) : row.status === "Accepted" && !s.offerAccepted ? (
             <>
               <p>
                 {cohort?.settings.confirmBy &&
@@ -370,8 +332,8 @@ function Application({ ctx }: { ctx: Context }) {
                 This offer holds one place in the sample cohort.
               </p>
               <div className="id-actions">
-                <Button onClick={() => act("Seat confirmed")}>
-                  Confirm seat
+                <Button onClick={() => save(acceptOffer(s))}>
+                  Accept offer
                 </Button>
                 <Button
                   variant="secondary"
@@ -384,16 +346,11 @@ function Application({ ctx }: { ctx: Context }) {
           ) : (
             <>
               <p>
-                {row.status === "Seat confirmed" && cohort?.settings.session
-                  ? "Required session · " +
-                    cohort.settings.sessionDate +
-                    " · " +
-                    cohort.settings.location
-                  : row.status === "Submitted"
-                    ? "Sample submitted. Switch to staff to check the application and request evidence."
-                    : s.letter && row.status === "In review"
-                      ? "Your letter is attached. Staff can review the updated estimate."
-                      : "This is a simulated status. No college received this application."}
+                {row.status === "Submitted"
+                  ? "Sample submitted. Switch to staff to review the application."
+                  : s.offerAccepted
+                    ? "Your response is recorded in the application history."
+                    : "This is a simulated status. No college received this application."}
               </p>
               <Button onClick={staff}>Open in staff view</Button>
             </>
@@ -643,20 +600,13 @@ function Student({ ctx, tab }: { ctx: Context; tab: string }) {
 const tour = [
   [
     "Student",
-    "Open Student record to check lab requirements. In Point tracker, select Science GPA to inspect the transcript. Return to My application to submit the sample.",
+    "Open Student record to check lab requirements. In Point tracker, select Science GPA to inspect the transcript. Return to My application, attach the sample service letter and submit.",
   ],
   [
     "Staff",
-    "Open Amelia Brooks in the pool. Start review and request the service letter.",
+    "Open Amelia Brooks in the pool and start review. Compare her points with the evidence, then admit, waitlist or decline the application.",
   ],
-  [
-    "Student",
-    "Attach the sample letter and resubmit it. Check Volunteer hours in the point tracker.",
-  ],
-  [
-    "Staff",
-    "Compare the score, mark the file reviewed and choose an outcome. An offer reserves a seat.",
-  ],
+  ["Student", "Check the decision and respond to an admission offer."],
   [
     "Program setup",
     "Review the cohort’s saved rules. Try a rule change for future intakes and check Activity. Amelia’s cohort keeps its original rules.",
@@ -700,7 +650,7 @@ export function InstitutionDemo() {
     cohorts: s.boards.flatMap((b) =>
       b.cohorts.map((c) => ({ ...c, programId: b.programId })),
     ),
-    update: (r, status, reason) => save(changeStatus(s, r.id, status, reason)),
+    update: (r, status) => save(changeStatus(s, r.id, status)),
   };
   const ctx: Context = { s, save, student, staff, preview };
   const rows = visibleRows(s);
@@ -740,9 +690,6 @@ export function InstitutionDemo() {
           >
             Tour guide
           </Button>
-          <Button variant="ghost" onClick={() => show("reset")}>
-            Reset
-          </Button>
           {!offline && (
             <a href="/" aria-label="Exit demo">
               Exit<span> demo</span>
@@ -781,7 +728,9 @@ export function InstitutionDemo() {
         <Dialog
           open
           title={
-            modal === "guide" ? "Follow one application" : "Reset this demo?"
+            modal === "guide"
+              ? "Follow one application"
+              : "Start this demo over?"
           }
           description={
             modal === "guide"
@@ -791,15 +740,20 @@ export function InstitutionDemo() {
           onOpenChange={(v) => !v && show("")}
           footer={
             modal === "guide" ? (
-              <Button
-                onClick={() => {
-                  show("");
-                  setPrinciples(false);
-                  student();
-                }}
-              >
-                Open student view
-              </Button>
+              <>
+                <Button variant="secondary" onClick={() => show("reset")}>
+                  Start over
+                </Button>
+                <Button
+                  onClick={() => {
+                    show("");
+                    setPrinciples(false);
+                    student();
+                  }}
+                >
+                  Open student view
+                </Button>
+              </>
             ) : (
               <>
                 <Button variant="secondary" onClick={() => show("")}>
@@ -817,7 +771,7 @@ export function InstitutionDemo() {
                     window.scrollTo(0, 0);
                   }}
                 >
-                  Reset demo
+                  Start over
                 </Button>
               </>
             )
@@ -834,7 +788,7 @@ export function InstitutionDemo() {
               </ol>
               <p className="id-disclosure">
                 The pool, rules editor and tracker use the current interfaces.
-                Submission, staff file details, requests, offers and replies are
+                Submission, staff file details, offers and replies are
                 simulated. Only Amelia’s totals use the calculator. Changes stay
                 in this tab. Use fictional information only.
               </p>

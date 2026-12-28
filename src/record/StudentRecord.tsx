@@ -1,3 +1,4 @@
+import { ContinuaId, ReceiptCodes } from "./RecordIdentity";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -41,7 +42,13 @@ import "./record.css";
 
 type Access = { home: () => void; initialFile?: string };
 type Edit = ((action: Action) => void) | undefined;
-type PageProps = { data: StudentData; access?: Access };
+type PageProps = {
+  data: StudentData & {
+    continuaId?: string;
+    receipts?: { code: string; date: string; program: string }[];
+  };
+  access?: Access;
+};
 const options = (labels: string[]) =>
   labels.map((label) => ({ value: label, label }));
 function Loading() {
@@ -771,6 +778,8 @@ function RecordView({
             <div>
               <b>{data.studentName || "Name pending"}</b>
             </div>
+            <ContinuaId value={data.continuaId} />
+            <ReceiptCodes receipts={data.receipts} showProgram />
           </div>
         </div>
         <div className="sr-metrics">

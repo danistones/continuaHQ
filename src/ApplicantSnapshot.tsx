@@ -1,3 +1,4 @@
+import { statusLabel } from "../convex/poolModel";
 import { useState } from "react";
 import {
   RequestIdentity,
@@ -98,10 +99,7 @@ export function ApplicantSnapshot() {
             <tbody>
               {rows.map((r) => {
                 const href = "/demo#/applicants/" + encodeURIComponent(r.id);
-                const label =
-                  r.status === "Needs information"
-                    ? "Information requested"
-                    : r.status;
+                const label = statusLabel(r.status);
                 return (
                   <tr key={r.id}>
                     <td>
@@ -143,7 +141,7 @@ export function ApplicantSnapshot() {
                     <td>
                       <RequestStatus
                         tone={
-                          r.status === "Needs information"
+                          r.status === "Rejected"
                             ? "red"
                             : r.status === "Draft"
                               ? "yellow"

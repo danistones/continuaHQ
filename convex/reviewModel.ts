@@ -1,7 +1,12 @@
 import { recordItems } from "./recordFields.ts";
 import type { Reading } from "./readings.ts";
 import { rowsFor, docLabel, type StudentData } from "../src/record/model.ts";
-import { ofKind, scoreBand, type Path } from "../program-review/model.ts";
+import {
+  ofKind,
+  scoreBand,
+  factorTitle,
+  type Path,
+} from "../program-review/model.ts";
 import type { Catalog } from "../program-review/transfer.ts";
 import type { ComparisonResult } from "../program-review/record.ts";
 import { reviewEstimate } from "../src/onboarding/reviewEstimate.ts";
@@ -13,6 +18,7 @@ export type Scope = (typeof scopes)[number];
 export type Selection = Record<Scope, number[]>;
 export type ReviewFile = {
   key?: string;
+  requirement?: string;
   name: string;
   label: string;
   type: string;
@@ -32,6 +38,7 @@ export type ReviewHistory = {
   included: string[];
 };
 export type ReviewData = ReturnType<typeof academicReview> & {
+  sections?: { key: string; title: string }[];
   files: ReviewFile[];
   version: string;
   selection: Selection;
@@ -66,6 +73,7 @@ export function reviewNames(
           {
             name: nameFor(d.target),
             label: docLabel(d),
+            ...(d.requirement ? { requirement: d.requirement } : {}),
             at: d.uploadedAt,
             type:
               d.target.kind === "school"
@@ -133,8 +141,7 @@ export function academicReview(
     const units = r.values.units?.trim() ? Number(r.values.units) : NaN;
     const value = grades.get(r.values.grade?.trim().toUpperCase() ?? "");
     const eligible =
-      !!r.reading &&
-      r.reading.doc.target.kind === "school" &&
+      (!r.reading || r.reading.doc.target.kind === "school") &&
       !r.conflicts.length &&
       ["Completed", "No credit"].includes(r.status) &&
       value !== undefined &&
@@ -195,6 +202,7 @@ export function academicReview(
   const indices = (scope: Scope) =>
     courses.flatMap((r, i) =>
       r.value !== null &&
+      !r.manual &&
       r[scope] &&
       !r.attempt &&
       !r.sources.some((s) => s.corrected)
@@ -290,8 +298,11 @@ export function includedCourses(
         c.code,
         c.school,
         c.term,
-        c.grade,
-        String(c.units) + (c.quarter ? " qtr" : " sem"),
+        c.grade || c.status,
+        c.units === null
+          ? "Units pending"
+          : String(c.units) + (c.quarter ? " qtr" : " sem"),
+        ...(c.value === null ? ["Pending"] : c.manual ? ["Self-reported"] : []),
       ].join(" · ");
     }),
   );
@@ -304,13 +315,19 @@ export function average(
   const f = scope === "overall" ? null : data.rules[scope];
   const equal = f?.weighting === "equal";
   let total = 0,
+    pending = 0,
     weight = 0;
   if (new Set(indices).size !== indices.length)
     throw Error("Duplicate course.");
   for (const i of indices) {
     const c = data.courses[i];
-    if (!Number.isInteger(i) || c?.value == null || c.weight <= 0)
-      throw Error("Use a graded transcript course.");
+    if (!Number.isInteger(i) || !c) throw Error("Unknown course.");
+    // Preserve a staff selection even if its grade hasn't posted. A pending
+    // course contributes neither units nor quality points, unlike a graded F.
+    if (c.value === null || c.weight <= 0) {
+      pending++;
+      continue;
+    }
     const units = equal ? 1 : c.weight;
     total += units * c.value;
     weight += units;
@@ -321,7 +338,15 @@ export function average(
     f?.calculation === "range" && raw !== null
       ? scoreBand(f, String(raw))
       : null;
-  return { total, weight, value, equal, band };
+  return {
+    total,
+    weight,
+    value,
+    equal,
+    band,
+    pending,
+    counted: indices.length - pending,
+  };
 }
 
 export type SubmittedSource = {
@@ -369,6 +394,7 @@ export function submittedRecord(
   const { files, archive } = reviewNames(person, record);
   return {
     ...academicReview(record, guide, result, choices, now),
+    sections: rubricSections(guide?.path),
     archive,
     files: files.map((file, i) => ({
       ...file,
@@ -376,4 +402,91 @@ export function submittedRecord(
       key: sources[i].key,
     })),
   };
+}
+
+// The source index, not a filtered row number, identifies a submitted PDF.
+// Never present an excluded scoring trace as evidence that earned credit.
+export function documentSupport(
+  data: ReviewData,
+  selected: Selection = data.selection,
+) {
+  const links = data.files.map(
+    (f) => new Set<string>(f.requirement ? [f.requirement] : []),
+  );
+  for (const [i, file] of data.files.entries()) {
+    if (file.type === "Exam") links[i].add("TEAS score");
+    if (file.type === "Syllabus") links[i].add("Course equivalency");
+    if (file.type === "Transcript") links[i].add("Course history");
+  }
+  data.courses.forEach((c, n) => {
+    for (const source of c.sources) {
+      const items = links[source.index];
+      if (!items) continue;
+      if (c.value !== null) {
+        items.add("Overall GPA");
+        if (selected.science.includes(n)) items.add("Science GPA");
+        if (selected.relevant.includes(n)) items.add("Relevant coursework GPA");
+      }
+      for (const requirement of c.links) items.add(requirement);
+    }
+  });
+  for (const factor of data.points?.rows ?? []) {
+    for (const fact of factor.facts) {
+      if (
+        fact.index !== null &&
+        (fact.usage === "basis" || fact.usage === "review")
+      )
+        links[fact.index]?.add(
+          factor.title + (fact.usage === "basis" ? "" : " · Review"),
+        );
+    }
+  }
+  return links.map((set) => (set.size ? [...set] : ["Additional evidence"]));
+}
+
+// Use the same release, keys and order as Points. A document may support
+// several sections and a section may still be waiting for evidence.
+export function rubricSections(path?: Path) {
+  return path
+    ? ofKind(path, "factor").map((f) => ({ key: f.key, title: factorTitle(f) }))
+    : [];
+}
+export function documentSections(
+  data: ReviewData,
+  selected: Selection = data.selection,
+) {
+  const scored = data.points?.rows ?? [];
+  const sections = data.sections?.length ? data.sections : scored;
+  return sections.map(({ key, title }) => {
+    const factor = scored.find((r) => r.key === key);
+    const files = new Set<number>();
+    const include = (i: number | null) => {
+      if (i !== null && data.files[i]) files.add(i);
+    };
+    for (const fact of factor?.facts ?? [])
+      if (fact.usage === "basis" || fact.usage === "review")
+        include(fact.index);
+    const scope =
+      key === "points-science"
+        ? "science"
+        : key === "points-overall"
+          ? "relevant"
+          : undefined;
+    if (scope)
+      for (const i of selected[scope]) {
+        const c = data.courses[i];
+        if (c && c.value !== null)
+          for (const source of c.sources) include(source.index);
+      }
+    data.files.forEach((file, index) => {
+      if (
+        (file.type === "Exam" && key === "points-teas") ||
+        file.requirement === title ||
+        file.label === title ||
+        (file.requirement && factor?.labels.includes(file.requirement))
+      )
+        include(index);
+    });
+    return { key, title, files };
+  });
 }

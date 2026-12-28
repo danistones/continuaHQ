@@ -1,3 +1,5 @@
+import { reviewStatus } from "../convex/poolModel";
+import { ReceiptCodes } from "./record/RecordIdentity";
 import {
   lazy,
   Suspense,
@@ -190,6 +192,16 @@ function ProgramBoard({
   return (
     <Workspace
       data={board}
+      receiptCodes={(row) => {
+        const target = scoped.find((p) => p.programId === row.programId);
+        return target ? (
+          <ProgramCodes
+            key={row.id}
+            programId={target.programId}
+            row={row.id}
+          />
+        ) : null;
+      }}
       applicant={(row) => {
         const target = scoped.find((w) => w.programId === row.programId);
         return target ? (
@@ -205,7 +217,11 @@ function ProgramBoard({
           </div>
         );
       }}
-      rows={results}
+      rows={results.map((r) =>
+        r.status === "Prospect" || r.status === "Ready to apply"
+          ? r
+          : { ...r, status: reviewStatus(r.status) },
+      )}
       loading={status !== "Exhausted"}
       commands={{
         saveCohort: async () => {
@@ -320,4 +336,9 @@ function LiveApplicant({
       />
     </>
   );
+}
+
+function ProgramCodes(target: { programId: Id<"programs">; row: string }) {
+  const receipts = useQuery(api.applicantReview.receipts, target);
+  return <ReceiptCodes receipts={receipts} />;
 }

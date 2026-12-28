@@ -7,17 +7,14 @@ import {
   estimateFor,
   fresh,
   replaceBoard,
-  requestText,
-  sendLetter,
+  attachLetter,
+  acceptOffer,
   visibleRows,
 } from "../src/demo/scenario.ts";
 import { demoCommands } from "../src/staff/fixture.ts";
-const move = (s, status, reason = "") =>
-  changeStatus(s, caseId, status, reason);
-const submit = () => changeStatus(fresh(), caseId, "Submitted", "", "Student");
+const move = (s, status) => changeStatus(s, caseId, status);
+const submit = (s = fresh()) => changeStatus(s, caseId, "Submitted", "Student");
 const review = () => move(submit(), "In review");
-const request = () => move(review(), "Needs information", requestText);
-const reviewed = () => move(sendLetter(request()), "Reviewed");
 test("Guided student and staff totals follow the same evidence, with a separate projection", () => {
   const start = fresh();
   assert.equal(start.rows.length, 32);
@@ -29,7 +26,7 @@ test("Guided student and staff totals follow the same evidence, with a separate 
   for (const [s, score] of [
     [start, 60],
     [{ ...start, correction: true }, 60],
-    [sendLetter(request()), 63],
+    [submit(attachLetter(fresh())), 63],
   ]) {
     const { documented, projected, maximum } = estimateFor(s.letter);
     assert.deepEqual([documented, projected, maximum], [score, score + 1, 100]);
@@ -43,31 +40,42 @@ test("Guided student and staff totals follow the same evidence, with a separate 
     assert.equal(privateRow.reason, "Private");
   }
 });
-test("A request preserves the submission, blocks unrelated attachments and records staff activity separately", () => {
-  const submitted = submit();
+test("the sample can attach a letter before signing and stays in review until a decision", () => {
+  const submitted = submit(attachLetter(fresh()));
+  assert.equal(submitted.letter, true);
   assert.equal(submitted.boards[0].events.length, 0);
-  assert.throws(() => move(fresh(), "Accepted"), /Invalid/);
-  assert.throws(() => move(submitted, "Needs information"), /missing item/);
-  assert.throws(
-    () => sendLetter(move(review(), "Needs information", "Check a lab")),
-    /No open/,
-  );
-  const s = request();
-  const returned = sendLetter(s);
-  assert.equal(returned.rows[0].status, "In review");
-  assert.equal(returned.rows[0].submittedAt, s.rows[0].submittedAt);
-  assert.equal(returned.rows[0].request, undefined);
-  assert.equal(returned.boards[0].events.length, 2);
-  assert.equal(s.letter, false);
-  assert.throws(() => sendLetter(returned), /No open/);
+  assert.throws(() => attachLetter(submitted), /before submission/);
+  assert.throws(() => move(submitted, "Accepted"), /Invalid/);
+  const working = move(submitted, "In review");
+  for (const inactive of [
+    "Needs information",
+    "Reviewed",
+    "Seat confirmed",
+    "Session attended",
+  ])
+    assert.throws(() => move(working, inactive), /Invalid/);
+  assert.equal(working.rows[0].status, "In review");
+  assert.equal(working.boards[0].events.length, 1);
+  for (const decision of ["Accepted", "Waitlisted", "Rejected"]) {
+    const decided = move(working, decision);
+    assert.equal(decided.rows[0].status, decision);
+    assert.equal(decided.rows[0].submittedAt, submitted.rows[0].submittedAt);
+  }
 });
 test("Seat offers count once and respect capacity and program boundaries", () => {
-  const s = reviewed();
+  const s = review();
   const held = (x) => x.boards[0].cohorts[0].held;
   const offer = move(s, "Accepted");
   assert.equal(held(offer), held(s) + 1);
-  assert.equal(held(move(offer, "Seat confirmed")), held(offer));
-  assert.equal(held(move(offer, "Offer declined")), held(s));
+  const accepted = acceptOffer(offer);
+  assert.equal(held(accepted), held(offer));
+  assert.equal(accepted.rows[0].status, "Accepted");
+  assert.equal(accepted.rows[0].attendedOn, s.rows[0].attendedOn);
+  assert.throws(() => move(offer, "Offer declined"));
+  assert.equal(
+    held(changeStatus(offer, caseId, "Offer declined", "Student")),
+    held(s),
+  );
   assert.deepEqual(offer.boards[1], s.boards[1]);
   assert.deepEqual(offer.boards[0].cohorts[1], s.boards[0].cohorts[1]);
   const c = s.boards[0].cohorts[0];

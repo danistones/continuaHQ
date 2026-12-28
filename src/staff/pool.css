@@ -564,3 +564,46 @@
 .pc-status {
   cursor: pointer;
 }
+
+.ap-attended {
+  display: grid;
+  gap: 2px;
+  white-space: nowrap;
+}
+.ap-attended span {
+  color: #147452;
+  font-weight: 520;
+}
+.ap-attended time {
+  font-size: 12px;
+  color: var(--fu-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-list .ap-scroll {
+  container-type: inline-size;
+}
+@media (min-width: 791px) {
+  @container (max-width:1100px) {
+    .ap-list [data-slot="request-table"] tr > :is(td, th) {
+      padding-inline: 5px;
+    }
+    .ap-list [data-slot="request-table"] tr > :first-child {
+      padding-left: 12px;
+    }
+    .ap-list [data-slot="request-table"] tr > :last-child {
+      padding-right: 8px;
+    }
+    .ap-list .ap-progress svg {
+      width: 100px;
+      height: auto;
+    }
+    .ap-list .rq-identity {
+      min-width: 145px;
+      gap: 7px;
+    }
+    .ap-list [data-slot="request-table"] th button {
+      gap: 3px;
+    }
+  }
+}

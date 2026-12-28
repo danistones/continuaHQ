@@ -1,6 +1,11 @@
 import { v, type Infer } from "convex/values";
 import { validDay, type Requirement } from "./programPolicy.ts";
-import { applicationStatus, type Criterion } from "./poolModel.ts";
+import {
+  reviewStatus,
+  type ReviewStatus,
+  type StoredStatus,
+  type Criterion,
+} from "./poolModel.ts";
 
 export const settings = v.object({
   name: v.string(),
@@ -56,45 +61,34 @@ export function library(previous: Criterion[], current: Criterion[]) {
   }
   return Array.from(items.values()).slice(0, 80);
 }
-export type Status = Infer<typeof applicationStatus>;
+export type Status = ReviewStatus;
 const next: Record<Status, Status[]> = {
   Draft: ["Submitted"],
-  Submitted: ["In review", "Needs information"],
-  "In review": [
-    "Needs information",
-    "Reviewed",
-    "Waitlisted",
-    "Rejected",
-    "Accepted",
-  ],
-  "Needs information": ["In review"],
-  Reviewed: ["In review", "Waitlisted", "Rejected", "Accepted"],
+  Submitted: ["In review"],
+  "In review": ["Accepted", "Waitlisted", "Rejected"],
   Waitlisted: ["Accepted", "Rejected"],
   Rejected: [],
-  Accepted: ["Seat confirmed", "Offer declined"],
-  "Seat confirmed": ["Session attended", "Offer declined"],
+  Accepted: ["Offer declined"],
   "Offer declined": [],
-  "Session attended": [],
 };
-export const holdsSeat = (status: string) =>
-  ["Accepted", "Seat confirmed", "Session attended"].includes(status);
-export function transitions(status: Status, c?: Settings) {
-  return next[status].filter((to) =>
-    to === "Session attended" ? c?.session : to !== "Accepted" || !!c,
-  );
+export const holdsSeat = (
+  status: StoredStatus | "Ready to apply" | "Prospect",
+) =>
+  status !== "Ready to apply" &&
+  status !== "Prospect" &&
+  reviewStatus(status) === "Accepted";
+export function transitions(status: StoredStatus, c?: Settings) {
+  return next[reviewStatus(status)].filter((to) => to !== "Accepted" || !!c);
 }
 export function statusError(
-  from: Status,
-  to: Status,
+  from: StoredStatus,
+  to: StoredStatus,
   c: Settings | undefined,
   taken: number,
-  request?: string,
 ) {
-  if (!transitions(from, c).includes(to))
+  if (!transitions(from, c).some((allowed) => allowed === to))
     return "Invalid status transition for this cohort.";
   if (to === "Accepted" && c && taken >= c.seats)
     return "All seats are held. Use the waitlist or increase capacity.";
-  if (to === "Needs information" && (!request?.trim() || request.length > 300))
-    return "Describe the missing item in up to 300 characters.";
   return "";
 }

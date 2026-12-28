@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { exampleProfile, exampleSave } from "../src/demo/reviewFixture.ts";
+import {
+  average,
+  documentSupport,
+  reviewNames,
+  submittedRecord,
+} from "../convex/reviewModel.ts";
+import { filesFor, guide } from "../src/demo/scenario.ts";
+import { zipPacket } from "../src/staff/packet.ts";
+
+test("the profile shows each graded attempt, separate science and suggested GPAs, TEAS and file evidence", () => {
+  const d = exampleProfile();
+  assert.equal(d.courses.length, 10);
+  assert.equal(d.courses.filter((c) => c.status === "In progress").length, 2);
+  assert.equal(d.courses.filter((c) => c.links.length).length, 5);
+  assert.equal(d.exam.score, 88);
+  assert.equal(d.overall, 3.6);
+  assert.deepEqual(d.selection.science, [0, 1, 2]);
+  assert.deepEqual(d.selection.relevant, [0, 1, 2, 3, 4]);
+  assert.equal(d.uncertain, true);
+  assert.equal(average(d, "science", d.selection.science).value, 44 / 12);
+  assert.equal(average(d, "relevant", d.selection.relevant).value, 3.6);
+  assert.equal(
+    d.points.rows.find((r) => r.key === "points-science").facts[0].index,
+    0,
+  );
+  assert.equal(
+    d.points.rows.find((r) => r.key === "points-teas").facts[0].index,
+    1,
+  );
+  const selected = { science: [0, 1, 2, 4], relevant: [0, 2, 3, 4] };
+  const reviewed = exampleProfile(
+    false,
+    exampleSave(d, selected, "Synthetic test"),
+  );
+  assert.deepEqual(reviewed.history[0].values, [3.5, 3.75]);
+  assert.equal(reviewed.history[0].included.length, 8);
+  assert.equal(average(d, "science", selected.science).band.points, 20);
+  assert.deepEqual(reviewed.points, d.points);
+  assert.deepEqual(reviewed.courses, d.courses);
+  assert.equal(average(d, "science", []).value, null);
+  const pending = average(d, "science", [0, 5]);
+  assert.equal(pending.pending, 1);
+  assert.equal(pending.counted, 1);
+  assert.equal(pending.value, average(d, "science", [0]).value);
+  const chosen = { science: [0, 5], relevant: [5] };
+  const saved = exampleProfile(
+    false,
+    exampleSave(d, chosen, "Synthetic selection"),
+  );
+  assert.deepEqual(saved.selection, chosen);
+  assert.deepEqual(saved.history[0].values, [pending.value, null]);
+  const supports = documentSupport(d);
+  assert.ok(supports[0].includes("Science GPA"));
+  assert.ok(supports[0].includes("Course history"));
+  assert.ok(supports[1].includes("TEAS score"));
+  // The published scoring trace still references this transcript even if
+  // staff exclude it from the separately calculated review GPA.
+  assert.ok(documentSupport(d, chosen)[0].includes("Relevant coursework GPA"));
+  assert.ok(
+    !documentSupport({ ...d, points: null }, chosen)[0].includes(
+      "Relevant coursework GPA",
+    ),
+  );
+  for (const bad of [[1, 1], [-1], [2.5], [99]])
+    assert.throws(() => average(d, "science", bad));
+});
+test("review applies the configured unit weighting and precision, preserving zeroes", () => {
+  const d = exampleProfile();
+  d.courses[0].weight = 2;
+  d.courses[1].value = 0;
+  d.rules.science.precision = "truncate";
+  assert.equal(average(d, "science", [0, 1]).value, 1.33);
+  d.rules.science.weighting = "equal";
+  assert.equal(average(d, "science", [0, 1]).value, 2);
+  assert.equal(average(d, "science", [1]).value, 0);
+});
+test("the download packet uses the current name, strips unsafe characters and handles duplicate and long Unicode names", async () => {
+  const target = { kind: "school", school: "University / A" };
+  const record = {
+    documents: [
+      target,
+      target,
+      { kind: "supplemental", label: "ä".repeat(240) },
+      { kind: "supplemental", label: "ä".repeat(240) },
+    ].map((target, i) => ({
+      target,
+      uploadedAt: i + 1,
+      items: [],
+      readable: true,
+    })),
+    syllabi: [],
+  };
+  const { files, archive } = reviewNames(
+    { firstName: "Alex", lastName: "Müller" },
+    record,
+  );
+  assert.equal(archive, "Müller, A - Application documents.zip");
+  assert.equal(files[1].name, "Müller, A - Transcript - University A (2).pdf");
+  assert.equal(new Set(files.map((f) => f.name)).size, 4);
+  assert.ok(files.every((f) => Buffer.byteLength(f.name) <= 255));
+  const read = async (i) => new TextEncoder().encode("%PDF-" + i).buffer;
+  const zip = await zipPacket(files, read);
+  const bytes = Buffer.from(await zip.arrayBuffer());
+  assert.equal(bytes.readUInt32LE(0), 0x04034b50);
+  assert.equal(bytes.readUInt32LE(bytes.length - 22), 0x06054b50);
+  assert.equal(bytes.readUInt16LE(bytes.length - 12), 4);
+  for (const f of files) assert.ok(bytes.includes(Buffer.from(f.name)));
+  await assert.rejects(zipPacket([{ name: "../a.pdf" }], read));
+  await assert.rejects(zipPacket([files[0], files[0]], read));
+  await assert.rejects(
+    zipPacket(files, async (i) => {
+      if (i === 1) throw Error("Revoked");
+      return read(i);
+    }),
+    /Revoked/,
+  );
+});
+
+test("repeated or pending attempts require review and an incomplete transcript is disclosed", () => {
+  const reading = structuredClone(filesFor(false)[0].reading);
+  const a = reading.record.courses[0];
+  delete reading.record.total;
+  reading.record.courses.push({ ...a, term: "Fall 2025", grade: "C" });
+  reading.record.courses.push({ ...a, code: "CHEM 1", grade: "IP" });
+  const data = submittedRecord(
+    { firstName: "Alex", lastName: "Example" },
+    [
+      {
+        key: "sample",
+        target: { kind: "school", school: "Long Beach City College" },
+        reading,
+        uploadedAt: 1,
+      },
+    ],
+    { path: guide.program.paths[0], catalog: guide.catalog },
+    null,
+    [],
+    new Date("2026-11-05T12:00:00Z"),
+  );
+  assert.ok(data.incomplete);
+  const repeated = data.courses.flatMap((c, i) =>
+    c.code === a.code ? [i] : [],
+  );
+  assert.equal(repeated.length, 2);
+  for (const i of repeated) {
+    assert.ok(data.courses[i].attempt);
+    assert.ok(!data.baseline.science.includes(i));
+    assert.ok(!data.baseline.relevant.includes(i));
+  }
+  const pending = data.courses.findIndex((c) => c.code === "CHEM 1");
+  assert.equal(data.courses[pending].status, "In progress");
+  assert.equal(average(data, "science", [pending]).value, null);
+  assert.equal(
+    average(data, "science", [repeated[0]]).value,
+    data.courses[repeated[0]].grade === "A" ? 4 : 2,
+  );
+});
+
+test("attendance sorting, filters and Continua ID search compose without treating missing dates as recent", async () => {
+  const { initial, filterPool } = await import("../src/staff/model.ts");
+  const rows = [
+    { name: "A", attendedOn: null },
+    {
+      name: "B",
+      attendedOn: "2026-04-01",
+      continuaId: "C-DEMO-0000-0000-0002",
+    },
+    { name: "C", attendedOn: "2026-05-31" },
+  ];
+  const filter = (patch) =>
+    filterPool(rows, { ...initial, ...patch }, "attendedOn", true).map(
+      (r) => r.name,
+    );
+  assert.deepEqual(filter({}), ["C", "B", "A"]);
+  assert.deepEqual(
+    filter({ attendance: "attended", query: "c demo 0000 0000 0002" }),
+    ["B"],
+  );
+  assert.deepEqual(filter({ attendance: "absent" }), ["A"]);
+  assert.deepEqual(filter({ attendance: "absent", query: "B" }), []);
+});
+
+test("document filters use rubric sections in order and keep evidence linked by original index", async () => {
+  const { documentSections } = await import("../convex/reviewModel.ts");
+  const d = exampleProfile(true);
+  const all = documentSections(d);
+  assert.deepEqual(
+    all.map((s) => s.title),
+    d.points.rows.map((s) => s.title),
+  );
+  const files = (key) => [...all.find((s) => s.key === key).files];
+  assert.deepEqual(files("points-science"), [0]);
+  assert.deepEqual(files("points-overall"), [0]);
+  assert.deepEqual(files("points-degree"), [0]);
+  assert.deepEqual(files("points-teas"), [1]);
+  assert.deepEqual(files("points-hours"), [2]);
+  assert.deepEqual(files("points-language"), []);
+  assert.ok(
+    !all.some((s) => /Human Anatomy|Course history|· Review/.test(s.title)),
+  );
+  const saved = [{ key: "points-teas", title: "Cohort exam" }];
+  const scoped = documentSections({ ...d, sections: saved, points: null });
+  assert.deepEqual(scoped, [{ ...saved[0], files: new Set([1]) }]);
+});

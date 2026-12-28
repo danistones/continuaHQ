@@ -63,12 +63,12 @@ const names = [
 const milestones: Record<number, Applicant["status"]> = {
   0: "Submitted",
   6: "In review",
-  8: "Needs information",
-  11: "Reviewed",
+  8: "Submitted",
+  11: "In review",
   13: "Waitlisted",
   19: "Accepted",
-  21: "Seat confirmed",
-  24: "Session attended",
+  21: "Accepted",
+  24: "Accepted",
   26: "Rejected",
 };
 export const sampleRows: Applicant[] = names.map((name, i) => {
@@ -94,6 +94,11 @@ export const sampleRows: Applicant[] = names.map((name, i) => {
   return {
     name,
     id: "sample-" + (i + 1),
+    continuaId: "C-DEMO-0000-0000-" + String(i + 1).padStart(4, "0"),
+    attendedOn:
+      programId && i % 3 !== 1
+        ? "2026-07-" + String(10 + (i % 16)).padStart(2, "0")
+        : null,
     stage,
     detail:
       stage === 1
@@ -108,12 +113,6 @@ export const sampleRows: Applicant[] = names.map((name, i) => {
     programId,
     cohort,
     status,
-    ...(status === "Needs information"
-      ? {
-          request:
-            "Provide the missing laboratory section on the anatomy transcript.",
-        }
-      : {}),
     submittedAt:
       stage === 5
         ? cohort === "Spring 2027"

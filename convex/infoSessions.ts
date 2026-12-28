@@ -1,3 +1,5 @@
+import { currentSchoolIds } from "./adnSchools.ts";
+import { syncInterests } from "./poolInterests.ts";
 import { ConvexError, v } from "convex/values";
 import {
   action,
@@ -415,7 +417,10 @@ export const record = internalMutation({
     if (!session) throw unavailable();
     const { row, school, excluded } = session;
     const found = await prior(ctx, row._id, s._id);
-    if (found) return receipt(found, excludedFor(found, session));
+    if (found) {
+      await syncInterests(ctx, s._id, currentSchoolIds(s.schools ?? []));
+      return receipt(found, excludedFor(found, session));
+    }
     const now = Date.now();
     if (sessionState(row, now) !== "Open")
       throw new ConvexError(
@@ -471,7 +476,7 @@ export const record = internalMutation({
           "Update your student profile first, then reopen this link.",
         );
     } else {
-      // Seed only a new draft. Never grant consent, list a student or share a record here.
+      // Seed only a new draft. Attendance does not authorize academic record sharing.
       const path = school.code + ":" + interest.code;
       const seed =
         s.revision === 0 &&
@@ -504,6 +509,7 @@ export const record = internalMutation({
       ...(interestCohortId ? { interestCohortId } : {}),
       sessionMode: row.details.mode,
     });
+    await syncInterests(ctx, s._id, currentSchoolIds(s.schools ?? []));
     return { at: now, code: confirmation, mode: row.details.mode, excluded };
   },
 });

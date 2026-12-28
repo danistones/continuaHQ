@@ -1,3 +1,4 @@
+import { sessionDay } from "../record/RecordIdentity";
 import { StatusDialog, statusLabel, type PreviewStatus } from "./Status";
 import { useState } from "react";
 import {
@@ -16,19 +17,16 @@ const colors = {
   "Ready to apply": "blue",
   Draft: "yellow",
   Submitted: "green",
-  "Needs information": "red",
   "In review": "blue",
-  Reviewed: "blue",
   Waitlisted: "yellow",
   Rejected: "red",
   Accepted: "green",
-  "Seat confirmed": "green",
-  "Session attended": "green",
   "Offer declined": "gray",
 } as const;
 const columns = [
   ["Applicant", "name"],
   ["Program / cohort", null],
+  ["Info session", "attendedOn"],
   ["Progress", "stage"],
   ["Status", "status"],
   ["From files", "documented"],
@@ -74,12 +72,6 @@ export function ApplicantPool({
     [sort, order] = useState<Sort | null>(null),
     [desc, reverse] = useState(false),
     [page, go] = useState(0);
-  const reset = () => {
-    set(initial);
-    go(0);
-    order(null);
-    reverse(false);
-  };
   function update(patch: Partial<typeof initial>) {
     if (patch.program && programs.some((p) => p.value === patch.program))
       onProgram(patch.program);
@@ -115,6 +107,11 @@ export function ApplicantPool({
     />
   );
   const chooseSort = (key: Sort) => {
+    if (key === sort && desc === (key === "name")) {
+      order(null);
+      go(0);
+      return;
+    }
     reverse(key === sort ? !desc : key !== "name");
     order(key);
     go(0);
@@ -172,7 +169,7 @@ export function ApplicantPool({
           <SearchField
             shortcut=""
             aria-label="Search applicants"
-            placeholder="Search applicants"
+            placeholder="Name or Continua ID"
             value={f.query}
             onChange={(e) => update({ query: e.target.value })}
           />
@@ -184,6 +181,10 @@ export function ApplicantPool({
             ...cohorts.map((label) => ({ value: "term:" + label, label })),
             { label: "No cohort yet", value: "none" },
           ])}
+          {select("attendance", "Info session", [
+            { value: "attended", label: "Attended" },
+            { value: "absent", label: "Not attended" },
+          ])}
           {select(
             "stage",
             "All stages",
@@ -192,24 +193,11 @@ export function ApplicantPool({
           {select(
             "status",
             "All statuses",
-            Object.keys(colors).map((label) => ({
+            (Object.keys(colors) as Applicant["status"][]).map((label) => ({
               label: statusLabel(label),
               value: label,
             })),
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={reset}
-            disabled={
-              !sort &&
-              Object.keys(f).every(
-                (k) => f[k as keyof typeof f] === initial[k as keyof typeof f],
-              )
-            }
-          >
-            Reset
-          </Button>
         </div>
         <div className="ap-scroll">
           <RequestTable aria-label="Applicants and prospective students">
@@ -278,7 +266,19 @@ export function ApplicantPool({
                       </span>
                     </div>
                   </td>
-                  <td>
+                  <td data-label="Info session">
+                    {r.attendedOn ? (
+                      <div className="ap-attended">
+                        <span>Attended</span>
+                        <time dateTime={r.attendedOn}>
+                          {sessionDay(r.attendedOn)}
+                        </time>
+                      </div>
+                    ) : (
+                      <span className="text-fu-muted">Not attended</span>
+                    )}
+                  </td>
+                  <td className="ap-progress">
                     <RequestProgress
                       value={r.stage}
                       label={
@@ -297,7 +297,7 @@ export function ApplicantPool({
                       <button
                         className="pc-status"
                         aria-label={statusLabel(r.status) + " for " + r.name}
-                        title={r.request || "View status details"}
+                        title="View status details"
                         onClick={() => display(r)}
                       >
                         <RequestStatus tone={colors[r.status]}>
@@ -368,11 +368,21 @@ export function ApplicantPool({
               {rows.length ? "No matching applicants" : "No applicants yet"}
             </h2>
             {rows.length ? (
-              <Button size="sm" variant="secondary" onClick={reset}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  set(initial);
+                  go(0);
+                }}
+              >
                 Clear filters
               </Button>
             ) : (
-              <p>Students appear here when they select this college.</p>
+              <p>
+                Students appear here after selecting this college or checking in
+                at an info session.
+              </p>
             )}
           </div>
         )}
@@ -387,7 +397,7 @@ export function ApplicantPool({
                   (current * 10 + subset.length) +
                   " of " +
                   list.length +
-                  " applicants"
+                  (list.length === 1 ? " applicant" : " applicants")
                 : "0 applicants"}
           </span>
           <div>
@@ -420,11 +430,6 @@ export function ApplicantPool({
           close={() => display(undefined)}
         />
       )}
-      <p className="ap-help">
-        <b>Information requested</b> means review is waiting for missing
-        evidence or clarification. Select a submitted applicant’s status for
-        details.
-      </p>
       <p className="ap-help">
         <b>Provisional points.</b> From files uses document evidence. Projected
         includes eligible student selections. These are alternative totals, so

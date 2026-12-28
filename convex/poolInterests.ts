@@ -14,21 +14,33 @@ export async function syncInterests(
     .query("collegeInterests")
     .withIndex("by_interest_student", (q) => q.eq("studentId", studentId))
     .collect();
-  const ids = new Set(schools);
-  const removed = rows.filter((row) => !ids.has(row.schoolCode));
-  if (removed.length) {
-    // The roster also indexes submitted applications. Withdrawing a planning
-    // interest must not withdraw an application or preserve a prospect listing.
-    const packets = await ctx.db
+  // One college index entry covers planning, submitted applications and QR
+  // prospects. Attendance never changes live record sharing or enrollment.
+  const selected = new Set(schools);
+  const ids = new Set(selected);
+  const [packets, visits] = await Promise.all([
+    ctx.db
       .query("applicationPackets")
       .withIndex("by_student", (q) => q.eq("studentId", studentId))
-      .collect();
-    for (const row of removed) {
-      if (
-        packets.some((a) => a.packet.pathway.startsWith(row.schoolCode + ":"))
-      ) {
-        if (row.listed) await ctx.db.patch(row._id, { listed: false });
-      } else await ctx.db.delete(row._id);
+      .collect(),
+    ctx.db
+      .query("programAttendance")
+      .withIndex("by_attendance", (q) => q.eq("studentId", studentId))
+      .collect(),
+  ]);
+  for (const packet of packets) ids.add(packet.packet.pathway.split(":")[0]);
+  for (const id of new Set(visits.map((v) => v.programId))) {
+    const program = await ctx.db.get(id);
+    const school = program && (await ctx.db.get(program.institutionId));
+    if (school) ids.add(school.code);
+  }
+  for (const row of rows) {
+    if (!ids.has(row.schoolCode)) await ctx.db.delete(row._id);
+    else {
+      const listed =
+        selected.has(row.schoolCode) &&
+        (row.listed || disclosed.includes(row.schoolCode));
+      if (listed !== row.listed) await ctx.db.patch(row._id, { listed });
     }
   }
   for (const schoolCode of ids)
@@ -36,10 +48,9 @@ export async function syncInterests(
       await ctx.db.insert("collegeInterests", {
         studentId,
         schoolCode,
-        listed: disclosed.includes(schoolCode),
+        listed: selected.has(schoolCode) && disclosed.includes(schoolCode),
       });
 }
-
 // Directory pathway IDs must match both active workspace codes exactly.
 export async function workspaces(ctx: QueryCtx, pathways: string[]) {
   const list = await Promise.all(
@@ -107,4 +118,53 @@ export async function syncRecordShares(
       recordNotice,
     });
   }
+}
+
+// Display identity is stable across colleges, tied to the student row and
+// independent of Clerk identifiers, owner analytics and college-issued SIDs.
+export async function continuaId(id: Id<"students">) {
+  const hash = new Uint8Array(
+    await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode("continua-student-v1:" + id),
+    ),
+  );
+  const hex = Array.from(hash.slice(0, 8), (b) =>
+    b.toString(16).padStart(2, "0"),
+  )
+    .join("")
+    .toUpperCase();
+  return "C-" + hex.match(/.{4}/g)!.join("-");
+}
+export async function sessionReceipts(
+  ctx: QueryCtx,
+  studentId: Id<"students">,
+  programId?: Id<"programs">,
+) {
+  const events = await ctx.db
+    .query("programAttendance")
+    .withIndex("by_attendance", (q) => {
+      const entries = q.eq("studentId", studentId);
+      return programId ? entries.eq("programId", programId) : entries;
+    })
+    .collect();
+  return Promise.all(
+    events
+      .filter((e) => e.confirmation && e.sessionId)
+      .sort(
+        (a, b) =>
+          b.attendedOn.localeCompare(a.attendedOn) ||
+          (b.checkedInAt ?? 0) - (a.checkedInAt ?? 0),
+      )
+      .map(async (event) => {
+        const p = await ctx.db.get(event.programId);
+        const school =
+          p && !programId ? await ctx.db.get(p.institutionId) : null;
+        return {
+          program: [school?.name, p?.name].filter(Boolean).join(" · "),
+          date: event.attendedOn,
+          code: event.confirmation!.match(/.{1,4}/g)!.join("-"),
+        };
+      }),
+  );
 }

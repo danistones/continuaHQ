@@ -22,6 +22,7 @@ export const steps = [
   "Supporting documents",
   "Review and sign",
 ] as const;
+// Keep the legacy literals readable in stored progress records. New transitions use the current status set.
 export const applicationStatus = v.union(
   v.literal("Draft"),
   v.literal("Submitted"),
@@ -35,6 +36,27 @@ export const applicationStatus = v.union(
   v.literal("Session attended"),
   v.literal("Offer declined"),
 );
+export type StoredStatus = Infer<typeof applicationStatus>;
+export function reviewStatus(status: StoredStatus) {
+  switch (status) {
+    case "Needs information":
+    case "Reviewed":
+      return "In review";
+    case "Seat confirmed":
+    case "Session attended":
+      return "Accepted";
+    default:
+      return status;
+  }
+}
+export type ReviewStatus = ReturnType<typeof reviewStatus>;
+export function statusLabel(raw: Applicant["status"] | StoredStatus) {
+  if (raw === "Prospect" || raw === "Ready to apply") return raw;
+  const status = reviewStatus(raw);
+  if (status === "Accepted") return "Admitted";
+  if (status === "Rejected") return "Not admitted";
+  return status;
+}
 export const criterion = v.object({
   sourceKey: v.optional(v.string()),
   title: v.string(),
@@ -56,6 +78,8 @@ export const criterion = v.object({
 });
 export type Criterion = Infer<typeof criterion>;
 export type Applicant = {
+  attendedOn?: string | null;
+  continuaId?: string;
   packetId?: import("./_generated/dataModel").Id<"applicationProgress">;
   id: string;
   name: string;
@@ -63,11 +87,10 @@ export type Applicant = {
   cohort: string | null;
   stage: number;
   detail: string;
-  status: "Prospect" | "Ready to apply" | Infer<typeof applicationStatus>;
+  status: "Prospect" | "Ready to apply" | ReviewStatus;
   submittedAt: number | null;
   score: { documented: number; projected: number; maximum: number } | null;
   reason: string;
-  request?: string;
 };
 export function ruleError(rows: Criterion[]) {
   if (!rows.length || rows.length > 40)
