@@ -384,6 +384,12 @@ export const sharing = query({
         ...w,
         cohort: s.cohorts?.find((c) => c.program === w.pathway)?.name,
         active: true,
+        needsNotice: shares.some(
+          (g) =>
+            g.programId === w.programId &&
+            g.pathway === w.pathway &&
+            g.recordNotice !== 2,
+        ),
         shared: shares.some(
           (g) => g.programId === w.programId && g.pathway === w.pathway,
         ),
@@ -396,6 +402,7 @@ export const sharing = query({
           label: g.pathway,
           cohort: undefined,
           active: false,
+          needsNotice: false,
           shared: false,
         })),
     ];
@@ -430,6 +437,11 @@ export const setShared = mutation({
         q.eq("studentId", s._id).eq("programId", programId),
       )
       .unique();
+    // Compatibility for record-only clients. They cannot change an automatic PDF grant.
+    if (grant?.recordNotice === 2)
+      throw new ConvexError(
+        "Program access is managed with your pathway selection.",
+      );
     if (!enabled) {
       if (grant) await ctx.db.delete(grant._id);
       return;
@@ -526,7 +538,12 @@ export async function sharedSources(
         ),
       );
       const key = btoa(String.fromCharCode(...new Uint8Array(digest)));
-      return { ...f, key, enabled: grant.pdfKeys?.includes(key) ?? false };
+      return {
+        ...f,
+        key,
+        enabled:
+          grant.recordNotice === 2 || (grant.pdfKeys?.includes(key) ?? false),
+      };
     }),
   );
 }
@@ -555,20 +572,39 @@ export const pdfAccess = query({
   handler: async (ctx, { programId }) =>
     (await ownSources(ctx, programId))?.files ?? [],
 });
+// Clients open before this update may still display per-file switches.
+// Reject changes server-side instead of acknowledging a toggle we cannot honor.
 export const setPdfAccess = mutation({
   args: { programId: v.id("programs"), key: v.string(), enabled: v.boolean() },
-  handler: async (ctx, { programId, key, enabled }) => {
-    const current = await ownSources(ctx, programId);
-    if (!current || !current.files.some((f) => f.key === key))
+  handler: async (ctx) => {
+    await owner(ctx, true);
+    throw new ConvexError(
+      "Individual file settings are unavailable. Refresh your record to see current access.",
+    );
+  },
+});
+
+// Legacy clients must never silently change visibility of previously private files.
+export const acknowledgeAccess = mutation({
+  args: { programId: v.id("programs"), recordNotice: v.literal(2) },
+  handler: async (ctx, { programId, recordNotice }) => {
+    const s = await owner(ctx, true);
+    const grant = await ctx.db
+      .query("recordShares")
+      .withIndex("by_student_program", (q) =>
+        q.eq("studentId", s._id).eq("programId", programId),
+      )
+      .unique();
+    if (!grant || !(await authorized(ctx, grant)))
       throw new ConvexError(
-        "This PDF or your program access changed. Check your record again.",
+        "Check your selected program and document permission.",
       );
-    if (enabled)
-      await ensureListing(ctx, current.grant.studentId, current.grant.pathway);
-    await ctx.db.patch(current.grant._id, {
-      pdfKeys: current.files
-        .filter((f) => (f.key === key ? enabled : f.enabled))
-        .map((f) => f.key),
+    if (grant.recordNotice === recordNotice) return;
+    await ensureListing(ctx, s._id, grant.pathway);
+    await ctx.db.patch(grant._id, {
+      recordNotice,
+      sharedAt: Date.now(),
+      pdfKeys: undefined,
     });
   },
 });

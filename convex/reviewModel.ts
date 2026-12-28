@@ -33,7 +33,20 @@ export type ReviewFile = {
   details?: ReturnType<typeof recordItems>;
   previewOnly?: boolean;
 };
+export type PersonalInfo = {
+  name: string;
+  continuaId: string;
+  preferred?: string;
+  collegeId?: string;
+  email?: string;
+  phone?: string;
+  mailing?: string;
+};
 export type ReviewHistory = {
+  role?: keyof typeof import("./staffChecks.ts").roles;
+  before?: (number | null)[];
+  added?: string[];
+  removed?: string[];
   revision: number;
   at: number;
   reason?: string;
@@ -43,6 +56,7 @@ export type ReviewHistory = {
   included: string[];
 };
 export type ReviewData = ReturnType<typeof academicReview> & {
+  personal?: PersonalInfo;
   sections?: { key: string; title: string }[];
   files: ReviewFile[];
   version: string;
@@ -345,6 +359,24 @@ export function includedCourses(
     }),
   );
 }
+// Use positions within this exact record version, even for identical course codes.
+export function reviewChanges(
+  data: Pick<Academic, "courses" | "rules">,
+  before: Selection,
+  after: Selection,
+) {
+  const difference = (a: Selection, b: Selection) =>
+    includedCourses(data, {
+      science: a.science.filter((i) => !b.science.includes(i)),
+      relevant: a.relevant.filter((i) => !b.relevant.includes(i)),
+    });
+  return {
+    before: scopes.map((k) => average(data, k, before[k]).value),
+    added: difference(after, before),
+    removed: difference(before, after),
+  };
+}
+
 export function average(
   data: Pick<Academic, "courses" | "rules">,
   scope: Scope | "overall",

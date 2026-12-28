@@ -265,6 +265,13 @@ function Preview() {
             data={{
               ...profile,
               canEdit: person?.role !== "counselor",
+              personal:
+                person?.role === "counselor" && profile.personal
+                  ? {
+                      name: profile.personal.name,
+                      continuaId: profile.personal.continuaId,
+                    }
+                  : profile.personal,
               files:
                 person?.role === "counselor"
                   ? profile.files.map((f) => ({ ...f, available: false }))
@@ -272,7 +279,7 @@ function Preview() {
             }}
             load={samplePaper}
             save={async (selection) =>
-              updateReview(exampleSave(profile, selection))
+              updateReview(exampleSave(profile, selection, person))
             }
           />
         ) : (

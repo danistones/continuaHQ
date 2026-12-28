@@ -43,7 +43,7 @@ const setup = {
 const site = "https://continua.sh";
 const destination = site + "/student";
 const privacy =
-  "Finishing setup gives staff in your selected programs read-only access to your record, including estimated points and sensitive document details. It doesn’t submit an application. Your original PDFs and contact details stay private.";
+  "Finishing setup gives staff in your selected programs read-only access to your record, including estimated points and sensitive document details. It doesn’t submit an application. Admissions staff can also view your contact information, mailing address and original PDFs for that program, including future uploads.";
 
 export function renderStudentEmail(
   kind: StudentMessage,

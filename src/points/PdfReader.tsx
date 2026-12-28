@@ -20,6 +20,7 @@ type Region = {
   height: number;
 };
 type Reader = {
+  showIntegrity?: boolean;
   region?: Region;
   load: () => Promise<ArrayBuffer>;
   fact: ProofFact;
@@ -27,6 +28,7 @@ type Reader = {
   issuer?: string;
 };
 export default function PdfReader({
+  showIntegrity = true,
   load,
   fact,
   nameMatch,
@@ -192,24 +194,26 @@ export default function PdfReader({
           />
         ))}
       </div>
-      <details className="pt-integrity">
-        <summary>
-          <Icon name="ShieldBulk" size={15} />
-          File integrity checked · Issuer unverified
-        </summary>
-        <p>
-          The PDF matches the bytes saved at upload. Only the issuer or a
-          trusted verification service can confirm authenticity.
-        </p>
-        <p>
-          {issuer ? "Institution read as " + issuer + ". " : ""}
-          {nameMatch === "different"
-            ? "Name differs from the profile. Check ownership."
-            : !nameMatch || nameMatch === "unknown"
-              ? "Name unavailable for matching."
-              : "Name matches a profile spelling."}
-        </p>
-      </details>
+      {showIntegrity && (
+        <details className="pt-integrity">
+          <summary>
+            <Icon name="ShieldBulk" size={15} />
+            File integrity checked · Issuer unverified
+          </summary>
+          <p>
+            The PDF matches the bytes saved at upload. Only the issuer or a
+            trusted verification service can confirm authenticity.
+          </p>
+          <p>
+            {issuer ? "Institution read as " + issuer + ". " : ""}
+            {nameMatch === "different"
+              ? "Name differs from the profile. Check ownership."
+              : !nameMatch || nameMatch === "unknown"
+                ? "Name unavailable for matching."
+                : "Name matches a profile spelling."}
+          </p>
+        </details>
+      )}
     </>
   );
 }

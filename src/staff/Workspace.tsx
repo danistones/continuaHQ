@@ -1,3 +1,4 @@
+import { ApplicantActionTarget } from "./ApplicantActionTarget";
 import { ContinuaId, ReceiptCodes } from "../record/RecordIdentity";
 import { mainProgramName } from "../../convex/sessionModel";
 import type { SessionActions } from "../sessions/Admin";
@@ -245,6 +246,7 @@ export function Workspace({
   const pool = tab === "Applicant pool";
   const focusTarget = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef("");
+  const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
   const [dirty, setDirty] = useState(false);
   function allowNavigation() {
     if (!dirty) return true;
@@ -374,29 +376,39 @@ export function Workspace({
                       : "This row is outside the current pool."}
                   </p>
                 )}
-                {focused?.continuaId && (
-                  <div className="ct-identity">
-                    <ContinuaId value={focused.continuaId} />
-                    {focused.attendedOn &&
-                      (preview ? (
-                        <ReceiptCodes
-                          receipts={[
-                            {
-                              date: focused.attendedOn,
-                              program: "",
-                              code:
-                                "DEMO-2026-" +
-                                focused.id.split("-").pop()!.padStart(4, "0"),
-                            },
-                          ]}
-                        />
-                      ) : (
-                        receiptCodes?.(focused)
-                      ))}
+                {focused && (
+                  <div className="sw-applicant-bar">
+                    <div className="ct-identity">
+                      <ContinuaId value={focused.continuaId} />
+                      {focused.attendedOn &&
+                        (preview ? (
+                          <ReceiptCodes
+                            receipts={[
+                              {
+                                date: focused.attendedOn,
+                                program: "",
+                                code:
+                                  "DEMO-2026-" +
+                                  focused.id.split("-").pop()!.padStart(4, "0"),
+                              },
+                            ]}
+                          />
+                        ) : (
+                          receiptCodes?.(focused)
+                        ))}
+                    </div>
+                    <div
+                      ref={setActionTarget}
+                      className="sw-applicant-actions"
+                    />
                   </div>
                 )}
               </section>
-              {focused && (demo?.applicant(focused) ?? applicant?.(focused))}
+              {focused && (
+                <ApplicantActionTarget.Provider value={actionTarget}>
+                  {demo?.applicant(focused) ?? applicant?.(focused)}
+                </ApplicantActionTarget.Provider>
+              )}
             </>
           ) : (
             <>

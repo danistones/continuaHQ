@@ -35,11 +35,13 @@ A student who follows a staff link returns to their student area without seeing 
 
 Match the institution code to the directory school ID and the program code to the pathway suffix. For example, the Generic ADN pathway uses `long-beach-city-college` and `adn`. A different code, an inactive program or an inactive college cannot receive a new grant. Membership checks apply to the roster and every individual record read. The server verifies the student's active account, document consent, selected pathway and grant on each read.
 
-After the record disclosure, completing setup or saving a new pathway creates a read-only grant for each matching active workspace. Student record → Record access shows current grants. Existing private selections can still be shared manually. Shared programs show a Shared badge at the end of the row. Removing the pathway or withdrawing document permission revokes access. The pool shows estimates, never a raw document. Contact details stay private. Revoking a grant removes the read and the estimates. Removing a college ends its listing.
+Completing setup or selecting a new pathway under the updated notice creates a read-only grant for each matching active program. Student record → Record access lists programs and access levels. Removing the pathway or withdrawing document processing permission ends live access. Earlier private choices stay private. The applicant pool lists no contact fields or PDF references.
 
-### Optional PDF previews
+### PDF previews and personal information
 
-Student record → Record access → Manage PDF access grants a specific version of a linked document to admissions staff in one shared program. The live record alone only exposes relevant extracted details. Counselors have read-only access to the shared data and cannot open originals. File replacement or a new record grant requires a new opt-in. The server checks the current membership, grant and matching file version before retrieving bytes and again when recording a preview in applicantDownloads. Contact information printed in a shared PDF is visible to the reviewer. Removing a preview permission blocks future retrieval and does not recall bytes already seen or change signed copies.
+The version 2 notice covers the current and future program documents, including replacements. Only assigned admissions staff can preview eligible originals. A preview checks the active membership, program, document permission and exact file version before retrieval and again when recording access in applicantDownloads. Students cannot change individual PDF settings. Version 1 and older grants still honor previously authorized versions until the student confirms the updated notice for that program.
+
+The applicant profile shows contact information and mailing address only with the updated notice and current contact permission. Counselors receive the shared academic projection without originals or contact fields. A PDF itself can contain personal information. Signed applications use the submitted snapshot and independent receipt permissions.
 
 ## Manual staff setup
 
@@ -66,7 +68,7 @@ Use fictional records for two colleges and at least two programs at one college.
 | Student opens a staff URL or changes a role in a request | No staff data or elevated access |
 | Reviewer changes the resource ID to a different program in the same college or another college | No data, file access or export |
 | Student selects a college or checks contact consent | Listing only for selected college. No access to grades or files |
-| Student completes setup with the notice | Only the exact selected active programs receive a read-only record. Original PDFs and contacts remain private. |
+| Student completes setup with the notice | Only the exact selected active programs receive a read-only record. With version 2, admissions staff can preview eligible originals and see permitted contact fields. Counselors cannot. |
 | Student signs a cohort application | Only the student and currently assigned admissions staff for that program may read its submitted packet and PDFs. Counselors retain their existing planning scope. |
 | Membership is revoked with a tab open | Further reads, downloads and writes fail. Clear the previous workspace. |
 | Old student link, demo link or sign-out | Preserve saved progress and public routes, including /adn and /v2. Clear private state on sign-out. |

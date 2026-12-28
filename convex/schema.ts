@@ -166,7 +166,7 @@ export default defineSchema({
     pathway: v.string(),
     sharedAt: v.number(),
     pdfKeys: v.optional(v.array(v.string())),
-    recordNotice: v.optional(v.literal(1)),
+    recordNotice: v.optional(v.union(v.literal(1), v.literal(2))),
   })
     .index("by_student_program", ["studentId", "programId"])
     .index("by_program", ["programId"]),
@@ -185,6 +185,11 @@ export default defineSchema({
     relevant: v.array(v.number()),
     values: v.array(v.union(v.number(), v.null())),
     included: v.array(v.string()),
+    reviewer: v.optional(v.string()),
+    role: v.optional(staffRole),
+    before: v.optional(v.array(v.union(v.number(), v.null()))),
+    added: v.optional(v.array(v.string())),
+    removed: v.optional(v.array(v.string())),
     reason: v.optional(v.string()),
     at: v.number(),
   }).index("by_record", ["share", "row", "cohort", "revision"]),

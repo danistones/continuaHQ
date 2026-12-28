@@ -133,6 +133,27 @@ body:has(.sw-shell),
 .sw-page > button {
   justify-self: start;
 }
+.sw-applicant-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 10px;
+}
+.sw-applicant-bar .ct-identity {
+  margin-top: 0;
+  min-width: 0;
+}
+.sw-applicant-actions:empty {
+  display: none;
+}
+@media (max-width: 680px) {
+  .sw-applicant-actions,
+  .sw-applicant-actions > button {
+    width: 100%;
+  }
+}
 .sw-title h1 {
   font-size: clamp(25px, 2.4vw, 32px);
   font-weight: 600;

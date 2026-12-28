@@ -534,6 +534,20 @@ function Corrections({ changes, edit }: { changes: ReadingRow[]; edit: Edit }) {
     </div>
   );
 }
+function RecordAccessButton({ open }: { open: () => void }) {
+  const options = useQuery(api.records.sharing, {});
+  const pending = options?.some((o) => o.needsNotice);
+  return (
+    <Button
+      variant={pending ? "secondary" : "ghost"}
+      size="sm"
+      leading={<Icon name="LockBulk" size={16} />}
+      onClick={open}
+    >
+      {pending ? "Review updated file access" : "Record access"}
+    </Button>
+  );
+}
 function RecordView({
   data,
   access,
@@ -735,14 +749,7 @@ function RecordView({
             {data.setupPending ? "Continue setup" : "Student profile"}
           </Button>
           {!data.setupPending && (
-            <Button
-              variant="ghost"
-              size="sm"
-              leading={<Icon name="LockBulk" size={16} />}
-              onClick={() => setAction({ kind: "share" })}
-            >
-              Record access
-            </Button>
+            <RecordAccessButton open={() => setAction({ kind: "share" })} />
           )}
         </div>
       )}

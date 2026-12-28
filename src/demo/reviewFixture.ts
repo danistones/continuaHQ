@@ -2,6 +2,7 @@ import {
   academicReview,
   average,
   includedCourses,
+  reviewChanges,
   reviewNames,
   scopes,
   type ReviewData,
@@ -72,26 +73,42 @@ export function exampleProfile(
   );
   return {
     ...data,
+    personal: {
+      name: record.studentName,
+      preferred: "Amelia",
+      continuaId: "C-DEMO-0000-0000-0001",
+      email: "amelia@example.test",
+      phone: "(562) 555-0142",
+      mailing: "100 Example Way, Long Beach, CA 90801",
+    },
     files: files.map((f) => ({ ...f, available: true })),
     archive,
     version: String(letter),
     ruleRevision: 0,
     selection: review?.selection ?? data.baseline,
     history:
-      review?.history.map((h) => ({ ...h, included: h.included ?? [] })) ?? [],
+      review?.history.map((h) => ({
+        ...h,
+        reviewer: h.reviewer === "You" ? "Maya Chen" : h.reviewer,
+        role: h.role ?? "program_director",
+        included: h.included ?? [],
+      })) ?? [],
     canEdit: true,
   };
 }
 export function exampleSave(
   data: ReviewData,
   selection: Selection,
+  actor?: { name: string; role: NonNullable<ReviewHistory["role"]> },
 ): ExampleReview {
   const revision = (data.history[0]?.revision ?? 0) + 1;
   return {
     selection,
     history: [
       {
-        reviewer: "You",
+        reviewer: actor?.name ?? "Maya Chen",
+        role: actor?.role ?? "program_director",
+        ...reviewChanges(data, data.selection, selection),
         at: Date.now(),
         revision,
         included: includedCourses(data, selection),

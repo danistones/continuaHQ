@@ -85,7 +85,7 @@ export async function syncRecordShares(
   ctx: MutationCtx,
   previous: Doc<"students">,
   draft: Draft,
-  recordNotice?: 1,
+  recordNotice?: 1 | 2,
 ) {
   const paths = qualify(draft.schools, draft.pathways);
   const shares = await ctx.db

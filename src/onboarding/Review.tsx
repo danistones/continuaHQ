@@ -274,9 +274,10 @@ export function Review({
           <strong>Record access.</strong> Selecting Complete automatically
           shares your name, target cohort, coursework, corrections, estimated
           points and relevant document details with staff in your selected
-          programs. Access is read-only and includes sensitive evidence and
-          future updates. Original PDFs stay private unless you share them in
-          Record access or submit them with an application.
+          programs. Admissions staff can also view your email, phone, mailing
+          address and original PDFs for that program. Read-only access includes
+          sensitive evidence, future uploads and replacements. Removing a
+          pathway ends live access.
         </p>
       )}
     </>

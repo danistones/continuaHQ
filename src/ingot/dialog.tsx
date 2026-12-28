@@ -4,6 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Icon } from "./icons";
 
 export interface DialogProps {
+  placement?: "center" | "right";
   trigger?: ReactElement;
   open?: boolean;
   onOpenChange?: (o: boolean) => void;
@@ -19,6 +20,7 @@ export function Dialog({
   onOpenChange,
   className,
   trigger,
+  placement = "center",
   title,
   description,
   children,
@@ -32,7 +34,9 @@ export function Dialog({
         <D.Popup
           className={
             (className ?? "") +
-            " modal fixed left-1/2 top-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-fu-lg border border-fu-line bg-fu-surface p-5 shadow-fu-overlay outline-none transition-[opacity,transform] duration-200 data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0"
+            (placement === "right"
+              ? " fixed inset-y-0 right-0 z-50 flex h-dvh w-[min(820px,100vw)] flex-col bg-fu-surface shadow-fu-overlay outline-none transition-transform duration-200 ease-out data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full motion-reduce:transition-none"
+              : " modal fixed left-1/2 top-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-fu-lg border border-fu-line bg-fu-surface p-5 shadow-fu-overlay outline-none transition-[opacity,transform] duration-200 data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0")
           }
         >
           <div className="flex items-start justify-between gap-4">

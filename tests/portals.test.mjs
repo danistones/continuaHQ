@@ -1424,7 +1424,7 @@ async function atReview(t) {
     }),
   );
   const { draft } = await first.query(api.onboarding.get, { version: 2 });
-  const save = (revision, intent, patch = {}, recordNotice = 1) =>
+  const save = (revision, intent, patch = {}, recordNotice = 2) =>
     first.mutation(api.onboarding.save, {
       draft: { ...draft, ...patch },
       revision,
@@ -1464,7 +1464,7 @@ test("disclosed completion shares only the selected program and gives its staff 
   assert.deepEqual(await grants(), []);
   await save(1, "finish");
   const [grant] = await grants();
-  assert.equal(grant.recordNotice, 1);
+  assert.equal(grant.recordNotice, 2);
   assert.equal(grant.pathway, generic);
   assert.equal(grant.programId, programId);
   assert.equal((await sharing())[0].shared, true);
@@ -1521,6 +1521,44 @@ test("disclosed completion shares only the selected program and gives its staff 
   assert.deepEqual(await grants(), []);
 });
 
+test("completion grants admission previews and scoped personal information by default without an individual switch", async (t) => {
+  const { save, programId, clients, pool, first, db, id } = await atReview(t);
+  await save(0, "finish");
+  const [row] = await pool(clients[1]);
+  const target = { programId, row: row.id };
+  const get = (client) => client.query(api.applicantReview.profile, target);
+  const d = await get(clients[1]);
+  assert.ok(d.files.length > 0);
+  assert.ok(d.files.every((f) => f.available && f.key && f.previewOnly));
+  assert.equal(d.personal.continuaId, row.continuaId);
+  assert.equal(d.personal.name, row.name);
+  assert.match(d.personal.mailing, /Example Way/);
+  await assert.rejects(
+    first.mutation(api.records.setPdfAccess, {
+      programId,
+      key: d.files[0].key,
+      enabled: false,
+    }),
+    /Individual file settings/,
+  );
+  assert.equal((await get(clients[1])).files[0].available, true);
+  assert.ok(d.personal.phone);
+  assert.ok(!("dateOfBirth" in d.personal));
+  const limited = await get(clients[0]);
+  assert.ok(limited.files.every((f) => !f.available && !f.key));
+  assert.deepEqual(limited.personal, {
+    name: row.name,
+    continuaId: row.continuaId,
+  });
+  await assert.rejects(
+    first.mutation(api.records.setShared, { programId, enabled: false }),
+    /managed/,
+  );
+  await db.run((ctx) => ctx.db.patch(id, { contactConsent: false }));
+  assert.equal((await get(clients[1])).personal.email, undefined);
+  await save(1, "edit", { documentConsent: false }, null);
+  assert.equal(await get(clients[1]), null);
+});
 test("older clients and existing private selections stay private, new pathways share and removal ends access", async (t) => {
   const { save, grants, sharing, programId, sibling, db, first } =
     await atReview(t);
@@ -2745,7 +2783,7 @@ test("a shared Nursing form records one receipt for the chosen pathway and keeps
   );
 });
 
-test("shared applicants see live evidence, and original previews require a current per-program PDF grant", async (t) => {
+test("legacy permissions require notice before broadening access and replacements invalidate old links", async (t) => {
   const { first, second, clients, programId, sibling, db, fileId, pool } =
     await applicationFixture(t);
   assert.equal((await pool()).length, 0);
@@ -2772,19 +2810,26 @@ test("shared applicants see live evidence, and original previews require a curre
   const files = await choices();
   assert.equal(files.length, 3);
   const key = files.find((f) => f.name === "private.pdf").key;
-  const grant = (enabled, owner = first, id = programId, which = key) =>
-    owner.mutation(api.records.setPdfAccess, {
+  const acknowledge = (owner = first, id = programId) =>
+    owner.mutation(api.records.acknowledgeAccess, {
       programId: id,
-      key: which,
-      enabled,
+      recordNotice: 2,
     });
   const view = (client = director, k = key) =>
     client.action(api.applicantReview.preview, { ...target, key: k });
   await assert.rejects(view());
-  await assert.rejects(grant(true, second));
-  await assert.rejects(grant(true, first, sibling));
-  await assert.rejects(grant(true, director));
-  await grant(true);
+  await assert.rejects(acknowledge(second));
+  await assert.rejects(acknowledge(first, sibling));
+  await assert.rejects(acknowledge(director));
+  assert.equal(
+    (await first.query(api.records.sharing, {}))[0].needsNotice,
+    true,
+  );
+  // Existing individual grants continue to authorize only the old version.
+  await db.run(async (ctx) => {
+    const [g] = await ctx.db.query("recordShares").collect();
+    await ctx.db.patch(g._id, { pdfKeys: [key], recordNotice: 1 });
+  });
   const shared = await profile(coordinator);
   assert.equal(shared.version, initial.version);
   assert.deepEqual(
@@ -2799,10 +2844,17 @@ test("shared applicants see live evidence, and original previews require a curre
     view(director, files.find((f) => f.name === "exam.pdf").key),
   );
   await assert.rejects(view(second));
-  await grant(false);
-  await assert.rejects(view());
-  assert.equal((await profile()).files[0].available, false);
-  await grant(true);
+  await acknowledge();
+  await acknowledge();
+  assert.equal(
+    (await first.query(api.records.sharing, {}))[0].needsNotice,
+    false,
+  );
+  assert.ok((await profile()).files.every((f) => f.available && f.previewOnly));
+  await assert.rejects(
+    first.mutation(api.records.setShared, { programId, enabled: false }),
+    /managed/,
+  );
   await db.run(async (ctx) => {
     const { file } = await ctx.db.get(fileId);
     const storageId = await ctx.storage.store(
@@ -2813,12 +2865,13 @@ test("shared applicants see live evidence, and original previews require a curre
     });
   });
   await assert.rejects(view());
-  await assert.rejects(grant(true));
-  assert.equal((await profile()).files[0].available, false);
+  assert.equal((await profile()).files[0].available, true);
   const next = (await choices()).find((f) => f.name === "private.pdf");
   assert.notEqual(next.key, key);
-  await grant(true, first, programId, next.key);
-  await first.mutation(api.records.setShared, { programId, enabled: false });
+  await db.run(async (ctx) => {
+    const [g] = await ctx.db.query("recordShares").collect();
+    await ctx.db.patch(g.studentId, { documentConsent: false });
+  });
   assert.equal(await profile(), null);
   await assert.rejects(view(director, next.key));
   const events = await db.run((ctx) =>
@@ -2839,6 +2892,13 @@ test("a reason-free GPA review persists for the shared record with revision and 
   const target = { programId, row: row.id };
   const profile = (client = director) =>
     client.query(api.applicantReview.profile, target);
+  const actorId = await db.run(async (ctx) => {
+    const membership = (
+      await ctx.db.query("programMemberships").collect()
+    ).find((m) => m.programId === programId && m.role === "program_director");
+    await ctx.db.patch(membership._id, { displayName: "Sam Reviewer" });
+    return membership._id;
+  });
   const original = await profile();
   assert.equal(original.canEdit, true);
   const review = {
@@ -2853,7 +2913,15 @@ test("a reason-free GPA review persists for the shared record with revision and 
   await assert.rejects(save(counselor));
   await assert.rejects(save(director, { science: [0, 0] }));
   await save(director);
+  await db.run((ctx) =>
+    ctx.db.patch(actorId, {
+      displayName: "New name",
+      role: "program_administrator",
+    }),
+  );
   const refreshed = await profile(coordinator);
+  assert.equal(refreshed.history[0].reviewer, "Sam Reviewer");
+  assert.equal(refreshed.history[0].role, "program_director");
   assert.deepEqual(refreshed.selection, { science: [0], relevant: [1, 2] });
   assert.equal(refreshed.history[0].revision, 1);
   assert.equal(refreshed.history[0].reason, undefined);
@@ -2866,7 +2934,14 @@ test("a reason-free GPA review persists for the shared record with revision and 
     relevant: [2],
     reason: "Existing client",
   });
-  assert.equal((await profile()).history[0].reason, "Existing client");
+  const audit = (await profile()).history[0];
+  assert.equal(audit.reason, "Existing client");
+  assert.equal(audit.role, "program_coordinator");
+  assert.notEqual(audit.reviewer, "You");
+  assert.deepEqual(audit.before, [4, 4]);
+  assert.deepEqual(audit.added, []);
+  assert.equal(audit.removed.length, 1);
+  assert.match(audit.removed[0], /^Relevant · /);
   assert.equal((await profile(counselor)).canEdit, false);
   assert.equal(
     (await db.run((ctx) => ctx.db.query("applicantReviews").collect())).length,
@@ -2875,14 +2950,13 @@ test("a reason-free GPA review persists for the shared record with revision and 
 });
 
 test("a counselor retains only the shared projection after a signed application", async (t) => {
-  const { first, clients, programId, saveDraft, preview, submit } =
+  const { first, clients, programId, saveDraft, preview, submit, db, id } =
     await applicationFixture(t);
   await first.mutation(api.records.setShared, { programId, enabled: true });
   const files = await first.query(api.records.pdfAccess, { programId });
-  await first.mutation(api.records.setPdfAccess, {
+  await first.mutation(api.records.acknowledgeAccess, {
     programId,
-    key: files[0].key,
-    enabled: true,
+    recordNotice: 2,
   });
   await saveDraft(0, 4);
   const row = await submit((await preview()).version);
@@ -2907,7 +2981,10 @@ test("a counselor retains only the shared projection after a signed application"
       key: files[0].key,
     }),
   );
-  await first.mutation(api.records.setShared, { programId, enabled: false });
+  assert.equal(shared.personal.email, undefined);
+  assert.equal(signed.personal.name, shared.personal.name);
+  assert.equal(signed.personal.continuaId, shared.personal.continuaId);
+  await db.run((ctx) => ctx.db.patch(id, { documentConsent: false }));
   assert.equal(await live(), null);
   assert.deepEqual(
     await director.query(api.applicantReview.profile, { programId, row }),

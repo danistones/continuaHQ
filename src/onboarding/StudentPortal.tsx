@@ -288,7 +288,7 @@ function Editor({
       revision.current = await save({
         collegeNotice: 1,
         ...(intent === "finish" || (intent === "edit" && step === "pathways")
-          ? { recordNotice: 1 as const }
+          ? { recordNotice: 2 as const }
           : {}),
         draft,
         revision: revision.current,

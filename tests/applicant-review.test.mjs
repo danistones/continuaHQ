@@ -9,6 +9,7 @@ import {
   submittedRecord,
 } from "../convex/reviewModel.ts";
 import { filesFor, guide } from "../src/demo/scenario.ts";
+import { courseList } from "../src/staff/reviewCourses.ts";
 import { zipPacket } from "../src/staff/packet.ts";
 
 test("the profile shows each graded attempt, separate science and suggested GPAs, TEAS and file evidence", () => {
@@ -37,6 +38,11 @@ test("the profile shows each graded attempt, separate science and suggested GPAs
     exampleSave(d, selected, "Synthetic test"),
   );
   assert.deepEqual(reviewed.history[0].values, [3.5, 3.75]);
+  assert.equal(reviewed.history[0].reviewer, "Maya Chen");
+  assert.equal(reviewed.history[0].role, "program_director");
+  assert.deepEqual(reviewed.history[0].before, [44 / 12, 3.6]);
+  assert.match(reviewed.history[0].added[0], /^Science · /);
+  assert.match(reviewed.history[0].removed[0], /^Relevant · /);
   assert.equal(reviewed.history[0].included.length, 8);
   assert.equal(average(d, "science", selected.science).band.points, 20);
   assert.deepEqual(reviewed.points, d.points);
@@ -269,4 +275,36 @@ test("review counts a quarter-system B+ at its program weight and shows excluded
       "3.60",
     );
   }
+});
+
+test("course status counts span pages, preserve source indices, sort terms and count both attempts", () => {
+  const d = exampleProfile();
+  const all = d.courses.map((c, i) => ({
+    c: { ...c, attempt: i < 2 ? i + 1 : null },
+    i,
+  }));
+  const { rows, statusOptions } = courseList(all, "All statuses", "newest");
+  assert.equal(rows.length, 10);
+  assert.equal(rows[0].c.term, "Fall 2026");
+  assert.equal(rows.at(-1).c.status, "Planned");
+  assert.ok(statusOptions.some((o) => o.label === "Self-reported (5)"));
+  assert.ok(statusOptions.some((o) => o.label === "Multiple attempts (2)"));
+  assert.ok(statusOptions.some((o) => o.label === "All statuses (10)"));
+  const repeated = courseList(all, "Multiple attempts", "oldest").rows;
+  assert.deepEqual(repeated.map((r) => r.i).sort(), [0, 1]);
+  assert.equal(courseList(all, "Self-reported", "newest").rows.length, 5);
+  const selected = all
+    .slice(0, 3)
+    .map((r, i) => ({
+      ...r,
+      c: { ...r.c, term: ["Fall 2025", "Unknown", "Spring 2025"][i] },
+    }));
+  assert.deepEqual(
+    courseList(selected, "All statuses", "oldest").rows.map((r) => r.i),
+    [2, 0, 1],
+  );
+  assert.deepEqual(
+    courseList(selected, "All statuses", "newest").rows.map((r) => r.i),
+    [0, 2, 1],
+  );
 });

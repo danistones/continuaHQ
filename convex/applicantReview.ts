@@ -1,4 +1,4 @@
-import { sessionReceipts } from "./poolInterests.ts";
+import { continuaId, sessionReceipts } from "./poolInterests.ts";
 import { ConvexError, v } from "convex/values";
 import {
   query,
@@ -13,7 +13,12 @@ import { maxBytes } from "./setup.ts";
 import type { Id, Doc } from "./_generated/dataModel";
 import { authorizedPacket, receipt } from "./applications.ts";
 import { requireProgram } from "./portals.ts";
-import { authorized, recordFor, sharedSources } from "./records.ts";
+import {
+  authorized,
+  recordFor,
+  sharedSources,
+  studentName,
+} from "./records.ts";
 import { profileFor } from "./onboarding.ts";
 import { planningProgram, publishedProgram } from "./programRelease.ts";
 import { confirmedRecords } from "../src/onboarding/confirmed.ts";
@@ -25,6 +30,8 @@ import {
   reviewNames,
   rubricSections,
   includedCourses,
+  reviewChanges,
+  type PersonalInfo,
   average,
   scopes,
   type ReviewData,
@@ -334,6 +341,45 @@ async function reading(ctx: QueryCtx, a: Access) {
   };
 }
 
+// Contact data is not part of the grading fingerprint. Signed records use their snapshot.
+async function personalInfo(ctx: QueryCtx, a: Access): Promise<PersonalInfo> {
+  if (a.kind === "signed") {
+    const { applicant, form } = a.grant.packet;
+    return {
+      name: applicant.name,
+      email: applicant.email,
+      phone: applicant.phone,
+      mailing: applicant.mailing,
+      collegeId: form.studentNumber,
+      continuaId: await continuaId(a.app.studentId),
+    };
+  }
+  const s = a.student;
+  const identity = {
+    name: studentName(s),
+    continuaId: await continuaId(s._id),
+  };
+  if (
+    a.viewer.role === "counselor" ||
+    a.grant.recordNotice !== 2 ||
+    !s.contactConsent ||
+    !s.contactConsentAt
+  )
+    return identity;
+  const m = s.mailing;
+  return {
+    ...identity,
+    preferred: s.preferredFirstName,
+    email: (await ctx.db.get(s.userId))?.email,
+    phone: s.phone,
+    mailing: m
+      ? [m.street, m.unit, m.city, [m.state, m.zip].filter(Boolean).join(" ")]
+          .filter(Boolean)
+          .join(", ")
+      : undefined,
+  };
+}
+
 const reviews = (ctx: QueryCtx, a: Access) =>
   ctx.db
     .query("applicantReviews")
@@ -346,9 +392,10 @@ export const profile = query({
   handler: async (ctx, args): Promise<ReviewData | null> => {
     const a = await access(ctx, args);
     if (!a) return null;
-    const [data, old] = await Promise.all([
+    const [data, old, personal] = await Promise.all([
       reading(ctx, a),
       reviews(ctx, a).take(12),
+      personalInfo(ctx, a),
     ]);
     const latest = old[0];
     const selection =
@@ -356,20 +403,24 @@ export const profile = query({
         ? { science: latest.science, relevant: latest.relevant }
         : data.baseline;
     const history = await Promise.all(
-      old.map(async (r) => ({
-        at: r.at,
-        reason: r.reason,
-        reviewer:
-          r.member === a.viewer.membershipId
-            ? "You"
-            : ((await ctx.db.get(r.member))?.displayName ?? "Program staff"),
-        current: r.version === data.version,
-        revision: r.revision,
-        values: r.values,
-        included: r.included,
-      })),
+      old.map(async (r) => {
+        const member = r.reviewer && r.role ? null : await ctx.db.get(r.member);
+        return {
+          at: r.at,
+          reason: r.reason,
+          reviewer: r.reviewer || member?.displayName || "Name unavailable",
+          role: r.role ?? member?.role,
+          before: r.before,
+          added: r.added,
+          removed: r.removed,
+          current: r.version === data.version,
+          revision: r.revision,
+          values: r.values,
+          included: r.included,
+        };
+      }),
     );
-    return { ...data, selection, history };
+    return { ...data, selection, history, personal };
   },
 });
 export const save = mutation({
@@ -405,7 +456,16 @@ export const save = mutation({
         throw new ConvexError("Choose each course in this record only once.");
       }
     });
+    const actor = await ctx.db.get(a.viewer.membershipId);
+    if (!actor) throw denied();
     await ctx.db.insert("applicantReviews", {
+      reviewer: actor.displayName?.trim() || "Name unavailable",
+      role: actor.role,
+      ...reviewChanges(
+        data,
+        last?.version === data.version ? last : data.baseline,
+        args,
+      ),
       share: a.grant._id,
       row: a.row,
       cohort: a.cohort,

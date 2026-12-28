@@ -2,10 +2,13 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useContext,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
+import { ApplicantActionTarget } from "./ApplicantActionTarget";
 import { ConvexError } from "convex/values";
 import {
   Badge,
@@ -23,14 +26,15 @@ import {
   average,
   countSummary,
   exclusionReason,
-  documentSupport,
   documentSections,
   scopes,
   type Selection,
   type Scope,
   type ReviewData,
 } from "../../convex/reviewModel";
-import { fieldNames, type Field } from "../../convex/recordFields";
+import { roles } from "../../convex/staffChecks";
+import { courseList } from "./reviewCourses";
+import type { PersonalInfo, ReviewHistory } from "../../convex/reviewModel";
 import { day } from "./model";
 import { termIndex } from "../../program-review/transfer";
 import { zipPacket } from "./packet";
@@ -65,19 +69,8 @@ const filterOptions = [
   { value: "overall", label: "Graded courses" },
   { value: "science", label: "Science GPA" },
   { value: "relevant", label: "Relevant GPA" },
-  { value: "repeat", label: "Repeated courses" },
 ];
-const statusOptions = [
-  "All statuses",
-  "In progress",
-  "Completed",
-  "Grade pending",
-  "Planned",
-  "No credit",
-  "Withdrawn",
-  "Check sources",
-  "Audit",
-].map((label) => ({ label, value: label }));
+const courseCount = (n: number) => n + (n === 1 ? " course" : " courses");
 function metric(data: ReviewData, selection: Selection, scope: Scope) {
   const v = average(data, scope, selection[scope]);
   return (
@@ -284,7 +277,6 @@ function Facet({
   change: (value: string) => void;
 }) {
   const unique = Array.from(new Set(values)).sort((a, b) => {
-    if (name === "Upload year") return b.localeCompare(a);
     if (name === "Term") return (termIndex(b) ?? -1) - (termIndex(a) ?? -1);
     return a.localeCompare(b);
   });
@@ -303,72 +295,36 @@ function Facet({
 function Documents({
   data,
   selected,
-  busy,
-  download,
   open,
-}: Pick<Props, "data"> & {
-  selected: Selection;
-  open: Preview;
-  busy: boolean;
-  download: (i: number) => void;
-}) {
+}: Pick<Props, "data"> & { selected: Selection; open: Preview }) {
   const [page, set] = useState(0);
   const empty = {
     query: "",
     type: "",
     support: "",
-    status: "",
-    access: "",
-    year: "",
   };
   const [filter, update] = useState(empty);
-  const files = data.files,
-    supports = documentSupport(data, selected);
+  const files = data.files;
   const sections = documentSections(data, selected);
   const section = sections.find((s) => s.key === filter.support);
   const needle = filter.query.trim().toLowerCase();
-  // Keep the matching requirement visible even for transcripts with many links.
-  const priority = (label: string) =>
-    section &&
-    (label === section.title || label === section.title + " · Review")
-      ? 2
-      : needle && label.toLowerCase().includes(needle)
-        ? 1
-        : 0;
-  const rows = files.map((file, i) => ({
-    file,
-    i,
-    support: [
-      ...new Set([
-        ...supports[i],
-        ...sections
-          .filter(
-            (s) =>
-              s.files.has(i) && !supports[i].includes(s.title + " · Review"),
-          )
-          .map((s) => s.title),
-      ]),
-    ].sort((a, b) => priority(b) - priority(a)),
-    year: String(new Date(file.at).getFullYear()),
-    access: file.available
-      ? file.previewOnly
-        ? "View only"
-        : "Available"
-      : "Private",
-  }));
-  const mixedAccess = new Set(rows.map((r) => r.access)).size > 1;
-  const matches = rows.filter(
-    ({ file: f, i, year, support, access }) =>
-      (!filter.type || filter.type === f.type) &&
-      (!filter.year || filter.year === year) &&
-      (!filter.access || filter.access === access) &&
-      (!filter.status || filter.status === f.status) &&
-      (!section || section.files.has(i)) &&
-      [f.label, f.type, f.name, f.status, day(f.at), ...support]
-        .join(" ")
-        .toLowerCase()
-        .includes(needle),
-  );
+  const matches = files
+    .map((file, i) => ({
+      file,
+      i,
+      support: [
+        ...new Set(sections.filter((s) => s.files.has(i)).map((s) => s.title)),
+      ],
+    }))
+    .filter(
+      ({ file, i, support }) =>
+        (!filter.type || file.type === filter.type) &&
+        (!section || section.files.has(i)) &&
+        [file.label, file.type, day(file.at), ...support]
+          .join(" ")
+          .toLowerCase()
+          .includes(needle),
+    );
   const at = Math.min(
     page,
     Math.max(0, Math.ceil(matches.length / pageSize) - 1),
@@ -381,10 +337,7 @@ function Documents({
     return <p className="ar-empty">No documents on file for this program.</p>;
   return (
     <>
-      <div
-        className="ar-filters ar-document-filters"
-        data-extended={mixedAccess}
-      >
+      <div className="ar-filters ar-document-filters">
         <SearchField
           shortcut=""
           aria-label="Search documents"
@@ -408,29 +361,6 @@ function Documents({
           ]}
           onValueChange={(value) => revise("support", value)}
         />
-        <Facet
-          name="Document review"
-          placeholder="All statuses"
-          values={files.map((f) => f.status)}
-          value={filter.status}
-          change={(v) => revise("status", v)}
-        />
-        <Facet
-          name="Upload year"
-          placeholder="All years"
-          values={rows.map((r) => r.year)}
-          value={filter.year}
-          change={(v) => revise("year", v)}
-        />
-        {mixedAccess && (
-          <Facet
-            name="File access"
-            placeholder="All access"
-            values={rows.map((r) => r.access)}
-            value={filter.access}
-            change={(v) => revise("access", v)}
-          />
-        )}
       </div>
       {matches.length === 0 ? (
         <p className="ar-empty">
@@ -447,8 +377,7 @@ function Documents({
                 <th>Type</th>
                 <th>Supports</th>
                 <th>Uploaded</th>
-                <th>Review</th>
-                <th>PDF</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -458,85 +387,28 @@ function Documents({
                   <tr key={f.name}>
                     <td>
                       <b>{f.label}</b>
-                      {!!f.details?.length && (
-                        <details className="ar-file-info">
-                          <summary>View details</summary>
-                          {f.details.map((item) => (
-                            <div key={item.key}>
-                              <b>{item.label}</b>
-                              {Object.entries(item.values).map(
-                                ([name, value]) => {
-                                  if (!value) return null;
-                                  const key = name as Field;
-                                  const changed = item.original[key] !== value;
-                                  return (
-                                    <small key={key}>
-                                      {fieldNames[key]} ·{" "}
-                                      {changed && (
-                                        <>
-                                          <del>
-                                            {item.original[key] || "Blank"}
-                                          </del>{" "}
-                                          →{" "}
-                                        </>
-                                      )}
-                                      {value}
-                                    </small>
-                                  );
-                                },
-                              )}
-                              {item.change && <small>Student correction</small>}
-                            </div>
-                          ))}
-                        </details>
-                      )}
                     </td>
                     <td data-label="Type">{f.type}</td>
                     <td data-label="Supports" className="ar-evidence">
-                      {support.slice(0, 2).map((label) => (
-                        <span key={label}>{label}</span>
-                      ))}
-                      {support.length > 2 && (
-                        <details>
-                          <summary>+{support.length - 2} more</summary>
-                          {support.slice(2).map((label) => (
+                      {support.length
+                        ? support.map((label) => (
                             <span key={label}>{label}</span>
-                          ))}
-                        </details>
-                      )}
+                          ))
+                        : "—"}
                     </td>
                     <td data-label="Uploaded">{day(f.at)}</td>
-                    <td data-label="Review">
-                      <Badge
-                        tone={f.status === "Check file" ? "warning" : "neutral"}
-                      >
-                        {f.status}
-                      </Badge>
-                    </td>
-                    <td data-label="PDF">
+                    <td data-label="Action">
                       {f.available ? (
-                        <div className="ar-flex">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => open(i)}
-                          >
-                            View
-                          </Button>
-                          {!f.previewOnly && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={busy}
-                              aria-label={"Download " + f.label}
-                              onClick={() => download(i)}
-                            >
-                              Download
-                            </Button>
-                          )}
-                        </div>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={"Open " + f.label}
+                          onClick={() => open(i)}
+                        >
+                          Open
+                        </Button>
                       ) : (
-                        <Badge>PDF not shared</Badge>
+                        <Badge>Unavailable</Badge>
                       )}
                     </td>
                   </tr>
@@ -550,8 +422,124 @@ function Documents({
   );
 }
 
+function Personal({ person: p }: { person?: PersonalInfo }) {
+  if (!p)
+    return <p className="ar-empty">Personal information is unavailable.</p>;
+  const fields = [
+    ["Legal name", p.name],
+    ["Preferred name", p.preferred],
+    ["Continua ID", p.continuaId],
+    ["College student ID", p.collegeId],
+    ["Email", p.email],
+    ["Phone", p.phone],
+    ["Mailing address", p.mailing],
+  ];
+  return (
+    <dl className="ar-person" data-private="">
+      {fields.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value || "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function HistoryEntry({
+  entry: h,
+  person,
+}: {
+  entry: ReviewHistory;
+  person?: PersonalInfo;
+}) {
+  const [expanded, toggle] = useState(false);
+  const changes = h.before
+    ? [
+        ...(h.added ?? []).map((text) => ({ action: "Added", text })),
+        ...(h.removed ?? []).map((text) => ({ action: "Removed", text })),
+      ]
+    : h.included.map((text) => ({ action: "Included", text }));
+  const summary = !h.before
+    ? "Saved GPA selections"
+    : changes.length
+      ? "Changed GPA selections"
+      : "Confirmed GPA selections";
+  const limit = 3;
+  return (
+    <article data-private="">
+      <div className="ar-line">
+        <b>{summary}</b>
+        <small>
+          <time dateTime={new Date(h.at).toISOString()}>
+            {new Date(h.at).toLocaleString()}
+          </time>
+          {!h.current && " · Earlier record"}
+        </small>
+      </div>
+      <dl className="ar-people">
+        <div>
+          <dt>Staff</dt>
+          <dd>
+            <b>{h.reviewer}</b> · {h.role ? roles[h.role] : "Role unavailable"}
+          </dd>
+        </div>
+        {person && (
+          <div>
+            <dt>Student</dt>
+            <dd>
+              <b>{person.name}</b> · Continua ID {person.continuaId}
+            </dd>
+          </div>
+        )}
+      </dl>
+      <div className="ar-values">
+        {scopes.map((scope, i) => (
+          <span key={scope}>
+            {titles[scope]}{" "}
+            <b>
+              {h.before && format(h.before[i]) + " → "}
+              {format(h.values[i])}
+            </b>
+          </span>
+        ))}
+      </div>
+      {h.reason && <p>{h.reason}</p>}
+      {changes
+        .slice(0, expanded ? undefined : limit)
+        .map(({ action, text }, i) => (
+          <div className="ar-change" key={i}>
+            <Badge
+              tone={
+                action === "Added"
+                  ? "positive"
+                  : action === "Removed"
+                    ? "negative"
+                    : "neutral"
+              }
+            >
+              {action}
+            </Badge>
+            <span>{text}</span>
+          </div>
+        ))}
+      {changes.length > limit && (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-expanded={expanded}
+          onClick={() => toggle(!expanded)}
+        >
+          {expanded ? "Show less" : "Show more"}
+        </Button>
+      )}
+    </article>
+  );
+}
 export function ApplicantReview({ data, load, save, openSubmission }: Props) {
-  const [section, show] = useState("Courses"),
+  const actionTarget = useContext(ApplicantActionTarget);
+  const [section, show] = useState("Personal information"),
+    [order, setOrder] = useState("newest"),
     [query, search] = useState(""),
     [filter, choose] = useState("all"),
     [status, setStatus] = useState("All statuses"),
@@ -566,14 +554,24 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
   const [progress, track] = useState("");
   const [preview, view] = useState<{
     index: number;
+    identity: string;
     page: number;
     search?: string;
   }>();
   const open: Preview = (index, page = 1, search) =>
-    view({ index, page, search });
+    view({
+      index,
+      page,
+      search,
+      identity: data.files[index].key ?? data.files[index].name,
+    });
+  const activeFile = preview && data.files[preview.index];
+  const canPreview =
+    activeFile?.available &&
+    (activeFile.key ?? activeFile.name) === preview?.identity;
   useEffect(() => {
-    if (preview && !data.files[preview.index]?.available) view(undefined);
-  }, [preview, data.files]);
+    if (preview && !canPreview) view(undefined);
+  }, [preview, canPreview]);
   const startRevision = useRef(0);
   const alive = useRef(false);
   const consent = JSON.stringify(data.files.map((f) => f.available));
@@ -589,13 +587,8 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
   const allowed = files.flatMap((file, i) =>
     file.available && !file.previewOnly ? [i] : [],
   );
-  async function download(index?: number) {
-    if (
-      progress ||
-      !allowed.length ||
-      (index !== undefined && !allowed.includes(index))
-    )
-      return;
+  async function download() {
+    if (progress || !allowed.length) return;
     fail("");
     announce("");
     const valid = () => {
@@ -603,25 +596,16 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
     };
     try {
       track("Preparing…");
-      if (index !== undefined) {
-        const bytes = await load(index);
-        valid();
-        saveBlob(
-          new Blob([bytes], { type: "application/pdf" }),
-          files[index].name,
-        );
-      } else {
-        const zip = await zipPacket(
-          allowed.map((i) => files[i]),
-          async (i) => {
-            valid();
-            track("Preparing " + (i + 1) + " of " + allowed.length);
-            return load(allowed[i]);
-          },
-        );
-        valid();
-        saveBlob(zip, data.archive);
-      }
+      const zip = await zipPacket(
+        allowed.map((i) => files[i]),
+        async (i) => {
+          valid();
+          track("Preparing " + (i + 1) + " of " + allowed.length);
+          return load(allowed[i]);
+        },
+      );
+      valid();
+      saveBlob(zip, data.archive);
     } catch {
       fail("Couldn’t finish the download. Check access and try again.");
     } finally {
@@ -633,7 +617,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
     c.value !== null && !c.manual ? [i] : [],
   );
   const overall = average(data, "overall", graded);
-  const courseRows = data.courses
+  const candidates = data.courses
     .map((c, i) => ({ c, i }))
     .filter(
       ({ c, i }) =>
@@ -643,10 +627,8 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
               selected.science.includes(i) ||
               selected.relevant.includes(i))) ||
           (filter === "overall" && c.value !== null && !c.manual) ||
-          (filter === "repeat" && c.attempt) ||
           (filter === "science" && selected.science.includes(i)) ||
           (filter === "relevant" && selected.relevant.includes(i))) &&
-        (status === "All statuses" || c.status === status) &&
         (!school || school === (c.school || "Unknown college")) &&
         (!term || term === (c.term || "Unknown term")) &&
         [c.title, c.code, c.term, c.school, ...c.links]
@@ -654,6 +636,11 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
           .toLowerCase()
           .includes(query.trim().toLowerCase()),
     );
+  const { rows: courseRows, statusOptions } = courseList(
+    candidates,
+    status,
+    order,
+  );
   const pageAt = Math.min(
     page,
     Math.max(0, Math.ceil(courseRows.length / pageSize) - 1),
@@ -779,6 +766,18 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
             go(0);
           }}
         />
+        <Select
+          ariaLabel="Course order"
+          value={order}
+          options={[
+            { label: "Newest first", value: "newest" },
+            { label: "Oldest first", value: "oldest" },
+          ]}
+          onValueChange={(v) => {
+            setOrder(v);
+            go(0);
+          }}
+        />
         {draft && (
           <DropdownMenu
             trigger={
@@ -856,50 +855,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
                 .map(({ c, i }) => (
                   <tr key={i}>
                     <td>
-                      <details>
-                        <summary>
-                          <b>{c.code}</b>
-                        </summary>
-                        <div className="ar-source">
-                          {c.sources.map((s, j) => (
-                            <small key={j}>
-                              {s.label}
-                              {s.page ? " · p. " + s.page : ""}
-                              {s.corrected
-                                ? " · Corrected (original grade " +
-                                  (s.original || "—") +
-                                  ")"
-                                : ""}
-                              {data.files[s.index]?.available && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() =>
-                                    open(s.index, Number(s.page) || 1, c.code)
-                                  }
-                                >
-                                  View source
-                                </Button>
-                              )}
-                            </small>
-                          ))}
-                          {c.manual && (
-                            <small>Student entry · Transcript needed</small>
-                          )}
-                          {c.links.map((l) => (
-                            <small key={l}>{l}</small>
-                          ))}
-                          {c.attempt && (
-                            <small>Attempt {c.attempt} · Check repeats</small>
-                          )}
-                          {c.value !== null && (
-                            <small>
-                              {c.value} grade points × {compact(c.weight)}{" "}
-                              semester units
-                            </small>
-                          )}
-                        </div>
-                      </details>
+                      <b>{c.code}</b>
                       <small>{c.title}</small>
                     </td>
                     <td data-label="College / term">
@@ -993,48 +949,24 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
         <small>Showing the latest 12 reviews</small>
       )}
       {data.history.map((h) => (
-        <article key={h.revision}>
-          <b>
-            Review {h.revision} · {h.reviewer}
-          </b>
-          <small>
-            {new Date(h.at).toLocaleString()} ·{" "}
-            {h.current ? "Current record" : "Earlier record"}
-          </small>
-          <p>
-            Science {format(h.values[0])} · Relevant {format(h.values[1])}
-          </p>
-          {h.reason && <p>{h.reason}</p>}
-          <details>
-            <summary>Included courses</summary>
-            {h.included.map((line, i) => (
-              <small key={i}>{line}</small>
-            ))}
-          </details>
-        </article>
+        <HistoryEntry key={h.revision} entry={h} person={data.personal} />
       ))}
     </div>
   ) : (
     <p className="ar-empty">No GPA reviews saved yet.</p>
   );
   const panes: Record<string, ReactNode> = {
+    "Personal information": <Personal person={data.personal} />,
     Courses: courses,
-    Documents: (
-      <Documents
-        data={data}
-        selected={selected}
-        open={open}
-        busy={!!progress}
-        download={download}
-      />
-    ),
+    Documents: <Documents data={data} selected={selected} open={open} />,
     Points: <Points data={data} open={open} />,
     History: history,
   };
   return (
     <section className="ar-profile" aria-label="Academic review">
-      {!draft && (openSubmission || !!allowed.length) && (
-        <div className="ar-flex ar-tools">
+      {actionTarget &&
+        (openSubmission || !!allowed.length) &&
+        createPortal(
           <DropdownMenu
             trigger={
               <Button
@@ -1043,7 +975,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
                 disabled={!!progress}
                 trailing={<Icon name="chevron-down" size={16} />}
               >
-                {progress || "Actions"}
+                {progress || "Application actions"}
               </Button>
             }
             items={[
@@ -1064,11 +996,9 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
                   ]
                 : []),
             ]}
-          />
-        </div>
-      )}
-      {error && !confirm && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+          />,
+          actionTarget,
+        )}
       <div className="sw-panel ar-metrics">
         {tile(
           titles.overall,
@@ -1077,7 +1007,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
             ? "Partial record"
             : data.overall !== null
               ? "Transcript totals"
-              : countSummary(overall),
+              : courseCount(overall.counted),
           () => focus("overall"),
           section === "Courses" && filter === "overall",
         )}
@@ -1086,17 +1016,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
           return tile(
             titles[k],
             format(v.value),
-            countSummary(v) +
-              (v.pending
-                ? ""
-                : " · " +
-                  (draft
-                    ? "Preview"
-                    : data.history[0]?.current
-                      ? "Saved"
-                      : k === "relevant" && data.uncertain
-                        ? "Suggested"
-                        : "Estimate")),
+            courseCount(v.counted),
             () => focus(k),
             section === "Courses" && filter === k,
           );
@@ -1119,6 +1039,8 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
           section === "Points",
         )}
       </div>
+      {error && !confirm && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
       <div className="sw-panel ar-tabs">
         <Tabs
           ariaLabel="Applicant record"
@@ -1131,18 +1053,21 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
           }))}
         />
       </div>
-      {preview && files[preview.index]?.available && (
+      {preview && canPreview && (
         <Dialog
           open
-          className="sw-modal ar-reader"
+          placement="right"
+          className="ar-reader"
           onOpenChange={(v) => {
             if (!v) view(undefined);
           }}
-          title={files[preview.index].name}
+          title={files[preview.index].label}
         >
           <div className="pt-reader">
             <Suspense fallback={<p role="status">Preparing preview…</p>}>
               <PdfReader
+                key={files[preview.index].key ?? files[preview.index].name}
+                showIntegrity={false}
                 load={() => load(preview.index)}
                 fact={{
                   label: files[preview.index].label,

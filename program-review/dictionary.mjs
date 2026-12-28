@@ -841,6 +841,11 @@ const catalog = {
       science: "Science course positions in that version.",
       relevant: "Relevant coursework positions in that version.",
       included: "Course, college, term, grade and units for each saved selection.",
+      reviewer: "Staff display name at the time of the review.",
+      role: "Program role at the time of the review.",
+      before: "Science and relevant averages immediately before the change.",
+      added: "Course selections added to each GPA in this review.",
+      removed: "Course selections removed from each GPA in this review.",
       values: "Science and relevant averages. Empty selections have no average.",
       reason: "Optional explanation retained from an earlier review.",
       at: "Review time in milliseconds.",
@@ -972,8 +977,8 @@ const catalog = {
       pathway:
         "Selected college and pathway checked against both workspace codes.",
       sharedAt: "Time the program received access, in milliseconds.",
-      pdfKeys: "Specific PDF versions the student has approved for this program.",
-      recordNotice: "Disclosure version shown for automatic program access.",
+      pdfKeys: "Individual PDF permissions from before automatic sharing.",
+      recordNotice: "Access notice. Version 1 shares academic data. Version 2 also covers admissions contact information and current program PDFs.",
     },
   ],
   staffEvents: [

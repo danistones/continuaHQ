@@ -7,7 +7,6 @@ import {
   Dialog,
   Icon,
   SidebarNav,
-  Switch,
   type IconName,
 } from "../ui";
 import { BrandMark } from "../BrandMark";
@@ -63,6 +62,7 @@ function initial() {
       )
         return {
           ...s,
+          shared: true,
           rows: s.rows.map((r) =>
             r.status === "Prospect" || r.status === "Ready to apply"
               ? r
@@ -382,15 +382,9 @@ function Application({ ctx }: { ctx: Context }) {
       </section>
       <section className="id-card">
         <h2>Record sharing</h2>
-        <Switch
-          label="Share estimates with this program"
-          checked={s.shared}
-          onCheckedChange={(shared) => save({ ...s, shared })}
-        />
         <p>
-          {s.shared
-            ? "Staff can see provisional scores. Your original PDFs stay in this student view."
-            : "Staff can still see the application and progress. Your point totals are hidden."}
+          Admissions staff can view your record, contact information and
+          original PDFs for this program. Updates are shared automatically.
         </p>
       </section>
       <Timeline s={s} />

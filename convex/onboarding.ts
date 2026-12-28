@@ -409,7 +409,7 @@ export const save = mutation({
     revision: v.number(),
     draft: draftValidator,
     collegeNotice: v.optional(v.literal(1)),
-    recordNotice: v.optional(v.literal(1)),
+    recordNotice: v.optional(v.union(v.literal(1), v.literal(2))),
     revisit: v.optional(
       v.union(
         v.literal("personal-information"),

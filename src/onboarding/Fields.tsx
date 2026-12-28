@@ -416,9 +416,10 @@ export function Pathways({
         <p className="setup-hint">
           <strong>Read-only sharing.</strong> After setup, staff in newly
           selected programs can see your term, coursework, corrections, points
-          and sensitive document details as they change. Original PDFs require
-          separate permission or a submitted application. Removing a pathway
-          ends live access.
+          and sensitive document details as they change. Admissions staff can
+          also view your email, phone, mailing address and program PDFs,
+          including future uploads and replacements. Removing a pathway ends
+          live access.
         </p>
       ) : (
         <p className="setup-hint">

@@ -12,7 +12,7 @@ import {
   type Field,
   type Coursework,
 } from "../../convex/recordFields";
-import type { Id } from "../../convex/_generated/dataModel";
+
 import { Button, Dialog, Input, Select, Badge, Checkbox } from "../ui";
 import { CollegeSearch } from "../onboarding/SchoolPicker";
 import { SyllabusUpload } from "./Syllabi";
@@ -473,49 +473,9 @@ function CorrectEditor({ row, close }: { row: ReadingRow } & Close) {
     </Editor>
   );
 }
-function PDFPermissions({ programId }: { programId: Id<"programs"> }) {
-  const files = useQuery(api.records.pdfAccess, { programId });
-  const setAccess = useMutation(api.records.setPdfAccess);
-  const { run, busy, error } = useSave();
-  if (!files) return <small role="status">Checking PDF access…</small>;
-  if (!files.length)
-    return <small>No eligible PDFs linked to this program.</small>;
-  const count = files.filter((f) => f.enabled).length;
-  return (
-    <details className="sr-pdf-share">
-      <summary>
-        Manage PDF access · {count ? count + " shared" : "None shared"}
-      </summary>
-      <p>
-        Check a PDF to let this program’s admissions staff (administrators,
-        directors and coordinators) view the entire file, including personal
-        details. Uncheck it to end future previews. Replacements need new
-        permission. Signed applications keep their own copies.
-      </p>
-      {files.map((f) => (
-        <div key={f.key}>
-          <Checkbox
-            checked={f.enabled}
-            disabled={busy}
-            label={
-              <span>
-                {f.name}
-                <small>Uploaded {new Date(f.at).toLocaleDateString()}</small>
-              </span>
-            }
-            onCheckedChange={(enabled) =>
-              run(() => setAccess({ programId, key: f.key, enabled }))
-            }
-          />
-        </div>
-      ))}
-      {error}
-    </details>
-  );
-}
 function Sharing({ close }: Close) {
   const options = useQuery(api.records.sharing, {});
-  const update = useMutation(api.records.setShared);
+  const update = useMutation(api.records.acknowledgeAccess);
   const { run, busy, error } = useSave();
   return (
     <Dialog
@@ -527,10 +487,11 @@ function Sharing({ close }: Close) {
       }}
     >
       <p className="sr-hint">
-        Staff in shared programs can view your name, target cohort, provisional
-        points, coursework, corrections and relevant document details, including
-        sensitive evidence and future updates. Access is read-only. You choose
-        which original PDFs to share below.
+        Program staff can read your coursework, corrections, provisional points
+        and supporting evidence. With full access, admissions staff can also
+        view your contact information, mailing address and original PDFs for
+        that program, including replacements and future uploads. Removing a
+        pathway ends live access.
       </p>
       {!options ? (
         <p role="status">Loading programs…</p>
@@ -548,20 +509,31 @@ function Sharing({ close }: Close) {
               {o.active === false ? (
                 <Badge>Inactive</Badge>
               ) : o.shared ? (
-                <Badge tone="positive">Shared</Badge>
-              ) : (
+                <Badge tone={o.needsNotice ? "neutral" : "positive"}>
+                  {o.needsNotice ? "Limited access" : "Shared"}
+                </Badge>
+              ) : null}
+            </div>
+            {o.needsNotice && (
+              <>
+                <p className="sr-hint">
+                  Your earlier permissions still apply. Confirm the updated
+                  notice once to share your contact information and all
+                  supporting PDFs with this program.
+                </p>
                 <Button
                   size="sm"
                   disabled={busy}
                   onClick={() =>
-                    run(() => update({ programId: o.programId, enabled: true }))
+                    run(() =>
+                      update({ programId: o.programId, recordNotice: 2 }),
+                    )
                   }
                 >
-                  Share record
+                  Confirm full access
                 </Button>
-              )}
-            </div>
-            {o.active && o.shared && <PDFPermissions programId={o.programId} />}
+              </>
+            )}
           </section>
         ))
       ) : (
