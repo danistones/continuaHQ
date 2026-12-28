@@ -1,4 +1,6 @@
 import { beginAttendance, confirmAttendance } from "./sessionVerification.ts";
+import { Webhook } from "svix";
+import { clerkKey } from "./clerkSync.ts";
 import { httpRouter } from "convex/server";
 import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api.js";
@@ -189,4 +191,46 @@ router.route({ path: "/admin", method: "OPTIONS", handler: owner });
 // Preserve compatibility during a rolling release and for existing tools.
 router.route({ path: "/owner", method: "POST", handler: owner });
 router.route({ path: "/owner", method: "OPTIONS", handler: owner });
+router.route({
+  path: "/clerk/events",
+  method: "POST",
+  handler: httpAction(async (ctx, request): Promise<Response> => {
+    const secret = env.CLERK_WEBHOOK_SIGNING_SECRET;
+    if (!secret || !env.CLERK_INSTANCE_ID || !clerkKey())
+      return new Response(null, { status: 503 });
+    if (Number(request.headers.get("content-length")) > 65536)
+      return new Response(null, { status: 413 });
+    let event;
+    try {
+      const body = await request.text();
+      if (body.length > 65536) return new Response(null, { status: 413 });
+      new Webhook(secret).verify(
+        body,
+        Object.fromEntries(request.headers.entries()),
+      );
+      event = JSON.parse(body);
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+    if (
+      event?.instance_id !== env.CLERK_INSTANCE_ID ||
+      event.object !== "event"
+    )
+      return new Response(null, { status: 403 });
+    if (event.type !== "user.deleted")
+      return new Response(null, { status: 204 });
+    const id = event.data?.id;
+    if (
+      event.data?.deleted !== true ||
+      typeof id !== "string" ||
+      !/^user_[A-Za-z0-9]+$/.test(id)
+    )
+      return new Response(null, { status: 400 });
+    await ctx.runMutation(internal.accountDeletion.clerkDeleted, {
+      instance: event.instance_id,
+      subject: id,
+    });
+    return new Response(null, { status: 204 });
+  }),
+});
 export default router;

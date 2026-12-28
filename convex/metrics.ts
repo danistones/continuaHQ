@@ -10,10 +10,19 @@ import { readerEvent, readerRate } from "./schema.ts";
 import { readerCode, summarize } from "./metricSummary.ts";
 
 export const record = internalMutation({
-  args: readerEvent,
-  handler: async (ctx, event) => {
+  args: { ...readerEvent, studentId: v.optional(v.id("students")) },
+  handler: async (ctx, { studentId, ...event }) => {
+    if (studentId) {
+      const student = await ctx.db.get(studentId);
+      if (
+        !student?.userId ||
+        (await ctx.db.get(student.userId))?.status !== "active"
+      )
+        event.student = "";
+    }
     await ctx.db.insert("readerUsage", {
       ...event,
+      tracked: !!studentId,
       at: Date.now(),
       historical: false,
     });
@@ -57,7 +66,12 @@ export const recover = internalMutation({
       const reading = syllabus ? undefined : row.file?.reading;
       if (!syllabus && reading?.method !== "reducto") continue;
       const pages = reading?.pages;
-      const student = await readerCode(row.studentId);
+      const profile = await ctx.db.get(row.studentId);
+      const student =
+        profile?.userId &&
+        (await ctx.db.get(profile.userId))?.status === "active"
+          ? await readerCode(row.studentId)
+          : "";
       await ctx.db.insert("readerUsage", {
         student,
         process,
@@ -111,7 +125,9 @@ export const studentPage = internalQuery({
       .query("students")
       .withIndex("by_creation_time", (q) => q.lte("_creationTime", asOf))
       .paginate({ cursor, numItems: 100, maximumBytesRead: 4_000_000 });
-    const users = await Promise.all(page.map((s) => ctx.db.get(s.userId)));
+    const users = await Promise.all(
+      page.map((s) => (s.userId ? ctx.db.get(s.userId) : null)),
+    );
     for (const [index, s] of page.entries()) {
       const user = users[index];
       if (user?.role !== "student" || user.status !== "active") continue;

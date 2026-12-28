@@ -115,7 +115,7 @@ export async function syncRecordShares(
   }
   for (const share of shares) {
     if (!draft.documentConsent || !paths.includes(share.pathway))
-      await ctx.db.delete(share._id);
+      await revokeGrant(ctx, share);
   }
   if (!draft.documentConsent || !recordNotice) return;
 
@@ -188,4 +188,29 @@ export async function sessionReceipts(
         };
       }),
   );
+}
+
+// Remember ownership only when there is history to reconcile. Never
+// re-use an old grant on re-selection, even for the same school.
+export async function revokeGrant(
+  ctx: MutationCtx,
+  grant: Doc<"recordShares">,
+) {
+  const shareId = grant._id;
+  if (
+    (await ctx.db
+      .query("applicantReviews")
+      .withIndex("by_record", (q) => q.eq("share", shareId))
+      .first()) ||
+    (await ctx.db
+      .query("applicantDownloads")
+      .withIndex("by_share", (q) => q.eq("shareId", shareId))
+      .first())
+  ) {
+    await ctx.db.insert("revokedGrants", {
+      shareId,
+      studentId: grant.studentId,
+    });
+  }
+  await ctx.db.delete(shareId);
 }

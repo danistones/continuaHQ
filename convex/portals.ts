@@ -1,3 +1,4 @@
+import { closure } from "./accountGuard.ts";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, query, type QueryCtx } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -81,12 +82,18 @@ export const revoke = internalMutation({
         throw new ConvexError(
           "Use the admin directory to revoke this entire program.",
         );
+      if (membership.paused) return;
       await logStaff(ctx, {
         programId,
         member: membership._id,
         action: "Revoked program access",
       });
-      await ctx.db.delete(membership._id);
+      // Keep the historical actor until full closure can scrub its attribution.
+      await ctx.db.patch(membership._id, {
+        paused: true,
+        revision: (membership.revision ?? 0) + 1,
+        updatedAt: Date.now(),
+      });
     }
   },
 });
@@ -139,6 +146,8 @@ async function account(ctx: QueryCtx) {
   const claims = await identity(ctx);
   if (!claims.email || !claims.clerkUserId)
     return { kind: "verification_required" } as const;
+  if (await closure(ctx, claims.tokenIdentifier))
+    return { kind: "blocked" } as const;
   const user = await byToken(ctx, claims.tokenIdentifier);
   if (!user)
     return { kind: requiresRegistration() ? "unlinked" : "student" } as const;

@@ -1,3 +1,4 @@
+import { closure } from "./accountGuard.ts";
 import { initializeRules } from "./programRelease.ts";
 import { ConvexError, v } from "convex/values";
 import { api, internal } from "./_generated/api.js";
@@ -89,7 +90,9 @@ export const directory = internalQuery({
           ]
         : [];
     });
-    const members = await ctx.db.query("programMemberships").collect();
+    const members = (await ctx.db.query("programMemberships").collect()).filter(
+      (m) => m.userId,
+    );
     const rows: AccessRow[] = await Promise.all(
       members
         .filter((m) => !m.groupProgramId || m.programId === m.groupProgramId)
@@ -103,7 +106,7 @@ export const directory = internalQuery({
                 )
                 .map((x) => x.programId)
             : [m.programId];
-          const user = await ctx.db.get(m.userId);
+          const user = await ctx.db.get(m.userId!);
           return {
             id: m._id,
             pathwayIds,
@@ -548,6 +551,7 @@ export const accept = internalMutation({
       auth.email?.trim().toLowerCase() !== a.email
     )
       return false;
+    if (await closure(ctx, auth.tokenIdentifier)) return false;
     const id = ctx.db.normalizeId("staffInvitations", a.marker);
     const i = id && (await ctx.db.get(id));
     if (!i || !id || i.email !== a.email || !i.providerId) return false;
@@ -630,7 +634,7 @@ export const manage = internalMutation({
   },
   handler: async (ctx, a) => {
     const m = await ctx.db.get(a.id);
-    if (!m || (m.revision ?? 0) !== a.revision)
+    if (!m?.userId || (m.revision ?? 0) !== a.revision)
       throw new ConvexError(
         "Access changed. Reopen the staff member and try again.",
       );

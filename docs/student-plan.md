@@ -37,6 +37,10 @@ The [student schema](../convex/schema.ts) remains version 3. The directory, sour
 
 Convex supplies each row’s ID and creation time. Each file stores `storageId`, `name`, `size` and `uploadedAt`. New files include `checkedKind` and structured `reading`. The optional `confirmedAt` belongs to the earlier manual workflow. Current observations use `uploadedAt` for version tracking. The server derives ownership from the authenticated session. `documentsDeferred` is a legacy field cleared on save.
 
+### Account closure
+
+The [account closure workflow](account-deletion.md) is implemented on a feature branch. Its read-only audit can run before deployment. After activation, an operator request or a verified Clerk deletion event blocks access and registration recovery. Cleanup removes the private profile, draft work, visits and unused uploads. A signed application keeps its evidence and admission status. A retained student reference has a null user ID and a retirement timestamp. It has no sign-in access. The Admin interface and college-specific disposal policy remain separate work.
+
 ### Identity and permissions
 
 Clerk is authoritative for identity. Use the [token template](../README.md#student-schema) for signed primary email, verification and timestamps. The app matches only the verified issuer and subject. Stale Clerk updates cannot overwrite a newer email. The client requests the named `convex` JWT on initial login and refresh, including when Clerk already puts the Convex audience on the default session. The server requires a verified primary email before creating or reading a profile. Missing email claims are reported separately from staff or inactive accounts. Every 15 minutes, each environment refreshes its linked users without changing roles or student progress.

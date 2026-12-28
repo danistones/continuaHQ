@@ -16,7 +16,12 @@ import {
 } from "./onboarding.ts";
 import { find, slot } from "./transcripts.ts";
 import { requirements } from "./evidence.ts";
-import { continuaId, sessionReceipts, workspaces } from "./poolInterests.ts";
+import {
+  continuaId,
+  sessionReceipts,
+  workspaces,
+  revokeGrant,
+} from "./poolInterests.ts";
 import { requireProgram } from "./portals.ts";
 import { evidence, qualify, selectedPlans } from "./intake.ts";
 import {
@@ -445,7 +450,7 @@ export const setShared = mutation({
         "Program access is managed with your pathway selection.",
       );
     if (!enabled) {
-      if (grant) await ctx.db.delete(grant._id);
+      if (grant) await revokeGrant(ctx, grant);
       return;
     }
     const workspace = (await workspaces(ctx, pathways(s))).find(
@@ -467,7 +472,7 @@ export const setShared = mutation({
 });
 export async function authorized(ctx: QueryCtx, g: Doc<"recordShares">) {
   const s = await ctx.db.get(g.studentId);
-  if (!s || s.completedAt === undefined || !consent(s)) return;
+  if (!s?.userId || s.completedAt === undefined || !consent(s)) return;
   const user = await ctx.db.get(s.userId);
   if (user?.status !== "active" || user.role !== "student") return;
   if (

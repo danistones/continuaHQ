@@ -887,7 +887,11 @@ export const manualTestPacket = internalQuery({
     const c = await ctx.db.get(event.testCohortId);
     if (!c || c.programId !== visit.programId || (await progress(ctx, s, c)))
       return fail("Expected a fresh test cohort application.");
-    const { view } = await prepare(ctx, { s, c, row: null });
+    const { view } = await prepare(ctx, {
+      s: { ...s, userId: user._id },
+      c,
+      row: null,
+    });
     return {
       recorded: view.packet.sessionRecorded === true,
       date: view.packet.form.attendedOn,

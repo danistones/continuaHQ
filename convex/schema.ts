@@ -37,6 +37,7 @@ export const userFields = {
   // Pre-sync accounts have no email or sign-in claim until Clerk supplies one.
   email: v.optional(v.string()),
   role: v.union(v.literal("student"), v.literal("staff")),
+  deletionHold: v.optional(v.boolean()),
   status: v.union(
     v.literal("active"),
     v.literal("suspended"),
@@ -49,7 +50,8 @@ export const userFields = {
 };
 export const studentFields = {
   ...draftValidator.partial().fields,
-  userId: v.id("users"),
+  userId: v.union(v.id("users"), v.null()),
+  retiredAt: v.optional(v.number()),
   schemaVersion: v.literal(3),
   revision: v.number(),
   documentRequests: v.optional(v.array(request)),
@@ -90,6 +92,54 @@ export const readerRate = {
   usd: v.number(),
 };
 export default defineSchema({
+  // Guard is scoped to one deployment and issuer. Remove the user link on closure.
+  deletionRequests: defineTable({
+    key: v.string(),
+    deployment: v.string(),
+    userId: v.optional(v.id("users")),
+    state: v.union(
+      v.literal("pending"),
+      v.literal("closed"),
+      v.literal("review"),
+    ),
+    clerkGone: v.boolean(),
+    legacyReader: v.optional(v.boolean()),
+    deliveredMail: v.optional(v.boolean()),
+    retained: v.boolean(),
+    attempts: v.number(),
+    generation: v.number(),
+    due: v.optional(v.number()),
+    issue: v.optional(
+      v.union(
+        v.literal("hold"),
+        v.literal("identity"),
+        v.literal("provider"),
+        v.literal("stalled"),
+        v.literal("inconsistent"),
+      ),
+    ),
+  })
+    .index("by_key", ["key"])
+    .index("by_due", ["due"]),
+  // Encrypted provider references are isolated from the user and usage tables.
+  deletionTasks: defineTable({
+    owner: v.string(),
+    deployment: v.string(),
+    kind: v.union(v.literal("upload"), v.literal("job")),
+    handle: v.optional(v.string()),
+    state: v.union(v.literal("pending"), v.literal("review")),
+    checking: v.boolean(),
+    attempts: v.number(),
+    generation: v.number(),
+    due: v.optional(v.number()),
+  })
+    .index("by_due", ["due"])
+    .index("by_owner", ["owner"]),
+  // This link carries no permission. A revoked grant never authorizes another read.
+  revokedGrants: defineTable({
+    shareId: v.id("recordShares"),
+    studentId: v.id("students"),
+  }).index("by_student", ["studentId"]),
   readerImport: defineTable({
     before: v.number(),
     source: v.number(),
@@ -99,11 +149,14 @@ export default defineSchema({
     ...readerFields,
     at: v.number(),
     historical: v.boolean(),
+    tracked: v.optional(v.boolean()),
     // Performance fields do not exist on recovered uploads.
     failed: v.optional(v.boolean()),
     duration: v.optional(v.number()),
     cleanupFailed: v.optional(v.boolean()),
-  }).index("by_time", ["at"]),
+  })
+    .index("by_time", ["at"])
+    .index("by_reader", ["student"]),
   readerPricing: defineTable(readerRate),
   ownerAccess: defineTable({
     hardStop: v.optional(v.number()),
@@ -149,7 +202,9 @@ export default defineSchema({
     ),
     before: v.record(v.string(), v.string()),
     after: v.record(v.string(), v.string()),
-  }).index("by_student", ["studentId"]),
+  })
+    .index("by_student", ["studentId"])
+    .index("by_actor", ["actorId"]),
   courseSyllabi: defineTable({
     studentId: v.id("students"),
     anchor: v.string(),
@@ -160,7 +215,9 @@ export default defineSchema({
     storageId: v.id("_storage"),
     size: v.number(),
     consentAt: v.number(),
-  }).index("by_student_anchor", ["studentId", "anchor"]),
+  })
+    .index("by_student_anchor", ["studentId", "anchor"])
+    .index("by_storage", ["storageId"]),
   recordShares: defineTable({
     studentId: v.id("students"),
     programId: v.id("programs"),
@@ -193,7 +250,9 @@ export default defineSchema({
     removed: v.optional(v.array(v.string())),
     reason: v.optional(v.string()),
     at: v.number(),
-  }).index("by_record", ["share", "row", "cohort", "revision"]),
+  })
+    .index("by_record", ["share", "row", "cohort", "revision"])
+    .index("by_reviewer", ["member", "reviewer"]),
   applicantDownloads: defineTable({
     progressId: v.optional(v.id("applicationProgress")),
     shareId: v.optional(v.id("recordShares")),
@@ -201,7 +260,9 @@ export default defineSchema({
     member: v.id("programMemberships"),
     key: v.string(),
     at: v.number(),
-  }).index("by_progress", ["progressId"]),
+  })
+    .index("by_progress", ["progressId"])
+    .index("by_share", ["shareId"]),
   collegeInterests: defineTable({
     studentId: v.id("students"),
     schoolCode: v.string(),
@@ -278,7 +339,9 @@ export default defineSchema({
     offeredAt: v.optional(v.number()),
     submittedAt: v.optional(v.number()),
     revision: v.number(),
-  }).index("by_application", ["studentId", "programId", "cohort"]),
+  })
+    .index("by_application", ["studentId", "programId", "cohort"])
+    .index("by_student_status", ["studentId", "status"]),
   applicationPackets: defineTable({
     progressId: v.id("applicationProgress"),
     studentId: v.id("students"),
@@ -300,6 +363,7 @@ export default defineSchema({
     hash: v.string(),
   })
     .index("by_storage", ["storageId"])
+    .index("by_file", ["file.storageId"])
     .index("by_progress_key", ["progressId", "key"]),
   programCohorts: defineTable({
     programId: v.id("programs"),
@@ -350,7 +414,9 @@ export default defineSchema({
     owner: editor,
     revision: v.number(),
     updatedAt: v.number(),
-  }).index("by_program_item", ["programId", "item"]),
+  })
+    .index("by_program_item", ["programId", "item"])
+    .index("by_owner", ["owner"]),
   studentEmails: defineTable({
     studentId: v.id("students"),
     kind: v.union(
@@ -410,10 +476,13 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
     expiresAt: v.number(),
-  }).index("by_invitee", ["email"]),
+  })
+    .index("by_invitee", ["email"])
+    .index("by_member", ["member"]),
   programMemberships: defineTable({
     groupProgramId: v.optional(v.id("programs")),
-    userId: v.id("users"),
+    userId: v.union(v.id("users"), v.null()),
+    retiredAt: v.optional(v.number()),
     programId: v.id("programs"),
     role: staffRole,
     displayName: v.optional(v.string()),
@@ -431,17 +500,23 @@ export default defineSchema({
     collegeId: v.optional(v.string()),
     awardExpected: v.optional(v.boolean()),
     file: v.optional(documentFile),
-  }).index("by_student_school", ["studentId", "school"]),
+  })
+    .index("by_student_school", ["studentId", "school"])
+    .index("by_file", ["file.storageId"]),
   teasTranscripts: defineTable({
     fileKey: v.optional(v.string()),
     studentId: v.id("students"),
     file: documentFile,
-  }).index("by_student", ["studentId"]),
+  })
+    .index("by_student", ["studentId"])
+    .index("by_file", ["file.storageId"]),
   supplementalDocuments: defineTable({
     fileKey: v.optional(v.string()),
     studentId: v.id("students"),
     label: v.string(),
     requirement: v.optional(requirementLink),
     file: documentFile,
-  }).index("by_student_label", ["studentId", "label"]),
+  })
+    .index("by_student_label", ["studentId", "label"])
+    .index("by_file", ["file.storageId"]),
 });

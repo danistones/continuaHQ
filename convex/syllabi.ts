@@ -1,3 +1,4 @@
+import { releaseUpload } from "./fileRelease.ts";
 import { ConvexError, v } from "convex/values";
 import {
   action,
@@ -107,7 +108,7 @@ export const attach = internalMutation({
     };
     if (old) {
       await ctx.db.replace(old._id, next);
-      await ctx.storage.delete(old.storageId);
+      await releaseUpload(ctx, old.storageId);
     } else {
       await ctx.db.insert("courseSyllabi", next);
     }
@@ -146,7 +147,7 @@ export const upload = action({
         storageId,
       });
     } catch (e) {
-      await ctx.storage.delete(storageId);
+      await ctx.runMutation(internal.fileRelease.unattached, { id: storageId });
       throw e;
     }
   },
@@ -162,8 +163,8 @@ export const remove = mutation({
   args: version,
   handler: async (ctx, a) => {
     const doc = await owned(ctx, a.id, a.uploadedAt);
-    await ctx.storage.delete(doc.storageId);
     await ctx.db.delete(doc._id);
+    await releaseUpload(ctx, doc.storageId);
   },
 });
 export const downloadId = internalQuery({

@@ -1,3 +1,4 @@
+import { releaseUpload } from "./fileRelease.ts";
 import type { Id } from "./_generated/dataModel";
 import { nameMatches, matchesIssuer } from "./documentIdentity.ts";
 import { coverage, schoolProof } from "./intake.ts";
@@ -11,7 +12,6 @@ import {
   internalQuery,
   mutation,
   type QueryCtx,
-  type MutationCtx,
 } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { requirementLink } from "./intake.ts";
@@ -348,9 +348,9 @@ export const attach = internalMutation({
       uploadedAt: Math.max(Date.now(), (uploadedAt ?? 0) + 1),
     };
     if (row) {
-      if (row.file) await releaseUpload(ctx, row.file.storageId);
       if ("label" in row) await ctx.db.patch(row._id, { file, requirement });
       else await ctx.db.patch(row._id, { file });
+      if (row.file) await releaseUpload(ctx, row.file.storageId);
     } else if (
       target.kind === "school" &&
       target.fileKey &&
@@ -508,20 +508,12 @@ export const upload = action({
         storageId,
       });
     } catch (error) {
-      await ctx.storage.delete(storageId);
+      await ctx.runMutation(internal.fileRelease.unattached, { id: storageId });
       throw error;
     }
     return null;
   },
 });
-// A submitted packet retains its exact source after a profile replacement or removal.
-async function releaseUpload(ctx: MutationCtx, storageId: Id<"_storage">) {
-  const held = await ctx.db
-    .query("applicationFiles")
-    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
-    .first();
-  if (!held) await ctx.storage.delete(storageId);
-}
 export const remove = mutation({
   args: slot,
   handler: async (ctx, { target, uploadedAt }) => {
@@ -529,12 +521,12 @@ export const remove = mutation({
     if (!target.fileKey && group.length > 1)
       throw new ConvexError("Remove the additional PDFs first.");
     if (!row) throw new ConvexError("Document not found.");
-    if (row.file) await releaseUpload(ctx, row.file.storageId);
     if (!target.fileKey && "school" in row)
       await ctx.db.patch(studentId, { transcriptCoverage: undefined });
     if (!target.fileKey && row.file && "school" in row)
       await ctx.db.patch(row._id, { file: undefined });
     else await ctx.db.delete(row._id);
+    if (row.file) await releaseUpload(ctx, row.file.storageId);
     await recordProgress(ctx, studentId);
   },
 });

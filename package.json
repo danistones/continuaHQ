@@ -28,7 +28,8 @@
     "pdfjs-dist": "6.5.438",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "reductoai": "^0.22.0"
+    "reductoai": "^0.22.0",
+    "svix": "^2.11.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.17",
