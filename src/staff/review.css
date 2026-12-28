@@ -106,9 +106,6 @@
   min-width: 170px;
   max-width: 360px;
 }
-.ar-filters > button:last-child {
-  margin-left: auto;
-}
 .ar-scroll {
   overflow: auto;
   overscroll-behavior-x: contain;
@@ -234,15 +231,6 @@
 .ar-history p {
   margin-top: 6px;
 }
-.ar-reason {
-  display: block;
-  width: 100%;
-  min-height: 80px;
-  margin-top: 6px;
-  border: 1px solid var(--fu-line-strong);
-  border-radius: 8px;
-  padding: 10px;
-}
 .ar-profile [role="alert"] {
   color: var(--fu-negative-text);
 }
@@ -253,9 +241,6 @@
 @container (max-width:860px) {
   .ar-kpi {
     padding: 14px 12px;
-  }
-  .ar-filters > button:last-child {
-    margin-left: 0;
   }
 }
 @container (max-width:680px) {
@@ -465,4 +450,95 @@
   .ar-filters button {
     font-size: 12px;
   }
+}
+
+.ar-tools > .ar-flex {
+  margin-left: auto;
+}
+.ar-file-info {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.ar-file-info > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--fu-line);
+}
+.ar-file-info > div:last-child {
+  border: 0;
+}
+.sw-modal.ar-confirm {
+  width: min(540px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+.ar-confirm > div:nth-child(2) {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ar-comparison {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.ar-comparison h3 {
+  font-size: 15px;
+  font-weight: 590;
+  color: var(--fu-ink);
+}
+.ar-comparison section + section {
+  margin-top: 18px;
+}
+.ar-before-after {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 9px 0 4px;
+}
+.ar-before-after > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--fu-sunken);
+  border-radius: 10px;
+}
+.ar-before-after > div:last-child {
+  background: var(--fu-accent-soft);
+  color: var(--fu-accent-text);
+}
+.ar-before-after small {
+  font-size: 13px;
+  font-weight: 510;
+}
+.ar-before-after strong {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.ar-before-after span,
+.ar-difference small {
+  display: block;
+  font-size: 12px;
+  color: var(--fu-muted);
+  margin-top: 3px;
+}
+.ar-difference {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.ar-difference + .ar-difference {
+  border-top: 1px solid var(--fu-line);
+}
+.ar-confirm .ar-note {
+  margin-top: 12px;
+  line-height: 1.5;
+}
+.ar-confirm [role="alert"] {
+  color: var(--fu-negative-text);
+  font-size: 14px;
+  margin-top: 10px;
 }

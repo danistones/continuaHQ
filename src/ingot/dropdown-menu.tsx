@@ -10,6 +10,7 @@ export type MenuEntry =
       icon?: IconName;
       shortcut?: string;
       danger?: boolean;
+      disabled?: boolean;
       onSelect?: () => void;
     }
   | "separator";
@@ -37,9 +38,10 @@ export function DropdownMenu({
               ) : (
                 <Menu.Item
                   key={it.label}
+                  disabled={it.disabled}
                   onClick={it.onSelect}
                   className={cx(
-                    "flex cursor-pointer select-none items-center gap-2 rounded-fu-xs px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-fu-hover",
+                    "flex cursor-pointer select-none items-center gap-2 rounded-fu-xs px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-fu-hover data-[disabled]:opacity-50 data-[disabled]:pointer-events-none",
                     it.danger
                       ? "text-fu-negative-text"
                       : "text-fu-body data-[highlighted]:text-fu-ink",

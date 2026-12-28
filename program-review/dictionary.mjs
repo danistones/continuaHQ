@@ -842,7 +842,7 @@ const catalog = {
       relevant: "Relevant coursework positions in that version.",
       included: "Course, college, term, grade and units for each saved selection.",
       values: "Science and relevant averages. Empty selections have no average.",
-      reason: "Staff explanation for the course selection.",
+      reason: "Optional explanation retained from an earlier review.",
       at: "Review time in milliseconds.",
     },
   ],
@@ -852,7 +852,9 @@ const catalog = {
     {
       progressId: "Application authorizing this download.",
       member: "Staff membership that accessed the PDF.",
-      key: "Exact attachment in the signed application.",
+      shareId: "Live record grant authorizing a preview before submission.",
+      programId: "Program that accessed the shared file.",
+      key: "Exact attachment in the signed application or shared file version.",
       at: "Access time in milliseconds.",
     },
   ],
@@ -967,6 +969,7 @@ const catalog = {
       pathway:
         "Selected college and pathway checked against both workspace codes.",
       sharedAt: "Time the program received access, in milliseconds.",
+      pdfKeys: "Specific PDF versions the student has approved for this program.",
       recordNotice: "Disclosure version shown for automatic program access.",
     },
   ],

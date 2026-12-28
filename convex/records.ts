@@ -1,8 +1,19 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { env, mutation, query, type QueryCtx } from "./_generated/server.js";
+import {
+  env,
+  mutation,
+  query,
+  type QueryCtx,
+  type MutationCtx,
+} from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
-import { currentStudent, documentsFor, releasedPlans } from "./onboarding.ts";
+import {
+  currentStudent,
+  documentsFor,
+  originalDocuments,
+  releasedPlans,
+} from "./onboarding.ts";
 import { find, slot } from "./transcripts.ts";
 import { requirements } from "./evidence.ts";
 import { workspaces } from "./poolInterests.ts";
@@ -383,6 +394,25 @@ export const sharing = query({
     ];
   },
 });
+// Older grants can predate the applicant listing. Repair just this college
+// when sharing, without changing the visibility of any other interest.
+async function ensureListing(
+  ctx: MutationCtx,
+  studentId: Id<"students">,
+  pathway: string,
+) {
+  const schoolCode = pathway.split(":")[0];
+  const rows = await ctx.db
+    .query("collegeInterests")
+    .withIndex("by_interest_student", (q) => q.eq("studentId", studentId))
+    .collect();
+  if (!rows.some((r) => r.schoolCode === schoolCode))
+    await ctx.db.insert("collegeInterests", {
+      studentId,
+      schoolCode,
+      listed: false,
+    });
+}
 export const setShared = mutation({
   args: { programId: v.id("programs"), enabled: v.boolean() },
   handler: async (ctx, { programId, enabled }) => {
@@ -404,6 +434,7 @@ export const setShared = mutation({
       throw new ConvexError(
         "Choose an active program and allow document processing first.",
       );
+    await ensureListing(ctx, s._id, workspace.pathway);
     if (!grant)
       await ctx.db.insert("recordShares", {
         studentId: s._id,
@@ -425,6 +456,116 @@ export async function authorized(ctx: QueryCtx, g: Doc<"recordShares">) {
   )
     return s;
 }
+// Resolve originals against the same program-filtered projection used for coursework.
+// A key identifies one upload under one grant. It never grants access by itself.
+export async function sharedSources(
+  ctx: QueryCtx,
+  s: Student,
+  grant: Doc<"recordShares">,
+  record: Awaited<ReturnType<typeof recordFor>>,
+) {
+  const { transcripts, teas, supplements } = await originalDocuments(ctx, s);
+  const sources = record.documents
+    .filter((d) => d.uploadedAt !== null)
+    .map((d) => {
+      const t = d.target;
+      const row =
+        t.kind === "school"
+          ? transcripts.find(
+              (r) => r.school === t.school && r.fileKey === t.fileKey,
+            )
+          : t.kind === "teas"
+            ? teas.find((r) => r.fileKey === t.fileKey)
+            : supplements.find(
+                (r) => r.label === t.label && r.fileKey === t.fileKey,
+              );
+      const file = row?.file;
+      if (
+        !file ||
+        file.uploadedAt !== d.uploadedAt ||
+        file.checkedKind !== t.kind ||
+        !d.readable
+      )
+        return null;
+      return {
+        id: row._id,
+        storageId: file.storageId,
+        size: file.size,
+        at: file.uploadedAt,
+        name: file.name,
+      };
+    });
+  const syllabi = await Promise.all(
+    record.syllabi.map(async (sy) => {
+      const f = await ctx.db.get(sy.id);
+      if (!f || f.studentId !== s._id || f.uploadedAt !== sy.uploadedAt)
+        return null;
+      return {
+        id: f._id,
+        storageId: f.storageId,
+        size: f.size,
+        at: f.uploadedAt,
+        name: "Syllabus · " + sy.code + " · " + sy.term,
+      };
+    }),
+  );
+  return Promise.all(
+    [...sources, ...syllabi].map(async (f) => {
+      if (!f) return null;
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(
+          JSON.stringify([grant._id, f.id, f.storageId, f.at]),
+        ),
+      );
+      const key = btoa(String.fromCharCode(...new Uint8Array(digest)));
+      return { ...f, key, enabled: grant.pdfKeys?.includes(key) ?? false };
+    }),
+  );
+}
+
+async function ownSources(ctx: QueryCtx, programId: Id<"programs">) {
+  const s = await owner(ctx, true);
+  const grant = await ctx.db
+    .query("recordShares")
+    .withIndex("by_student_program", (q) =>
+      q.eq("studentId", s._id).eq("programId", programId),
+    )
+    .unique();
+  if (!grant || !(await authorized(ctx, grant))) return null;
+  const record = await recordFor(ctx, s, grant.pathway);
+  const sources = await sharedSources(ctx, s, grant, record);
+  return {
+    grant,
+    files: sources.flatMap((f) =>
+      f ? [{ key: f.key, enabled: f.enabled, name: f.name, at: f.at }] : [],
+    ),
+  };
+}
+
+export const pdfAccess = query({
+  args: { programId: v.id("programs") },
+  handler: async (ctx, { programId }) =>
+    (await ownSources(ctx, programId))?.files ?? [],
+});
+export const setPdfAccess = mutation({
+  args: { programId: v.id("programs"), key: v.string(), enabled: v.boolean() },
+  handler: async (ctx, { programId, key, enabled }) => {
+    const current = await ownSources(ctx, programId);
+    if (!current || !current.files.some((f) => f.key === key))
+      throw new ConvexError(
+        "This PDF or your program access changed. Check your record again.",
+      );
+    if (enabled)
+      await ensureListing(ctx, current.grant.studentId, current.grant.pathway);
+    await ctx.db.patch(current.grant._id, {
+      pdfKeys: current.files
+        .filter((f) => (f.key === key ? enabled : f.enabled))
+        .map((f) => f.key),
+    });
+  },
+});
+
 export const roster = query({
   args: { programId: v.id("programs") },
   handler: async (ctx, { programId }) => {

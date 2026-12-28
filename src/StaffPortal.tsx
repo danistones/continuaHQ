@@ -266,6 +266,7 @@ function LiveApplicant({
   const [receipt, setReceipt] = useState(false);
   const data = useQuery(api.applicantReview.profile, target);
   const save = useMutation(api.applicantReview.save),
+    preview = useAction(api.applicantReview.preview),
     load = useAction(api.applications.download);
   if (data === undefined)
     return (
@@ -299,29 +300,21 @@ function LiveApplicant({
       <ApplicantReview
         key={data.version}
         data={data}
-        signed={
-          packetId && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setReceipt(true)}
-            >
-              View signed application
-            </Button>
-          )
-        }
-        save={async (selection, reason) => {
+        openSubmission={packetId ? () => setReceipt(true) : undefined}
+        save={async (selection) => {
           await save({
             ...target,
             ...selection,
-            reason,
             revision: data.history[0]?.revision ?? 0,
             version: data.version,
           });
         }}
         load={async (index) => {
           const key = data.files[index]?.key;
-          if (!packetId || !key) throw Error("No signed attachment");
+          if (!key || !data.files[index]?.available)
+            throw Error("File unavailable");
+          if (data.files[index].previewOnly) return preview({ ...target, key });
+          if (!packetId) throw Error("No signed attachment");
           return load({ asStaff: true, progressId: packetId, key });
         }}
       />

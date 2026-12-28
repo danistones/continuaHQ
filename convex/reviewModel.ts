@@ -19,11 +19,13 @@ export type ReviewFile = {
   at: number;
   available: boolean;
   status: string;
+  details?: ReturnType<typeof recordItems>;
+  previewOnly?: boolean;
 };
 export type ReviewHistory = {
   revision: number;
   at: number;
-  reason: string;
+  reason?: string;
   reviewer: string;
   values: (number | null)[];
   current: boolean;

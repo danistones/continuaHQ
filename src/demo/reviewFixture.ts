@@ -85,7 +85,6 @@ export function exampleProfile(
 export function exampleSave(
   data: ReviewData,
   selection: Selection,
-  reason: string,
 ): ExampleReview {
   const revision = (data.history[0]?.revision ?? 0) + 1;
   return {
@@ -95,7 +94,6 @@ export function exampleSave(
         reviewer: "You",
         at: Date.now(),
         revision,
-        reason,
         included: includedCourses(data, selection),
         values: scopes.map(
           (scope) => average(data, scope, selection[scope]).value,

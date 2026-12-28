@@ -164,8 +164,8 @@ function StaffFile({ row, ctx }: { row: Applicant; ctx: Context }) {
           key={profile.version}
           data={profile}
           load={samplePaper}
-          save={async (selection, reason) =>
-            save({ ...s, review: exampleSave(profile, selection, reason) })
+          save={async (selection) =>
+            save({ ...s, review: exampleSave(profile, selection) })
           }
         />
       )}

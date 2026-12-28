@@ -270,8 +270,8 @@ function Preview() {
                   : profile.files,
             }}
             load={samplePaper}
-            save={async (selection, reason) =>
-              updateReview(exampleSave(profile, selection, reason))
+            save={async (selection) =>
+              updateReview(exampleSave(profile, selection))
             }
           />
         ) : (

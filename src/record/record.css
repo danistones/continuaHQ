@@ -791,3 +791,30 @@ button.sr-marker[data-popup-open] {
   line-height: 1.35;
   white-space: normal;
 }
+
+.sr-grant > .sr-split > div {
+  flex: 1;
+  min-width: 0;
+}
+.sr-pdf-share {
+  margin-top: 9px;
+  font-size: 14px;
+}
+.sr-pdf-share summary {
+  cursor: pointer;
+  color: var(--fu-accent-text);
+  font-weight: 530;
+}
+.sr-pdf-share p {
+  margin: 10px 0;
+  color: var(--fu-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sr-pdf-share > div {
+  border-top: 1px solid var(--fu-line);
+  padding: 10px 0;
+}
+.sr-pdf-share small {
+  display: block;
+}

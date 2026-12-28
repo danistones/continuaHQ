@@ -165,6 +165,7 @@ export default defineSchema({
     programId: v.id("programs"),
     pathway: v.string(),
     sharedAt: v.number(),
+    pdfKeys: v.optional(v.array(v.string())),
     recordNotice: v.optional(v.literal(1)),
   })
     .index("by_student_program", ["studentId", "programId"])
@@ -184,11 +185,13 @@ export default defineSchema({
     relevant: v.array(v.number()),
     values: v.array(v.union(v.number(), v.null())),
     included: v.array(v.string()),
-    reason: v.string(),
+    reason: v.optional(v.string()),
     at: v.number(),
   }).index("by_record", ["share", "row", "cohort", "revision"]),
   applicantDownloads: defineTable({
-    progressId: v.id("applicationProgress"),
+    progressId: v.optional(v.id("applicationProgress")),
+    shareId: v.optional(v.id("recordShares")),
+    programId: v.optional(v.id("programs")),
     member: v.id("programMemberships"),
     key: v.string(),
     at: v.number(),

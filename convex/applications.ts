@@ -66,7 +66,7 @@ function progress(ctx: QueryCtx, s: Doc<"students">, c: Doc<"programCohorts">) {
     )
     .unique();
 }
-function receipt(ctx: QueryCtx, id: Id<"applicationProgress">) {
+export function receipt(ctx: QueryCtx, id: Id<"applicationProgress">) {
   return ctx.db
     .query("applicationPackets")
     .withIndex("by_progress", (q) => q.eq("progressId", id))

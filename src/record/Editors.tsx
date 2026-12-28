@@ -12,7 +12,8 @@ import {
   type Field,
   type Coursework,
 } from "../../convex/recordFields";
-import { Button, Dialog, Input, Select, Badge } from "../ui";
+import type { Id } from "../../convex/_generated/dataModel";
+import { Button, Dialog, Input, Select, Badge, Checkbox } from "../ui";
 import { CollegeSearch } from "../onboarding/SchoolPicker";
 import { SyllabusUpload } from "./Syllabi";
 import {
@@ -472,6 +473,46 @@ function CorrectEditor({ row, close }: { row: ReadingRow } & Close) {
     </Editor>
   );
 }
+function PDFPermissions({ programId }: { programId: Id<"programs"> }) {
+  const files = useQuery(api.records.pdfAccess, { programId });
+  const setAccess = useMutation(api.records.setPdfAccess);
+  const { run, busy, error } = useSave();
+  if (!files) return <small role="status">Checking PDF access…</small>;
+  if (!files.length)
+    return <small>No eligible PDFs linked to this program.</small>;
+  const count = files.filter((f) => f.enabled).length;
+  return (
+    <details className="sr-pdf-share">
+      <summary>
+        Manage PDF access · {count ? count + " shared" : "None shared"}
+      </summary>
+      <p>
+        Check a PDF to let this program’s admissions staff (administrators,
+        directors and coordinators) view the entire file, including personal
+        details. Uncheck it to end future previews. Replacements need new
+        permission. Signed applications keep their own copies.
+      </p>
+      {files.map((f) => (
+        <div key={f.key}>
+          <Checkbox
+            checked={f.enabled}
+            disabled={busy}
+            label={
+              <span>
+                {f.name}
+                <small>Uploaded {new Date(f.at).toLocaleDateString()}</small>
+              </span>
+            }
+            onCheckedChange={(enabled) =>
+              run(() => setAccess({ programId, key: f.key, enabled }))
+            }
+          />
+        </div>
+      ))}
+      {error}
+    </details>
+  );
+}
 function Sharing({ close }: Close) {
   const options = useQuery(api.records.sharing, {});
   const update = useMutation(api.records.setShared);
@@ -488,37 +529,40 @@ function Sharing({ close }: Close) {
       <p className="sr-hint">
         Staff in shared programs can view your name, target cohort, provisional
         points, coursework, corrections and relevant document details, including
-        sensitive evidence and future updates. Access is read-only. Original
-        PDFs and contact details stay private.
+        sensitive evidence and future updates. Access is read-only. You choose
+        which original PDFs to share below.
       </p>
       {!options ? (
         <p role="status">Loading programs…</p>
       ) : options.length ? (
         options.map((o) => (
-          <div className="sr-grant sr-split" key={o.programId}>
-            <div>
-              <b>
-                {o.label}
-                {o.cohort && " · " + o.cohort}
-              </b>{" "}
-              {o.active !== false && !o.shared && <Badge>Private</Badge>}
+          <section className="sr-grant" key={o.programId}>
+            <div className="sr-split">
+              <div>
+                <b>
+                  {o.label}
+                  {o.cohort && " · " + o.cohort}
+                </b>{" "}
+                {o.active !== false && !o.shared && <Badge>Private</Badge>}
+              </div>
+              {o.active === false ? (
+                <Badge>Inactive</Badge>
+              ) : o.shared ? (
+                <Badge tone="positive">Shared</Badge>
+              ) : (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() => update({ programId: o.programId, enabled: true }))
+                  }
+                >
+                  Share record
+                </Button>
+              )}
             </div>
-            {o.active === false ? (
-              <Badge>Inactive</Badge>
-            ) : o.shared ? (
-              <Badge tone="positive">Shared</Badge>
-            ) : (
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  run(() => update({ programId: o.programId, enabled: true }))
-                }
-              >
-                Share record
-              </Button>
-            )}
-          </div>
+            {o.active && o.shared && <PDFPermissions programId={o.programId} />}
+          </section>
         ))
       ) : (
         <p className="sr-grant">

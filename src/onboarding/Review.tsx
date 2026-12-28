@@ -275,7 +275,8 @@ export function Review({
           shares your name, target cohort, coursework, corrections, estimated
           points and relevant document details with staff in your selected
           programs. Access is read-only and includes sensitive evidence and
-          future updates. Original PDFs and contact details stay private.
+          future updates. Original PDFs stay private unless you share them in
+          Record access or submit them with an application.
         </p>
       )}
     </>

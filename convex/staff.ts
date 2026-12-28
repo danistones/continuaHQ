@@ -521,7 +521,7 @@ export const pool = query({
             if (!selected && !admissions) continue;
             rows.push({
               ...base,
-              ...(packet && (admissions || shared)
+              ...(packet && admissions
                 ? {
                     score: packet.score,
                     reason: packet.score ? "" : "No rubric",

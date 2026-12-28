@@ -2616,3 +2616,194 @@ test("a shared Nursing form records one receipt for the chosen pathway and keeps
   assert.equal(rows.length, 1);
   assert.equal(rows[0].programId, sibling);
 });
+
+test("shared applicants see live evidence, and original previews require a current per-program PDF grant", async (t) => {
+  const { first, second, clients, programId, sibling, db, fileId, pool } =
+    await applicationFixture(t);
+  assert.equal((await pool()).length, 0);
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  const [counselor, director, coordinator] = clients;
+  const row = (await pool(director)).find((r) => r.name === "Alex Example");
+  const target = { programId, row: row.id };
+  const profile = (viewer = director) =>
+    viewer.query(api.applicantReview.profile, target);
+  const initial = await profile();
+  assert.equal(initial.courses.length, 5);
+  assert.equal(initial.exam.score, 95);
+  assert.equal(initial.files.length, 3);
+  assert.equal(
+    initial.files[0].details.filter((i) => i.label === "Course").length,
+    5,
+  );
+  assert.ok(initial.files.every((f) => !f.available && !f.key));
+  assert.doesNotMatch(
+    JSON.stringify(initial),
+    /Other program only|private.pdf|storageId|holder|Example, Alex|@example.test/,
+  );
+  const choices = () => first.query(api.records.pdfAccess, { programId });
+  const files = await choices();
+  assert.equal(files.length, 3);
+  const key = files.find((f) => f.name === "private.pdf").key;
+  const grant = (enabled, owner = first, id = programId, which = key) =>
+    owner.mutation(api.records.setPdfAccess, {
+      programId: id,
+      key: which,
+      enabled,
+    });
+  const view = (client = director, k = key) =>
+    client.action(api.applicantReview.preview, { ...target, key: k });
+  await assert.rejects(view());
+  await assert.rejects(grant(true, second));
+  await assert.rejects(grant(true, first, sibling));
+  await assert.rejects(grant(true, director));
+  await grant(true);
+  const shared = await profile(coordinator);
+  assert.equal(shared.version, initial.version);
+  assert.deepEqual(
+    shared.files.filter((f) => f.available).map((f) => f.key),
+    [key],
+  );
+  assert.ok(shared.files[0].previewOnly);
+  assert.equal((await profile(counselor)).files[0].available, false);
+  assert.equal(new TextDecoder().decode(await view(coordinator)), "synthetic");
+  await assert.rejects(view(counselor));
+  await assert.rejects(
+    view(director, files.find((f) => f.name === "exam.pdf").key),
+  );
+  await assert.rejects(view(second));
+  await grant(false);
+  await assert.rejects(view());
+  assert.equal((await profile()).files[0].available, false);
+  await grant(true);
+  await db.run(async (ctx) => {
+    const { file } = await ctx.db.get(fileId);
+    const storageId = await ctx.storage.store(
+      new Blob(["synthetic"], { type: "application/pdf" }),
+    );
+    await ctx.db.patch(fileId, {
+      file: { ...file, storageId, uploadedAt: file.uploadedAt + 1 },
+    });
+  });
+  await assert.rejects(view());
+  await assert.rejects(grant(true));
+  assert.equal((await profile()).files[0].available, false);
+  const next = (await choices()).find((f) => f.name === "private.pdf");
+  assert.notEqual(next.key, key);
+  await grant(true, first, programId, next.key);
+  await first.mutation(api.records.setShared, { programId, enabled: false });
+  assert.equal(await profile(), null);
+  await assert.rejects(view(director, next.key));
+  const events = await db.run((ctx) =>
+    ctx.db.query("applicantDownloads").collect(),
+  );
+  assert.equal(events.length, 1);
+  assert.equal(events[0].key, key);
+  assert.equal(events[0].programId, programId);
+});
+
+test("a reason-free GPA review persists for the shared record with revision and role checks", async (t) => {
+  const { first, clients, programId, backfill, pool, db } =
+    await applicationFixture(t);
+  await backfill();
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  const [counselor, director, coordinator] = clients;
+  const row = (await pool(director)).find((r) => r.name === "Alex Example");
+  const target = { programId, row: row.id };
+  const profile = (client = director) =>
+    client.query(api.applicantReview.profile, target);
+  const original = await profile();
+  assert.equal(original.canEdit, true);
+  const review = {
+    ...target,
+    science: [0],
+    relevant: [1, 2],
+    version: original.version,
+    revision: 0,
+  };
+  const save = (viewer, edit = {}) =>
+    viewer.mutation(api.applicantReview.save, { ...review, ...edit });
+  await assert.rejects(save(counselor));
+  await assert.rejects(save(director, { science: [0, 0] }));
+  await save(director);
+  const refreshed = await profile(coordinator);
+  assert.deepEqual(refreshed.selection, { science: [0], relevant: [1, 2] });
+  assert.equal(refreshed.history[0].revision, 1);
+  assert.equal(refreshed.history[0].reason, undefined);
+  assert.equal(refreshed.history[0].included.length, 3);
+  assert.deepEqual(refreshed.history[0].values, [4, 4]);
+  assert.deepEqual(refreshed.points, original.points);
+  await assert.rejects(save(coordinator), /changed/);
+  await save(coordinator, {
+    revision: 1,
+    relevant: [2],
+    reason: "Existing client",
+  });
+  assert.equal((await profile()).history[0].reason, "Existing client");
+  assert.equal((await profile(counselor)).canEdit, false);
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("applicantReviews").collect())).length,
+    2,
+  );
+});
+
+test("a counselor retains only the shared projection after a signed application", async (t) => {
+  const { first, clients, programId, saveDraft, preview, submit } =
+    await applicationFixture(t);
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  const files = await first.query(api.records.pdfAccess, { programId });
+  await first.mutation(api.records.setPdfAccess, {
+    programId,
+    key: files[0].key,
+    enabled: true,
+  });
+  await saveDraft(0, 4);
+  const row = await submit((await preview()).version);
+  const [counselor, director] = clients;
+  const live = () =>
+    counselor.query(api.applicantReview.profile, { programId, row });
+  const shared = await live();
+  assert.equal(shared.canEdit, false);
+  assert.equal(shared.files.length, 3);
+  assert.ok(shared.files.every((f) => !f.available && !f.key));
+  assert.ok(shared.files[0].details.length > 0);
+  const signed = await director.query(api.applicantReview.profile, {
+    programId,
+    row,
+  });
+  assert.equal(signed.files.length, 2);
+  assert.ok(signed.files.every((f) => f.available && !f.previewOnly));
+  await assert.rejects(
+    director.action(api.applicantReview.preview, {
+      programId,
+      row,
+      key: files[0].key,
+    }),
+  );
+  await first.mutation(api.records.setShared, { programId, enabled: false });
+  assert.equal(await live(), null);
+  assert.deepEqual(
+    await director.query(api.applicantReview.profile, { programId, row }),
+    signed,
+  );
+});
+
+test("external milestones without a signed packet load only authorized live evidence", async (t) => {
+  const { first, clients, programId, db, id, pool } =
+    await applicationFixture(t);
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  await db.mutation(internal.staff.recordProgress, {
+    studentId: id,
+    programId,
+    step: 4,
+    status: "Submitted",
+    cohort: "Intake A",
+    revision: 0,
+  });
+  const [row] = await pool(clients[1]);
+  assert.equal(row.packetId, undefined);
+  const read = () =>
+    clients[1].query(api.applicantReview.profile, { programId, row: row.id });
+  assert.equal((await read()).files.length, 3);
+  await first.mutation(api.records.setShared, { programId, enabled: false });
+  assert.equal(await read(), null);
+});

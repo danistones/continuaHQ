@@ -12,6 +12,7 @@ import {
   Button,
   Checkbox,
   Dialog,
+  DropdownMenu,
   Icon,
   SearchField,
   Select,
@@ -25,6 +26,7 @@ import {
   type Scope,
   type ReviewData,
 } from "../../convex/reviewModel";
+import { fieldNames, type Field } from "../../convex/recordFields";
 import { day } from "./model";
 import { zipPacket } from "./packet";
 import "./review.css";
@@ -33,9 +35,9 @@ import "../points/points.css";
 const PdfReader = lazy(() => import("../points/PdfReader"));
 type Preview = (index: number, page?: number, search?: string) => void;
 type Props = {
-  signed?: ReactNode;
+  openSubmission?: () => void;
   data: ReviewData;
-  save: (selection: Selection, reason: string) => Promise<void>;
+  save: (selection: Selection) => Promise<void>;
   load: (index: number) => Promise<ArrayBuffer>;
 };
 const titles = {
@@ -281,8 +283,9 @@ function Documents({
     <>
       {files.some((f) => !f.available) && (
         <p className="ar-note">
-          Original PDFs are available to admissions staff after a signed
-          submission.
+          Expand a document to see its details. Admissions staff can preview
+          originals the student shares in Record access or submits with an
+          application.
         </p>
       )}
       <div className="ar-scroll">
@@ -301,7 +304,35 @@ function Documents({
               <tr key={f.name}>
                 <td>
                   <b>{f.label}</b>
-                  <small>{f.name}</small>
+                  {f.available && !f.previewOnly && <small>{f.name}</small>}
+                  {!!f.details?.length && (
+                    <details className="ar-file-info">
+                      <summary>View details</summary>
+                      {f.details.map((item) => (
+                        <div key={item.key}>
+                          <b>{item.label}</b>
+                          {Object.entries(item.values).map(([name, value]) => {
+                            if (!value) return null;
+                            const key = name as Field;
+                            const changed = item.original[key] !== value;
+                            return (
+                              <small key={key}>
+                                {fieldNames[key]} ·{" "}
+                                {changed && (
+                                  <>
+                                    <del>{item.original[key] || "Blank"}</del>{" "}
+                                    →{" "}
+                                  </>
+                                )}
+                                {value}
+                              </small>
+                            );
+                          })}
+                          {item.change && <small>Student correction</small>}
+                        </div>
+                      ))}
+                    </details>
+                  )}
                 </td>
                 <td data-label="Type">{f.type}</td>
                 <td data-label="Uploaded">{day(f.at)}</td>
@@ -322,18 +353,20 @@ function Documents({
                       >
                         View
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={busy}
-                        aria-label={"Download " + f.name}
-                        onClick={() => download(i + page * pageSize)}
-                      >
-                        Download
-                      </Button>
+                      {!f.previewOnly && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          aria-label={"Download " + f.name}
+                          onClick={() => download(i + page * pageSize)}
+                        >
+                          Download
+                        </Button>
+                      )}
                     </div>
                   ) : (
-                    <Badge>Private</Badge>
+                    <Badge>PDF not shared</Badge>
                   )}
                 </td>
               </tr>
@@ -346,7 +379,7 @@ function Documents({
   );
 }
 
-export function ApplicantReview({ data, load, save, signed }: Props) {
+export function ApplicantReview({ data, load, save, openSubmission }: Props) {
   const [section, show] = useState("Courses"),
     [query, search] = useState(""),
     [filter, choose] = useState("all"),
@@ -354,7 +387,6 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
     [page, go] = useState(0);
   const [draft, set] = useState<Selection | null>(null),
     [confirm, ask] = useState(false),
-    [reason, note] = useState(""),
     [saving, wait] = useState(false),
     [error, fail] = useState(""),
     [notice, announce] = useState("");
@@ -366,6 +398,9 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
   }>();
   const open: Preview = (index, page = 1, search) =>
     view({ index, page, search });
+  useEffect(() => {
+    if (preview && !data.files[preview.index]?.available) view(undefined);
+  }, [preview, data.files]);
   const startRevision = useRef(0);
   const alive = useRef(false);
   const consent = JSON.stringify(data.files.map((f) => f.available));
@@ -378,9 +413,16 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
   const current = useRef(consent);
   current.current = consent;
   const files = data.files;
-  const allowed = files.flatMap((file, i) => (file.available ? [i] : []));
+  const allowed = files.flatMap((file, i) =>
+    file.available && !file.previewOnly ? [i] : [],
+  );
   async function download(index?: number) {
-    if (progress) return;
+    if (
+      progress ||
+      !allowed.length ||
+      (index !== undefined && !allowed.includes(index))
+    )
+      return;
     fail("");
     announce("");
     const valid = () => {
@@ -459,11 +501,10 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
   function cancel() {
     set(null);
     ask(false);
-    note("");
     fail("");
   }
   async function submit() {
-    if (!reason.trim() || saving) return;
+    if (saving) return;
     if (startRevision.current !== (data.history[0]?.revision ?? 0)) {
       fail(
         "A colleague saved a newer review. Cancel your edits and reopen Review GPAs.",
@@ -473,7 +514,7 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
     wait(true);
     fail("");
     try {
-      await save(selected, reason.trim());
+      await save(selected);
       cancel();
       announce("GPA review saved. Student estimates are unchanged.");
     } catch (e) {
@@ -536,48 +577,11 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
             go(0);
           }}
         />
-        <Button size="sm" variant="ghost" onClick={() => focus("all")}>
-          Reset
-        </Button>
-        {data.canEdit && !draft && (
-          <Button
-            size="sm"
-            variant="secondary"
-            leading={<Icon name="Pencil" size={15} />}
-            onClick={() => {
-              startRevision.current = data.history[0]?.revision ?? 0;
-              set(fields(selected));
-              focus("all");
-              announce("");
-            }}
-          >
-            Review GPAs
-          </Button>
-        )}
       </div>
       {draft && (
         <div className="ar-draft">
           <div className="ar-line">
             {scopes.map((scope) => metric(data, selected, scope))}
-            <div className="ar-flex">
-              <Button size="sm" variant="ghost" onClick={cancel}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => set(fields(data.baseline))}
-              >
-                Use defaults
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => ask(true)}
-                disabled={!changed && !data.uncertain}
-              >
-                Save review
-              </Button>
-            </div>
           </div>
           <p>
             Choose graded transcript courses. Check repeat attempts and
@@ -776,7 +780,7 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
           <p>
             Science {format(h.values[0])} · Relevant {format(h.values[1])}
           </p>
-          <p>{h.reason}</p>
+          {h.reason && <p>{h.reason}</p>}
           <details>
             <summary>Included courses</summary>
             {h.included.map((line, i) => (
@@ -815,23 +819,76 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
           · {files.length} documents
         </span>
         <div className="ar-flex">
-          {signed}
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={!!progress || !allowed.length}
-            onClick={() => download()}
-          >
-            {progress ||
-              (!allowed.length || allowed.length === files.length
-                ? "Download all documents (.zip)"
-                : "Download " + allowed.length + " approved PDFs (.zip)")}
-          </Button>
+          {!draft && (openSubmission || !!allowed.length) && (
+            <DropdownMenu
+              trigger={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!!progress}
+                  trailing={<Icon name="chevron-down" size={16} />}
+                >
+                  {progress || "Actions"}
+                </Button>
+              }
+              items={[
+                ...(openSubmission
+                  ? [
+                      {
+                        label: "View signed application",
+                        onSelect: openSubmission,
+                      },
+                    ]
+                  : []),
+                ...(allowed.length
+                  ? [
+                      {
+                        label: "Download documents (.zip)",
+                        onSelect: () => download(),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          )}
+          {data.canEdit && !draft && (
+            <Button
+              size="sm"
+              leading={<Icon name="Pencil" size={15} />}
+              onClick={() => {
+                startRevision.current = data.history[0]?.revision ?? 0;
+                set(fields(selected));
+                focus("all");
+                announce("");
+                fail("");
+              }}
+            >
+              Review GPAs
+            </Button>
+          )}
+          {draft && (
+            <DropdownMenu
+              trigger={
+                <Button
+                  size="sm"
+                  disabled={saving}
+                  trailing={<Icon name="chevron-down" size={16} />}
+                >
+                  Actions
+                </Button>
+              }
+              items={[
+                {
+                  label: "Save review",
+                  onSelect: () => ask(true),
+                  disabled: !changed && !data.uncertain,
+                },
+                { label: "Cancel review", onSelect: cancel },
+              ]}
+            />
+          )}
         </div>
       </div>
-      {!!files.length && !allowed.length && (
-        <small>This shared record excludes original PDFs.</small>
-      )}
       {error && !confirm && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <div className="sw-panel ar-metrics">
@@ -921,66 +978,84 @@ export function ApplicantReview({ data, load, save, signed }: Props) {
       )}
       {confirm && (
         <Dialog
-          title="Save GPA review?"
+          title="Review GPA changes"
           open
           onOpenChange={(v) => {
             if (!v && !saving) ask(false);
           }}
-          className="sw-modal pc-dialog"
+          className="sw-modal ar-confirm"
+          footer={
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => ask(false)}
+              >
+                Back
+              </Button>
+              <Button size="sm" disabled={saving} onClick={submit}>
+                {saving ? "Saving…" : "Confirm review"}
+              </Button>
+            </>
+          }
         >
-          <div className="ar-history">
-            {scopes.map((k, i) => (
-              <article key={k}>
-                <b>
-                  {titles[k]} ·{" "}
-                  {format(average(data, k, data.selection[k]).value)} →{" "}
-                  {format(average(data, k, selected[k]).value)}
-                </b>
-                {data.courses.map((c, n) =>
-                  selected[k].includes(n) ===
-                  data.selection[k].includes(n) ? null : (
-                    <small key={n}>
-                      {selected[k].includes(n) ? "Added" : "Removed"} · {c.code}{" "}
-                      · {c.school} · {c.term} · {c.grade}
-                    </small>
-                  ),
-                )}
-              </article>
-            ))}
+          <div className="ar-comparison">
+            {scopes.map((k) => {
+              const before = data.selection[k],
+                after = selected[k];
+              if (same(before, after)) return null;
+              const from = average(data, k, before),
+                to = average(data, k, after);
+              return (
+                <section key={k}>
+                  <h3>{titles[k]}</h3>
+                  <div className="ar-before-after">
+                    {[from, to].map((value, i) => (
+                      <div key={i}>
+                        <small>{i ? "After" : "Before"}</small>
+                        <strong>{format(value.value)}</strong>
+                        <span>
+                          {(i ? after : before).length}{" "}
+                          {(i ? after : before).length === 1
+                            ? "course"
+                            : "courses"}
+                          {value.band?.points != null &&
+                            " · " + value.band.points + " pts"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {data.courses.map((c, n) => {
+                    const added = after.includes(n);
+                    if (added === before.includes(n)) return null;
+                    return (
+                      <div key={n} className="ar-difference">
+                        <Badge tone={added ? "positive" : "negative"}>
+                          {added ? "Added" : "Removed"}
+                        </Badge>
+                        <div>
+                          <b>{c.code}</b>
+                          {c.title && " · " + c.title}
+                          <small>
+                            {c.school} · {c.term} · {c.units}{" "}
+                            {c.quarter ? "qtr" : "sem"} units
+                          </small>
+                        </div>
+                        <b>{c.grade}</b>
+                      </div>
+                    );
+                  })}
+                </section>
+              );
+            })}
+            {!changed && <p>The selected courses and GPAs are unchanged.</p>}
           </div>
           <p className="ar-note">
-            This saves the staff review only. The transcript, student estimate
-            and admission status stay unchanged.
+            Only the staff review changes. The student’s transcript, estimate
+            and admission status stay the same.
           </p>
-          <label className="block text-sm">
-            Review reason
-            <textarea
-              autoFocus
-              className="ar-reason"
-              value={reason}
-              maxLength={500}
-              onChange={(e) => note(e.target.value)}
-              placeholder="Explain the course selection or equivalency"
-            />
-          </label>
           {error && <p role="alert">{error}</p>}
-          <div className="ar-flex">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={saving}
-              onClick={() => ask(false)}
-            >
-              Back
-            </Button>
-            <Button
-              size="sm"
-              disabled={!reason.trim() || saving}
-              onClick={submit}
-            >
-              {saving ? "Saving…" : "Confirm review"}
-            </Button>
-          </div>
         </Dialog>
       )}
     </section>

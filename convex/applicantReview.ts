@@ -1,9 +1,18 @@
 import { ConvexError, v } from "convex/values";
-import { query, mutation, type QueryCtx } from "./_generated/server.js";
+import {
+  query,
+  mutation,
+  internalQuery,
+  internalMutation,
+  action,
+  type QueryCtx,
+} from "./_generated/server.js";
+import { internal } from "./_generated/api.js";
+import { maxBytes } from "./setup.ts";
 import type { Id, Doc } from "./_generated/dataModel";
-import { authorizedPacket } from "./applications.ts";
+import { authorizedPacket, receipt } from "./applications.ts";
 import { requireProgram } from "./portals.ts";
-import { authorized, recordFor } from "./records.ts";
+import { authorized, recordFor, sharedSources } from "./records.ts";
 import { profileFor } from "./onboarding.ts";
 import { planningProgram, publishedProgram } from "./programRelease.ts";
 import { confirmedRecords } from "../src/onboarding/confirmed.ts";
@@ -34,8 +43,14 @@ async function access(ctx: QueryCtx, { programId, row }: Target) {
   const viewer = await requireProgram(ctx, programId);
   const appId = ctx.db.normalizeId("applicationProgress", row);
   const app = appId ? await ctx.db.get(appId) : null;
-  if (app?.submittedAt !== undefined) {
-    if (app.programId !== programId || viewer.role === "counselor") return null;
+  // Counselors can still see the independently shared live projection, never a signed packet.
+  if (app && app.programId !== programId) return null;
+  // A historical application milestone may exist without a signed packet.
+  if (
+    app?.submittedAt !== undefined &&
+    viewer.role !== "counselor" &&
+    (await receipt(ctx, app._id))
+  ) {
     const { copy } = await authorizedPacket(ctx, app._id, true);
     return {
       kind: "signed" as const,
@@ -91,7 +106,8 @@ async function packet(
 ) {
   const record = await recordFor(ctx, student, grant.pathway);
   const { files, archive } = reviewNames(student, record);
-  return { record, files, archive };
+  const sources = await sharedSources(ctx, student, grant, record);
+  return { record, files, archive, sources };
 }
 
 async function signedRecord(
@@ -272,7 +288,17 @@ async function reading(ctx: QueryCtx, a: Access) {
   return {
     ...data,
     version,
-    files: pack.files,
+    // PDF permissions are independent of grade calculations and review versions.
+    files: pack.files.map((f, i) => {
+      const source = pack.sources[i];
+      const allowed = source?.enabled && a.viewer.role !== "counselor";
+      return {
+        ...f,
+        details: uploaded[i]?.items,
+        previewOnly: true,
+        ...(allowed ? { key: source.key, available: true } : {}),
+      };
+    }),
     archive: pack.archive,
     ruleRevision: release?.revision ?? null,
     canEdit: a.viewer.role !== "counselor" && !!release,
@@ -324,7 +350,7 @@ export const save = mutation({
     revision: v.number(),
     science: v.array(v.number()),
     relevant: v.array(v.number()),
-    reason: v.string(),
+    reason: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const a = await access(ctx, args);
@@ -339,9 +365,10 @@ export const save = mutation({
       (last?.revision ?? 0) !== args.revision
     )
       throw stale();
-    const reason = args.reason.trim();
-    if (!reason || reason.length > 500)
-      throw new ConvexError("Give a reason of up to 500 characters.");
+    // Keep accepting an optional note from clients open during the rollout.
+    const reason = args.reason?.trim();
+    if (reason && reason.length > 500)
+      throw new ConvexError("Note is too long.");
     const values = scopes.map((scope) => {
       try {
         return average(data, scope, args[scope]).value;
@@ -361,9 +388,73 @@ export const save = mutation({
       included: includedCourses(data, args),
       science: args.science,
       relevant: args.relevant,
-      reason,
+      ...(reason ? { reason } : {}),
       values,
       at: Date.now(),
     });
+  },
+});
+
+const previewTarget = { ...target, key: v.string() };
+async function approvedSource(ctx: QueryCtx, args: Target & { key: string }) {
+  const a = await access(ctx, args);
+  if (!a || a.kind !== "shared" || a.viewer.role === "counselor")
+    throw denied();
+  const record = await recordFor(ctx, a.student, a.grant.pathway);
+  const files = await sharedSources(ctx, a.student, a.grant, record);
+  const f = files.find((file) => file?.key === args.key);
+  if (!f?.enabled) throw denied();
+  const meta = await ctx.db.system.get("_storage", f.storageId);
+  if (
+    !meta ||
+    meta.size !== f.size ||
+    meta.size > maxBytes ||
+    meta.contentType !== "application/pdf"
+  )
+    throw denied();
+  return {
+    id: f.storageId,
+    hash: meta.sha256,
+    member: a.viewer.membershipId,
+    shareId: a.grant._id,
+  };
+}
+export const previewSource = internalQuery({
+  args: previewTarget,
+  handler: approvedSource,
+});
+export const logPreview = internalMutation({
+  args: { ...previewTarget, id: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const source = await approvedSource(ctx, args);
+    if (source.id !== args.id) throw denied();
+    await ctx.db.insert("applicantDownloads", {
+      shareId: source.shareId,
+      programId: args.programId,
+      member: source.member,
+      key: args.key,
+      at: Date.now(),
+    });
+  },
+});
+export const preview = action({
+  args: previewTarget,
+  handler: async (ctx, args): Promise<ArrayBuffer> => {
+    const source = await ctx.runQuery(
+      internal.applicantReview.previewSource,
+      args,
+    );
+    const file = await ctx.storage.get(source.id);
+    if (!file) throw denied();
+    const bytes = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== source.hash)
+      throw denied();
+    // Check the exact share again after reading and record access atomically.
+    await ctx.runMutation(internal.applicantReview.logPreview, {
+      ...args,
+      id: source.id,
+    });
+    return bytes;
   },
 });

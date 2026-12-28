@@ -46,6 +46,8 @@ For shared records in stages one and two, the pool labels a saved planning term 
 
 The authenticated pool uses live planning estimates for shared records until submission. Drafts expose progress to the program. The [application workflow](student-applications.md) writes the signed packet and the stage-five milestone in one transaction. Authorized admissions staff can open **View submission** from the applicant row. The pool table itself excludes contact information, PDF references, individual answers and Clerk IDs. Submitted scores come from the signed packet. A counselor needs a separate active record share for scores and cannot access original attachments. The synthetic preview remains independent of authenticated accounts.
 
+**Documents → View details** shows shared readings and corrections. Admissions staff can also preview individual originals the student has authorized in Record access. Download and ZIP actions require a signed packet. **Review GPAs → Actions → Save review** compares the previous and proposed GPAs and shows each added or removed course, even if the average stays the same. Back retains the draft. Confirm review saves the selected courses, calculated values, reviewer and revision in Convex. Earlier review notes remain in History. Confirming a review leaves student grades and estimates unchanged.
+
 
 ## Policy and authentication boundaries
 

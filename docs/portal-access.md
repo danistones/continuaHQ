@@ -37,6 +37,10 @@ Match the institution code to the directory school ID and the program code to th
 
 After the record disclosure, completing setup or saving a new pathway creates a read-only grant for each matching active workspace. Student record → Record access shows current grants. Existing private selections can still be shared manually. Shared programs show a Shared badge at the end of the row. Removing the pathway or withdrawing document permission revokes access. The pool shows estimates, never a raw document. Contact details stay private. Revoking a grant removes the read and the estimates. Removing a college ends its listing.
 
+### Optional PDF previews
+
+Student record → Record access → Manage PDF access grants a specific version of a linked document to admissions staff in one shared program. The live record alone only exposes relevant extracted details. Counselors have read-only access to the shared data and cannot open originals. File replacement or a new record grant requires a new opt-in. The server checks the current membership, grant and matching file version before retrieving bytes and again when recording a preview in applicantDownloads. Contact information printed in a shared PDF is visible to the reviewer. Removing a preview permission blocks future retrieval and does not recall bytes already seen or change signed copies.
+
 ## Manual staff setup
 
 For legacy support only, use [Clerk Dashboard invitations](https://clerk.com/docs/guides/users/inviting) and a separate operator grant. The Clerk account identifies a person. A Convex program membership authorizes the workspace.
