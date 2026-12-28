@@ -389,7 +389,7 @@
   color: var(--fu-ink);
   font-weight: 540;
 }
-.ar-person > div:last-child {
+.ar-person > .ar-address {
   grid-column: span 2;
 }
 .ar-people {
@@ -403,6 +403,14 @@
 .ar-people dd {
   font-weight: 400;
 }
+@container (min-width:921px) {
+  .ar-person:is([data-fields="5"], [data-fields="6"]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ar-person[data-fields="6"] > .ar-address {
+    grid-column: auto;
+  }
+}
 @container (max-width:920px) {
   .ar-person {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -413,7 +421,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  .ar-person > div:last-child {
+  .ar-person > .ar-address {
     grid-column: auto;
   }
   .ar-people > div {
@@ -605,10 +613,69 @@
   font-size: 14px;
   margin-top: 10px;
 }
-.ar-scroll td.ar-evidence span {
-  white-space: normal;
-  display: block;
+.ar-access {
+  margin: 16px var(--inset) 0;
+  font-size: 13px;
   line-height: 1.55;
+  color: var(--fu-muted);
+}
+.ar-document-filters + .ar-pages {
+  padding-top: 0;
+}
+.ar-history .ar-pages {
+  padding: 12px var(--inset);
+  border-bottom: 1px solid var(--fu-line);
+}
+.ar-comparison .ar-pages {
+  padding: 12px 0 4px;
+  gap: 6px;
+}
+.ar-comparison .ar-flex {
+  gap: 8px;
+}
+.ar-difference .ar-scope {
+  color: var(--fu-ink);
+  font-weight: 550;
+  margin: 0 0 2px;
+}
+.ar-doc-copy {
+  display: block;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container (min-width:811px) {
+  .ar-scroll table.ar-doc-table {
+    table-layout: fixed;
+  }
+  .ar-doc-table col:first-child {
+    width: 28%;
+  }
+  .ar-doc-table col:nth-child(2) {
+    width: 128px;
+  }
+  .ar-doc-table col:nth-child(4) {
+    width: 118px;
+  }
+  .ar-doc-table col:last-child {
+    width: 146px;
+  }
+  .ar-scroll .ar-doc-table tbody tr {
+    height: 84px;
+  }
+  .ar-scroll .ar-doc-table tbody td {
+    padding-block: 10px;
+  }
+  .ar-doc-copy {
+    max-height: 54px;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+@container (max-width:810px) {
+  .ar-doc-table colgroup {
+    display: none;
+  }
 }
 .ar-filters button[role="combobox"] {
   max-width: 205px;

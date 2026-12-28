@@ -27,11 +27,13 @@ import {
   countSummary,
   exclusionReason,
   documentSections,
+  selectionEdits,
   scopes,
   type Selection,
   type Scope,
   type ReviewData,
 } from "../../convex/reviewModel";
+import { displayPhone } from "../../convex/setup";
 import { roles } from "../../convex/staffChecks";
 import { courseList } from "./reviewCourses";
 import type { PersonalInfo, ReviewHistory } from "../../convex/reviewModel";
@@ -111,19 +113,23 @@ function Pages({
   index,
   change,
   noun,
+  size = pageSize,
 }: {
   count: number;
   index: number;
   change: (n: number) => void;
   noun: string;
+  size?: number;
 }) {
-  const total = Math.ceil(count / pageSize);
+  const total = Math.ceil(count / size);
+  const start = index * size + 1,
+    end = Math.min((index + 1) * size, count);
   if (!count) return null;
   return (
     <div className="ar-line ar-pages">
       <span aria-live="polite">
-        {index * pageSize + 1}–{Math.min((index + 1) * pageSize, count)} of{" "}
-        {count} {count === 1 ? noun.slice(0, -1) : noun}
+        {start === end ? start : start + "–" + end} of {count}{" "}
+        {count === 1 ? noun.slice(0, -1) : noun}
       </span>
       {total > 1 && (
         <div className="ar-flex">
@@ -151,6 +157,88 @@ function Pages({
     </div>
   );
 }
+function ReviewComparison({
+  data,
+  selected,
+  edits,
+}: {
+  data: ReviewData;
+  selected: Selection;
+  edits: ReturnType<typeof selectionEdits>;
+}) {
+  const [page, setPage] = useState(0);
+
+  const both = new Set(edits.map((e) => e.scope)).size > 1;
+  const size = 3;
+  const at = Math.min(page, Math.max(0, Math.ceil(edits.length / size) - 1));
+  return (
+    <div className="ar-comparison">
+      {scopes.map((k) => {
+        const before = data.selection[k],
+          after = selected[k];
+        if (same(before, after)) return null;
+        const from = average(data, k, before),
+          to = average(data, k, after);
+        return (
+          <section key={k}>
+            <h3>{titles[k]}</h3>
+            <div className="ar-before-after">
+              {[from, to].map((value, i) => (
+                <div key={i}>
+                  <small>{i ? "After" : "Before"}</small>
+                  <strong>{format(value.value)}</strong>
+                  <span>
+                    {countSummary(value)}
+                    {value.band?.points != null &&
+                      " · " + value.band.points + " pts"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+      {!edits.length && <p>The selected courses and GPAs are unchanged.</p>}
+      {edits.length > size && (
+        <Pages
+          count={edits.length}
+          size={size}
+          index={at}
+          change={setPage}
+          noun="changes"
+        />
+      )}
+      {edits
+        .slice(at * size, (at + 1) * size)
+        .map(({ index: n, scope, added }) => {
+          const c = data.courses[n];
+          return (
+            <div key={scope + n} className="ar-difference">
+              <Badge tone={added ? "positive" : "negative"}>
+                {added ? "Added" : "Removed"}
+              </Badge>
+              <div>
+                {both && <small className="ar-scope">{titles[scope]}</small>}
+                <b>{c.code}</b>
+                {c.title && " · " + c.title}
+                <small>
+                  {c.school} · {c.term} ·{" "}
+                  {c.units === null
+                    ? "Units pending"
+                    : c.units + (c.quarter ? " qtr" : " sem") + " units"}
+                  {added &&
+                    c.value === null &&
+                    " · Not counted · " + exclusionReason(c)}
+                </small>
+              </div>
+              <b>{c.grade || c.status}</b>
+            </div>
+          );
+        })}
+    </div>
+  );
+}
+
 function Points({ data, open }: { data: ReviewData; open: Preview }) {
   const p = data.points;
   if (!p)
@@ -292,6 +380,24 @@ function Facet({
     />
   );
 }
+function AccessNotice({
+  access,
+  files = false,
+}: {
+  access: ReviewData["access"];
+  files?: boolean;
+}) {
+  const message =
+    access === "notice"
+      ? "An earlier permission limits access. The student can open Student record, select Review updated file access and confirm full access for this program."
+      : access === "counselor"
+        ? "Counselors can review coursework and evidence summaries. Contact details and original PDFs are limited to admissions staff."
+        : access === "contact" && !files
+          ? "The student’s contact permission is missing. They can review it in Personal information."
+          : null;
+  return message ? <p className="ar-access">{message}</p> : null;
+}
+
 function Documents({
   data,
   selected,
@@ -337,6 +443,15 @@ function Documents({
     return <p className="ar-empty">No documents on file for this program.</p>;
   return (
     <>
+      <AccessNotice access={data.access} files />
+      {data.access !== "counselor" &&
+        data.access !== "notice" &&
+        files.some((f) => !f.available) && (
+          <p className="ar-access">
+            Files marked “No preview” have no verified original available for
+            this record.
+          </p>
+        )}
       <div className="ar-filters ar-document-filters">
         <SearchField
           shortcut=""
@@ -362,6 +477,7 @@ function Documents({
           onValueChange={(value) => revise("support", value)}
         />
       </div>
+      <Pages count={matches.length} index={at} change={set} noun="documents" />
       {matches.length === 0 ? (
         <p className="ar-empty">
           {section && !section.files.size
@@ -370,7 +486,17 @@ function Documents({
         </p>
       ) : (
         <div className="ar-scroll">
-          <RequestTable aria-label="Application documents">
+          <RequestTable
+            aria-label="Application documents"
+            className="ar-doc-table"
+          >
+            <colgroup>
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+            </colgroup>
             <thead>
               <tr>
                 <th>Document</th>
@@ -386,15 +512,15 @@ function Documents({
                 .map(({ file: f, i, support }) => (
                   <tr key={f.name}>
                     <td>
-                      <b>{f.label}</b>
+                      <b className="ar-doc-copy" title={f.label}>
+                        {f.label}
+                      </b>
                     </td>
                     <td data-label="Type">{f.type}</td>
                     <td data-label="Supports" className="ar-evidence">
-                      {support.length
-                        ? support.map((label) => (
-                            <span key={label}>{label}</span>
-                          ))
-                        : "—"}
+                      <div className="ar-doc-copy" title={support.join(" · ")}>
+                        {support.join(" · ") || "—"}
+                      </div>
                     </td>
                     <td data-label="Uploaded">{day(f.at)}</td>
                     <td data-label="Action">
@@ -408,7 +534,13 @@ function Documents({
                           Open
                         </Button>
                       ) : (
-                        <Badge>Unavailable</Badge>
+                        <Badge>
+                          {data.access === "notice"
+                            ? "Limited access"
+                            : data.access === "counselor"
+                              ? "Restricted"
+                              : "No preview"}
+                        </Badge>
                       )}
                     </td>
                   </tr>
@@ -417,32 +549,69 @@ function Documents({
           </RequestTable>
         </div>
       )}
-      <Pages count={matches.length} index={at} change={set} noun="documents" />
     </>
   );
 }
 
-function Personal({ person: p }: { person?: PersonalInfo }) {
+function Personal({ data }: { data: ReviewData }) {
+  const { personal: p, access } = data;
   if (!p)
     return <p className="ar-empty">Personal information is unavailable.</p>;
+  const limited =
+    access === "notice" || access === "counselor" || access === "contact";
   const fields = [
     ["Legal name", p.name],
-    ["Preferred name", p.preferred],
+    ...(p.preferred ? [["Preferred name", p.preferred]] : []),
     ["Continua ID", p.continuaId],
-    ["College student ID", p.collegeId],
-    ["Email", p.email],
-    ["Phone", p.phone],
-    ["Mailing address", p.mailing],
+    ...(p.collegeId ? [["College student ID", p.collegeId]] : []),
+    ...(limited
+      ? []
+      : [
+          ["Email", p.email],
+          ["Phone", p.phone && displayPhone(p.phone)],
+          ["Mailing address", p.mailing],
+        ]),
   ];
   return (
-    <dl className="ar-person" data-private="">
-      {fields.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value || "—"}</dd>
-        </div>
+    <>
+      <AccessNotice access={access} />
+      <dl className="ar-person" data-fields={fields.length} data-private="">
+        {fields.map(([label, value]) => (
+          <div
+            key={label}
+            className={label === "Mailing address" ? "ar-address" : undefined}
+          >
+            <dt>{label}</dt>
+            <dd>{value || "Not provided"}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+function History({ data }: { data: ReviewData }) {
+  const [page, setPage] = useState(0);
+  const size = 3;
+  const count = data.history.length;
+  if (!count) return <p className="ar-empty">No GPA reviews saved yet.</p>;
+  const index = Math.min(page, Math.ceil(count / size) - 1);
+  return (
+    <div className="ar-history">
+      {count === 12 && <small>Showing the latest 12 reviews</small>}
+      {count > size && (
+        <Pages
+          count={count}
+          size={size}
+          index={index}
+          change={setPage}
+          noun="reviews"
+        />
+      )}
+      {data.history.slice(index * size, (index + 1) * size).map((h) => (
+        <HistoryEntry key={h.revision} entry={h} person={data.personal} />
       ))}
-    </dl>
+    </div>
   );
 }
 
@@ -459,7 +628,7 @@ function HistoryEntry({
         ...(h.added ?? []).map((text) => ({ action: "Added", text })),
         ...(h.removed ?? []).map((text) => ({ action: "Removed", text })),
       ]
-    : h.included.map((text) => ({ action: "Included", text }));
+    : [];
   const summary = !h.before
     ? "Saved GPA selections"
     : changes.length
@@ -504,20 +673,17 @@ function HistoryEntry({
           </span>
         ))}
       </div>
+      {!h.before && (
+        <small>
+          Course changes couldn’t be verified for this earlier review.
+        </small>
+      )}
       {h.reason && <p>{h.reason}</p>}
       {changes
         .slice(0, expanded ? undefined : limit)
         .map(({ action, text }, i) => (
           <div className="ar-change" key={i}>
-            <Badge
-              tone={
-                action === "Added"
-                  ? "positive"
-                  : action === "Removed"
-                    ? "negative"
-                    : "neutral"
-              }
-            >
+            <Badge tone={action === "Added" ? "positive" : "negative"}>
               {action}
             </Badge>
             <span>{text}</span>
@@ -645,7 +811,8 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
     page,
     Math.max(0, Math.ceil(courseRows.length / pageSize) - 1),
   );
-  const changed = scopes.some((k) => !same(selected[k], data.selection[k]));
+  const changes = selectionEdits(data.selection, selected);
+  const changed = changes.length > 0;
   function focus(value: string) {
     show("Courses");
     choose(value);
@@ -943,24 +1110,12 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
       />
     </>
   );
-  const history = data.history.length ? (
-    <div className="ar-history">
-      {data.history.length === 12 && (
-        <small>Showing the latest 12 reviews</small>
-      )}
-      {data.history.map((h) => (
-        <HistoryEntry key={h.revision} entry={h} person={data.personal} />
-      ))}
-    </div>
-  ) : (
-    <p className="ar-empty">No GPA reviews saved yet.</p>
-  );
   const panes: Record<string, ReactNode> = {
-    "Personal information": <Personal person={data.personal} />,
+    "Personal information": <Personal data={data} />,
     Courses: courses,
     Documents: <Documents data={data} selected={selected} open={open} />,
     Points: <Points data={data} open={open} />,
-    History: history,
+    History: <History data={data} />,
   };
   return (
     <section className="ar-profile" aria-label="Academic review">
@@ -1100,62 +1255,16 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
                 Back
               </Button>
               <Button size="sm" disabled={saving} onClick={submit}>
-                {saving ? "Saving…" : "Confirm review"}
+                {saving
+                  ? "Saving…"
+                  : changes.length > 3
+                    ? "Confirm all " + changes.length + " changes"
+                    : "Confirm review"}
               </Button>
             </>
           }
         >
-          <div className="ar-comparison">
-            {scopes.map((k) => {
-              const before = data.selection[k],
-                after = selected[k];
-              if (same(before, after)) return null;
-              const from = average(data, k, before),
-                to = average(data, k, after);
-              return (
-                <section key={k}>
-                  <h3>{titles[k]}</h3>
-                  <div className="ar-before-after">
-                    {[from, to].map((value, i) => (
-                      <div key={i}>
-                        <small>{i ? "After" : "Before"}</small>
-                        <strong>{format(value.value)}</strong>
-                        <span>
-                          {countSummary(value)}
-                          {value.band?.points != null &&
-                            " · " + value.band.points + " pts"}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  {data.courses.map((c, n) => {
-                    const added = after.includes(n);
-                    if (added === before.includes(n)) return null;
-                    return (
-                      <div key={n} className="ar-difference">
-                        <Badge tone={added ? "positive" : "negative"}>
-                          {added ? "Added" : "Removed"}
-                        </Badge>
-                        <div>
-                          <b>{c.code}</b>
-                          {c.title && " · " + c.title}
-                          <small>
-                            {c.school} · {c.term} · {c.units}{" "}
-                            {c.quarter ? "qtr" : "sem"} units
-                            {added &&
-                              c.value === null &&
-                              " · Not counted · " + exclusionReason(c)}
-                          </small>
-                        </div>
-                        <b>{c.grade || c.status}</b>
-                      </div>
-                    );
-                  })}
-                </section>
-              );
-            })}
-            {!changed && <p>The selected courses and GPAs are unchanged.</p>}
-          </div>
+          <ReviewComparison data={data} selected={selected} edits={changes} />
           <p className="ar-note">
             Only the staff review changes. The student’s transcript, estimate
             and admission status stay the same.

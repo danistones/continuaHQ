@@ -384,6 +384,7 @@ export const sharing = query({
         ...w,
         cohort: s.cohorts?.find((c) => c.program === w.pathway)?.name,
         active: true,
+        needsContact: !s.contactConsent || !s.contactConsentAt,
         needsNotice: shares.some(
           (g) =>
             g.programId === w.programId &&
@@ -402,6 +403,7 @@ export const sharing = query({
           label: g.pathway,
           cohort: undefined,
           active: false,
+          needsContact: false,
           needsNotice: false,
           shared: false,
         })),

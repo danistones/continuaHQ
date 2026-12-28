@@ -31,6 +31,7 @@ import {
   rubricSections,
   includedCourses,
   reviewChanges,
+  historyChanges,
   type PersonalInfo,
   average,
   scopes,
@@ -341,6 +342,16 @@ async function reading(ctx: QueryCtx, a: Access) {
   };
 }
 
+// Disclose the reason for a restriction without returning any withheld fields.
+function accessLevel(a: Access): NonNullable<ReviewData["access"]> {
+  if (a.kind === "signed") return "signed";
+  if (a.viewer.role === "counselor") return "counselor";
+  if (a.grant.recordNotice !== 2) return "notice";
+  return a.student.contactConsent && a.student.contactConsentAt
+    ? "shared"
+    : "contact";
+}
+
 // Contact data is not part of the grading fingerprint. Signed records use their snapshot.
 async function personalInfo(ctx: QueryCtx, a: Access): Promise<PersonalInfo> {
   if (a.kind === "signed") {
@@ -359,13 +370,7 @@ async function personalInfo(ctx: QueryCtx, a: Access): Promise<PersonalInfo> {
     name: studentName(s),
     continuaId: await continuaId(s._id),
   };
-  if (
-    a.viewer.role === "counselor" ||
-    a.grant.recordNotice !== 2 ||
-    !s.contactConsent ||
-    !s.contactConsentAt
-  )
-    return identity;
+  if (accessLevel(a) !== "shared") return identity;
   const m = s.mailing;
   return {
     ...identity,
@@ -394,7 +399,8 @@ export const profile = query({
     if (!a) return null;
     const [data, old, personal] = await Promise.all([
       reading(ctx, a),
-      reviews(ctx, a).take(12),
+      // One lookback row lets the oldest visible review show an exact delta.
+      reviews(ctx, a).take(13),
       personalInfo(ctx, a),
     ]);
     const latest = old[0];
@@ -403,16 +409,14 @@ export const profile = query({
         ? { science: latest.science, relevant: latest.relevant }
         : data.baseline;
     const history = await Promise.all(
-      old.map(async (r) => {
+      old.slice(0, 12).map(async (r, index) => {
         const member = r.reviewer && r.role ? null : await ctx.db.get(r.member);
         return {
           at: r.at,
           reason: r.reason,
           reviewer: r.reviewer || member?.displayName || "Name unavailable",
           role: r.role ?? member?.role,
-          before: r.before,
-          added: r.added,
-          removed: r.removed,
+          ...historyChanges(data, r, old[index + 1]),
           current: r.version === data.version,
           revision: r.revision,
           values: r.values,
@@ -420,7 +424,7 @@ export const profile = query({
         };
       }),
     );
-    return { ...data, selection, history, personal };
+    return { ...data, selection, history, personal, access: accessLevel(a) };
   },
 });
 export const save = mutation({

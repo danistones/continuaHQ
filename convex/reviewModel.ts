@@ -56,6 +56,7 @@ export type ReviewHistory = {
   included: string[];
 };
 export type ReviewData = ReturnType<typeof academicReview> & {
+  access?: "signed" | "counselor" | "notice" | "contact" | "shared";
   personal?: PersonalInfo;
   sections?: { key: string; title: string }[];
   files: ReviewFile[];
@@ -360,21 +361,78 @@ export function includedCourses(
   );
 }
 // Use positions within this exact record version, even for identical course codes.
+export function selectionEdits(before: Selection, after: Selection) {
+  return scopes.flatMap((scope) => {
+    const from = new Set(before[scope]),
+      to = new Set(after[scope]);
+    return [
+      ...after[scope]
+        .filter((i) => !from.has(i))
+        .map((index) => ({ scope, index, added: true })),
+      ...before[scope]
+        .filter((i) => !to.has(i))
+        .map((index) => ({ scope, index, added: false })),
+    ];
+  });
+}
 export function reviewChanges(
   data: Pick<Academic, "courses" | "rules">,
   before: Selection,
   after: Selection,
 ) {
-  const difference = (a: Selection, b: Selection) =>
-    includedCourses(data, {
-      science: a.science.filter((i) => !b.science.includes(i)),
-      relevant: a.relevant.filter((i) => !b.relevant.includes(i)),
-    });
+  const edits = selectionEdits(before, after);
+  const difference = (added: boolean) => {
+    const selection: Selection = { science: [], relevant: [] };
+    for (const edit of edits)
+      if (edit.added === added) selection[edit.scope].push(edit.index);
+    return includedCourses(data, selection);
+  };
   return {
     before: scopes.map((k) => average(data, k, before[k]).value),
-    added: difference(after, before),
-    removed: difference(before, after),
+    added: difference(true),
+    removed: difference(false),
   };
+}
+
+// Old reviews stored one label per selected position, science first. Only
+// compare positions from identical academic versions, never course codes.
+type SavedSelection = Selection &
+  Pick<
+    ReviewHistory,
+    "revision" | "values" | "included" | "added" | "removed" | "before"
+  > & { version: string };
+export function historyChanges(
+  data: Pick<Academic, "courses" | "rules" | "baseline"> & { version: string },
+  row: SavedSelection,
+  previous?: SavedSelection,
+) {
+  if (row.before && row.added && row.removed)
+    return { before: row.before, added: row.added, removed: row.removed };
+  if (previous && previous.revision + 1 !== row.revision) return {};
+  if (!previous && row.revision !== 1) return {};
+  if (previous?.version === row.version) {
+    const labels = (r: SavedSelection) =>
+      scopes.flatMap((k) => r[k].map((i) => k + ":" + i));
+    const left = labels(previous),
+      right = labels(row);
+    if (
+      right.length !== row.included.length ||
+      left.length !== previous.included.length
+    )
+      return {};
+    const a = new Set(left),
+      b = new Set(right);
+    return {
+      before: previous.values,
+      added: row.included.filter((_, i) => !a.has(right[i])),
+      removed: previous.included.filter((_, i) => !b.has(left[i])),
+    };
+  }
+  // The first review of a version starts from the program's baseline. We
+  // cannot recreate an older baseline once its source has changed.
+  if (row.version === data.version)
+    return reviewChanges(data, data.baseline, row);
+  return {};
 }
 
 export function average(

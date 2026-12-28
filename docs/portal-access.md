@@ -35,7 +35,7 @@ A student who follows a staff link returns to their student area without seeing 
 
 Match the institution code to the directory school ID and the program code to the pathway suffix. For example, the Generic ADN pathway uses `long-beach-city-college` and `adn`. A different code, an inactive program or an inactive college cannot receive a new grant. Membership checks apply to the roster and every individual record read. The server verifies the student's active account, document consent, selected pathway and grant on each read.
 
-Completing setup or selecting a new pathway under the updated notice creates a read-only grant for each matching active program. Student record → Record access lists programs and access levels. Removing the pathway or withdrawing document processing permission ends live access. Earlier private choices stay private. The applicant pool lists no contact fields or PDF references.
+Completing setup or selecting a new pathway under the updated notice creates a read-only grant for each matching active program. Student record → Record access lists programs and access levels. Full access stays on for each active selected pathway. The profile and server require removing those pathways before turning off contact or document permissions. Removing a pathway ends its live access. Earlier private choices stay private. The applicant pool lists no contact fields or PDF references.
 
 ### PDF previews and personal information
 

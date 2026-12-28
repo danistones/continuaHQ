@@ -1,4 +1,5 @@
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
+import { ConvexError } from "convex/values";
 import { qualify } from "./intake.ts";
 import type { Draft } from "./setup.ts";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -92,6 +93,26 @@ export async function syncRecordShares(
     .query("recordShares")
     .withIndex("by_student_program", (q) => q.eq("studentId", previous._id))
     .collect();
+  // No per-program or per-file opt-out while an automatically shared
+  // pathway stays selected. Only guard a withdrawal of existing permission.
+  if (
+    (previous.documentConsent && !draft.documentConsent) ||
+    (previous.contactConsent && !draft.contactConsent)
+  ) {
+    const retained = shares.filter(
+      (g) => g.recordNotice === 2 && paths.includes(g.pathway),
+    );
+    if (retained.length) {
+      const active = await workspaces(
+        ctx,
+        retained.map((g) => g.pathway),
+      );
+      if (active.some((w) => retained.some((g) => g.programId === w.programId)))
+        throw new ConvexError(
+          "Remove the selected pathways with full access before changing these permissions.",
+        );
+    }
+  }
   for (const share of shares) {
     if (!draft.documentConsent || !paths.includes(share.pathway))
       await ctx.db.delete(share._id);

@@ -1514,10 +1514,18 @@ test("disclosed completion shares only the selected program and gives its staff 
   assert.equal((await first.query(api.records.mine, {})).documents.length, 4);
   await save(2, "edit", { preferredFirstName: "Ace" });
   assert.deepEqual(await grants(), [grant]);
-  await save(3, "edit", { documentConsent: false }, null);
+  for (const patch of [{ documentConsent: false }, { contactConsent: false }]) {
+    await assert.rejects(
+      save(3, "edit", patch, null),
+      /Remove the selected pathways/,
+    );
+    assert.deepEqual(await grants(), [grant]);
+    assert.ok(await read());
+  }
+  await save(3, "edit", { pathways: [] });
   assert.deepEqual(await grants(), []);
   assert.equal(await read(), null);
-  await save(4, "edit");
+  await save(4, "edit", { pathways: [], documentConsent: false }, null);
   assert.deepEqual(await grants(), []);
 });
 
@@ -1528,6 +1536,15 @@ test("completion grants admission previews and scoped personal information by de
   const target = { programId, row: row.id };
   const get = (client) => client.query(api.applicantReview.profile, target);
   const d = await get(clients[1]);
+  assert.equal(d.access, "shared");
+  assert.equal(
+    (await first.query(api.records.sharing, {}))[0].needsNotice,
+    false,
+  );
+  assert.equal(
+    (await first.query(api.records.sharing, {}))[0].needsContact,
+    false,
+  );
   assert.ok(d.files.length > 0);
   assert.ok(d.files.every((f) => f.available && f.key && f.previewOnly));
   assert.equal(d.personal.continuaId, row.continuaId);
@@ -1545,6 +1562,7 @@ test("completion grants admission previews and scoped personal information by de
   assert.ok(d.personal.phone);
   assert.ok(!("dateOfBirth" in d.personal));
   const limited = await get(clients[0]);
+  assert.equal(limited.access, "counselor");
   assert.ok(limited.files.every((f) => !f.available && !f.key));
   assert.deepEqual(limited.personal, {
     name: row.name,
@@ -1556,7 +1574,12 @@ test("completion grants admission previews and scoped personal information by de
   );
   await db.run((ctx) => ctx.db.patch(id, { contactConsent: false }));
   assert.equal((await get(clients[1])).personal.email, undefined);
-  await save(1, "edit", { documentConsent: false }, null);
+  assert.equal((await get(clients[1])).access, "contact");
+  assert.equal(
+    (await first.query(api.records.sharing, {}))[0].needsContact,
+    true,
+  );
+  await save(1, "edit", { pathways: [] }, null);
   assert.equal(await get(clients[1]), null);
 });
 test("older clients and existing private selections stay private, new pathways share and removal ends access", async (t) => {
@@ -2784,8 +2807,22 @@ test("a shared Nursing form records one receipt for the chosen pathway and keeps
 });
 
 test("legacy permissions require notice before broadening access and replacements invalidate old links", async (t) => {
-  const { first, second, clients, programId, sibling, db, fileId, pool } =
+  const { first, second, clients, programId, sibling, db, fileId, pool, id } =
     await applicationFixture(t);
+  await db.run((ctx) =>
+    ctx.db.patch(id, {
+      contactConsent: true,
+      contactConsentAt: 1,
+      preferredFirstName: "Al",
+      phone: "+13105550123",
+      mailing: {
+        street: "1 Example Way",
+        city: "Long Beach",
+        state: "CA",
+        zip: "90801",
+      },
+    }),
+  );
   assert.equal((await pool()).length, 0);
   await first.mutation(api.records.setShared, { programId, enabled: true });
   const [counselor, director, coordinator] = clients;
@@ -2794,6 +2831,11 @@ test("legacy permissions require notice before broadening access and replacement
   const profile = (viewer = director) =>
     viewer.query(api.applicantReview.profile, target);
   const initial = await profile();
+  assert.equal(initial.access, "notice");
+  assert.deepEqual(Object.keys(initial.personal).sort(), [
+    "continuaId",
+    "name",
+  ]);
   assert.equal(initial.courses.length, 5);
   assert.equal(initial.exam.score, 95);
   assert.equal(initial.files.length, 3);
@@ -2850,7 +2892,19 @@ test("legacy permissions require notice before broadening access and replacement
     (await first.query(api.records.sharing, {}))[0].needsNotice,
     false,
   );
-  assert.ok((await profile()).files.every((f) => f.available && f.previewOnly));
+  const upgraded = await profile();
+  assert.equal(upgraded.access, "shared");
+  assert.equal(upgraded.version, initial.version);
+  assert.equal(upgraded.personal.preferred, "Al");
+  assert.equal(upgraded.personal.phone, "+13105550123");
+  assert.equal(upgraded.personal.email, "test@example.test");
+  assert.match(upgraded.personal.mailing, /1 Example Way/);
+  assert.ok(upgraded.files.every((f) => f.available && f.previewOnly));
+  for (const file of upgraded.files)
+    assert.ok((await view(director, file.key)).byteLength);
+  const limited = await profile(counselor);
+  assert.equal(limited.personal.email, undefined);
+  assert.ok(limited.files.every((f) => !f.available));
   await assert.rejects(
     first.mutation(api.records.setShared, { programId, enabled: false }),
     /managed/,
@@ -2877,9 +2931,17 @@ test("legacy permissions require notice before broadening access and replacement
   const events = await db.run((ctx) =>
     ctx.db.query("applicantDownloads").collect(),
   );
-  assert.equal(events.length, 1);
+  // Exactly one previously approved original plus each successful preview after confirmation.
+  assert.equal(events.length, 1 + upgraded.files.length);
   assert.equal(events[0].key, key);
-  assert.equal(events[0].programId, programId);
+  assert.deepEqual(
+    events
+      .slice(1)
+      .map((e) => e.key)
+      .sort(),
+    upgraded.files.map((f) => f.key).sort(),
+  );
+  assert.ok(events.every((e) => e.programId === programId));
 });
 
 test("a reason-free GPA review persists for the shared record with revision and role checks", async (t) => {

@@ -99,10 +99,12 @@ export function Personal({
   data,
   email,
   editing,
+  locked,
   change,
 }: {
   data: Draft;
   editing: boolean;
+  locked?: Pick<Draft, "documentConsent" | "contactConsent">;
   email?: string;
   change: (update: Partial<Draft>) => void;
 }) {
@@ -237,12 +239,14 @@ export function Personal({
         <h2>Contact permission{!editing && " (required)"}</h2>
         <Checkbox
           label="I agree that Continua may contact me by email or phone about my student account and applications."
+          disabled={!!locked?.contactConsent}
           checked={data.contactConsent}
           onCheckedChange={(contactConsent) => change({ contactConsent })}
         />
         <h2 className="mt-4">Document processing{!editing && " (required)"}</h2>
         <Checkbox
           label="I authorize Continua to store my documents and send each new PDF to Reducto to read and check my records."
+          disabled={!!locked?.documentConsent}
           checked={!!data.documentConsent}
           onCheckedChange={(documentConsent) => change({ documentConsent })}
         />
@@ -250,13 +254,19 @@ export function Personal({
           Upload only your own files. Reducto receives the entire PDF, including
           personal details, and may retain a copy even if a check fails or you
           delete it here. Continua can’t delete that copy through Reducto’s API.
-          You can stop future uploads in your profile.
         </small>
-        {editing && (
+        {locked ? (
           <small>
-            Clearing document permission and saving stops future uploads and
-            ends program access to your record.
+            These permissions are required while you have pathways with full
+            access. Remove those pathways before changing permissions.
           </small>
+        ) : (
+          editing && (
+            <small>
+              Clearing document permission and saving stops future uploads and
+              ends program access to your record.
+            </small>
+          )
         )}
       </div>
     </>
@@ -414,12 +424,12 @@ export function Pathways({
       </p>
       {data.documentConsent ? (
         <p className="setup-hint">
-          <strong>Read-only sharing.</strong> After setup, staff in newly
+          <strong>Automatic program access.</strong> After setup, staff in newly
           selected programs can see your term, coursework, corrections, points
           and sensitive document details as they change. Admissions staff can
           also view your email, phone, mailing address and program PDFs,
-          including future uploads and replacements. Removing a pathway ends
-          live access.
+          including future uploads and replacements. Full read-only access is
+          required while the pathway is selected. Removing it ends live access.
         </p>
       ) : (
         <p className="setup-hint">

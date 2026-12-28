@@ -264,6 +264,7 @@ function Preview() {
           <ApplicantReview
             data={{
               ...profile,
+              access: person?.role === "counselor" ? "counselor" : "shared",
               canEdit: person?.role !== "counselor",
               personal:
                 person?.role === "counselor" && profile.personal

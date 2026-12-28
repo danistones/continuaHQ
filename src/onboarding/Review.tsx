@@ -276,8 +276,8 @@ export function Review({
           points and relevant document details with staff in your selected
           programs. Admissions staff can also view your email, phone, mailing
           address and original PDFs for that program. Read-only access includes
-          sensitive evidence, future uploads and replacements. Removing a
-          pathway ends live access.
+          sensitive evidence, future uploads and replacements. Access is
+          required while the pathway is selected. Removing it ends live access.
         </p>
       )}
     </>

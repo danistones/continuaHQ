@@ -34,6 +34,9 @@ import "./student.css";
 import "./review.css";
 
 type Profile = FunctionReturnType<typeof api.onboarding.get>;
+const AccessDialog = lazy(() =>
+  import("../record/Editors").then((m) => ({ default: m.Sharing })),
+);
 const Applications = lazy(() => import("../applications/Applications"));
 const ProfileDocuments = lazy(() => import("../record/ProfileDocuments"));
 const PointTracker = lazy(() => import("../points/PointTracker"));
@@ -113,6 +116,10 @@ function Summary({
   welcome: boolean;
 }) {
   const d = profile.draft;
+  const options = useQuery(api.records.sharing, {});
+  const [reviewAccess, showAccess] = useState(false);
+  const needsNotice = options?.some((o) => o.needsNotice);
+  const needsContact = options?.some((o) => o.shared && o.needsContact);
   const name = d.preferredFirstName.trim() || d.firstName.trim();
   const edit = (s: Step, label = "Edit") => (
     <Button
@@ -142,6 +149,38 @@ function Summary({
           }
         />
       </Suspense>
+      {needsNotice && (
+        <Panel
+          title="Program access"
+          action={
+            <Button size="sm" onClick={() => showAccess(true)}>
+              Review updated file access
+            </Button>
+          }
+        >
+          <p className="setup-hint">
+            Your earlier permissions limit what admissions staff can review.
+            Confirm access once for each listed program to share your contact
+            information and supporting PDFs.
+          </p>
+        </Panel>
+      )}
+      {reviewAccess && (
+        <Suspense fallback={<Skeleton rows={2} />}>
+          <AccessDialog close={() => showAccess(false)} />
+        </Suspense>
+      )}
+      {needsContact && (
+        <Panel
+          title="Contact permission"
+          action={edit("personal-information", "Review contact permission")}
+        >
+          <p className="setup-hint">
+            Review your contact permission and save your profile to share
+            contact details with admissions staff.
+          </p>
+        </Panel>
+      )}
       <Findings
         profile={profile}
         openDocuments={() => open("documents")}
@@ -239,6 +278,10 @@ function Editor({
   record: () => void;
 }) {
   const editing = profile.step === "home";
+  const access = useQuery(
+    api.records.sharing,
+    editing && step === "personal-information" ? {} : "skip",
+  );
   const [confirmed, setConfirmed] = useState(0);
   const reviewing = step === "review" && !editing && confirmed < reviewCount;
   const { signOut } = useClerk();
@@ -524,6 +567,11 @@ function Editor({
                 <Personal
                   email={profile.email}
                   editing={editing}
+                  locked={
+                    access?.some((o) => o.shared && !o.needsNotice)
+                      ? profile.draft
+                      : undefined
+                  }
                   data={data}
                   change={change}
                 />

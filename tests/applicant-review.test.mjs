@@ -3,6 +3,9 @@ import test from "node:test";
 import { exampleProfile, exampleSave } from "../src/demo/reviewFixture.ts";
 import {
   average,
+  selectionEdits,
+  includedCourses,
+  historyChanges,
   countSummary,
   documentSupport,
   reviewNames,
@@ -11,6 +14,48 @@ import {
 import { filesFor, guide } from "../src/demo/scenario.ts";
 import { courseList } from "../src/staff/reviewCourses.ts";
 import { zipPacket } from "../src/staff/packet.ts";
+
+test("confirmation pages and history only contain changed attempts within each GPA", () => {
+  const data = exampleProfile();
+  const previous = data.baseline;
+  const selected = { ...previous, science: [...previous.science, 4] };
+  const snapshot = (s, revision, version = data.version) => ({
+    ...s,
+    revision,
+    version,
+    included: includedCourses(data, s),
+    values: ["science", "relevant"].map((k) => average(data, k, s[k]).value),
+  });
+  const first = snapshot(selected, 1);
+  const one = historyChanges(data, first);
+  assert.deepEqual(one.added, [first.included[3]]);
+  assert.deepEqual(one.removed, []);
+  assert.deepEqual(selectionEdits(previous, selected), [
+    { scope: "science", index: 4, added: true },
+  ]);
+  const past = snapshot(selected, 2, "past");
+  const change = historyChanges(data, snapshot(previous, 3, "past"), past);
+  assert.deepEqual(change.removed, one.added);
+  assert.deepEqual(change.added, []);
+  assert.deepEqual(historyChanges(data, past), {});
+  assert.deepEqual(
+    historyChanges(data, snapshot(previous, 4, "past"), past),
+    {},
+  );
+  assert.deepEqual(historyChanges(data, snapshot(previous, 1, "past")), {});
+  assert.deepEqual(historyChanges(data, { ...past, ...one }), one);
+  const all = data.courses.map((_, i) => i);
+  const edits = selectionEdits(
+    { science: [], relevant: [] },
+    { science: all.slice(0, 3), relevant: all.slice(3) },
+  );
+  assert.equal(edits.length, 10);
+  assert.deepEqual(
+    [0, 3, 6, 9].map((i) => edits.slice(i, i + 3).length),
+    [3, 3, 3, 1],
+  );
+  assert.ok(edits.every((e, i) => e.index === i && e.added));
+});
 
 test("the profile shows each graded attempt, separate science and suggested GPAs, TEAS and file evidence", () => {
   const d = exampleProfile();
@@ -293,12 +338,10 @@ test("course status counts span pages, preserve source indices, sort terms and c
   const repeated = courseList(all, "Multiple attempts", "oldest").rows;
   assert.deepEqual(repeated.map((r) => r.i).sort(), [0, 1]);
   assert.equal(courseList(all, "Self-reported", "newest").rows.length, 5);
-  const selected = all
-    .slice(0, 3)
-    .map((r, i) => ({
-      ...r,
-      c: { ...r.c, term: ["Fall 2025", "Unknown", "Spring 2025"][i] },
-    }));
+  const selected = all.slice(0, 3).map((r, i) => ({
+    ...r,
+    c: { ...r.c, term: ["Fall 2025", "Unknown", "Spring 2025"][i] },
+  }));
   assert.deepEqual(
     courseList(selected, "All statuses", "oldest").rows.map((r) => r.i),
     [2, 0, 1],

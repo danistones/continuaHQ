@@ -25,6 +25,8 @@ import {
   type Action,
 } from "./model";
 
+import "./record.css";
+
 type Close = { close: (changed?: boolean) => void };
 function useSave(close?: Close["close"]) {
   const [error, setError] = useState(""),
@@ -473,7 +475,7 @@ function CorrectEditor({ row, close }: { row: ReadingRow } & Close) {
     </Editor>
   );
 }
-function Sharing({ close }: Close) {
+export function Sharing({ close }: Close) {
   const options = useQuery(api.records.sharing, {});
   const update = useMutation(api.records.acknowledgeAccess);
   const { run, busy, error } = useSave();
@@ -510,16 +512,27 @@ function Sharing({ close }: Close) {
                 <Badge>Inactive</Badge>
               ) : o.shared ? (
                 <Badge tone={o.needsNotice ? "neutral" : "positive"}>
-                  {o.needsNotice ? "Limited access" : "Shared"}
+                  {o.needsNotice
+                    ? "Limited access"
+                    : o.needsContact
+                      ? "Files shared"
+                      : "Full access"}
                 </Badge>
               ) : null}
             </div>
+            {o.shared && o.needsContact && (
+              <p className="sr-hint">
+                Review contact permission in Personal information to share
+                contact details.
+              </p>
+            )}
             {o.needsNotice && (
               <>
                 <p className="sr-hint">
                   Your earlier permissions still apply. Confirm the updated
                   notice once to share your contact information and all
-                  supporting PDFs with this program.
+                  supporting PDFs with this program. Access remains on while the
+                  pathway is selected.
                 </p>
                 <Button
                   size="sm"
