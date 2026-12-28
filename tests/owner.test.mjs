@@ -5,6 +5,12 @@ import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema.ts";
 import { api, internal } from "../convex/_generated/api.js";
+import {
+  assignments,
+  choices,
+  pathwayNames,
+  saveAccess,
+} from "../src/staff/accessDirectory.ts";
 import { seed, demoCommands } from "../src/staff/fixture.ts";
 import {
   initialEntries,
@@ -340,7 +346,8 @@ test("expired invitations, disabled programs, wrong environment, existing studen
 });
 
 test("role updates and revocation are revision checked and scoped by program", async (t) => {
-  const { owner, staff, programId, db, send, get, accept } = await setup(t);
+  const { owner, staff, programId, db, send, get, accept, request, code } =
+    await gate(t);
   await send();
   await accept();
   const college = (await db.run((ctx) => ctx.db.get(programId))).institutionId;
@@ -387,18 +394,73 @@ test("role updates and revocation are revision checked and scoped by program", a
     programId: second,
     revision: 1,
   });
-  await manage("add", revision, second);
+  const { session } = await (await request({ op: "open", code })).json();
+  const refresh = async () => {
+    const r = await request({ op: "directory", session });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  const write = async (args) => {
+    const response = await request({ op: "manage", session, args });
+    assert.equal(response.status, 200);
+  };
+  const before = await refresh();
+  const add = {
+    operation: "add",
+    id,
+    revision,
+    programId: second,
+    role: "program_director",
+  };
+  assert.deepEqual(
+    choices(before.programs, before.rows).map((p) => p.id),
+    [second],
+  );
+  await saveAccess(add, before, refresh, write);
+  const saved = await refresh();
+  const current = saved.rows.find((r) => r.id === id);
+  assert.equal(current.role, invitee.role);
+  assert.deepEqual(pathwayNames(saved.programs, current).sort(), [
+    "Generic ADN",
+    "LVN to RN",
+  ]);
+  assert.equal(assignments(saved.rows, current).length, 2);
+  assert.deepEqual(choices(saved.programs, saved.rows), []);
+  const added = saved.rows.find((r) => r.programId === second);
+  assert.equal(added.state, "active");
+  assert.equal(added.role, add.role);
+  assert.equal(added.email, current.email);
+  await assert.rejects(saveAccess(add, before, refresh, write), /changed/);
   await assert.rejects(manage("add", revision, second));
-  await manage("role", revision);
+  const change = { ...add, operation: "role", programId };
+  await saveAccess(change, saved, refresh, write);
+  await assert.rejects(saveAccess(change, saved, refresh, write), /changed/);
   await assert.rejects(manage("pause", revision), /changed/);
-  await manage("pause", revision + 1);
+  await saveAccess(
+    { ...change, operation: "pause", revision: revision + 1 },
+    await refresh(),
+    refresh,
+    write,
+  );
+  const paused = await refresh();
+  assert.equal(paused.rows.find((r) => r.id === id).state, "paused");
+  assert.deepEqual(
+    paused.rows.find((r) => r.id === added.id),
+    added,
+  );
+  assert.deepEqual(choices(paused.programs, paused.rows), []);
   await assert.rejects(staff.query(api.staff.board, { programId }));
   assert.ok(await staff.query(api.staff.board, { programId: second }));
   assert.equal(
     (await staff.query(api.portals.session, {})).workspaces.length,
     1,
   );
-  await manage("resume", revision + 2);
+  await saveAccess(
+    { ...change, operation: "resume", revision: revision + 2 },
+    paused,
+    refresh,
+    write,
+  );
   assert.equal(
     (await staff.query(api.portals.workspace, { programId })).role,
     "program_director",
@@ -879,7 +941,8 @@ test("production setup verifies the live owner and guide, is idempotent, and nev
 });
 
 async function gate(t) {
-  const { db, fields, mock } = await setup(t);
+  const setupData = await setup(t);
+  const { db } = setupData;
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const code = Array.from(randomBytes(16), (b) => alphabet[b % 32]).join("");
   const configure = (value) =>
@@ -893,7 +956,7 @@ async function gate(t) {
       headers: { Origin: origin, "Content-Type": "application/json" },
       ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
     });
-  return { db, fields, mock, code, configure, request };
+  return { ...setupData, code, configure, request };
 }
 
 test("one admin sign-in authorizes writes until revocation, including the actual invite", async (t) => {
@@ -1956,4 +2019,93 @@ test("the owner session extends on activity, never on polling, and stops after e
     (await request({ op: "directory", session: fresh.session })).status,
     401,
   );
+});
+
+test("access choices distinguish colleges, ignore invitations and stop a stale or unconfirmed grant", async () => {
+  const programs = [
+    {
+      id: "a",
+      institutionId: "one",
+      school: "College One",
+      department: "Nursing",
+      name: "Generic ADN",
+    },
+    {
+      id: "b",
+      institutionId: "one",
+      school: "College One",
+      department: "Nursing",
+      name: "LVN to RN",
+    },
+    {
+      id: "c",
+      institutionId: "two",
+      school: "College Two",
+      department: "Nursing",
+      name: "Generic ADN",
+    },
+  ];
+  const row = {
+    id: "primary",
+    programId: "a",
+    pathwayIds: ["a", "b"],
+    email: "user@college.example",
+    state: "active",
+    revision: 1,
+    role: "counselor",
+  };
+  const rows = [
+    row,
+    { ...row, id: "pending", programId: "c", state: "pending" },
+    { ...row, id: "other", programId: "c", email: "other@college.example" },
+  ];
+  assert.deepEqual(assignments(rows, row), [row]);
+  assert.equal(
+    assignments(
+      rows.map((r) => ({ ...r, email: "" })),
+      { ...row, email: "" },
+    ).length,
+    1,
+  );
+  assert.deepEqual(choices(programs, assignments(rows, row)), [programs[2]]);
+  const add = {
+    id: row.id,
+    revision: 1,
+    programId: "c",
+    operation: "add",
+    role: "program_director",
+  };
+  const current = { programs, rows };
+  const extra = { ...programs[2], id: "d", name: "Bridge" };
+  let writes = 0;
+  const write = async () => {
+    writes++;
+  };
+  for (const snapshot of [
+    undefined,
+    { rows, programs: [...programs, extra] },
+    { rows: [], programs },
+    { rows, programs: programs.slice(0, 2) },
+  ])
+    await assert.rejects(
+      saveAccess(add, current, async () => snapshot, write),
+      /changed|refresh/,
+    );
+  assert.equal(writes, 0);
+  await assert.rejects(
+    saveAccess(add, current, async () => current, write),
+    /changed/,
+  );
+  assert.equal(writes, 1);
+  let reads = 0;
+  await assert.rejects(
+    saveAccess(
+      add,
+      current,
+      async () => (++reads === 1 ? current : undefined),
+      write,
+    ),
+    /Change saved/,
+  );
+  assert.equal(writes, 2);
 });

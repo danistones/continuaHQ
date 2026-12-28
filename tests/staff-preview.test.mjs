@@ -68,6 +68,8 @@ test("all staff roles get the same Spendix applicant table and program controls"
       contents: `
  import {ReceiptCodes} from "./src/record/RecordIdentity";
  export const identity=(receipts,showProgram)=>render(<ReceiptCodes receipts={receipts} showProgram={showProgram}/>);
+ import {AssignmentDetails} from "./src/staff/ProgramAccess";
+ export const assignment=(programs,row)=>render(<AssignmentDetails programs={programs} row={row} edit={()=>{}}/>);
  import {Workspace,OwnerLoading} from "./src/staff/Workspace";
  import {Details} from "./src/staff/Overview";
  import {summarize} from "./convex/metricSummary";
@@ -174,7 +176,32 @@ test("all staff roles get the same Spendix applicant table and program controls"
     );
   }
   const { initialEntries } = await import("../src/staff/previewDirectory.ts");
-  const owner = mod.exports.admin(d, initialEntries([d, seed(1)]));
+  const entries = initialEntries([d, seed(1)]);
+  const example = entries[0];
+  const paths = example.pathwayIds.map((id, i) => ({
+    id,
+    institutionId: "one",
+    school: "Example College",
+    department: "Nursing",
+    name: i ? "LVN to RN" : "Generic ADN",
+  }));
+  const details = mod.exports.assignment(paths, example);
+  for (const term of [
+    "Example College",
+    "Nursing",
+    "Generic ADN · LVN to RN",
+    "Role",
+    "Active",
+    "Last updated",
+    "Change role",
+    "Pause access",
+  ])
+    assert.ok(details.includes(term), term);
+  assert.doesNotMatch(details, /pc-box|same permissions|Access change/);
+  const paused = mod.exports.assignment(paths, { ...example, state: "paused" });
+  assert.match(paused, /Restore access/);
+  assert.doesNotMatch(paused, /Pause access/);
+  const owner = mod.exports.admin(d, entries);
   for (const label of [
     "Staff member",
     "Program co-director",

@@ -160,3 +160,131 @@
 .oa-email {
   overflow-wrap: normal;
 }
+
+.sw-modal.pc-dialog.oa-access {
+  width: min(528px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  --access-inset: clamp(16px, 4vw, 24px);
+  color: var(--fu-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.oa-access > div:first-child {
+  padding: 20px var(--access-inset) 16px;
+  border-bottom: 1px solid var(--fu-line);
+  overflow-wrap: anywhere;
+}
+.oa-access > div:first-child > div {
+  min-width: 0;
+}
+.oa-access > div:first-child button {
+  flex-shrink: 0;
+}
+.oa-access > div:nth-child(2) {
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px var(--access-inset) 20px;
+}
+.oa-access > div:nth-child(3) {
+  margin: 0;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--fu-line);
+  padding: 16px var(--access-inset);
+}
+.oa-access-content {
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.oa-access-line,
+.oa-access-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.oa-access-line {
+  justify-content: space-between;
+}
+.oa-access-content h2,
+.oa-access-content h3 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.oa-access-content h3 {
+  font-size: 15px;
+}
+.oa-access-note,
+.oa-assignment > p,
+.oa-assignment dt {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fu-muted);
+}
+.oa-access-content > .oa-access-note {
+  margin-top: 6px;
+}
+.oa-assignment {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--fu-line);
+}
+.oa-assignment > p {
+  margin: 3px 0 12px;
+}
+.oa-assignment dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 20px;
+  margin: 0;
+}
+.oa-assignment dd {
+  font-weight: 500;
+  margin: 0;
+  font-size: 14px;
+}
+.oa-assignment time {
+  font-size: 13px;
+  font-weight: 400;
+}
+.oa-access-buttons {
+  margin-top: 15px;
+}
+.oa-access-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 14px;
+  min-width: 0;
+}
+.oa-access-form .oa-assignment {
+  margin-top: 0;
+}
+.oa-access-form button[role="combobox"] {
+  min-height: 40px;
+  height: auto;
+  text-align: left;
+  padding-block: 8px;
+  white-space: normal;
+}
+.oa-access-form button[role="combobox"] > span:first-child {
+  min-width: 0;
+}
+.oa-access .sw-error {
+  margin-top: 12px;
+}
+@media (max-width: 410px) {
+  .oa-assignment dl {
+    gap: 6px 12px;
+  }
+  .oa-access-buttons button {
+    padding-inline: 9px;
+  }
+  .oa-access-content h2 {
+    font-size: 15px;
+  }
+}

@@ -9,6 +9,7 @@ import { FormSurface, FormIntro, FormAction } from "../patterns/Form";
 import { AccessFrame } from "../auth/AccessFrame";
 import { localStudent } from "../authTarget";
 import type { Report } from "./Overview";
+import { saveAccess } from "./accessDirectory";
 import { OwnerLoading, Workspace } from "./Workspace";
 import type { Board } from "./model";
 import "../app.css";
@@ -225,6 +226,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
         JSON.stringify(old) === JSON.stringify(board) ? old : board,
       );
       fail("");
+      return directory;
     } catch (e) {
       if (id === generation.current) {
         if (e instanceof Locked) lock();
@@ -416,7 +418,16 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
             ...dir,
             invite: (a) => write("invite", a),
             cancel: (id) => write<boolean>("cancel", { id }),
-            manage: (a) => write("manage", a),
+            refresh: load,
+            manage: (a) =>
+              saveAccess(a, dir, load, async (change) => {
+                try {
+                  await request("manage", session, change);
+                } catch (e) {
+                  if (e instanceof Locked) lock();
+                  throw e;
+                }
+              }),
           }}
           sessions={{
             list: () =>

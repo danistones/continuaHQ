@@ -16,20 +16,17 @@ import { staffEmail } from "../../convex/staffEmail";
 import { day } from "./model";
 import "./directory.css";
 
-export type DirectoryProgram = {
-  id: string;
-  institutionId: string;
-  school: string;
-  name: string;
-  department: string;
-};
-export type Change = {
-  operation: "pause" | "resume" | "role" | "add";
-  id: string;
-  revision: number;
-  programId: string;
-  role: StaffRole;
-};
+import { ProgramAccess } from "./ProgramAccess";
+import {
+  type DirectoryProgram,
+  type Change,
+  groups,
+  label,
+  sameGroup,
+  roleOptions,
+  pathwayNames,
+} from "./accessDirectory";
+export type { DirectoryProgram, Change } from "./accessDirectory";
 export type DirectoryProps = {
   programs: DirectoryProgram[];
   rows: AccessRow[];
@@ -37,16 +34,13 @@ export type DirectoryProps = {
   development?: boolean;
   invite: (a: InviteFields & { pathwayIds: string[] }) => Promise<unknown>;
   cancel: (id: string) => Promise<boolean>;
+  refresh?: () => Promise<unknown>;
   manage: (a: Change) => Promise<unknown>;
   preview?: {
     accept: (row: AccessRow) => void;
     open: (row: AccessRow) => void;
   };
 };
-const roleOptions = Object.entries(roles).map(([value, label]) => ({
-  value,
-  label,
-}));
 const tones = {
   active: "green",
   pending: "blue",
@@ -61,13 +55,9 @@ const errorText = (e: unknown) =>
   e instanceof ConvexError
     ? String(e.data)
     : "Couldn’t confirm the change. Check the directory and try again.";
-type Modal =
-  { kind: "invite" } | { kind: "manage" | "cancel" | "accept"; row: AccessRow };
-const label = (p: DirectoryProgram) => p.school + " · " + p.department;
-const sameGroup = (p: DirectoryProgram, q: DirectoryProgram) =>
-  p.institutionId === q.institutionId && p.department === q.department;
-const groups = (paths: DirectoryProgram[]) =>
-  paths.filter((p, i) => paths.findIndex((q) => sameGroup(p, q)) === i);
+type Invitation =
+  { kind: "invite" } | { kind: "cancel" | "accept"; row: AccessRow };
+type Modal = Invitation | { kind: "manage"; id: string };
 
 // Only the escaped, link-free staffEmail template is rendered here. Its own
 // email styles stay isolated and the dialog has a single scrolling surface.
@@ -98,7 +88,7 @@ function Editor({
   close,
 }: {
   d: DirectoryProps;
-  modal: Modal;
+  modal: Invitation;
   close: (m?: string) => void;
 }) {
   const row = "row" in modal ? modal.row : undefined;
@@ -112,7 +102,6 @@ function Editor({
   const [college, setCollege] = useState("");
   const [chosenRole, selectRole] = useState(!!row);
   const [reviewedPaths, rememberPaths] = useState<string[]>([]);
-  const [action, choose] = useState<Change["operation"]>("role");
   const [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [review, confirm] = useState(false);
@@ -126,19 +115,9 @@ function Editor({
     fail("");
   };
   const creating = modal.kind === "invite",
-    other = modal.kind === "manage" && action === "add",
     accepting = modal.kind === "accept",
     cancelling = modal.kind === "cancel";
-  const available = groups(d.programs).filter(
-    (p) =>
-      !row ||
-      !d.rows.some(
-        (r) =>
-          r.email === row.email &&
-          ["active", "paused"].includes(r.state) &&
-          d.programs.some((q) => q.id === r.programId && sameGroup(p, q)),
-      ),
-  );
+  const available = groups(d.programs);
   const colleges = Array.from(
     new Map(available.map((p) => [p.institutionId, p.school])),
     ([value, label]) => ({ value, label }),
@@ -148,7 +127,7 @@ function Editor({
     .map((p) => ({ label: p.department, value: p.id }));
   const target = d.programs.find((p) => p.id === fields.programId);
   const paths = d.programs.filter((p) =>
-    row && !other
+    row
       ? (row.pathwayIds ?? [row.programId]).includes(p.id)
       : target && sameGroup(p, target),
   );
@@ -170,16 +149,14 @@ function Editor({
           pathways: paths.map((p) => p.name),
         })
       : null;
-  const destructive = cancelling || action === "pause";
+
   const title = creating
     ? review
       ? "Review invitation"
       : "Invite staff"
     : accepting
       ? "Invitation to Continua"
-      : cancelling
-        ? "Revoke invitation?"
-        : "Manage program access";
+      : "Revoke invitation?";
   const button = creating
     ? review
       ? d.preview
@@ -188,14 +165,7 @@ function Editor({
       : "Review invitation"
     : accepting
       ? "Accept invitation"
-      : cancelling
-        ? "Revoke invitation"
-        : {
-            pause: "Revoke access",
-            resume: "Restore access",
-            role: "Save role",
-            add: "Grant access",
-          }[action];
+      : "Revoke invitation";
   async function submit() {
     if (busy) return;
     fail("");
@@ -227,23 +197,6 @@ function Editor({
       } else if (modal.kind === "accept") {
         d.preview?.accept(modal.row);
         close();
-      } else if (modal.kind === "manage") {
-        await d.manage({
-          id: modal.row.id,
-          revision: modal.row.revision,
-          role: fields.role,
-          operation: action,
-          programId: fields.programId,
-        });
-        close(
-          action === "pause"
-            ? "Program access revoked."
-            : action === "resume"
-              ? "Program access restored."
-              : other
-                ? "Program access added."
-                : "Role saved.",
-        );
       }
     } catch (e) {
       fail(errorText(e));
@@ -285,16 +238,8 @@ function Editor({
             </Button>
           )}
           <Button
-            disabled={
-              busy ||
-              changed ||
-              (creating && review && !d.canSend) ||
-              (other && !target) ||
-              (modal.kind === "manage" &&
-                action === "role" &&
-                fields.role === row?.role)
-            }
-            variant={destructive ? "danger" : "primary"}
+            disabled={busy || changed || (creating && review && !d.canSend)}
+            variant={cancelling ? "danger" : "primary"}
             onClick={submit}
           >
             {busy ? "Working…" : button}
@@ -303,34 +248,7 @@ function Editor({
       }
     >
       <div ref={portal} className="pc-stack">
-        {modal.kind === "manage" && row && (
-          <div className="pc-stack pc-choice">
-            <span>Access change</span>
-            <Select
-              ariaLabel="Access change"
-              portalContainer={portal}
-              value={action}
-              onValueChange={(v) => {
-                choose(v as Change["operation"]);
-                setCollege("");
-                patch({
-                  programId: v === "add" ? "" : row.programId,
-                  role: row.role,
-                });
-              }}
-              options={[
-                { label: "Change role", value: "role" },
-                ...(row.state === "active" && available.length > 0
-                  ? [{ label: "Add another program", value: "add" }]
-                  : []),
-                row.state === "paused"
-                  ? { label: "Restore access", value: "resume" }
-                  : { label: "Revoke access", value: "pause" },
-              ]}
-            />
-          </div>
-        )}
-        {((creating && !review) || other) && (
+        {creating && !review && (
           <div className="pc-stack pc-choice">
             <span>College</span>
             <Select
@@ -363,8 +281,7 @@ function Editor({
             )}
           </div>
         )}
-        {((creating && !review) ||
-          (modal.kind === "manage" && (action === "role" || other))) && (
+        {creating && !review && (
           <div className="pc-stack pc-choice">
             <span>Program role</span>
             <Select
@@ -414,7 +331,7 @@ function Editor({
             />
           </>
         )}
-        {(review || (!!row && !other)) && (
+        {(review || row) && (
           <div className="pc-box" ref={summaryRef} tabIndex={-1}>
             {review && (
               <>
@@ -459,17 +376,11 @@ function Editor({
             <EmailPreview markup={email.html} />
           </div>
         )}
-        <p className="pc-hint">
-          {accepting
-            ? "After acceptance, the preview opens only the assigned program."
-            : cancelling
-              ? "This link will no longer grant program access."
-              : action === "pause"
-                ? "This immediately removes access to this program. Other assignments are unchanged."
-                : creating
-                  ? "Existing staff can receive another program through Manage. Use a separate email for student accounts."
-                  : "All staff roles have the same permissions within each assigned program."}
-        </p>
+        {cancelling && (
+          <p className="pc-hint">
+            This link will no longer grant program access.
+          </p>
+        )}
         {error && (
           <p className="sw-error" role="alert">
             {error}
@@ -520,20 +431,19 @@ export function StaffDirectory(d: DirectoryProps) {
     select("all");
     go(0);
   };
+  const close = (message?: string) => {
+    edit(undefined);
+    if (message) {
+      clear();
+      show(message);
+    }
+  };
   return (
     <>
-      {modal && (
-        <Editor
-          d={d}
-          modal={modal}
-          close={(m) => {
-            edit(undefined);
-            if (m) {
-              clear();
-              show(m);
-            }
-          }}
-        />
+      {modal?.kind === "manage" ? (
+        <ProgramAccess d={d} id={modal.id} close={close} />
+      ) : (
+        modal && <Editor d={d} modal={modal} close={close} />
       )}
       <section className="sw-panel oa-directory">
         <div className="sw-head">
@@ -656,6 +566,7 @@ export function StaffDirectory(d: DirectoryProps) {
             <tbody>
               {filtered.slice(12 * current, 12 * (current + 1)).map((row) => {
                 const p = d.programs.find((p) => p.id === row.programId);
+                const paths = pathwayNames(d.programs, row);
                 return (
                   <tr key={row.id}>
                     <td>
@@ -674,8 +585,11 @@ export function StaffDirectory(d: DirectoryProps) {
                       </div>
                     </td>
                     <td>
-                      {p?.department ?? "Inactive program"}
+                      <strong>{p?.department ?? "Inactive program"}</strong>
                       <small>{p?.school}</small>
+                      {p && (paths.length > 1 || paths[0] !== p.department) && (
+                        <small>{paths.join(" · ")}</small>
+                      )}
                     </td>
                     <td>{roles[row.role]}</td>
                     <td>
@@ -728,10 +642,17 @@ export function StaffDirectory(d: DirectoryProps) {
                           <Button
                             size="sm"
                             aria-label={
-                              "Manage " + row.name + " · " + p?.department
+                              "Manage " +
+                              row.name +
+                              " · " +
+                              (p ? label(p) : "Inactive program")
                             }
                             variant="secondary"
-                            onClick={() => edit({ kind: "manage", row })}
+                            onClick={() => {
+                              show("");
+                              edit({ kind: "manage", id: row.id });
+                              void d.refresh?.();
+                            }}
                           >
                             Manage
                           </Button>
@@ -787,10 +708,6 @@ export function StaffDirectory(d: DirectoryProps) {
           </div>
         </div>
       </section>
-      <p className="ap-help">
-        Each row represents one program assignment or invitation. Staff can hold
-        different roles across programs. Revoking access preserves the history.
-      </p>
     </>
   );
 }
