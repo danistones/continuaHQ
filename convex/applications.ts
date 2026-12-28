@@ -787,6 +787,7 @@ async function prepare(
         evaluation,
         choices,
         new Date(at),
+        release.rules.gradeScale,
       ),
     view: {
       packet,

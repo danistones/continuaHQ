@@ -296,6 +296,7 @@ async function reading(ctx: QueryCtx, a: Access) {
     choices,
     new Date(Date.now()),
     fileMap,
+    release?.rules.gradeScale,
   );
   // Bind course positions to the entire visible record, including source edits,
   // program matches and term status, without storing a second copy of the files.

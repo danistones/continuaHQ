@@ -1,3 +1,4 @@
+import { gradeWeights } from "./grading";
 import { useRef, useState } from "react";
 import { Badge, Button, Dialog, Icon, Input, Select } from "../src/ui";
 import { CourseOptions } from "./CourseOptions";
@@ -123,10 +124,11 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
       : Number(year) < cutoff - v.years
         ? "older"
         : "within";
+  const weights = gradeWeights(rules.scoring?.gradeScale);
   const verdict =
     match.kind === "excluded" ||
     (v &&
-      ((grade && /^[ABCDF]$/.test(grade) && v.grade && grade > v.grade) ||
+      ((grade && v.grade && weights[grade] < weights[v.grade]) ||
         (v.lab === "inPerson" && lab === "no") ||
         (v.years && age === "older")));
   const check: Check = {
@@ -137,7 +139,7 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
     age,
   };
   const guidance = v
-    ? checkCourse(v, check, !!row?.issue).filter(
+    ? checkCourse(v, check, !!row?.issue, weights).filter(
         (t) =>
           !t.startsWith("Check your final grade") &&
           (home ||
@@ -339,7 +341,7 @@ function Advisor({ courses, initialSchool, deadline }: Props) {
               value: "",
               label: v.grade ? "Unknown · " + v.grade + " min" : "Unknown",
             },
-            ...choices(["A", "B", "C", "D", "F"]),
+            ...choices(Object.keys(weights)),
             { value: "other", label: "In progress" },
           ])}
           {v.lab === "inPerson" &&

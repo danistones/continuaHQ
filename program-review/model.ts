@@ -1,3 +1,4 @@
+import { gradeWeights, normalizeGrade } from "./grading.ts";
 import { rangeGpa } from "../convex/programPolicy.ts";
 import type { EntryValue } from "./programCatalog.ts";
 export type Value<K extends EntryValue["kind"]> = Extract<
@@ -158,6 +159,7 @@ export function checkCourse(
   course: Value<"course">,
   data: Check,
   held: boolean,
+  weights = gradeWeights(),
 ) {
   const code = (s: string) => s.replace(/\s+/g, "").toUpperCase();
   const match = course.options.find(
@@ -181,10 +183,14 @@ export function checkCourse(
   if (course.grade === "Pass" && !data.grade)
     notes.push("Verify that the grade is passing.");
   if (course.grade && course.grade !== "Pass") {
-    if (!data.grade) notes.push("Check your final grade against the minimum.");
-    else if (!/^[ABCDF]$/.test(data.grade) || !/^[ABCDF]$/.test(course.grade))
+    const grade = normalizeGrade(data.grade);
+    if (!grade) notes.push("Check your final grade against the minimum.");
+    else if (
+      !Object.hasOwn(weights, grade) ||
+      !Object.hasOwn(weights, course.grade)
+    )
       notes.push("Ask how this grade is evaluated.");
-    else if (data.grade > course.grade)
+    else if (weights[grade] < weights[course.grade])
       notes.push("Below the listed minimum of " + course.grade + ".");
   }
   if (course.lab === "inPerson" && data.lab !== "yes")

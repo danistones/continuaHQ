@@ -1,4 +1,5 @@
 import {
+  checkRules,
   effectiveGuide,
   attachReference,
   recordRelease,
@@ -11,6 +12,12 @@ import {
   publishedProgram,
   guideByProgram,
 } from "./programRelease.ts";
+import { termKey, type Snapshot } from "./cohorts.ts";
+import {
+  completeGradeScale,
+  gradeScaleError,
+} from "../program-review/grading.ts";
+import { logStaff } from "./staffAccess.ts";
 import { checkCalculation, pilotCalculation } from "./calculation.ts";
 import { compareSaved } from "../src/onboarding/estimate.ts";
 import { reviewEstimate } from "../src/onboarding/reviewEstimate.ts";
@@ -401,4 +408,127 @@ export const installCalculation = internalMutation({
 export const checkCalculationRelease = internalQuery({
   args: {},
   handler: verifyPilot,
+});
+
+// One-time LBCC upgrade. Preserve every old rules version, all signed packets
+// and unrelated cohorts. Never publish a pending draft during a migration.
+export const installGradeScales = internalMutation({
+  args: { target: v.string() },
+  handler: async (ctx, { target }) => {
+    if (
+      !["abundant-crocodile-963", "kindred-shark-107"].includes(target) ||
+      process.env.CONVEX_CLOUD_URL !== "https://" + target + ".convex.cloud"
+    )
+      throw Error("Unexpected Continua target");
+    const checks = [];
+    for (const code of ["adn", "lvn-rn"]) {
+      const p = await programFor(ctx, lbccId, code);
+      if (!p?.activeRules || p.activeRevision === undefined)
+        throw Error("Missing LBCC release for " + code);
+      const programId = p._id;
+      const current = await ruleVersion(ctx, programId, p.activeRevision);
+      const active: Snapshot = JSON.parse(p.activeRules);
+      if (!current || !equal(JSON.parse(current.rules), active))
+        throw Error("Check active rule history for " + code);
+      const draft = await ctx.db
+        .query("rubricDrafts")
+        .withIndex("by_program", (q) => q.eq("programId", programId))
+        .unique();
+      const term = await ctx.db
+        .query("programCohorts")
+        .withIndex("by_program_term", (q) =>
+          q.eq("programId", programId).eq("termKey", termKey("Fall 2027")),
+        )
+        .unique();
+      const pinned: Snapshot | undefined = term && JSON.parse(term.snapshot);
+      let next = Math.max(p.activeRevision, draft?.revision ?? 0);
+      let pin: { ruleRevision: number; snapshot: string } | undefined;
+      // A cohort may already use a different, older rubric. Copy that exact
+      // reference before adding weights, without pulling in newer criteria.
+      if (
+        term &&
+        pinned &&
+        !pinned.gradeScale &&
+        term.ruleRevision !== p.activeRevision
+      ) {
+        const old = await ruleVersion(ctx, programId, term.ruleRevision);
+        if (!old || !equal(JSON.parse(old.rules), pinned))
+          throw Error("Check Fall 2027 rule history");
+        const gradeScale = completeGradeScale(
+          old.reference?.guidance.scoring?.gradeScale,
+        );
+        const snapshot = checkRules(
+          { ...pinned, gradeScale },
+          code === "lvn-rn",
+        );
+        pin = { ruleRevision: ++next, snapshot };
+        await ctx.db.insert("programRuleVersions", {
+          programId,
+          revision: next,
+          rules: snapshot,
+          ...(old.reference ? { reference: old.reference } : {}),
+          actor: "owner",
+          at: Date.now(),
+        });
+      }
+      if (!active.gradeScale || pin) {
+        const gradeScale =
+          active.gradeScale ??
+          completeGradeScale(current.reference?.guidance.scoring?.gradeScale);
+        const rules = checkRules({ ...active, gradeScale }, code === "lvn-rn");
+        const revision = ++next;
+        await recordRelease(ctx, p, revision, rules, "owner");
+        if (draft)
+          await ctx.db.patch(draft._id, {
+            revision:
+              draft.revision > p.activeRevision ? revision + 1 : revision,
+            gradeScale: draft.gradeScale ?? gradeScale,
+          });
+        if (term && pinned && term.ruleRevision === p.activeRevision) {
+          if (!equal(pinned, active)) throw Error("Check Fall 2027 snapshot");
+          pin = { ruleRevision: revision, snapshot: rules };
+        }
+        if (term && pin)
+          await ctx.db.patch(term._id, {
+            ...pin,
+            revision: term.revision + 1,
+            editor: "owner",
+            updatedAt: Date.now(),
+          });
+        await logStaff(ctx, {
+          programId,
+          actor: "owner",
+          action:
+            "Added plus/minus grading scale · revision " +
+            revision +
+            (pin ? " · Fall 2027" : ""),
+        });
+      }
+      for (const cohort of [undefined, ...(term ? [term.settings.name] : [])]) {
+        const release = await publishedProgram(
+          ctx,
+          lbccId,
+          code,
+          undefined,
+          cohort,
+        );
+        const scale = release?.rules.gradeScale;
+        if (
+          !release ||
+          !scale ||
+          gradeScaleError(scale) ||
+          (code === "adn" &&
+            !equal(release.guide?.guidance.scoring?.gradeScale, scale))
+        )
+          throw Error("Grading scale unavailable for " + code);
+        checks.push({
+          code,
+          cohort: cohort ?? "current",
+          revision: release.revision,
+          gradeScale: scale,
+        });
+      }
+    }
+    return checks;
+  },
 });

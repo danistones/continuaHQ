@@ -3,6 +3,7 @@ import test from "node:test";
 import { exampleProfile, exampleSave } from "../src/demo/reviewFixture.ts";
 import {
   average,
+  countSummary,
   documentSupport,
   reviewNames,
   submittedRecord,
@@ -68,7 +69,7 @@ test("the profile shows each graded attempt, separate science and suggested GPAs
     assert.throws(() => average(d, "science", bad));
 });
 test("review applies the configured unit weighting and precision, preserving zeroes", () => {
-  const d = exampleProfile();
+  const d = structuredClone(exampleProfile());
   d.courses[0].weight = 2;
   d.courses[1].value = 0;
   d.rules.science.precision = "truncate";
@@ -204,4 +205,68 @@ test("document filters use rubric sections in order and keep evidence linked by 
   const saved = [{ key: "points-teas", title: "Cohort exam" }];
   const scoped = documentSections({ ...d, sections: saved, points: null });
   assert.deepEqual(scoped, [{ ...saved[0], files: new Set([1]) }]);
+});
+
+test("review counts a quarter-system B+ at its program weight and shows excluded selections separately", () => {
+  const source = (kind, grade, school) => ({
+    target: { kind: "school", school },
+    key: school,
+    uploadedAt: 1,
+    reading: {
+      method: "text",
+      pages: 1,
+      clues: [],
+      issuer: school,
+      record: {
+        kind,
+        unitSystem: kind === "ucla" ? "quarter" : "semester",
+        courses: [
+          {
+            campus: school,
+            code: kind === "lbcc" ? "ANATOMY 1" : "EXAMPLE 2",
+            term: "Fall 2024",
+            units: 4,
+            page: 1,
+            grade,
+          },
+        ],
+      },
+    },
+  });
+  const build = (grade, scale) =>
+    submittedRecord(
+      { firstName: "Example", lastName: "Applicant" },
+      [
+        source("lbcc", "A", "Long Beach City College"),
+        source("ucla", grade, "Example University"),
+      ],
+      { path: guide.program.paths[0], catalog: guide.catalog },
+      null,
+      [],
+      new Date("2026-12-27"),
+      scale,
+    );
+  const profile = build("B+");
+  const a = profile.courses.findIndex((c) => c.grade === "A");
+  for (const scope of ["science", "relevant"]) {
+    const before = average(profile, scope, [a]);
+    const after = average(profile, scope, [0, 1]);
+    assert.equal(before.value, 4);
+    assert.equal(countSummary(before), "1 course counted");
+    assert.equal(countSummary(after), "2 courses counted");
+    assert.equal(after.value.toFixed(2), "3.72");
+    assert.equal(after.weight.toFixed(4), "6.6667");
+    if (scope === "science") assert.equal(after.band.points, 25);
+    const pass = average(build("P"), scope, [0, 1]);
+    assert.equal(countSummary(pass), "1 course counted · 1 excluded");
+    assert.equal(pass.value, 4);
+    assert.equal(average(build("A−"), scope, [0, 1]).value.toFixed(2), "3.88");
+    const scale = guide.catalog.guidance.scoring.gradeScale.map((g) =>
+      g.grade === "B+" ? { ...g, points: 3 } : g,
+    );
+    assert.equal(
+      average(build("B+", scale), scope, [0, 1]).value.toFixed(2),
+      "3.60",
+    );
+  }
 });

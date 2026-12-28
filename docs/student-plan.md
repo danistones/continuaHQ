@@ -173,7 +173,7 @@ Implemented on the feature branch. Students can use **Apply** or **My programs**
 
 ### Next development sequence
 
-1. Confirm the remaining LBCC ranking, repeat and equivalency policies before activating a cohort. Synthetic score parity in the [staff applicant pool](staff-workspace.md) is covered. Both Nursing pathways now have predefined rules. The [development invitation test](owner-access.md) passed for both.
+1. Confirm LBCC’s transfer plus/minus conversion, ranking, repeat and equivalency policies before activating a cohort. Program-specific grade points use a configurable 4.0 scale. Synthetic score parity in the [staff applicant pool](staff-workspace.md) is covered. Both Nursing pathways now have predefined rules. The [development invitation test](owner-access.md) passed for both.
 2. Scan the session form with a physical phone and verify a completed student’s draft and submission handoff on the hosted development portals with synthetic records. The mobile browser test passed for a new account, receipt, prefill and student setup on December 26, 2026. Confirm the official application channel, transcript delivery and retention arrangements with the college before opening a real intake.
 3. Connect the staff decision workflow to authorized review events. Preserve the reviewer, decision, rationale and time before releasing any outcome to the student. Evidence requests are paused.
 

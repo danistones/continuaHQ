@@ -18,7 +18,12 @@ export const settings = v.object({
   location: v.string(),
 });
 export type Settings = Infer<typeof settings>;
-export type Snapshot = { criteria: Criterion[]; requirements: Requirement[] };
+import type { GradeScale } from "../program-review/grading.ts";
+export type Snapshot = {
+  gradeScale?: GradeScale;
+  criteria: Criterion[];
+  requirements: Requirement[];
+};
 export const termKey = (s: string) =>
   s.trim().replace(/\s+/g, " ").toLowerCase();
 export function cohortError(c: Settings) {

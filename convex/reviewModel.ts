@@ -1,3 +1,8 @@
+import {
+  defaultGradeScale,
+  normalizeGrade,
+  type GradeScale,
+} from "../program-review/grading.ts";
 import { recordItems } from "./recordFields.ts";
 import type { Reading } from "./readings.ts";
 import { rowsFor, docLabel, type StudentData } from "../src/record/model.ts";
@@ -118,13 +123,16 @@ export function academicReview(
   choices: string[],
   now: Date,
   fileMap?: number[],
+  scale?: GradeScale,
 ) {
   const uploaded = record.documents.filter((d) => d.uploadedAt !== null);
   const path = guide?.path,
     policy = guide?.catalog.guidance?.scoring;
   const grades = new Map(
-    policy?.gradeScale.map((g) => [g.grade, g.points]) ??
-      Object.entries({ A: 4, B: 3, C: 2, D: 1, F: 0 }),
+    (scale ?? policy?.gradeScale ?? defaultGradeScale).map((g) => [
+      g.grade,
+      g.points,
+    ]),
   );
   const factors = path ? ofKind(path, "factor") : [];
   const rule = (scope: Scope) =>
@@ -139,7 +147,7 @@ export function academicReview(
   );
   const courses = source.rows.map((r) => {
     const units = r.values.units?.trim() ? Number(r.values.units) : NaN;
-    const value = grades.get(r.values.grade?.trim().toUpperCase() ?? "");
+    const value = grades.get(normalizeGrade(r.values.grade ?? ""));
     const eligible =
       (!r.reading || r.reading.doc.target.kind === "school") &&
       !r.conflicts.length &&
@@ -286,6 +294,30 @@ export function academicReview(
   };
 }
 type Academic = ReturnType<typeof academicReview>;
+export function countSummary({
+  counted,
+  pending,
+}: {
+  counted: number;
+  pending: number;
+}) {
+  return (
+    counted +
+    (counted === 1 ? " course counted" : " courses counted") +
+    (pending ? " · " + pending + " excluded" : "")
+  );
+}
+export function exclusionReason(c: Academic["courses"][number]) {
+  if (c.value !== null && c.weight > 0) return "";
+  if (c.status === "Check sources")
+    return "Check conflicting transcript entries";
+  if (!["Completed", "No credit"].includes(c.status)) return c.status;
+  if (!c.grade) return "Grade pending";
+  if (!c.units || c.units < 0) return "Check course units";
+  if (["P", "NP", "S", "U", "CR", "NC"].includes(c.grade))
+    return "Non-GPA grade";
+  return "Check grade scale or transcript source";
+}
 export function includedCourses(
   data: Pick<Academic, "courses">,
   selection: Selection,
@@ -302,7 +334,13 @@ export function includedCourses(
         c.units === null
           ? "Units pending"
           : String(c.units) + (c.quarter ? " qtr" : " sem"),
-        ...(c.value === null ? ["Pending"] : c.manual ? ["Self-reported"] : []),
+        ...(c.value === null
+          ? ["Planned", "In progress", "Grade pending"].includes(c.status)
+            ? ["Pending"]
+            : ["Not counted", exclusionReason(c)]
+          : c.manual
+            ? ["Self-reported"]
+            : []),
       ].join(" · ");
     }),
   );
@@ -362,6 +400,7 @@ export function submittedRecord(
   result: ComparisonResult | null,
   choices: string[],
   now: Date,
+  scale?: GradeScale,
 ) {
   // Only include the readings covered by the student's signature. Draft edits,
   // later replacements and self-reported plans do not belong to this packet.
@@ -393,7 +432,7 @@ export function submittedRecord(
   };
   const { files, archive } = reviewNames(person, record);
   return {
-    ...academicReview(record, guide, result, choices, now),
+    ...academicReview(record, guide, result, choices, now, undefined, scale),
     sections: rubricSections(guide?.path),
     archive,
     files: files.map((file, i) => ({

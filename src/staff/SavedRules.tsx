@@ -29,6 +29,12 @@ export function SavedRules({
           {flags.map((r) => r.title + " (" + reviewNote(r) + ")").join(" · ")}
         </p>
       )}
+      {snapshot.gradeScale && (
+        <p className="pc-saved-grades">
+          <strong>Grading scale</strong>{" "}
+          {snapshot.gradeScale.map((g) => g.grade + " " + g.points).join(" · ")}
+        </p>
+      )}
       <div className="pc-grid">
         <div>
           <h3>Eligibility</h3>

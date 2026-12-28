@@ -915,6 +915,9 @@ const catalog = {
       "requirements[].sameCalendarYear":
         "Whether attendance must be in the calendar year of submission.",
       "requirements[].minimum": "GPA or score minimum.",
+      gradeScale: "Program grade points saved with this draft.",
+      "gradeScale[].grade": "Letter grade, including plus or minus.",
+      "gradeScale[].points": "Grade points per unit from 0 to 4.",
       criteria: "Evaluation criteria.",
       library: "Previously saved criteria.",
       ...Object.fromEntries(

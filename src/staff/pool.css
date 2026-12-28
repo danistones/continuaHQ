@@ -607,3 +607,55 @@
     }
   }
 }
+
+.pc-grades {
+  border: 0;
+  border-top: 1px solid var(--fu-line);
+  padding: 20px var(--inset) 24px;
+  min-width: 0;
+}
+.pc-grades legend {
+  float: left;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--fu-ink);
+  margin-bottom: 4px;
+}
+.pc-grades .pc-hint {
+  clear: both;
+  max-width: 68ch;
+  line-height: 1.6;
+}
+.pc-grade-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 18px;
+  max-width: 620px;
+  margin: 18px 0 0;
+}
+.pc-grade-grid input {
+  font-variant-numeric: tabular-nums;
+}
+.pc-grade-grid input:read-only {
+  color: var(--fu-muted);
+}
+.pc-saved-grades {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1.8;
+  margin: 10px 0;
+}
+@container (max-width: 490px) {
+  .ap-rules > .sw-head fieldset {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .ap-rules [role="radio"] {
+    padding-inline: 5px;
+    white-space: nowrap;
+  }
+  .pc-grade-grid {
+    gap: 12px 8px;
+  }
+}

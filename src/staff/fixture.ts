@@ -1,4 +1,8 @@
 import {
+  defaultGradeScale,
+  gradeScaleError,
+} from "../../program-review/grading.ts";
+import {
   guideRequirements,
   defaults,
   requirementsError,
@@ -256,6 +260,7 @@ export function seed(index: number): Board {
     events: [],
     checks: [],
     rules: {
+      gradeScale: structuredClone(defaultGradeScale),
       requirements,
       library: [],
       criteria: published,
@@ -290,6 +295,7 @@ export function demoCommands(
       );
       d.activeRevision = revision;
       d.activeRules = pinned({
+        gradeScale: d.rules.gradeScale,
         criteria: d.rules.criteria,
         requirements: d.rules.requirements,
       });
@@ -326,6 +332,7 @@ export function demoCommands(
         prior?.snapshot ??
         source.activeRules ??
         pinned({
+          gradeScale: source.rules.gradeScale,
           criteria: source.rules.criteria,
           requirements: source.rules.requirements,
         });
@@ -344,9 +351,13 @@ export function demoCommands(
     async saveRules({
       criteria,
       revision,
+      gradeScale = source.rules.gradeScale,
       requirements = source.rules.requirements,
     }) {
-      const issue = ruleError(criteria) || requirementsError(requirements);
+      const issue =
+        gradeScaleError(gradeScale) ||
+        ruleError(criteria) ||
+        requirementsError(requirements);
       if (issue) throw new ConvexError(issue);
       if (revision !== source.rules.revision)
         throw new ConvexError("Reload the latest draft.");
@@ -354,6 +365,7 @@ export function demoCommands(
       d.rules = {
         ...d.rules,
         revision: revision + 1,
+        gradeScale,
         criteria,
         requirements,
         library: library(source.rules.library, criteria),

@@ -1,3 +1,8 @@
+import {
+  gradeScaleError,
+  defaultGradeScale,
+  completeGradeScale,
+} from "../program-review/grading.ts";
 import { ConvexError } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -27,6 +32,7 @@ function bridgeRules(): Snapshot {
   ];
   return {
     criteria: [],
+    gradeScale: defaultGradeScale,
     requirements: [
       {
         ...required,
@@ -106,6 +112,7 @@ function bridgeRules(): Snapshot {
 export function checkRules(snapshot: Snapshot, unscored = false) {
   const { criteria, requirements } = snapshot;
   const problem =
+    (snapshot.gradeScale && gradeScaleError(snapshot.gradeScale)) ||
     (!unscored || criteria.length ? ruleError(criteria) : "") ||
     requirementsError(requirements);
   if (problem || !requirements.length)
@@ -168,6 +175,7 @@ export async function initializeRules(ctx: MutationCtx, p: Doc<"programs">) {
     const guide = await guideByProgram(ctx, school.code, p.code);
     const entries = guide?.pathway.entries ?? info.program.paths[0].entries;
     rules = {
+      gradeScale: completeGradeScale(guide?.guidance.scoring?.gradeScale),
       criteria: guideCriteria(entries),
       requirements: guideRequirements(entries),
     };
@@ -532,6 +540,7 @@ export function projectGuide(
       throw new ConvexError(
         "Update the science GPA mapping before removing a science prerequisite.",
       );
+    if (rules.gradeScale) guidance.scoring.gradeScale = rules.gradeScale;
     guidance.scoring.revision += "-rules-" + revision;
   }
   const maxPoints = criteria.reduce((sum, c) => sum + c.maximum, 0);

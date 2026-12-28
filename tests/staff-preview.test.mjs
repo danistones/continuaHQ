@@ -175,6 +175,7 @@ test("all staff roles get the same Spendix applicant table and program controls"
   assert.match(rubric, /Coursework counted/);
   assert.match(rubric, /Excluded course codes/);
   assert.match(rubric, /Requirements/);
+  assert.match(rubric, /Grading scale/);
   assert.match(rubric, /100 possible points/);
   assert.match(rubric, /Save draft/);
   for (const member of d.members.filter((m) => m.role !== "program_director")) {

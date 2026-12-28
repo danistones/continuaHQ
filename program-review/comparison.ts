@@ -1,3 +1,4 @@
+import { gradeWeights, normalizeGrade } from "./grading.ts";
 import type { Entry } from "./model.ts";
 
 // The caller may pass an approved destination course after checking the catalog.
@@ -19,7 +20,7 @@ export function compareCourse(
   entry: Entry<"course">,
   attempt: Attempt | undefined,
   deadline?: string,
-  weights?: Record<string, number>,
+  weights = gradeWeights(),
 ) {
   const r = entry.value;
   if (entry.issue) return review("The college needs to clarify this rule.");
@@ -46,19 +47,14 @@ export function compareCourse(
     return review(r.transfer);
   if (option?.minUnits !== undefined || r.restrictions.length > 0)
     return review("Confirm the unit and course restrictions.");
+  const grade = normalizeGrade(attempt.grade);
   if (
     !r.grade ||
-    (weights
-      ? !Object.hasOwn(weights, r.grade) ||
-        !Object.hasOwn(weights, attempt.grade)
-      : !/^[ABCDF]$/.test(r.grade) || !/^[ABCDF]$/.test(attempt.grade))
+    !Object.hasOwn(weights, r.grade) ||
+    !Object.hasOwn(weights, grade)
   )
     return review("Confirm the final grade.");
-  if (
-    weights
-      ? weights[attempt.grade] < weights[r.grade]
-      : attempt.grade > r.grade
-  )
+  if (weights[grade] < weights[r.grade])
     return review(
       "Below the minimum grade of " +
         r.grade +

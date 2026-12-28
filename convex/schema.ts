@@ -4,7 +4,7 @@ import { settings } from "./cohorts.ts";
 import { requirement } from "./programPolicy.ts";
 import { criterion, applicationStatus } from "./poolModel.ts";
 import { coursework, edit } from "./recordFields.ts";
-import { guideTables, guideFields } from "./guideSchema.ts";
+import { guideTables, guideFields, gradeScale } from "./guideSchema.ts";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { coverage, request, requirementLink } from "./intake.ts";
@@ -290,6 +290,7 @@ export default defineSchema({
     programId: v.id("programs"),
     revision: v.number(),
     criteria: v.array(criterion),
+    gradeScale: v.optional(gradeScale),
     requirements: v.optional(v.array(requirement)),
     library: v.optional(v.array(criterion)),
     updatedAt: v.number(),

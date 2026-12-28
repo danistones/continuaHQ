@@ -21,6 +21,8 @@ import {
 import { RequestTable } from "../ingot/spendix/RequestTable";
 import {
   average,
+  countSummary,
+  exclusionReason,
   documentSupport,
   documentSections,
   scopes,
@@ -82,8 +84,7 @@ function metric(data: ReviewData, selection: Selection, scope: Scope) {
     <div key={scope}>
       <strong>{titles[scope]}</strong>
       <p>
-        {format(v.value)} · {v.counted} counted
-        {v.pending > 0 && " · " + v.pending + " pending"}
+        {format(v.value)} · {countSummary(v)}
       </p>
       <small>
         {v.weight
@@ -950,14 +951,14 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
                               onCheckedChange={() => update(k, i)}
                             />
                             {c.value === null && selected[k].includes(i) && (
-                              <small>Pending</small>
+                              <small>Not counted · {exclusionReason(c)}</small>
                             )}
                           </>
                         ) : selected[k].includes(i) ? (
                           <Badge
                             tone={c.value === null ? "neutral" : "positive"}
                           >
-                            {c.value === null ? "Pending" : "Included"}
+                            {c.value === null ? "Not counted" : "Counted"}
                           </Badge>
                         ) : (
                           <span className="ar-dash" aria-label="Excluded">
@@ -1076,7 +1077,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
             ? "Partial record"
             : data.overall !== null
               ? "Transcript totals"
-              : graded.length + " graded attempts",
+              : countSummary(overall),
           () => focus("overall"),
           section === "Courses" && filter === "overall",
         )}
@@ -1085,17 +1086,17 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
           return tile(
             titles[k],
             format(v.value),
-            v.pending
-              ? v.counted + " counted · " + v.pending + " pending"
-              : selected[k].length +
-                  " courses · " +
+            countSummary(v) +
+              (v.pending
+                ? ""
+                : " · " +
                   (draft
                     ? "Preview"
                     : data.history[0]?.current
                       ? "Saved"
                       : k === "relevant" && data.uncertain
                         ? "Suggested"
-                        : "Estimate"),
+                        : "Estimate")),
             () => focus(k),
             section === "Courses" && filter === k,
           );
@@ -1195,10 +1196,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
                         <small>{i ? "After" : "Before"}</small>
                         <strong>{format(value.value)}</strong>
                         <span>
-                          {(i ? after : before).length}{" "}
-                          {(i ? after : before).length === 1
-                            ? "course"
-                            : "courses"}
+                          {countSummary(value)}
                           {value.band?.points != null &&
                             " · " + value.band.points + " pts"}
                         </span>
@@ -1221,7 +1219,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
                             {c.quarter ? "qtr" : "sem"} units
                             {added &&
                               c.value === null &&
-                              " · Pending grade or units"}
+                              " · Not counted · " + exclusionReason(c)}
                           </small>
                         </div>
                         <b>{c.grade || c.status}</b>

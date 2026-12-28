@@ -1,3 +1,8 @@
+import {
+  completeGradeScale,
+  gradeScaleError,
+  type GradeScale,
+} from "../../program-review/grading";
 import { SavedRules } from "./SavedRules";
 import { reviewNote } from "./ruleSummary";
 import { useState } from "react";
@@ -22,6 +27,57 @@ import { CriterionFields, CriterionLibrary } from "./Criteria";
 import { Choice, Lines } from "./PolicyFields";
 import type { Board, Commands } from "./model";
 
+function GradingScale({
+  scale,
+  update,
+  disabled,
+}: {
+  scale: GradeScale;
+  update: (rows: GradeScale) => void;
+  disabled: boolean;
+}) {
+  const error = gradeScaleError(scale);
+  return (
+    <fieldset disabled={disabled} className="pc-grades">
+      <legend>Grade points per unit</legend>
+      <p className="pc-hint">
+        Use 0 to 4 points per grade. The starting scale follows UCLA’s
+        plus/minus convention. Pass/no pass, withdrawals and in-progress work
+        are excluded.
+      </p>
+      <div className="pc-grade-grid">
+        {scale.map(({ grade, points }, index) => (
+          <Input
+            key={grade}
+            id={"grade-points-" + index}
+            type="number"
+            inputMode="decimal"
+            label={grade}
+            aria-label={grade + " grade points"}
+            min={0}
+            max={4}
+            step="0.001"
+            readOnly={grade === "F"}
+            value={Number.isFinite(points) ? points : ""}
+            onChange={(e) => {
+              const points = e.currentTarget.valueAsNumber;
+              update(
+                scale.map((entry, i) =>
+                  i === index ? { ...entry, points } : entry,
+                ),
+              );
+            }}
+          />
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="sw-error">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
 const requirementTypes = {
   course: "Course",
   gpa: "GPA minimum",
@@ -188,7 +244,10 @@ export function Rules({
   templates?: Criterion[];
   dirtyChanged: (dirty: boolean) => void;
 }) {
-  const { rules } = data;
+  const rules = {
+    ...data.rules,
+    gradeScale: data.rules.gradeScale ?? completeGradeScale(),
+  };
   const readOnly =
     data.me !== "owner" &&
     !data.members.some(
@@ -209,6 +268,7 @@ export function Rules({
     index: number;
     dirty: boolean;
   }>();
+  const grading = section === "Grading scale";
   const scoring = section === "Scoring rules";
   const { criteria, requirements } = draft;
   const list = scoring ? criteria : requirements;
@@ -277,6 +337,7 @@ export function Rules({
   }
   async function save() {
     const problem =
+      gradeScaleError(draft.gradeScale) ||
       (criteria.length ? ruleError(criteria) : "") ||
       requirementsError(requirements);
     if (problem) return fail(problem);
@@ -285,6 +346,7 @@ export function Rules({
     try {
       await commands.saveRules({
         revision: draft.revision,
+        gradeScale: draft.gradeScale,
         criteria,
         requirements,
       });
@@ -334,7 +396,7 @@ export function Rules({
         <fieldset disabled={pending || saving}>
           <SegmentedControl
             key={section}
-            options={["Scoring rules", "Requirements"]}
+            options={["Scoring rules", "Requirements", "Grading scale"]}
             defaultValue={section}
             onChange={(v) => {
               if (v !== section) {
@@ -358,12 +420,14 @@ export function Rules({
                   : "New draft"}
         </Badge>
         <span className="ml-auto">
-          {scoring
-            ? criteria.reduce(
-                (v, r) => v + (Number.isFinite(r.maximum) ? r.maximum : 0),
-                0,
-              ) + " possible points"
-            : requirements.length + " requirements"}
+          {grading
+            ? draft.gradeScale.length + " grades"
+            : scoring
+              ? criteria.reduce(
+                  (v, r) => v + (Number.isFinite(r.maximum) ? r.maximum : 0),
+                  0,
+                ) + " possible points"
+              : requirements.length + " requirements"}
         </span>
       </header>
       {data.activeRules && (
@@ -426,14 +490,18 @@ export function Rules({
       {!readOnly && (
         <div className="pc-actions">
           <div>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={saving || pending || list.length >= (scoring ? 40 : 60)}
-              onClick={() => (scoring ? open(true) : add())}
-            >
-              {addLabel}
-            </Button>
+            {!grading && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={
+                  saving || pending || list.length >= (scoring ? 40 : 60)
+                }
+                onClick={() => (scoring ? open(true) : add())}
+              >
+                {addLabel}
+              </Button>
+            )}
             {pending ? (
               <>
                 <Button size="sm" variant="secondary" onClick={cancel}>
@@ -488,73 +556,83 @@ export function Rules({
                 ? "Finish or cancel the new item before switching sections."
                 : saved
                   ? "Draft saved. Existing cohorts and applicant scores are unchanged."
-                  : scoring
-                    ? "New drafts leave existing cohorts unchanged."
-                    : "Eligibility is separate from selection points."}
+                  : grading
+                    ? "Publish the scale to use it for new cohorts."
+                    : scoring
+                      ? "New drafts leave existing cohorts unchanged."
+                      : "Eligibility is separate from selection points."}
             </p>
           )}
         </div>
       )}
-      <fieldset disabled={saving} className="ap-edit">
-        <div className="ap-criteria">
-          {list.map((row, i) => (
-            <button
-              key={i}
-              aria-pressed={i === index}
-              disabled={pending && i !== index}
-              onClick={() => focus(i)}
-            >
-              <span>{row.title || "Untitled"}</span>
-              <b>
-                {"maximum" in row
-                  ? amount(row.maximum)
-                  : row.conditional
-                    ? "If applicable"
-                    : row.due === "afterOffer"
-                      ? "Offer"
-                      : "Apply"}
-              </b>
-            </button>
-          ))}
-        </div>
-        <fieldset
-          disabled={readOnly}
-          className={"ap-fields" + (readOnly ? " oa-readonly" : "")}
-          key={section + index}
-        >
-          {!list.length ? (
-            <p className="pc-hint">
-              {readOnly
-                ? "No items to display."
-                : "Use “" + addLabel + "” to begin."}
-            </p>
-          ) : scoring ? (
-            <CriterionFields
-              row={criteria[index]}
-              update={(patch) =>
-                change({
-                  criteria: criteria.map((r, i) =>
-                    i === index ? { ...r, ...patch } : r,
-                  ),
-                })
-              }
-              remove={pending ? cancel : remove}
-            />
-          ) : (
-            <RequirementFields
-              row={requirements[index]}
-              set={(r) =>
-                change({
-                  requirements: requirements.map((a, i) =>
-                    i === index ? r : a,
-                  ),
-                })
-              }
-              remove={pending ? cancel : remove}
-            />
-          )}
+      {grading ? (
+        <GradingScale
+          scale={draft.gradeScale}
+          disabled={readOnly || saving}
+          update={(gradeScale) => change({ gradeScale })}
+        />
+      ) : (
+        <fieldset disabled={saving} className="ap-edit">
+          <div className="ap-criteria">
+            {list.map((row, i) => (
+              <button
+                key={i}
+                aria-pressed={i === index}
+                disabled={pending && i !== index}
+                onClick={() => focus(i)}
+              >
+                <span>{row.title || "Untitled"}</span>
+                <b>
+                  {"maximum" in row
+                    ? amount(row.maximum)
+                    : row.conditional
+                      ? "If applicable"
+                      : row.due === "afterOffer"
+                        ? "Offer"
+                        : "Apply"}
+                </b>
+              </button>
+            ))}
+          </div>
+          <fieldset
+            disabled={readOnly}
+            className={"ap-fields" + (readOnly ? " oa-readonly" : "")}
+            key={section + index}
+          >
+            {!list.length ? (
+              <p className="pc-hint">
+                {readOnly
+                  ? "No items to display."
+                  : "Use “" + addLabel + "” to begin."}
+              </p>
+            ) : scoring ? (
+              <CriterionFields
+                row={criteria[index]}
+                update={(patch) =>
+                  change({
+                    criteria: criteria.map((r, i) =>
+                      i === index ? { ...r, ...patch } : r,
+                    ),
+                  })
+                }
+                remove={pending ? cancel : remove}
+              />
+            ) : (
+              <RequirementFields
+                row={requirements[index]}
+                set={(r) =>
+                  change({
+                    requirements: requirements.map((a, i) =>
+                      i === index ? r : a,
+                    ),
+                  })
+                }
+                remove={pending ? cancel : remove}
+              />
+            )}
+          </fieldset>
         </fieldset>
-      </fieldset>
+      )}
       {adding && (
         <CriterionLibrary
           active={criteria}

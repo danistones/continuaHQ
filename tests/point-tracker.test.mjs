@@ -208,14 +208,16 @@ test("program grade weights and quarter unit ratios affect the trace and its sco
   const revised = structuredClone(academic);
   revised.reading.record.courses[0].grade = "A-";
   revised.reading.record.unitSystem = "quarter";
-  const scale = [...guidance.scoring.gradeScale, { grade: "A-", points: 3.7 }];
+  const scale = guidance.scoring.gradeScale.map((g) =>
+    g.grade === "A-" ? { ...g, points: 3.6 } : g,
+  );
   const row = score("science", [revised], [], {
     gradeScale: scale,
     quarterRatio: 0.5,
   });
-  assert.match(row.formula, /13.40 grade points ÷ 4.00 units = 3.35 GPA/);
+  assert.match(row.formula, /13.20 grade points ÷ 4.00 units = 3.30 GPA/);
   assert.equal(row.points, 20);
-  assert.match(row.trace[0].detail, /2.00 units × 3.7/);
+  assert.match(row.trace[0].detail, /2.00 units × 3.6/);
 });
 
 test("the same course on two files counts once, but conflicting grades halt the estimate", () => {

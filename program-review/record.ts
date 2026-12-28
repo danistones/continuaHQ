@@ -1,5 +1,6 @@
 // Input boundary shared by the student preview and a future staff review.
 // No identity, contact fields, uploaded bytes, or user-entered simulator points.
+import { gradeWeights, normalizeGrade } from "./grading.ts";
 import {
   awardBand,
   pilotCalculation,
@@ -141,14 +142,6 @@ const sourceLine = (key: FileKind, page: number) =>
   " · p. " +
   page;
 export const cite = (a: Found) => sourceLine(a.source, a.page);
-const valuePoint: Record<string, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
-function gradeWeights(catalog?: Catalog): Record<string, number> {
-  const scale = catalog?.guidance?.scoring?.gradeScale;
-  return scale
-    ? Object.fromEntries(scale.map((g) => [g.grade, g.points]))
-    : valuePoint;
-}
-
 function match(
   row: Entry<"course">,
   courses: Found[],
@@ -263,7 +256,7 @@ function match(
             ? " The college also needs to review the outside course and lab."
             : " The college also needs to review the outside course."),
     };
-  const weights = gradeWeights(catalog);
+  const weights = gradeWeights(catalog?.guidance?.scoring?.gradeScale);
   if (
     !Object.hasOwn(weights, a.grade) ||
     (rule.grade && !Object.hasOwn(weights, rule.grade)) ||
@@ -542,7 +535,12 @@ function evidence(docs: SourceDoc[]) {
   // Prefer a posted transcript to a matching schedule row. Do not merge
   // repeat attempts or assume that matching titles establish credit.
   for (const d of docs.filter((d) => d.kind !== "schedule"))
-    for (const c of d.courses) list.push({ ...c, source: d.kind });
+    for (const c of d.courses)
+      list.push({
+        ...c,
+        ...(c.grade && { grade: normalizeGrade(c.grade) }),
+        source: d.kind,
+      });
   for (const d of docs.filter((d) => d.kind === "schedule"))
     for (const c of d.courses) {
       const matches = list.filter(
@@ -577,7 +575,7 @@ export function evaluate(
     (path.code === "adn" && (!catalog?.school || catalog.school === lbcc)
       ? pilotCalculation
       : emptyCalculation);
-  const weights = gradeWeights(catalog);
+  const weights = gradeWeights(policy?.gradeScale);
   const docs = record.docs.filter((d) => !excluded.includes(d.kind));
   if (new Set(docs.map((d) => d.kind)).size !== docs.length)
     throw Error("Duplicate sources need reconciliation.");

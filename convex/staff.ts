@@ -1,3 +1,8 @@
+import { gradeScale as gradeScaleValidator } from "./guideSchema.ts";
+import {
+  completeGradeScale,
+  gradeScaleError,
+} from "../program-review/grading.ts";
 import { scopedRead, scopedWrite } from "./ownerGate.ts";
 import {
   recordRelease,
@@ -156,6 +161,11 @@ const boardSpec = scopedRead({
         }),
       ),
       rules: {
+        gradeScale: completeGradeScale(
+          (editor ? draft?.gradeScale : undefined) ??
+            active?.gradeScale ??
+            guide?.guidance.scoring?.gradeScale,
+        ),
         requirements:
           (editor ? draft?.requirements : undefined) ??
           active?.requirements ??
@@ -183,11 +193,12 @@ const saveRulesSpec = scopedWrite({
     programId,
     revision,
     criteria: v.array(criterion),
+    gradeScale: v.optional(gradeScaleValidator),
     requirements: v.optional(v.array(requirement)),
   },
   handler: async (
     ctx,
-    { programId, revision, criteria, requirements },
+    { programId, revision, criteria, requirements, gradeScale },
     owner,
   ) => {
     const me = await ruleEditor(ctx, programId, owner);
@@ -206,20 +217,29 @@ const saveRulesSpec = scopedWrite({
       (program.activeRules
         ? (JSON.parse(program.activeRules) as Snapshot).requirements
         : undefined);
-    const problem = requirementsError(list ?? []);
+    const scale =
+      gradeScale ??
+      prior?.gradeScale ??
+      (program.activeRules
+        ? (JSON.parse(program.activeRules) as Snapshot).gradeScale
+        : undefined);
+    const problem =
+      (scale && gradeScaleError(scale)) || requirementsError(list ?? []);
     if (problem) throw new ConvexError(problem);
     const row = {
       programId,
       revision: revision + 1,
       criteria,
       requirements: list,
+      ...(scale && { gradeScale: scale }),
       library: library(prior?.library ?? prior?.criteria ?? [], criteria),
       editor: me.membershipId,
       updatedAt: Date.now(),
     };
     if (
       JSON.stringify(row).length > 230000 ||
-      JSON.stringify({ criteria, requirements: list }).length > 120000
+      JSON.stringify({ criteria, requirements: list, gradeScale: scale })
+        .length > 120000
     )
       throw new ConvexError("Shorten the program configuration before saving.");
     if (prior) await ctx.db.replace(prior._id, row);
@@ -694,7 +714,8 @@ export const saveCohort = internalMutation({
         (criteria.length ? ruleError(criteria) : "") ||
         requirementsError(requirements);
       if (issue) throw new ConvexError(issue);
-      snapshot = JSON.stringify({ criteria, requirements });
+      const gradeScale = active ? active.gradeScale : draft?.gradeScale;
+      snapshot = JSON.stringify({ criteria, requirements, gradeScale });
       if (snapshot.length > 120000)
         throw new ConvexError(
           "Shorten the configuration before creating a cohort.",
@@ -740,6 +761,7 @@ const confirmRulesSpec = scopedWrite({
     if (!draft) throw new ConvexError("Save a draft before publishing.");
     const snapshot = {
       criteria: draft.criteria,
+      ...(draft.gradeScale && { gradeScale: draft.gradeScale }),
       requirements: draft.requirements ?? [],
     };
     const rules = checkRules(snapshot, program.code === "lvn-rn");

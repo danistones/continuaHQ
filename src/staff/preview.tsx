@@ -43,6 +43,7 @@ function fresh() {
       cohorts: [],
       members: [],
       rules: {
+        gradeScale: seed(1).rules.gradeScale,
         criteria: [],
         published: [],
         library: [],

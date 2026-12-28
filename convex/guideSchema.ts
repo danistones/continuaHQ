@@ -5,6 +5,9 @@ import { entryValue } from "../program-review/programCatalog.ts";
 
 const text = v.string(),
   texts = v.array(text);
+export const gradeScale = v.array(
+  v.object({ grade: text, points: v.number() }),
+);
 const guidance = v.object({
   shortName: text,
   calculation: v.optional(calculation),
@@ -13,7 +16,7 @@ const guidance = v.object({
       revision: text,
       scienceKeys: texts,
       quarterRatio: v.number(),
-      gradeScale: v.array(v.object({ grade: text, points: v.number() })),
+      gradeScale,
       partialScience: v.boolean(),
       teasMonths: v.number(),
       teasAttempt: v.union(

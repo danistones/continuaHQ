@@ -1347,6 +1347,24 @@ test("one documented score across tracker, comparison and authorized staff, with
   assert.equal(installed.cohorts[0].documented, 30);
   assert.deepEqual(await install("abundant-crocodile-963"), installed);
   await verify("Fall 2027", 62);
+  // The B+ changes the science band from 20 to 25. Course evidence, the
+  // student tracker, comparison and authorized pool use the same scale.
+  const setGrade = (grade) =>
+    db.run(async (ctx) => {
+      const file = (await ctx.db.get(fileId)).file;
+      file.reading.record.courses[1].grade = grade;
+      await ctx.db.patch(fileId, { file });
+    });
+  await setGrade("B+");
+  await verify("Fall 2027", 67);
+  const target = await rowFor("Fall 2027");
+  const graded = await clients[1].query(api.applicantReview.profile, {
+    programId,
+    row: target.id,
+  });
+  assert.equal(graded.courses.find((c) => c.grade === "B+").value, 3.3);
+  assert.equal(graded.points.documented, 67);
+  await setGrade("B");
   const { rules } = await clients[1].query(api.staff.board, { programId });
   rules.criteria.find((c) => c.sourceKey === "points-teas").bands[0].points =
     24;
@@ -2916,4 +2934,186 @@ test("external milestones without a signed packet load only authorized live evid
   assert.equal((await read()).files.length, 3);
   await first.mutation(api.records.setShared, { programId, enabled: false });
   assert.equal(await read(), null);
+});
+
+test("owner publishes grade weights per program, with private drafts, validation and cohort isolation", async (t) => {
+  const { db, programId, sibling, clients } = await poolSetup(t);
+  const { publish } = await import("../scripts/import-guide.mjs");
+  await publish(db);
+  await db.mutation(internal.admin.setupPilot, {});
+  const board = (programId) =>
+    db.query(internal.staff.ownerBoard, { programId });
+  const { rules } = await board(programId);
+  const weight = (scale) => scale.find((g) => g.grade === "B+").points;
+  const active = async (cohort) =>
+    weight(
+      (
+        await db.query(api.guides.get, {
+          slug: "lbcc/adn",
+          ...(cohort ? { cohort } : {}),
+        })
+      ).guidance.scoring.gradeScale,
+    );
+  assert.equal(rules.gradeScale.length, 13);
+  assert.equal(weight(rules.gradeScale), 3.3);
+  const admit = (name, ruleRevision) =>
+    db.mutation(internal.staff.saveCohort, {
+      programId,
+      revision: 0,
+      ruleRevision,
+      settings: {
+        name,
+        opens: "2027-02-08",
+        closes: "2027-02-12",
+        confirmBy: "",
+        session: false,
+        sessionDate: "",
+        location: "",
+        seats: 10,
+      },
+    });
+  await admit("Fall 2027", 0);
+  const save = (gradeScale) => ({
+    programId,
+    revision: 0,
+    criteria: rules.criteria,
+    requirements: rules.requirements,
+    gradeScale,
+  });
+  const patch = (points) =>
+    rules.gradeScale.map((g) => (g.grade === "B+" ? { ...g, points } : g));
+  for (const invalid of [
+    patch(-1),
+    patch(4.1),
+    patch(3.95),
+    patch(3.3333),
+    patch(NaN),
+    rules.gradeScale.slice(1),
+    [...rules.gradeScale.slice(0, -1), rules.gradeScale[0]],
+  ])
+    await assert.rejects(
+      db.mutation(internal.staff.ownerSaveRules, save(invalid)),
+    );
+  await assert.rejects(
+    clients[0].mutation(api.staff.saveRules, save(patch(3.33))),
+  );
+  await db.mutation(internal.staff.ownerSaveRules, save(patch(3.33)));
+  assert.equal(weight((await board(programId)).rules.gradeScale), 3.33);
+  assert.equal(
+    weight(
+      (await clients[0].query(api.staff.board, { programId })).rules.gradeScale,
+    ),
+    3.3,
+  );
+  assert.equal(await active(), 3.3);
+  await db.mutation(internal.staff.ownerConfirmRules, {
+    programId,
+    revision: 1,
+  });
+  await admit("Next intake", 1);
+  assert.equal(await active(), 3.33);
+  assert.equal(await active("Fall 2027"), 3.3);
+  assert.equal(await active("Next intake"), 3.33);
+  assert.equal(weight((await board(sibling)).rules.gradeScale), 3.3);
+  const bridge = (await board(sibling)).rules;
+  await db.mutation(internal.staff.ownerSaveRules, {
+    programId: sibling,
+    criteria: bridge.criteria,
+    requirements: bridge.requirements,
+    revision: 0,
+    gradeScale: patch(3),
+  });
+  await db.mutation(internal.staff.ownerConfirmRules, {
+    programId: sibling,
+    revision: 1,
+  });
+  assert.equal(weight((await board(sibling)).activeRules.gradeScale), 3);
+  assert.equal(await active(), 3.33);
+});
+test("grade migration upgrades only current and Fall 2027, retains draft and archived versions, and is idempotent", async (t) => {
+  const { db, programId } = await poolSetup(t);
+  const { publish } = await import("../scripts/import-guide.mjs");
+  await publish(db);
+  await db.mutation(internal.admin.setupPilot, {});
+  const board = () => db.query(internal.staff.ownerBoard, { programId });
+  const { rules } = await board();
+  for (const name of ["Other term", "Fall 2027"])
+    await db.mutation(internal.staff.saveCohort, {
+      programId,
+      revision: 0,
+      ruleRevision: 0,
+      settings: {
+        name,
+        opens: "2027-02-08",
+        closes: "2027-02-12",
+        confirmBy: "",
+        session: false,
+        sessionDate: "",
+        location: "",
+        seats: 10,
+      },
+    });
+  const legacy = (s) => {
+    const r = JSON.parse(s);
+    delete r.gradeScale;
+    return JSON.stringify(r);
+  };
+  const prior = await db.run(async (ctx) => {
+    for (const program of await ctx.db.query("programs").collect())
+      if (program.activeRules)
+        await ctx.db.patch(program._id, {
+          activeRules: legacy(program.activeRules),
+        });
+    for (const c of await ctx.db.query("programCohorts").collect())
+      await ctx.db.patch(c._id, { snapshot: legacy(c.snapshot) });
+    const guide = await ctx.db.query("programGuides").unique();
+    const guidance = guide.guidance;
+    guidance.scoring.gradeScale = guidance.scoring.gradeScale.filter(
+      (g) => g.grade.length === 1,
+    );
+    await ctx.db.patch(guide._id, { guidance });
+    for (const v of await ctx.db.query("programRuleVersions").collect())
+      await ctx.db.patch(v._id, {
+        rules: legacy(v.rules),
+        ...(v.reference ? { reference: { ...v.reference, guidance } } : {}),
+      });
+    return await ctx.db.query("programRuleVersions").collect();
+  });
+  rules.criteria[0].title = "Private draft";
+  await db.mutation(internal.staff.ownerSaveRules, {
+    programId,
+    revision: 0,
+    criteria: rules.criteria,
+    requirements: rules.requirements,
+  });
+  const migrate = (target = "abundant-crocodile-963") =>
+    db.mutation(internal.guides.installGradeScales, { target });
+  await assert.rejects(migrate("kindred-shark-107"), /Unexpected/);
+  const upgraded = await migrate();
+  assert.equal(upgraded.length, 3);
+  assert.ok(
+    upgraded.every(
+      (r) => r.gradeScale.find((g) => g.grade === "B+").points === 3.3,
+    ),
+  );
+  assert.deepEqual(await migrate(), upgraded);
+  const b = await board();
+  assert.equal(b.rules.criteria[0].title, "Private draft");
+  assert.notEqual(b.activeRules.criteria[0].title, "Private draft");
+  assert.ok(b.rules.revision > b.activeRevision);
+  assert.equal(
+    b.cohorts.find((c) => c.settings.name === "Fall 2027").ruleRevision,
+    b.activeRevision,
+  );
+  assert.equal(
+    b.cohorts.find((c) => c.settings.name === "Other term").ruleRevision,
+    0,
+  );
+  const other = await db.query(api.guides.get, {
+    slug: "lbcc/adn",
+    cohort: "Other term",
+  });
+  assert.equal(other.guidance.scoring.gradeScale.length, 5);
+  for (const version of prior)
+    assert.deepEqual(await db.run((ctx) => ctx.db.get(version._id)), version);
 });
