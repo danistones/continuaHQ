@@ -1,134 +1,16 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "npm run build",
+  "buildCommand": "test \"$VERCEL_ENV\" = preview && node scripts/staff-preview.mjs && mkdir -p dist && cp .staff-preview/Continua-Staff.html dist/index.html",
   "outputDirectory": "dist",
   "headers": [
     {
-      "source": "/:accountRoute(admin|info-session|check-in|sign-up|sign-in|staff)",
+      "source": "/(.*)",
       "headers": [
-        {
-          "key": "Referrer-Policy",
-          "value": "no-referrer"
-        },
-        {
-          "key": "Cache-Control",
-          "value": "private, no-store"
-        },
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
         }
       ]
-    },
-    {
-      "source": "/admin",
-      "headers": [
-        {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; connect-src 'self' https://kindred-shark-107.convex.site; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "DENY"
-        }
-      ]
-    }
-  ],
-  "rewrites": [
-    { "source": "/info-session", "destination": "/index.html" },
-    { "source": "/check-in", "destination": "/index.html" },
-    {
-      "source": "/sign-in",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/sign-up",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/admin",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/staff",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/:portalPath(home|profile|record|points|interests|documents)",
-      "has": [
-        {
-          "type": "host",
-          "value": "student.continua.sh"
-        }
-      ],
-      "destination": "/index.html"
-    },
-    {
-      "source": "/onboarding/:step(personal-information|personal|colleges|schools|pathways|documents|review)",
-      "has": [
-        {
-          "type": "host",
-          "value": "student.continua.sh"
-        }
-      ],
-      "destination": "/index.html"
-    },
-    {
-      "source": "/student/onboarding/:step(personal-information|personal|colleges|schools|pathways|documents|review)",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/student",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/student/:portalPath(home|profile|record|points|interests|documents)",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/principles",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/demo",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/adn",
-      "destination": "https://continua-agents.vercel.app/adn"
-    },
-    {
-      "source": "/adn/:path*",
-      "destination": "https://continua-agents.vercel.app/adn/:path*"
-    },
-    {
-      "source": "/v2",
-      "destination": "https://continua-agents.vercel.app/v2"
-    },
-    {
-      "source": "/v2/:path*",
-      "destination": "https://continua-agents.vercel.app/v2/:path*"
-    },
-    {
-      "source": "/map",
-      "destination": "https://continua-agents.vercel.app/map"
-    },
-    {
-      "source": "/map/:path*",
-      "destination": "https://continua-agents.vercel.app/map/:path*"
-    },
-    {
-      "source": "/_next/:path*",
-      "destination": "https://continua-agents.vercel.app/_next/:path*"
-    },
-    {
-      "source": "/api/:path*",
-      "destination": "https://continua-agents.vercel.app/api/:path*"
-    },
-    {
-      "source": "/favicon.ico",
-      "destination": "https://continua-agents.vercel.app/favicon.ico"
     }
   ]
 }
