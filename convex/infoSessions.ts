@@ -1,3 +1,9 @@
+import {
+  attendee,
+  codeTaken,
+  recordManual,
+  verifiedVisit,
+} from "./sessionAttendance.ts";
 import { currentSchoolIds } from "./adnSchools.ts";
 import { syncInterests } from "./poolInterests.ts";
 import { ConvexError, v } from "convex/values";
@@ -13,6 +19,9 @@ import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   details,
+  manualInput,
+  canOpenNow,
+  cleanCode,
   sessionName,
   mainProgramName,
   sessionState,
@@ -21,7 +30,7 @@ import {
   sessionZone,
   type Details,
 } from "./sessionModel.ts";
-import { activeProgram, departmentFor } from "./portals.ts";
+import { activeProgram, departmentFor, requireProgram } from "./portals.ts";
 import { currentStudent } from "./onboarding.ts";
 import { logStaff } from "./staffAccess.ts";
 import type { Snapshot } from "./cohorts.ts";
@@ -40,6 +49,9 @@ import {
   displayPhone,
   validPhone,
 } from "./setup.ts";
+import { saveStudentIdentity, byToken } from "./users.ts";
+import { ensureProfile } from "./students.ts";
+import type { ObjectType } from "convex/values";
 import { duplicateName } from "./names.ts";
 
 const programId = v.id("programs"),
@@ -59,11 +71,12 @@ async function scoped(
   return row;
 }
 
-// These operations are only dispatched by the owner route after its access checks.
+// These operations are only dispatched by the admin route after its access checks.
 export const list = internalQuery({
   args: { programId },
   handler: async (ctx, { programId }) => {
-    await activeProgram(ctx, programId);
+    const host = await activeProgram(ctx, programId);
+    const paths = await programPaths(ctx, host);
     const rows = await ctx.db
       .query("infoSessions")
       .withIndex("by_program_time", (q) => q.eq("programId", programId))
@@ -72,6 +85,10 @@ export const list = internalQuery({
     return Promise.all(
       rows.map(async (row) => ({
         id: row._id,
+        openedAt: row.openedAt,
+        paths: paths
+          .filter((p) => (row.pathwayIds ?? [row.programId]).includes(p._id))
+          .map((p) => ({ id: p._id, name: p.name })),
         details: row.details,
         revision: row.revision,
         startsAt: row.startsAt,
@@ -83,6 +100,14 @@ export const list = internalQuery({
               await ctx.db
                 .query("programAttendance")
                 .withIndex("by_session_student", (q) =>
+                  q.eq("sessionId", row._id),
+                )
+                .collect()
+            ).length +
+            (
+              await ctx.db
+                .query("pendingAttendance")
+                .withIndex("by_pending_session", (q) =>
                   q.eq("sessionId", row._id),
                 )
                 .collect()
@@ -129,7 +154,11 @@ export const save = internalMutation({
       revision: revision + 1,
     };
     const id = prior ? prior._id : await ctx.db.insert("infoSessions", fields);
-    if (prior) await ctx.db.patch(prior._id, fields);
+    if (prior)
+      await ctx.db.patch(prior._id, {
+        ...fields,
+        openedAt: prior.details.date === data.date ? prior.openedAt : undefined,
+      });
     await logStaff(ctx, {
       programId,
       actor: "owner",
@@ -149,16 +178,21 @@ export const change = internalMutation({
     programId,
     sessionId,
     revision: v.number(),
-    command: v.union(v.literal("activate"), v.literal("close")),
+    command: v.union(
+      v.literal("activate"),
+      v.literal("open"),
+      v.literal("reopen"),
+      v.literal("close"),
+    ),
     token: v.string(),
   },
   handler: async (ctx, { programId, sessionId, revision, command, token }) => {
     const row = await scoped(ctx, programId, sessionId);
     if (
       row.revision !== revision ||
-      row.closed ||
+      row.closed !== (command === "reopen") ||
       formDeadline(row.endsAt) <= Date.now() ||
-      Boolean(row.token) !== (command === "close")
+      Boolean(row.token) !== (command !== "activate")
     )
       throw new ConvexError(
         "This session has changed or ended. Refresh and try again.",
@@ -173,13 +207,36 @@ export const change = internalMutation({
         revision: revision + 1,
         pathwayIds: pathways.map((p) => p._id),
       });
+    } else if (command === "reopen") {
+      // Restore the schedule on future dates. On the session day allow
+      // submission now, even if the presenter closed the form early.
+      const now = Date.now();
+      await ctx.db.patch(row._id, {
+        closed: false,
+        openedAt:
+          formDeadline(now) === formDeadline(row.endsAt) ? now : undefined,
+        revision: revision + 1,
+      });
+    } else if (command === "open") {
+      const now = Date.now();
+      if (!canOpenNow(row, now))
+        throw new ConvexError(
+          "Open submissions on the session date, before the automatic opening time.",
+        );
+      await ctx.db.patch(row._id, { openedAt: now, revision: revision + 1 });
     } else
       await ctx.db.patch(row._id, { closed: true, revision: revision + 1 });
     await logStaff(ctx, {
       programId,
       actor: "owner",
       action:
-        (command === "activate" ? "Activated" : "Closed") +
+        (command === "activate"
+          ? "Activated"
+          : command === "open"
+            ? "Opened submissions for"
+            : command === "reopen"
+              ? "Reopened"
+              : "Closed") +
         " information session · " +
         row.details.date +
         " " +
@@ -192,7 +249,7 @@ export const verify = internalQuery({
   args: { programId, sessionId, code: v.string() },
   handler: async (ctx, { programId, sessionId, code }) => {
     await scoped(ctx, programId, sessionId);
-    const confirmation = code.toUpperCase().replace(/[\s-]/g, "");
+    const confirmation = cleanCode(code);
     if (!/^[A-F0-9]{12}$/.test(confirmation)) return null;
     const row = await ctx.db
       .query("programAttendance")
@@ -270,6 +327,7 @@ export const show = query({
       school: school.name,
       program: mainProgramName(departmentFor(program)),
       name: sessionName(row.details.name, departmentFor(program)),
+      openedAt: row.openedAt,
       startsAt: row.startsAt,
       endsAt: row.endsAt,
       closed: sessionState(row, Date.now()) === "Closed",
@@ -299,6 +357,7 @@ function receipt(row: Doc<"programAttendance">, excluded: boolean) {
     code: row.confirmation!,
     at: row.checkedInAt!,
     mode: row.sessionMode,
+    attendedOn: row.attendedOn,
     excluded,
   };
 }
@@ -424,7 +483,7 @@ export const record = internalMutation({
     const now = Date.now();
     if (sessionState(row, now) !== "Open")
       throw new ConvexError(
-        "This form is only available from the session start through 11:59 PM Pacific that day, unless closed early.",
+        "Submission is only available after the presenter opens the form or 90 minutes after the start, until the form closes.",
       );
     const { interestProgramId, interestCohortId, confirmation } = args;
     const options = await choices(ctx, session.paths, row.details.date);
@@ -461,11 +520,7 @@ export const record = internalMutation({
       );
     // Reserve codes across all sessions in the same transaction as the
     // attendance insert. A collision retries before any profile writes.
-    const taken = await ctx.db
-      .query("programAttendance")
-      .withIndex("by_confirmation", (q) => q.eq("confirmation", confirmation))
-      .first();
-    if (taken) return null;
+    if (await codeTaken(ctx, confirmation)) return null;
     if (s.completedAt !== undefined) {
       if (
         firstName !== s.firstName ||
@@ -510,7 +565,13 @@ export const record = internalMutation({
       sessionMode: row.details.mode,
     });
     await syncInterests(ctx, s._id, currentSchoolIds(s.schools ?? []));
-    return { at: now, code: confirmation, mode: row.details.mode, excluded };
+    return {
+      at: now,
+      code: confirmation,
+      mode: row.details.mode,
+      attendedOn: row.details.date,
+      excluded,
+    };
   },
 });
 
@@ -643,6 +704,7 @@ export const phoneTest = internalMutation({
       token,
       ...window,
       testCohortId: cohort._id,
+      openedAt: now,
     });
     await logStaff(ctx, {
       programId: program._id,
@@ -658,5 +720,313 @@ export const phoneTest = internalMutation({
       cohort: cohort.settings.name,
       closes: formDeadline(window.endsAt),
     };
+  },
+});
+// Only the owner HTTP route can dispatch these functions. Never expose a
+// directory or a roster to the public QR client.
+export const findCode = internalQuery({
+  args: { code: v.string() },
+  handler: async (ctx, { code }) => {
+    const confirmation = cleanCode(code);
+    if (!/^[0-9A-F]{12}$/.test(confirmation))
+      throw new ConvexError(
+        "Enter the 12 characters of the student’s confirmation code.",
+      );
+    const [linked, pending] = await Promise.all([
+      ctx.db
+        .query("programAttendance")
+        .withIndex("by_confirmation", (q) => q.eq("confirmation", confirmation))
+        .take(2),
+      ctx.db
+        .query("pendingAttendance")
+        .withIndex("by_confirmation", (q) => q.eq("confirmation", confirmation))
+        .take(2),
+    ]);
+    const matches = [...linked, ...pending];
+    if (matches.length > 1)
+      throw new ConvexError(
+        "This older code has multiple matches. Check the session rosters to confirm the student.",
+      );
+    return matches[0] ? verifiedVisit(ctx, matches[0]) : null;
+  },
+});
+
+export const roster = internalQuery({
+  args: { programId, sessionId },
+  handler: async (ctx, { programId, sessionId }) => {
+    await scoped(ctx, programId, sessionId);
+    const [linked, pending] = await Promise.all([
+      ctx.db
+        .query("programAttendance")
+        .withIndex("by_session_student", (q) => q.eq("sessionId", sessionId))
+        .collect(),
+      ctx.db
+        .query("pendingAttendance")
+        .withIndex("by_pending_session", (q) => q.eq("sessionId", sessionId))
+        .collect(),
+    ]);
+    return (
+      await Promise.all([...linked, ...pending].map((v) => attendee(ctx, v)))
+    )
+      .filter((v) => v !== null)
+      .sort((a, b) => b.at - a.at);
+  },
+});
+
+export async function manualTarget(
+  ctx: QueryCtx,
+  args: ObjectType<typeof manualInput>,
+) {
+  const { programId, sessionId, interestProgramId } = args;
+  const session = await scoped(ctx, programId, sessionId);
+  const now = Date.now();
+  if (
+    !session.token ||
+    (now < session.startsAt && !session.openedAt) ||
+    session.revision !== args.revision
+  )
+    throw new ConvexError(
+      "Refresh the schedule and choose an activated session that has started.",
+    );
+  const host = await activeProgram(ctx, programId);
+  const options = await programPaths(
+    ctx,
+    host,
+    session.pathwayIds ?? [programId],
+  );
+  if (!options.some((p) => p._id === interestProgramId))
+    throw new ConvexError("Choose a pathway for this session.");
+  const email = args.email.trim().toLowerCase();
+  if (
+    email.length > 254 ||
+    !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)
+  )
+    throw new ConvexError("Enter a complete student email address.");
+  const accounts = await ctx.db
+    .query("users")
+    .withIndex("by_email", (q) => q.eq("email", email))
+    .take(2);
+  const user = accounts[0];
+  if (
+    accounts.length > 1 ||
+    (user && (user.role !== "student" || user.status !== "active"))
+  )
+    throw new ConvexError(
+      "This email cannot be assigned to one active student.",
+    );
+  const student = user
+    ? await ctx.db
+        .query("students")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .unique()
+    : null;
+  if (user && !student)
+    throw new ConvexError("This account has no active student profile.");
+
+  const pending = await ctx.db
+    .query("pendingAttendance")
+    .withIndex("by_pending_email", (q) =>
+      q.eq("email", email).eq("sessionId", sessionId),
+    )
+    .unique();
+
+  const firstName =
+    student?.firstName || pending?.firstName || formatLegalName(args.firstName);
+  const lastName =
+    student?.lastName || pending?.lastName || formatLegalName(args.lastName);
+  const phone = canonicalPhone(student?.phone || pending?.phone || args.phone);
+  if (
+    !firstName ||
+    !lastName ||
+    firstName.length > 160 ||
+    lastName.length > 160 ||
+    !validPhone(phone)
+  )
+    throw new ConvexError(
+      "Enter the student’s legal first name, last name and phone number for a new or incomplete profile.",
+    );
+  return { session, email, user, student, firstName, lastName, phone };
+}
+// The only caller is the admin route after email verification. The verified
+// identity is resolved from Clerk on the server, never from the admin form.
+export const addAttendee = internalMutation({
+  args: {
+    input: v.object(manualInput),
+    confirmation: v.string(),
+    sessionHash: v.string(),
+    identity: v.object({
+      clerkUserId: v.string(),
+      email: v.string(),
+      created: v.number(),
+      updated: v.number(),
+    }),
+  },
+  handler: async (ctx, { input, confirmation, identity, sessionHash }) => {
+    const access = await ctx.db.query("ownerAccess").unique();
+    const now = Date.now();
+    if (access?.sessionHash !== sessionHash || access.expiresAt <= now)
+      throw new ConvexError("Unlock the dashboard again.");
+    const { programId, sessionId, interestProgramId } = input;
+    const { session, email, user, student, firstName, lastName, phone } =
+      await manualTarget(ctx, input);
+    const { clerkUserId } = identity;
+    const tokenIdentifier = env.CLERK_JWT_ISSUER_DOMAIN + "|" + clerkUserId;
+    const linked = await byToken(ctx, tokenIdentifier);
+    if (
+      identity.email !== email ||
+      linked?._id !== user?._id ||
+      (user && user.clerkUserId !== clerkUserId)
+    )
+      throw new ConvexError(
+        "The verified account changed. Check the student email.",
+      );
+    if (
+      !/^[0-9A-F]{12}$/.test(confirmation) ||
+      (await codeTaken(ctx, confirmation))
+    )
+      return null;
+    const userId =
+      user?._id ??
+      (await saveStudentIdentity(
+        ctx,
+        {
+          clerkUserId,
+          tokenIdentifier,
+          email,
+          clerkUpdatedAt: identity.updated,
+          lastSignInAt: undefined,
+        },
+        identity.created,
+      ));
+    const profile =
+      student ?? (await ctx.db.get(await ensureProfile(ctx, userId)))!;
+    const existing = await prior(ctx, sessionId, profile._id);
+    if (existing)
+      return { duplicate: true, person: await attendee(ctx, existing) };
+    const fields = {
+      firstName,
+      lastName,
+      email,
+      phone,
+      sessionId,
+      programId: interestProgramId,
+      confirmation,
+      attendedOn: session.details.date,
+      sessionMode: session.details.mode,
+      checkedInAt: now,
+    };
+    const saved = await recordManual(ctx, profile, fields);
+    await logStaff(ctx, {
+      programId,
+      actor: "owner",
+      action:
+        "Recorded manual attendance · " +
+        session.details.date +
+        " " +
+        session.details.start,
+    });
+    return { duplicate: false, person: await attendee(ctx, saved) };
+  },
+});
+
+// An attendee contributes at most once to each stage, across all cohorts.
+// Program-scoped reports never return the roster, student IDs, links or codes.
+async function outcomes(
+  ctx: QueryCtx,
+  row: Doc<"infoSessions">,
+  pathway?: Id<"programs">,
+) {
+  const attendance = await ctx.db
+    .query("programAttendance")
+    .withIndex("by_session_student", (q) => q.eq("sessionId", row._id))
+    .collect();
+  const pending = await ctx.db
+    .query("pendingAttendance")
+    .withIndex("by_pending_session", (q) => q.eq("sessionId", row._id))
+    .collect();
+  const people = attendance.filter((v) => !pathway || v.programId === pathway);
+  const attendees =
+    people.length +
+    pending.filter((v) => !pathway || v.programId === pathway).length;
+  const results = await Promise.all(
+    people.map(async (v) => {
+      const applications = await ctx.db
+        .query("applicationProgress")
+        .withIndex("by_application", (q) =>
+          q.eq("studentId", v.studentId).eq("programId", v.programId),
+        )
+        .collect();
+      const time =
+        v.manual && row.details.date === v.attendedOn
+          ? row.startsAt
+          : (v.checkedInAt ?? v._creationTime);
+      const started = applications.filter((app) => app._creationTime >= time);
+      const submitted = started.filter(
+        (app) => app.submittedAt !== undefined && app.submittedAt >= time,
+      );
+      return {
+        started: started.length > 0,
+        submitted: submitted.length > 0,
+        offered: submitted.some((app) =>
+          app.offeredAt !== undefined
+            ? app.offeredAt >= time
+            : [
+                "Accepted",
+                "Offer declined",
+                "Seat confirmed",
+                "Session attended",
+              ].includes(app.status),
+        ),
+      };
+    }),
+  );
+  return {
+    attendees,
+    started: results.filter((r) => r.started).length,
+    submitted: results.filter((r) => r.submitted).length,
+    offered: results.filter((r) => r.offered).length,
+  };
+}
+export const conversion = internalQuery({
+  args: { programId, sessionId },
+  handler: async (ctx, args) =>
+    outcomes(ctx, await scoped(ctx, args.programId, args.sessionId)),
+});
+export const directorConversions = query({
+  args: { programId },
+  handler: async (ctx, { programId }) => {
+    const me = await requireProgram(ctx, programId);
+    if (!["program_director", "program_co_director"].includes(me.role))
+      throw new ConvexError("Director access required.");
+    const path = await activeProgram(ctx, programId);
+    const hosts = await programPaths(ctx, path);
+    const sessions = (
+      await Promise.all(
+        hosts.map((p) =>
+          ctx.db
+            .query("infoSessions")
+            .withIndex("by_program_time", (q) => q.eq("programId", p._id))
+            .order("desc")
+            .collect(),
+        ),
+      )
+    )
+      .flat()
+      .filter(
+        (row) =>
+          !!row.token &&
+          (row.pathwayIds ?? [row.programId]).includes(programId),
+      )
+      .sort((a, b) => b.startsAt - a.startsAt);
+    const rows = await Promise.all(
+      sessions.map(async (row) => ({
+        title: sessionName(row.details.name, departmentFor(path)),
+        date: row.details.date,
+        start: row.details.start,
+        mode: row.details.mode,
+        counts: await outcomes(ctx, row, programId),
+      })),
+    );
+    return rows.filter((row) => row.counts.attendees > 0);
   },
 });

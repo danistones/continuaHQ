@@ -79,7 +79,7 @@ export const revoke = internalMutation({
     if (membership) {
       if (membership.groupProgramId)
         throw new ConvexError(
-          "Use the owner directory to revoke this entire program.",
+          "Use the admin directory to revoke this entire program.",
         );
       await logStaff(ctx, {
         programId,

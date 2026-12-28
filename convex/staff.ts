@@ -85,7 +85,7 @@ async function ruleEditor(ctx: QueryCtx, id: Id<"programs">, owner: boolean) {
     (!("role" in me) || me.role !== "program_director")
   )
     throw new ConvexError(
-      "Owner access or an active program director assignment is required.",
+      "Admin access or an active program director assignment is required.",
     );
   return me;
 }
@@ -345,6 +345,8 @@ export const recordProgress = internalMutation({
       ...a,
       cohort,
       revision: a.revision + 1,
+      offeredAt:
+        row?.offeredAt ?? (a.status === "Accepted" ? Date.now() : undefined),
       submittedAt:
         row?.submittedAt ?? (a.status === "Submitted" ? Date.now() : undefined),
     };

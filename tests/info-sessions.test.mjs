@@ -43,8 +43,13 @@ test("Pacific wall times reject invalid dates, ambiguous DST boundaries and unsa
   assert.deepEqual(times, { startsAt: start, endsAt: start + 3600000 });
   const row = { ...times, closed: false };
   assert.equal(sessionState(row, start - 1), "Scheduled");
-  assert.equal(sessionState(row, start), "Open");
-  assert.equal(sessionState(row, start + 3600000), "Open");
+  assert.equal(sessionState(row, start), "Scheduled");
+  assert.equal(sessionState(row, start + 90 * 60_000 - 1), "Scheduled");
+  assert.equal(sessionState(row, start + 90 * 60_000), "Open");
+  assert.equal(
+    sessionState({ ...row, openedAt: start + 100 }, start + 100),
+    "Open",
+  );
   const midnight = Date.parse("2027-01-14T08:00:00Z");
   assert.equal(formDeadline(row.endsAt), midnight);
   assert.equal(sessionState(row, midnight - 1), "Open");
@@ -262,7 +267,9 @@ test("verified new students receive a single linked draft and receipt without au
     [programId],
   );
   await assert.rejects(record(), /only available/);
-  now = start + 3600000 + 60000;
+  now = start + 90 * 60_000 - 1;
+  await assert.rejects(record(), /only available/);
+  now++;
   await assert.rejects(
     record({ interestProgramId: otherProgram }),
     /current program/,
@@ -455,6 +462,7 @@ test("verified new students receive a single linked draft and receipt without au
     command: "activate",
     token: nextToken,
   });
+  now += 90 * 60_000;
   const nextAnswers = { ...input, revision: 1, token: nextToken };
   assert.equal(
     await student.mutation(internal.infoSessions.record, {

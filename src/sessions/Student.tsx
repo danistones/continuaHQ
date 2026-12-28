@@ -33,30 +33,22 @@ export function StudentFrame({
   children: ReactNode;
 }) {
   const [recover, setRecover] = useState(false);
-  const now = useClock();
+  const now = useClock(session.openedAt);
   const state = sessionState(session, now);
   return (
     <Frame tools={tools}>
       <Overview session={session} now={now} receipt={receipt} />
       <div className="is-task">
-        {state === "Open" || receipt ? (
+        {state !== "Closed" || receipt ? (
           children
         ) : state === "Closed" && recovery && recover ? (
           recovery
         ) : (
           <FormSurface>
-            <FormIntro
-              title={
-                state === "Closed"
-                  ? "Submissions are closed"
-                  : "The form opens at " + clock(session.startsAt) + " PT"
-              }
-            >
-              {state === "Closed"
-                ? recovery
-                  ? "Already submitted? Sign in with the same email to see your confirmation code."
-                  : "If you need help confirming attendance, contact the program."
-                : "Return during the session or leave this page open. The form will open automatically."}
+            <FormIntro title="Submissions are closed">
+              {recovery
+                ? "If you or an admin recorded attendance, verify that email to see your confirmation code."
+                : "No attendance is linked to this account. Contact the program for help."}
             </FormIntro>
             {state === "Closed" && recovery && (
               <Button onClick={() => setRecover(true)}>View my code</Button>
@@ -69,14 +61,18 @@ export function StudentFrame({
 }
 
 export function DetailsForm({
+  session,
   data,
   submit,
   preview = false,
 }: {
+  session: Session;
   data: StudentForm;
   submit: (answers: Answers) => Promise<void>;
   preview?: boolean;
 }) {
+  const now = useClock(session.openedAt);
+  const available = sessionState(session, now) === "Open";
   const [firstName, setFirst] = useState(data.firstName);
   const [lastName, setLast] = useState(data.lastName);
   const [phone, setPhone] = useState(data.phone);
@@ -109,7 +105,7 @@ export function DetailsForm({
         className="is-fields"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || !available) return;
           fail("");
           wait(true);
           try {
@@ -219,7 +215,8 @@ export function DetailsForm({
         <p>
           Submitting records your attendance for {program.name}. Program staff
           can see your name, Continua ID, session date, code and cohort of
-          interest.{" "}
+          interest. Continua admins can see your contact details on the
+          attendance list.{" "}
           {data.completed
             ? "Your saved program choices will stay the same."
             : "Your contact details will be saved to your student profile."}
@@ -227,9 +224,9 @@ export function DetailsForm({
         {error && <div role="alert">{error}</div>}
         <FormAction
           pending={busy ? "Submitting…" : undefined}
-          disabled={!!program.cohorts.length && !selected}
+          disabled={!available || (!!program.cohorts.length && !selected)}
         >
-          Submit info
+          {available ? "Submit info" : "Waiting for submissions to open"}
         </FormAction>
       </form>
     </FormSurface>
@@ -251,8 +248,8 @@ export function Confirmation({
         <Icon name="CircleCheckBulk" size={45} />
         <h1>Attendance recorded</h1>
         <p>
-          Submitted at {clock(receipt.at)} PT. Your code is saved to your
-          student account.
+          Recorded at {clock(receipt.at)} PT. Your code is saved to your student
+          account.
         </p>
         <div data-private="">
           <span>Private confirmation code</span>

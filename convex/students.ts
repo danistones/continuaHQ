@@ -1,3 +1,4 @@
+import { linkPendingAttendance } from "./sessionAttendance.ts";
 import { enroll } from "./emailQueue.ts";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
@@ -32,6 +33,7 @@ export async function ensureProfile(ctx: MutationCtx, userId: Id<"users">) {
     currentStep: "personal-information",
     revision: 0,
   });
+  await linkPendingAttendance(ctx, id, userId);
   await enroll(ctx, id, userId);
   return id;
 }

@@ -50,7 +50,7 @@ export const assessments = [
       [
         "remediation",
         "Barrier and remediation log",
-        "Document affected tasks, workarounds, accountable owners, target dates and retest results.",
+        "Document affected tasks, workarounds, responsible staff, target dates and retest results.",
       ],
     ],
   },
@@ -61,8 +61,8 @@ export const assessments = [
     items: [
       [
         "account-lifecycle",
-        "Owner and staff access controls",
-        "Document owner enrollment and recovery. Exercise expired and revoked links, duplicate claims, role changes, deactivated programs, active-session removal and provider failures. Retain an audit sample without email or ticket values.",
+        "Admin and staff access controls",
+        "Document admin enrollment and recovery. Exercise expired and revoked links, duplicate claims, role changes, deactivated programs, active-session removal and provider failures. Retain an audit sample without email or ticket values.",
       ],
       [
         "hecvat",

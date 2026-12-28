@@ -207,7 +207,7 @@ export function Cohorts({ data, commands, preview, notify }: Props) {
           <p>
             {owner
               ? "Create the first intake for " + data.name + "."
-              : "The owner hasn’t created an intake for this pathway yet."}
+              : "The admin hasn’t created an intake for this pathway yet."}
           </p>
         </div>
       )}

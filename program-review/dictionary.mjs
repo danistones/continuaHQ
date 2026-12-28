@@ -440,7 +440,7 @@ const catalog = {
   ],
   readerPricing: [
     "Reader pricing",
-    "Owner-entered pricing for estimating Reducto usage in any period.",
+    "Admin-entered pricing for estimating Reducto usage in any period.",
     {
       unit: "Billable page or provider credit.",
       usd: "Current estimated USD cost per reported unit.",
@@ -452,7 +452,7 @@ const catalog = {
     {
       at: "Time of the attempt, or original upload time for a recovered read.",
       historical: "Recovered from a retained upload without performance data.",
-      student: "Stable pseudonym used to group reads in owner reports.",
+      student: "Stable pseudonym used to group reads in admin reports.",
       process: "Transcript, TEAS, supporting document or syllabus.",
       pages: "Pages reported by Reducto when available.",
       credits: "Credits reported by Reducto when available.",
@@ -462,9 +462,10 @@ const catalog = {
     },
   ],
   ownerAccess: [
-    "Owner access",
+    "Admin access",
     "One time-limited dashboard session and its verification attempt history.",
     {
+      hardStop: "End of the eight-hour admin session, regardless of activity.",
       sessionHash:
         "Digest of the active session bound to the current code verifier.",
       expiresAt: "Time when the dashboard locks, in milliseconds.",
@@ -473,7 +474,7 @@ const catalog = {
   ],
   staffInvitations: [
     "Staff invitations",
-    "Owner-only invitation and provider delivery state. No sign-in ticket is retained.",
+    "Admin-only invitation and provider delivery state. No sign-in ticket is retained.",
     {
       pathwayIds: "Exact pathways authorized when the invitation was issued.",
       institutionId: "College selected at review.",
@@ -512,7 +513,7 @@ const catalog = {
     "Student profile",
     "One profile per student account. Supports partial autosaves while onboarding is in progress.",
     {
-      userId: "Owner in the identity table.",
+      userId: "Linked student account.",
       schemaVersion: "Profile format version. Current format is 3.",
       revision: "Edit counter for detecting conflicting saves.",
       documentRequests:
@@ -545,7 +546,7 @@ const catalog = {
       pendingName:
         "Temporary reading held for up to ten minutes during a name check.",
       "pendingName.key":
-        "Binds confirmation to the PDF, owner profile, destination and current version.",
+        "Binds confirmation to the PDF, student profile, destination and current version.",
       "pendingName.expires": "Time after which the name check is invalid.",
       ...Object.fromEntries(
         Object.entries(file)
@@ -681,14 +682,44 @@ const catalog = {
         "The student saw the school listing notice when selecting this college.",
     },
   ],
+  attendanceChallenges: [
+    "Student email checks",
+    "Short-lived admin-initiated challenges. No raw email, student data or email code is stored here.",
+    {
+      scope:
+        "Binds one admin session and the submitted form to this challenge.",
+      emailDigest: "Address digest used for send limits.",
+      verifier: "One-time email code verifier.",
+      createdAt: "Start of the ten-minute verification window.",
+      attempts: "Incorrect code attempts.",
+      used: "Redeemed or superseded challenge.",
+    },
+  ],
+  pendingAttendance: [
+    "Unclaimed session attendance",
+    "Admin-entered attendance pending a verified student sign-in. Moves to the linked student on verification.",
+    {
+      sessionId: "Activated session attended by the student.",
+      programId: "Selected college pathway.",
+      email: "Unverified email entered by an administrator.",
+      firstName: "Legal first name.",
+      lastName: "Legal last name.",
+      phone: "Contact number with country code.",
+      confirmation: "Private code retained after the student verifies their email.",
+      attendedOn: "Original Pacific session date.",
+      checkedInAt: "Time the admin recorded attendance.",
+      sessionMode: "Format at the time of attendance.",
+    },
+  ],
   infoSessions: [
     "Information sessions",
     "Program events that accept student forms while active.",
     {
+      openedAt: "Time the admin opened submissions early. Otherwise submissions start 90 minutes after the session begins.",
       pathwayIds: "Pathways offered by the same college and program when the form was activated.",
       testCohortId: "Cohort selected for a development phone test only.",
       programId: "Program hosting this information session.",
-      details: "Schedule and meeting details managed by the owner.",
+      details: "Schedule and meeting details managed by the admin.",
       "details.name": "Optional session title. A blank title uses the main program name.",
       "details.date": "Local session day in California.",
       "details.start": "Start time in 24-hour Pacific time.",
@@ -696,11 +727,11 @@ const catalog = {
       "details.mode": "Online or in person.",
       "details.place": "Building and room or meeting platform.",
       "details.link": "HTTPS meeting link, empty for in-person sessions.",
-      startsAt: "First permitted submission time in epoch milliseconds.",
+      startsAt: "Scheduled start time in epoch milliseconds.",
       endsAt: "Scheduled end in epoch milliseconds. Forms close at the next Pacific midnight unless closed earlier.",
       revision: "Rejects changes to a stale schedule.",
       token: "Random QR link identifier issued on activation.",
-      closed: "The owner closed the form early.",
+      closed: "The admin closed the form early.",
     },
   ],
   programAttendance: [
@@ -708,6 +739,7 @@ const catalog = {
     "Attendance recorded by the program for a student, separate from applicant answers.",
     {
       studentId: owner,
+      manual: "True for attendance entered by an admin.",
       programId: "One pathway credited for this session submission.",
       attendedOn: "Local date of the information session.",
       sessionId: "Source event for a QR submission.",
@@ -734,6 +766,7 @@ const catalog = {
         "Additional file versions selected by the student. A draft may also hold upload requests that must be resolved before review.",
       status: "Latest operational state.",
       request: "Outstanding evidence request.",
+      offeredAt: "First recorded admission offer, retained after a decline.",
       submittedAt: "First submission time in milliseconds.",
       revision: "Concurrent write protection.",
     },
@@ -893,7 +926,7 @@ const catalog = {
       programId: "Owning pathway.",
       revision: "Published version.",
       rules: "Snapshot of eligibility and scoring.",
-      actor: "Publishing owner or director.",
+      actor: "Publishing admin or director.",
       at: "Publication time.",
     },
   ],
@@ -1176,10 +1209,14 @@ const indexNotes = {
   by_program_user: "Check a staff assignment within a program.",
   by_user: "Look up the user's linked records.",
   by_student_anchor:
-    "Retrieve the owner’s syllabus for one attempt or document row.",
+    "Retrieve the student’s syllabus for one attempt or document row.",
   by_student_school: "Find the transcript for one attended school.",
   by_student: "Load the student's records in this table.",
   by_program_time: "Order one program’s sessions by start time.",
+  by_recipient: "Limit requests for one student address.",
+  by_sent: "Limit global attendance code requests.",
+  by_pending_email: "Link unclaimed attendance to the newly verified student.",
+  by_pending_session: "Include manual entries in the session roster.",
   by_session_token: "Resolve the QR link issued for an activated session.",
   by_session_student: "Find a student's existing session receipt before recording attendance.",
   by_confirmation: "Prevent reuse of a private confirmation code across students and sessions.",
@@ -1301,7 +1338,7 @@ export function dictionary() {
       "infoSessions",
     ].includes(name)
       ? "Program structure"
-      : ["readerImport", "readerUsage", "readerPricing"].includes(name) ? "Owner analytics"
+      : ["readerImport", "readerUsage", "readerPricing"].includes(name) ? "Admin analytics"
       : name in catalogTables
         ? "Evidence & policy"
         : [

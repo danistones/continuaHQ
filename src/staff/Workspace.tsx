@@ -88,6 +88,7 @@ type Props = {
   ownerName?: string;
   reports?: Reports;
   sessions?: SessionActions;
+  outcomeReport?: ReactNode;
 };
 const tabs: { label: string; icon: IconName }[] = [
   { label: "Applicant pool", icon: "Users" },
@@ -112,6 +113,8 @@ const subtitles: Record<string, string> = {
   Cohorts: "Set application dates, capacity and seat confirmation deadlines.",
   "Info sessions":
     "Schedule a session, share its QR code with the college and track attendance.",
+  "Session outcomes":
+    "Students who started an application for this pathway after attending. Each person counts once per session.",
   Activity: "The latest 60 staff changes in this program.",
 };
 const route = () =>
@@ -119,6 +122,7 @@ const route = () =>
     ? location.hash.slice("#/applicants/".length)
     : "";
 function Side({
+  navigation,
   owner,
   name,
   preview,
@@ -126,6 +130,7 @@ function Side({
   tab,
   go,
 }: {
+  navigation?: typeof tabs;
   owner: boolean;
   name: string;
   preview?: boolean;
@@ -137,13 +142,13 @@ function Side({
     <aside className="sw-side">
       <div className="sw-brand">
         <BrandMark size={27} />
-        Continua<Badge tone="accent">{owner ? "Owner" : "Staff"}</Badge>
+        Continua<Badge tone="accent">{owner ? "Admin" : "Staff"}</Badge>
       </div>
       <SidebarNav
         groups={[
           {
             group: owner ? "Administration" : "Admissions",
-            items: owner ? ownerTabs : tabs,
+            items: navigation ?? (owner ? ownerTabs : tabs),
           },
         ]}
         current={tab}
@@ -165,7 +170,7 @@ function Side({
             </span>
             {name}
           </span>
-          <p>{owner ? "Platform owner" : role}</p>
+          <p>{owner ? "Platform admin" : role}</p>
         </div>
       </div>
     </aside>
@@ -184,7 +189,7 @@ export function OwnerLoading({
   return (
     <div className="sw-shell">
       <div inert>
-        <Side owner name="Continua owner" tab={tab} go={() => {}} />
+        <Side owner name="Continua admin" tab={tab} go={() => {}} />
       </div>
       <div className="sw-body">
         <div className="sw-top">
@@ -229,20 +234,33 @@ export function Workspace({
   ownerName,
   reports,
   sessions,
+  outcomeReport,
   startTab,
   rememberTab,
 }: Props) {
   const me = data.members.find((m) => m.id === data.me);
   const name = directory
-    ? ownerName || "Continua owner"
+    ? ownerName || "Continua admin"
     : me?.name || "Staff member";
-  const navigation = directory ? ownerTabs : tabs;
+  const navigation: typeof tabs = directory
+    ? ownerTabs
+    : outcomeReport
+      ? [
+          ...tabs.slice(0, 3),
+          { label: "Session outcomes", icon: "ChartLineBulk" },
+          ...tabs.slice(3),
+        ]
+      : tabs;
   const [tab, navigate] = useState(
       navigation.find(({ label }) => label === startTab)?.label ??
         navigation[0].label,
     ),
     [selected, select] = useState(() => (directory ? "" : route())),
     [message, notify] = useState("");
+  useEffect(() => {
+    if (!outcomeReport && tab === "Session outcomes")
+      navigate("Applicant pool");
+  }, [tab, outcomeReport]);
   const pool = tab === "Applicant pool";
   const focusTarget = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef("");
@@ -324,6 +342,7 @@ export function Workspace({
   return (
     <div className="sw-shell">
       <Side
+        navigation={navigation}
         owner={!!directory}
         name={name}
         preview={preview}
@@ -548,6 +567,7 @@ export function Workspace({
                 <InfoSessions
                   key={data.programId}
                   actions={sessions}
+                  school={current?.school ?? school ?? ""}
                   name={mainProgramName(current?.department ?? data.name)}
                   notify={notify}
                 />
@@ -555,6 +575,7 @@ export function Workspace({
             ) : (
               <p>Session management is unavailable in this preview.</p>
             ))}
+          {tab === "Session outcomes" && outcomeReport}
           {tab === "Activity" && <Events data={data} />}
         </main>
       </div>

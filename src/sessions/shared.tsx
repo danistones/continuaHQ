@@ -4,6 +4,7 @@ import type { api } from "../../convex/_generated/api";
 import {
   sessionZone,
   sessionState,
+  submissionOpens,
   formDeadline,
 } from "../../convex/sessionModel";
 import { BrandMark } from "../BrandMark";
@@ -40,7 +41,7 @@ export const clock = (date: number) =>
     hour: "numeric",
     minute: "2-digit",
   });
-export function useClock() {
+export function useClock(changed?: number) {
   const [now, update] = useState(Date.now);
   useEffect(() => {
     // All opening and closing boundaries fall on whole minutes.
@@ -57,7 +58,7 @@ export function useClock() {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, []);
+  }, [changed]);
   return now;
 }
 export function useToken() {
@@ -116,7 +117,7 @@ export function Overview({
           {state === "Open"
             ? "Form open"
             : state === "Scheduled"
-              ? "Upcoming session"
+              ? "Submissions scheduled"
               : "Form closed"}
         </Badge>
       )}
@@ -124,7 +125,11 @@ export function Overview({
       <h2>{session.name || session.program}</h2>
       <div>
         <Icon name="CalendarCheckBulk" size={19} />
-        {sessionDate(receipt?.at ?? session.startsAt)}
+        {sessionDate(
+          receipt?.attendedOn
+            ? Date.parse(receipt.attendedOn + "T12:00:00Z")
+            : session.startsAt,
+        )}
       </div>
       {!receipt && (
         <div>
@@ -141,7 +146,13 @@ export function Overview({
       {!receipt && state !== "Closed" && (
         <div>
           <Icon name="ClockBulk" size={19} />
-          Submit by {clock(formDeadline(session.endsAt) - 1)} PT
+          {state === "Scheduled"
+            ? submissionOpens(session) >= formDeadline(session.endsAt)
+              ? "The presenter can open submissions until 11:59 PM PT"
+              : "Submissions open at " +
+                clock(submissionOpens(session)) +
+                " PT or earlier with presenter approval"
+            : "Submit by " + clock(formDeadline(session.endsAt) - 1) + " PT"}
         </div>
       )}
       {!receipt && session.excluded && (

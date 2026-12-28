@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { internal } from "../../convex/_generated/api";
-import { Button, Dialog, Input } from "../ui";
+import { Button, Input } from "../ui";
 import { FormSurface, FormIntro, FormAction } from "../patterns/Form";
 import { AccessFrame } from "../auth/AccessFrame";
 import { localStudent } from "../authTarget";
@@ -29,30 +29,33 @@ function currentProgram(
   );
 }
 type Session = { session: string; lifetime: number };
-const tasks = {
-  saveRate: "Save Reducto rate",
-  invite: "Send invitation",
-  cancel: "Revoke invitation",
-  manage: "Change staff access",
-  setupPilot: "Set up Nursing",
-  saveRules: "Save rule draft",
-  confirmRules: "Publish program rules",
-  saveCohort: "Save cohort",
-  saveSession: "Save information session",
-  changeSession: "Confirm session change",
-};
-type Task = keyof typeof tasks;
+type Task =
+  | "saveRate"
+  | "invite"
+  | "cancel"
+  | "manage"
+  | "setupPilot"
+  | "saveRules"
+  | "confirmRules"
+  | "saveCohort"
+  | "saveSession"
+  | "changeSession"
+  | "beginAttendance";
 const endpoint = localStudent
-  ? "https://abundant-crocodile-963.convex.site/owner"
-  : "https://kindred-shark-107.convex.site/owner";
+  ? "https://abundant-crocodile-963.convex.site/admin"
+  : "https://kindred-shark-107.convex.site/admin";
 class Locked extends Error {}
 class InvalidCode extends Error {}
 async function request<T>(
   op:
     | Task
     | "infoSessions"
-    | "verifyCheckIn"
+    | "sessionRoster"
+    | "sessionConversion"
+    | "confirmAttendance"
+    | "findSessionCode"
     | "metrics"
+    | "extend"
     | "open"
     | "lock"
     | "board"
@@ -69,9 +72,12 @@ async function request<T>(
     headers: { "Content-Type": "application/json" },
     redirect: "error",
     signal:
+      op === "extend" ||
       op === "metrics" ||
       op === "infoSessions" ||
-      op === "verifyCheckIn" ||
+      op === "sessionRoster" ||
+      op === "sessionConversion" ||
+      op === "findSessionCode" ||
       op === "directory" ||
       op === "board"
         ? AbortSignal.timeout(20000)
@@ -85,11 +91,11 @@ async function request<T>(
     throw new InvalidCode("Too many attempts. Wait 10 minutes and try again.");
   if (r.status === 404 || r.status === 405)
     throw new InvalidCode(
-      "Owner sign-in is unavailable on this deployment. Try again after the service is restored.",
+      "Admin sign-in is unavailable on this deployment. Try again after the service is restored.",
     );
   if (r.status === 503)
     throw new InvalidCode(
-      "Owner access is not configured for this environment.",
+      "Admin access is not configured for this environment.",
     );
   if (r.status === 409) throw new ConvexError(String((await r.json()).message));
   if (!r.ok)
@@ -102,13 +108,11 @@ async function request<T>(
 function CodeForm({
   label,
   submit,
-  cancel,
 }: {
   label: string;
   submit: (value: string) => Promise<void>;
-  cancel?: () => void;
 }) {
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
   const [code, setCode] = useState(""),
     [busy, wait] = useState(false),
     [error, fail] = useState("");
@@ -129,7 +133,7 @@ function CodeForm({
           fail(
             e instanceof InvalidCode
               ? e.message
-              : "Couldn’t connect to owner sign-in. Your code is still here. Try again in a moment.",
+              : "Couldn’t connect to admin sign-in. Your code is still here. Try again in a moment.",
           );
         } finally {
           wait(false);
@@ -137,9 +141,9 @@ function CodeForm({
       }}
     >
       <Input
-        label="Owner code"
+        label="Admin code"
         fieldSize="lg"
-        className="owner-code"
+        className="admin-code"
         type={visible ? "text" : "password"}
         autoCorrect="off"
         data-private=""
@@ -148,8 +152,8 @@ function CodeForm({
             type="button"
             size="sm"
             variant="ghost"
-            className="owner-visibility"
-            aria-label={visible ? "Hide owner code" : "Show owner code"}
+            className="admin-visibility"
+            aria-label={visible ? "Hide admin code" : "Show admin code"}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setVisible((v) => !v)}
           >
@@ -181,30 +185,18 @@ function CodeForm({
         }}
       />
       <FormAction pending={busy ? "Verifying…" : undefined}>{label}</FormAction>
-      {cancel && (
-        <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>
-          Cancel
-        </Button>
-      )}
     </form>
   );
 }
-type Challenge = {
-  task: Task;
-  args: unknown;
-  resolve: (data: unknown) => void;
-  reject: (err: unknown) => void;
-};
-
 function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
   const { session, lifetime } = access;
   const [selected, choose] = useState<string>(),
-    [tab, switchTab] = useState("Overview");
+    [tab, switchTab] = useState(
+      location.hash === "#info-sessions" ? "Info sessions" : "Overview",
+    );
   const [dir, setDir] = useState<Directory>(),
     [data, setData] = useState<Board>(),
     [error, fail] = useState("");
-  const [challenge, ask] = useState<Challenge>(),
-    [sending, wait] = useState(false);
   const loadReport = useCallback(
     async (days: number) => {
       try {
@@ -251,28 +243,74 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
     };
   }, [load]);
   useEffect(() => {
-    const expires = Date.now() + lifetime;
-    function check() {
+    const start = Date.now();
+    let expires = start + lifetime,
+      extended = start,
+      pending = false,
+      disposed = false;
+    let timer = window.setTimeout(lock, lifetime);
+    const check = () => {
       if (Date.now() >= expires) lock();
-    }
-    const timer = window.setTimeout(lock, lifetime);
+    };
+    const activity = async (event: Event) => {
+      const now = Date.now();
+      if (now >= expires) return lock();
+      if (
+        !event.isTrusted ||
+        document.hidden ||
+        pending ||
+        now - extended < 60_000
+      )
+        return;
+      pending = true;
+      try {
+        const renewal = await request<{ lifetime: number }>("extend", session);
+        if (disposed) return;
+        extended = now;
+        expires = Math.min(start + 8 * lifetime, now + renewal.lifetime);
+        window.clearTimeout(timer);
+        timer = window.setTimeout(lock, Math.max(0, expires - Date.now()));
+      } catch (e) {
+        if (!disposed && e instanceof Locked) lock();
+        else extended = now - 45_000;
+      } finally {
+        pending = false;
+      }
+    };
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+    for (const event of events)
+      window.addEventListener(event, activity, {
+        passive: true,
+        capture: true,
+      });
     window.addEventListener("pagehide", lock);
     document.addEventListener("visibilitychange", check);
     return () => {
+      disposed = true;
       window.clearTimeout(timer);
+      for (const event of events)
+        window.removeEventListener(event, activity, true);
       window.removeEventListener("pagehide", lock);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [lock, lifetime]);
-  function write<T = unknown>(task: Task, args: unknown) {
-    return new Promise<T>((resolve, reject) => {
-      if (challenge)
-        return reject(new ConvexError("Finish the open confirmation first."));
-      ask({ task, args, resolve: (value) => resolve(value as T), reject });
-    });
+  }, [lock, lifetime, session]);
+  async function write<T = unknown>(task: Task, args: unknown): Promise<T> {
+    try {
+      const result = await request<T>(task, session, args);
+      void load();
+      return result;
+    } catch (e) {
+      if (e instanceof Locked) lock();
+      throw e;
+    }
   }
   async function sessionRead<T>(
-    op: "infoSessions" | "verifyCheckIn",
+    op:
+      | "infoSessions"
+      | "sessionRoster"
+      | "findSessionCode"
+      | "sessionConversion"
+      | "confirmAttendance",
     args: unknown,
   ) {
     try {
@@ -282,34 +320,6 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
       throw e;
     }
   }
-  const cancel = () => {
-    if (!sending) {
-      challenge?.reject(new ConvexError("Cancelled. No changes were made."));
-      ask(undefined);
-    }
-  };
-  const confirm = async (code: string) => {
-    if (!challenge || sending) return;
-    wait(true);
-    try {
-      const result = await request(
-        challenge.task,
-        session,
-        challenge.args,
-        code,
-      );
-      challenge.resolve(result);
-      ask(undefined);
-      void load();
-    } catch (e) {
-      if (e instanceof InvalidCode) throw e;
-      challenge.reject(e);
-      ask(undefined);
-      if (e instanceof Locked) lock();
-    } finally {
-      wait(false);
-    }
-  };
   const program = currentProgram(dir, selected);
   const programId = program?.id;
   // Program sessions always use the same host, regardless of the pathway
@@ -390,7 +400,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
               : undefined
           }
           rememberTab={switchTab}
-          ownerName="Continua owner"
+          ownerName="Continua admin"
           school={program.school}
           tools={tools}
           rows={[]}
@@ -415,11 +425,26 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
               write("saveSession", { ...args, programId: sessionProgramId }),
             change: (args) =>
               write("changeSession", { ...args, programId: sessionProgramId }),
-            verify: (sessionId, code) =>
-              sessionRead("verifyCheckIn", {
+            verify: (code) => sessionRead("findSessionCode", { code }),
+            roster: (sessionId) =>
+              sessionRead("sessionRoster", {
                 programId: sessionProgramId,
                 sessionId,
-                code,
+              }),
+            conversion: (sessionId) =>
+              sessionRead("sessionConversion", {
+                programId: sessionProgramId,
+                sessionId,
+              }),
+            begin: (args) =>
+              write("beginAttendance", {
+                ...args,
+                programId: sessionProgramId,
+              }),
+            confirm: ({ input, ...args }) =>
+              sessionRead("confirmAttendance", {
+                ...args,
+                input: { ...input, programId: sessionProgramId },
               }),
           }}
           commands={{
@@ -429,22 +454,6 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
               write("confirmRules", { revision, programId }),
           }}
         />
-      )}
-      {challenge && (
-        <Dialog
-          open
-          title={tasks[challenge.task]}
-          description="Enter your owner code again to confirm this action."
-          onOpenChange={(o) => {
-            if (!o) cancel();
-          }}
-        >
-          <CodeForm
-            label={tasks[challenge.task]}
-            submit={confirm}
-            cancel={cancel}
-          />
-        </Dialog>
       )}
     </>
   );
@@ -459,9 +468,9 @@ function OwnerPortal() {
       notice={localStudent ? <span>Development</span> : undefined}
     >
       <div className="access-form">
-        <FormSurface footer="The dashboard locks after 20 minutes or when you refresh the page.">
-          <FormIntro title="Owner dashboard">
-            Enter your 16-character owner code. We’ll add the dashes as you
+        <FormSurface footer="The dashboard locks after an hour of inactivity or when you refresh the page.">
+          <FormIntro title="Admin dashboard">
+            Enter your 16-character admin code. We’ll add the dashes as you
             type.
           </FormIntro>
           <CodeForm
@@ -477,5 +486,5 @@ function OwnerPortal() {
     </AccessFrame>
   );
 }
-document.title = "Owner dashboard | Continua";
+document.title = "Admin dashboard | Continua";
 createRoot(document.getElementById("root")!).render(<OwnerPortal />);

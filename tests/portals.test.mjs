@@ -953,7 +953,7 @@ test("only the owner and assigned program director can read and write drafts", a
   for (const [i, client] of clients.entries()) {
     if (i === 1) await save(client, i);
     else {
-      await assert.rejects(save(client, i), /Owner access/);
+      await assert.rejects(save(client, i), /Admin access/);
       await save(owner, i);
     }
     await client.mutation(api.staff.updateCheck, {
@@ -2509,8 +2509,106 @@ test("application packet uses only a current check-in for the same applicant and
   assert.equal(packet.form.attendedOn, when(0));
 });
 
+test("manual attendance populates a new student's real application preview and repeat visits choose the latest eligible date", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2027-01-13T20:30:00Z"));
+  const { db, first, id, programId, cohortId, when, preview } =
+    await applicationFixture(t);
+  const { recordManual } = await import("../convex/sessionAttendance.ts");
+  const token = "b".repeat(32),
+    email = "continua-session-ab1234567890+clerk_test@example.com";
+  const { ensureProfile } = await import("../convex/students.ts");
+  const studentId = await db.run(async (ctx) => {
+    const { userId } = await ctx.db.get(id);
+    const { _id, _creationTime, ...template } = await ctx.db.get(userId);
+    const fresh = await ctx.db.insert("users", {
+      ...template,
+      clerkUserId: "test_manual",
+      tokenIdentifier: issuer + "|test_manual",
+      email,
+    });
+    return ensureProfile(ctx, fresh);
+  });
+  const attend = async (day, mode, studentId, token, confirmation) =>
+    db.run(async (ctx) => {
+      const details = {
+        date: when(day),
+        start: "10:00",
+        end: "11:30",
+        mode,
+        place: "Development test · LBCC ADN",
+        link: mode === "Online" ? "https://example.test/meeting" : "",
+      };
+      const sessionId = await ctx.db.insert("infoSessions", {
+        programId,
+        revision: 2,
+        closed: false,
+        token,
+        details,
+        startsAt: Date.now() + day * 86400000 - 7200000,
+        endsAt: Date.now() + day * 86400000 - 1800000,
+        testCohortId: cohortId,
+      });
+      return recordManual(ctx, await ctx.db.get(studentId), {
+        sessionId,
+        programId,
+        attendedOn: details.date,
+        sessionMode: mode,
+        firstName: "Mira",
+        lastName: "Example",
+        phone: "3105550142",
+        confirmation,
+        checkedInAt: Date.now(),
+      });
+    });
+  await attend(0, "In person", studentId, token, "DEF123DEF123");
+  assert.deepEqual(
+    await db.query(internal.applications.manualTestPacket, { token, email }),
+    { cohort: "Intake A", date: when(0), matches: true, recorded: true },
+  );
+  await assert.rejects(
+    db.query(internal.applications.manualTestPacket, {
+      token,
+      email: "test@example.test",
+    }),
+    /Development/,
+  );
+  const { currentStep, completedAt } = await db.run((ctx) =>
+    ctx.db.get(studentId),
+  );
+  assert.equal(currentStep, "personal-information");
+  assert.equal(completedAt, undefined);
+  const latest = await attend(
+    -1,
+    "In person",
+    id,
+    "c".repeat(32),
+    "DEF123DEF124",
+  );
+  await attend(0, "Online", id, "d".repeat(32), "DEF123DEF125");
+  await attend(-3, "In person", id, "e".repeat(32), "DEF123DEF126");
+  const view = await preview();
+  assert.equal(view.packet.sessionRecorded, true);
+  assert.equal(view.packet.form.attendedOn, latest.attendedOn);
+  assert.equal(
+    (
+      await first.query(api.applications.sessionPrefill, {
+        token: "c".repeat(32),
+      })
+    ).date,
+    latest.attendedOn,
+  );
+  const visits = await db.query(internal.infoSessions.findCode, {
+    code: "DEF1-23DE-F126",
+  });
+  assert.deepEqual([visits.event, ...visits.others].map((v) => v.date).sort(), [
+    when(-3),
+    when(-1),
+    when(0),
+  ]);
+});
+
 test("QR check-in verifies ownership, credits the host once, and refreshes an existing application", async (t) => {
-  t.mock.method(Date, "now", () => Date.parse("2027-01-13T19:20:00Z"));
+  t.mock.method(Date, "now", () => Date.parse("2027-01-13T20:30:00Z"));
   const {
     db,
     first,
@@ -2678,7 +2776,7 @@ test("a December session gets its own dev test cohort when the intake opens next
 });
 
 test("a shared Nursing form records one receipt for the chosen pathway and keeps unrelated programs out", async (t) => {
-  t.mock.method(Date, "now", () => Date.parse("2027-01-13T19:20:00Z"));
+  t.mock.method(Date, "now", () => Date.parse("2027-01-13T20:30:00Z"));
   const {
     db,
     user,

@@ -189,7 +189,7 @@ export const assignStaff = internalMutation({
     if (membership) {
       if (membership.groupProgramId)
         throw new ConvexError(
-          "Use the owner directory to manage this entire program.",
+          "Use the admin directory to manage this entire program.",
         );
       if (
         membership.role === role &&

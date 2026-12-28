@@ -1,0 +1,86 @@
+.sc-list {
+  display: grid;
+  gap: 16px;
+}
+.sc-panel {
+  padding: 20px;
+}
+.sc-panel h2 {
+  font-size: 16px;
+  font-weight: 580;
+}
+.sc-panel p {
+  color: var(--fu-muted);
+  font-size: 14px;
+  margin-top: 4px;
+}
+.sc-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--fu-surface, #fff);
+  border: 1px solid var(--fu-line);
+  gap: 0;
+  border-radius: 12px;
+  margin: 14px 0 18px;
+  overflow: hidden;
+}
+.sc-panel .sc-metrics {
+  margin-bottom: 0;
+}
+.sc-metrics > div {
+  padding: 14px 16px;
+  min-width: 0;
+}
+.sc-metrics > div + div {
+  border-left: 1px solid var(--fu-line);
+}
+.sc-metrics dt {
+  color: var(--fu-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.sc-metrics dd {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 2px 0 9px;
+}
+.sc-metrics dd span {
+  font-size: 13px;
+  font-weight: 480;
+  color: var(--fu-muted);
+  letter-spacing: 0;
+}
+.sc-track {
+  height: 4px;
+  background: #e7eef5;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.sc-track div {
+  height: 100%;
+  background: #147ad1;
+  border-radius: 4px;
+}
+.sc-metrics > div:last-child .sc-track div {
+  background: #129265;
+}
+@media (max-width: 720px) {
+  .sc-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sc-metrics > div:nth-child(3) {
+    border-left: none;
+  }
+  .sc-metrics > div:nth-child(n + 3) {
+    border-top: 1px solid var(--fu-line);
+  }
+  .sc-metrics > div {
+    padding: 12px;
+  }
+}

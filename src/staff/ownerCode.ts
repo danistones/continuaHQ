@@ -8,7 +8,7 @@ const compact = (value: string) =>
 export function ownerCodeError(code: string) {
   const raw = compact(code);
   if (/[^A-HJ-NP-Z2-9]/.test(raw))
-    return "Use letters and digits 2–9. Owner codes never contain I, O, 0 or 1.";
+    return "Use letters and digits 2–9. Admin codes never contain I, O, 0 or 1.";
   return raw.length === 16 ? "" : "Enter 16 characters in four groups of four.";
 }
 

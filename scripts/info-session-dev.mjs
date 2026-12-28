@@ -41,6 +41,36 @@ if (
   throw Error("Check development deployment and Clerk settings.");
 console.log("Verified Continua development and the test Clerk issuer.");
 if (process.argv.includes("--check")) process.exit(0);
+if (process.argv.includes("--sync-only")) {
+  const readiness = JSON.parse(
+    cli(
+      "run",
+      "sessionVerification:readiness",
+      "{}",
+      "--push",
+      "--codegen",
+      "disable",
+    ),
+  );
+  const functions = spec().functions.map((f) =>
+    f.identifier?.replace(/\.js:/, ":"),
+  );
+  if (
+    !readiness.test ||
+    readiness.ttl !== 600000 ||
+    ![
+      "sessionVerification:reserve",
+      "sessionVerification:redeem",
+      "infoSessions:directorConversions",
+      "infoSessions:conversion",
+    ].every((f) => functions.includes(f))
+  )
+    throw Error("Verify development session handlers and email settings.");
+  console.log(
+    "Ready · Development session tools and test mailbox configured. No emails sent.",
+  );
+  process.exit(0);
+}
 const folder = ".staff-preview",
   day = new Date().toLocaleDateString("sv-SE", {
     timeZone: "America/Los_Angeles",
@@ -71,6 +101,9 @@ const ids = spec().functions.map((f) => f.identifier?.replace(/\.js:/, ":"));
 for (const id of [
   "infoSessions:checkIn",
   "infoSessions:mine",
+  "infoSessions:findCode",
+  "infoSessions:roster",
+  "infoSessions:addAttendee",
   "applications:sessionPrefill",
   "applications:review",
 ])

@@ -43,6 +43,7 @@ async function setup(t) {
     [
       "users",
       "infoSessions",
+      "sessionVerification",
       "admin",
       "http",
       "ownerGate",
@@ -122,6 +123,29 @@ async function setup(t) {
       return Response.json({ status: "revoked" });
     }
     assert.equal(url.pathname, "/v1/users");
+    if (url.searchParams.has("email_address") || init.method === "POST") {
+      if (init.method === "POST") {
+        const body = JSON.parse(init.body);
+        assert.deepEqual(body.email_address, ["sample+clerk_test@example.com"]);
+        mock.created = {
+          id: "user_ManualClaim",
+          unsafe_metadata: body.unsafe_metadata,
+          created_at: Date.now(),
+          updated_at: Date.now(),
+          last_sign_in_at: null,
+          primary_email_address_id: "primary",
+          email_addresses: [
+            {
+              id: "primary",
+              email_address: body.email_address[0],
+              verification: { status: "verified" },
+            },
+          ],
+        };
+        return Response.json(mock.created);
+      }
+      return Response.json(mock.created ? [mock.created] : []);
+    }
     return Response.json([
       {
         id: url.searchParams.get("user_id"),
@@ -611,7 +635,7 @@ test("development setup checks the code verifier and never reads a Clerk owner p
     mailConfigured: true,
   });
   delete process.env.CONTINUA_OWNER_CODE_HASH;
-  await assert.rejects(check(), /owner code/);
+  await assert.rejects(check(), /admin code/);
   process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
   await assert.rejects(check(), /Only available/);
 });
@@ -864,7 +888,7 @@ async function gate(t) {
       .digest("hex"));
   configure(code);
   const request = (body, origin = "http://localhost:3000", method = "POST") =>
-    db.fetch("/owner", {
+    db.fetch("/admin", {
       method,
       headers: { Origin: origin, "Content-Type": "application/json" },
       ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
@@ -872,7 +896,7 @@ async function gate(t) {
   return { db, fields, mock, code, configure, request };
 }
 
-test("owner code opens a revocable session without Clerk and rechecks every write including the actual invite", async (t) => {
+test("one admin sign-in authorizes writes until revocation, including the actual invite", async (t) => {
   const { request, code, fields, mock, db } = await gate(t);
   assert.equal(
     (await request({ op: "open", code }, "https://continua.sh")).status,
@@ -892,7 +916,7 @@ test("owner code opens a revocable session without Clerk and rechecks every writ
   assert.equal(opened.headers.get("cache-control"), "private, no-store");
   const { session, lifetime } = await opened.json();
   assert.equal(session.length, 64);
-  assert.equal(lifetime, 1200000);
+  assert.equal(lifetime, 3600000);
   const row = await db.run((ctx) => ctx.db.query("ownerAccess").unique());
   assert.ok(
     !JSON.stringify(row).includes(session) &&
@@ -925,16 +949,16 @@ test("owner code opens a revocable session without Clerk and rechecks every writ
     "updateCheck",
     "setupPilot",
   ]) {
-    assert.equal((await request({ op, session, args: fields })).status, 403);
+    assert.equal((await request({ op, args: fields })).status, 401);
     assert.equal(
-      (await request({ op, session, code: "bad", args: fields })).status,
-      403,
+      (await request({ op, session: "0".repeat(64), args: fields })).status,
+      401,
     );
     assert.equal((await request({ op: "pool", session, code })).status, 400);
   }
   assert.equal(mock.posted.length, 0);
   assert.equal(
-    (await request({ op: "invite", session, code, args: fields })).status,
+    (await request({ op: "invite", session, args: fields })).status,
     200,
   );
   assert.equal(mock.mail.length, 1);
@@ -1238,12 +1262,12 @@ test("only the owner sees aggregated onboarding and pseudonymous process costs, 
       cleanupFailed: !credits,
     });
   const rate = { op: "saveRate", session, args: { unit: "page", usd: 0.25 } };
-  assert.equal((await request(rate)).status, 403);
+  assert.equal((await request({ ...rate, session: undefined })).status, 401);
   assert.equal(
     (await request({ ...rate, code, args: { unit: "page", usd: -1 } })).status,
     409,
   );
-  assert.equal((await request({ ...rate, code })).status, 200);
+  assert.equal((await request(rate)).status, 200);
   const report = await (await overview(7)).json();
   assert.equal(report.usage.provisional, false);
   assert.equal(report.students.total, 106);
@@ -1419,7 +1443,7 @@ test("historical reads keep original dates and survive replacement without dupli
   );
 });
 
-test("only a confirmed owner may publish, share and close a QR under its own school and program", async (t) => {
+test("only an authenticated admin may publish, share and close a QR under its own school and program", async (t) => {
   const {
     request,
     code,
@@ -1427,12 +1451,11 @@ test("only a confirmed owner may publish, share and close a QR under its own sch
     db,
   } = await gate(t);
   const { session } = await (await request({ op: "open", code })).json();
-  const send = (op, args, confirm = false) =>
+  const send = (op, args) =>
     request({
       op,
       session,
       args: { programId, ...args },
-      ...(confirm ? { code } : {}),
     });
   const date = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   const draft = {
@@ -1450,7 +1473,7 @@ test("only a confirmed owner may publish, share and close a QR under its own sch
     (await request({ op: "infoSessions", args: { programId } })).status,
     401,
   );
-  assert.equal((await send("saveSession", draft)).status, 403);
+  assert.equal((await request({ op: "saveSession", args: draft })).status, 401);
   assert.equal(
     (
       await send(
@@ -1465,7 +1488,10 @@ test("only a confirmed owner may publish, share and close a QR under its own sch
   const list = async () => (await send("infoSessions", {})).json();
   assert.equal((await list())[0].token, null);
   const activate = { sessionId, revision: 1, command: "activate" };
-  assert.equal((await send("changeSession", activate)).status, 403);
+  assert.equal(
+    (await request({ op: "changeSession", args: activate })).status,
+    401,
+  );
   const other = pathwayIds.find((p) => p !== programId);
   assert.equal(
     (await send("changeSession", { ...activate, programId: other }, true))
@@ -1490,7 +1516,7 @@ test("only a confirmed owner may publish, share and close a QR under its own sch
       link: "https://example.test/teams",
     },
   };
-  assert.equal((await send("saveSession", edit)).status, 403);
+  assert.equal((await request({ op: "saveSession", args: edit })).status, 401);
   assert.equal(
     (await send("saveSession", { ...edit, programId: other }, true)).status,
     409,
@@ -1520,5 +1546,414 @@ test("only a confirmed owner may publish, share and close a QR under its own sch
   assert.deepEqual(
     await (await send("infoSessions", { programId: other })).json(),
     [],
+  );
+});
+
+test("owner opens and reopens, verifies email before creating a student, searches repeat visits and tracks outcomes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let now = Date.parse("2027-01-13T18:05:00Z");
+  t.mock.method(Date, "now", () => now);
+  const {
+    db,
+    request,
+    code,
+    fields: { programId, pathwayIds },
+    mock,
+  } = await gate(t);
+  assert.equal(
+    (await request({ op: "open" }, "http://localhost:3016", "OPTIONS")).status,
+    204,
+  );
+  assert.equal(
+    (await request({ op: "open" }, "http://localhost:3017", "OPTIONS")).status,
+    403,
+  );
+  let { session } = await (await request({ op: "open", code })).json();
+  const send = (op, args) => request({ op, args, session });
+  const details = {
+    date: "2027-01-13",
+    start: "10:00",
+    end: "11:30",
+    mode: "In person",
+    place: "Room 10",
+    link: "",
+  };
+  const create = async (date, name) => {
+    const id = await (
+      await send(
+        "saveSession",
+        { programId, details: { ...details, date, name }, revision: 0 },
+        true,
+      )
+    ).json();
+    assert.equal(
+      (
+        await send(
+          "changeSession",
+          { sessionId: id, programId, revision: 1, command: "activate" },
+          true,
+        )
+      ).status,
+      200,
+    );
+    return id;
+  };
+  const id = await create(details.date, "Winter ADN");
+  const second = await create("2027-01-14", "Thursday ADN");
+  const open = { programId, sessionId: id, revision: 2, command: "open" };
+  assert.equal(
+    (await request({ op: "changeSession", args: open })).status,
+    401,
+  );
+  assert.equal(
+    (await send("changeSession", { ...open, sessionId: second }, true)).status,
+    409,
+  );
+  assert.equal((await send("changeSession", open, true)).status, 200);
+  assert.equal((await send("changeSession", open, true)).status, 409);
+  const list = async () => (await send("infoSessions", { programId })).json();
+  const first = (await list()).find((r) => r.id === id);
+  const show = () => db.query(api.infoSessions.show, { token: first.token });
+  assert.ok(Math.abs((await show()).openedAt - now) < 1000);
+  const input = {
+    programId,
+    sessionId: id,
+    revision: 3,
+    interestProgramId: programId,
+    email: " SAMPLE+CLERK_TEST@EXAMPLE.COM ",
+    firstName: " mAyA ",
+    lastName: "TEST",
+    phone: "3105550132",
+  };
+  const start = (args) => send("beginAttendance", args, true);
+  const finish = (data, otp, form = input) =>
+    send("confirmAttendance", { ...data, otp, input: form });
+  const issued = () => mock.mail.at(-1).body.text.match(/\b[0-9]{6}\b/)[0];
+  const add = async (args) => {
+    now += 61_000;
+    const response = await start(args);
+    assert.equal(response.status, 200);
+    return finish(await response.json(), issued(), args);
+  };
+  assert.equal((await send("addAttendee", input, true)).status, 400);
+  assert.equal(
+    (await request({ op: "beginAttendance", args: input })).status,
+    401,
+  );
+  assert.equal(
+    (await start({ ...input, sessionId: second, revision: 2 })).status,
+    409,
+  );
+  assert.equal((await start({ ...input, phone: "bad" })).status, 409);
+  assert.equal(
+    (await start({ ...input, email: "uncontrolled@example.test" })).status,
+    409,
+  );
+  assert.equal(mock.mail.length, 0);
+  mock.failMail = true;
+  assert.equal((await start(input)).status, 409);
+  mock.failMail = false;
+  const challenge = await (await start(input)).json();
+  assert.ok(challenge.id);
+  assert.deepEqual(mock.mail.at(-1).body.to, [invitee.email]);
+  const valid = issued(),
+    invalid = valid === "999999" ? "000000" : "999999";
+  assert.equal((await start(input)).status, 409);
+  assert.equal(
+    (await finish(challenge, valid, { ...input, firstName: "Other" })).status,
+    409,
+  );
+  assert.equal((await finish(challenge, invalid)).status, 409);
+  assert.equal(mock.created, undefined);
+  await db.run(async (ctx) => {
+    assert.equal((await ctx.db.query("programAttendance").collect()).length, 0);
+    assert.equal((await ctx.db.query("users").collect()).length, 0);
+    const saved = await ctx.db.query("attendanceChallenges").unique();
+    assert.equal(saved.attempts, 1);
+    assert.ok(!JSON.stringify(saved).includes("example.com"));
+    assert.equal(saved.otp, undefined);
+  });
+  now += 61000;
+  const secondChallenge = await (await start(input)).json();
+  assert.equal((await finish(challenge, valid)).status, 409);
+  const correct = issued();
+  for (let i = 0; i < 5; i++)
+    assert.equal(
+      (
+        await finish(
+          secondChallenge,
+          correct === "000000" ? "111111" : "000000",
+        )
+      ).status,
+      409,
+    );
+  assert.equal((await finish(secondChallenge, correct)).status, 409);
+  now += 61000;
+  const stale = await (await start(input)).json();
+  now += 600001;
+  assert.equal((await finish(stale, issued())).status, 409);
+  const ready = await (await start(input)).json();
+  const reply = await finish(ready, issued());
+  const saved = await reply.json();
+  assert.equal(reply.status, 200, JSON.stringify(saved));
+  assert.equal((await finish(ready, issued())).status, 409);
+  assert.equal(saved.duplicate, false);
+  assert.equal(saved.person.source, "Manual");
+  assert.match(saved.person.code, /^[0-9A-F]{4}(-[0-9A-F]{4}){2}$/);
+  const again = await (await add(input)).json();
+  assert.equal(again.duplicate, true);
+  assert.equal(again.person.code, saved.person.code);
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("users").collect())).length,
+    1,
+  );
+  const roster = { programId, sessionId: id };
+  assert.equal(
+    (await request({ op: "sessionRoster", args: roster })).status,
+    401,
+  );
+  assert.equal(
+    (
+      await send("sessionRoster", {
+        ...roster,
+        programId: pathwayIds.find((p) => p !== programId),
+      })
+    ).status,
+    409,
+  );
+  const read = async () => (await send("sessionRoster", roster)).json();
+  assert.equal((await read()).length, 1);
+  const search = {
+    code: " " + saved.person.code.toLowerCase().replaceAll("-", "‑") + " ",
+  };
+  const find = async () => (await send("findSessionCode", search)).json();
+  assert.equal(
+    (await request({ op: "findSessionCode", args: search })).status,
+    401,
+  );
+  assert.equal((await find()).event.title, "Winter ADN");
+  assert.equal((await send("findSessionCode", { code: "1234" })).status, 409);
+  assert.equal(
+    await (await send("findSessionCode", { code: "FFFF-FFFF-FFFF" })).json(),
+    null,
+  );
+  assert.equal(
+    (
+      await send(
+        "changeSession",
+        { ...open, command: "close", revision: 3 },
+        true,
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await show()).closed, true);
+  assert.equal((await show()).name, "Winter ADN");
+  assert.doesNotMatch(
+    JSON.stringify(await show()),
+    /example\.test|confirmation|phone/,
+  );
+  assert.equal(
+    (
+      await send(
+        "changeSession",
+        { ...open, revision: 4, command: "reopen" },
+        true,
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await show()).closed, false);
+  assert.equal(
+    (
+      await send(
+        "changeSession",
+        { ...open, revision: 5, command: "reopen" },
+        true,
+      )
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await send(
+        "changeSession",
+        { ...open, revision: 5, command: "close" },
+        true,
+      )
+    ).status,
+    200,
+  );
+  now = Date.parse("2027-01-14T19:02:00Z");
+  ({ session } = await (await request({ op: "open", code })).json());
+  assert.equal(
+    (
+      await send(
+        "changeSession",
+        { ...open, revision: 6, command: "reopen" },
+        true,
+      )
+    ).status,
+    409,
+  );
+  const conversion = async () =>
+    (await send("sessionConversion", roster)).json();
+  assert.deepEqual(await conversion(), {
+    attendees: 1,
+    started: 0,
+    submitted: 0,
+    offered: 0,
+  });
+  const sid = await db.run(
+    async (ctx) => (await ctx.db.query("students").unique())._id,
+  );
+  const app = (status, cohort, program = programId, submittedAt = now) =>
+    db.run((ctx) =>
+      ctx.db.insert("applicationProgress", {
+        studentId: sid,
+        programId: program,
+        cohort,
+        step: status === "Draft" ? 1 : 4,
+        revision: 1,
+        status,
+        ...(status !== "Draft" ? { submittedAt } : {}),
+      }),
+    );
+  await app(
+    "Accepted",
+    "Other",
+    pathwayIds.find((id) => id !== programId),
+  );
+  assert.equal((await conversion()).offered, 0);
+  await app("Draft", "Fall");
+  assert.deepEqual(await conversion(), {
+    attendees: 1,
+    started: 1,
+    submitted: 0,
+    offered: 0,
+  });
+  await app("Submitted", "Spring");
+  assert.deepEqual(await conversion(), {
+    attendees: 1,
+    started: 1,
+    submitted: 1,
+    offered: 0,
+  });
+  await app("Offer declined", "Fall again");
+  assert.deepEqual(await conversion(), {
+    attendees: 1,
+    started: 1,
+    submitted: 1,
+    offered: 1,
+  });
+  await assert.rejects(
+    db.query(api.infoSessions.directorConversions, { programId }),
+    /Sign in/,
+  );
+  await db.mutation(internal.users.assignStaff, {
+    programId,
+    clerkUserId: "user_Director",
+    role: "program_director",
+  });
+  const director = db.withIdentity({
+    issuer,
+    subject: "user_Director",
+    emailVerified: true,
+    email: "director@example.test",
+  });
+  const report = await director.query(api.infoSessions.directorConversions, {
+    programId,
+  });
+  assert.equal(report.length, 1);
+  assert.deepEqual(report[0].counts, await conversion());
+  assert.doesNotMatch(
+    JSON.stringify(report),
+    /email|phone|token|confirmation|example|studentId/i,
+  );
+  await assert.rejects(
+    director.query(api.infoSessions.directorConversions, {
+      programId: pathwayIds.find((id) => id !== programId),
+    }),
+  );
+  const next = await (
+    await add({ ...input, sessionId: second, revision: 2 })
+  ).json();
+  assert.notEqual(next.person.code, saved.person.code);
+  assert.equal((await find()).others[0].title, "Thursday ADN");
+  const signup = {
+    clerkUserId: "user_ManualClaim",
+    email: "sample+clerk_test@example.com",
+    created: now,
+    updated: now,
+    signedIn: now,
+  };
+  await db.mutation(internal.clerkSync.provisionMissing, { records: [signup] });
+  const linked = await find();
+  assert.equal(linked.person.code, saved.person.code);
+  assert.equal(linked.person.email, signup.email);
+  assert.equal(linked.person.phone, "(310) 555-0132");
+  assert.equal(linked.person.source, "Manual");
+  assert.equal(linked.others.length, 1);
+  assert.equal((await read())[0].ref, linked.person.ref);
+  const student = db.withIdentity({
+    issuer,
+    subject: signup.clerkUserId,
+    email: signup.email,
+    emailVerified: true,
+  });
+  const mine = await student.query(api.infoSessions.mine, {
+    token: first.token,
+  });
+  assert.equal(mine.receipt.code, saved.person.code.replaceAll("-", ""));
+  assert.equal(mine.receipt.attendedOn, details.date);
+  const third = await create("2027-01-14", "Another meeting");
+  const existing = await (
+    await add({
+      ...input,
+      sessionId: third,
+      revision: 2,
+      firstName: "",
+      lastName: "",
+      phone: "",
+    })
+  ).json();
+  assert.equal(existing.person.source, "Manual");
+  assert.equal((await find()).others.length, 2);
+  assert.equal(
+    (await (await add({ ...input, revision: 6 })).json()).person.code,
+    saved.person.code,
+  );
+  await db.run(async (ctx) => {
+    assert.equal((await ctx.db.query("pendingAttendance").collect()).length, 0);
+    assert.equal((await ctx.db.query("programAttendance").collect()).length, 3);
+    assert.equal((await ctx.db.query("recordShares").collect()).length, 0);
+    assert.equal(
+      (await ctx.db.query("students").unique()).contactConsent,
+      false,
+    );
+  });
+});
+test("the owner session extends on activity, never on polling, and stops after eight hours", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { request, code } = await gate(t);
+  const open = async () => (await request({ op: "open", code })).json();
+  const { session, lifetime } = await open();
+  now += lifetime - 500;
+  assert.equal((await request({ op: "directory", session })).status, 200);
+  now += 501;
+  assert.equal((await request({ op: "extend", session })).status, 401);
+  const fresh = await open();
+  for (let i = 1; i < 16; i++) {
+    now += lifetime / 2;
+    assert.equal(
+      (await request({ op: "extend", session: fresh.session })).status,
+      200,
+    );
+  }
+  now += lifetime / 2;
+  assert.equal(
+    (await request({ op: "directory", session: fresh.session })).status,
+    401,
   );
 });

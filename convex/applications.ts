@@ -1,6 +1,7 @@
 import { reviewStatus } from "./poolModel.ts";
 import { ConvexError, v } from "convex/values";
 import {
+  env as deployment,
   query,
   mutation,
   action,
@@ -832,6 +833,71 @@ async function prepare(
     },
   };
 }
+
+// Read the actual application packet for a recent synthetic manual entry.
+// Never start, complete or sign an application to test the attendance field.
+export const manualTestPacket = internalQuery({
+  args: { email: v.string(), token: v.string() },
+  handler: async (ctx, { email, token }) => {
+    if (
+      deployment.CONVEX_CLOUD_URL !==
+        "https://abundant-crocodile-963.convex.cloud" ||
+      deployment.CLERK_JWT_ISSUER_DOMAIN !==
+        "https://known-platypus-9562.clerk.accounts.dev" ||
+      !/^continua-session-[a-f0-9]{12}\+clerk_test@example\.com$/.test(email) ||
+      !/^[a-f0-9]{32}$/.test(token)
+    )
+      return fail("Development session tests only.");
+    const event = await ctx.db
+      .query("infoSessions")
+      .withIndex("by_session_token", (q) => q.eq("token", token))
+      .unique();
+    if (
+      !event?.testCohortId ||
+      event.details.place !== "Development test · LBCC ADN"
+    )
+      return fail("Missing development session.");
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .unique();
+    if (!user || user.role !== "student" || user.status !== "active")
+      return null;
+    const s = await ctx.db
+      .query("students")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+    if (!s) return null;
+    const visit = await ctx.db
+      .query("programAttendance")
+      .withIndex("by_session_student", (q) =>
+        q.eq("sessionId", event._id).eq("studentId", s._id),
+      )
+      .unique();
+    if (!visit) return null;
+    if (
+      !visit.manual ||
+      !visit.confirmation ||
+      !visit.checkedInAt ||
+      Date.now() - visit.checkedInAt > 3600000 ||
+      visit.interestCohortId !== event.testCohortId ||
+      visit.programId !== event.programId
+    )
+      return fail("Check manual attendance and selected cohort.");
+    const c = await ctx.db.get(event.testCohortId);
+    if (!c || c.programId !== visit.programId || (await progress(ctx, s, c)))
+      return fail("Expected a fresh test cohort application.");
+    const { view } = await prepare(ctx, { s, c, row: null });
+    return {
+      recorded: view.packet.sessionRecorded === true,
+      date: view.packet.form.attendedOn,
+      cohort: c.settings.name,
+      matches:
+        view.packet.form.attendedOn === visit.attendedOn &&
+        visit.attendedOn === event.details.date,
+    };
+  },
+});
 
 export const review = query({
   args: target,

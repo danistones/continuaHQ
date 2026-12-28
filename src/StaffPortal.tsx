@@ -23,6 +23,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import { Button, Select, Skeleton, Panel } from "./ui";
 import { authOrigin } from "./authTarget";
+import { SessionOutcomes } from "./sessions/Conversion";
 import { Workspace } from "./staff/Workspace";
 const Submission = lazy(() =>
   import("./applications/Applications").then((m) => ({ default: m.Receipt })),
@@ -126,6 +127,10 @@ class ProgramBoundary extends Component<{
     );
   }
 }
+function DirectorReport({ programId }: { programId: Id<"programs"> }) {
+  const rows = useQuery(api.infoSessions.directorConversions, { programId });
+  return <SessionOutcomes rows={rows} />;
+}
 function ProgramBoard({
   current,
   workspaces,
@@ -192,6 +197,11 @@ function ProgramBoard({
   return (
     <Workspace
       data={board}
+      outcomeReport={
+        role === "program_director" || role === "program_co_director" ? (
+          <DirectorReport key={programId} programId={programId} />
+        ) : undefined
+      }
       receiptCodes={(row) => {
         const target = scoped.find((p) => p.programId === row.programId);
         return target ? (
@@ -225,7 +235,7 @@ function ProgramBoard({
       loading={status !== "Exhausted"}
       commands={{
         saveCohort: async () => {
-          throw new Error("Owner access required.");
+          throw new Error("Admin access required.");
         },
         saveRules: (args) => saveRules({ ...args, programId }),
         ...(role === "program_director"

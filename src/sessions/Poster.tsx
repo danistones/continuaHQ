@@ -22,7 +22,7 @@ export function Poster({
   tools?: ReactNode;
   onCheckIn?: () => void;
 }) {
-  const now = useClock();
+  const now = useClock(session.openedAt);
   const closed = sessionState(session, now) === "Closed";
   const src = useMemo(
     () =>
@@ -33,8 +33,7 @@ export function Poster({
     <Frame
       poster
       tools={
-        tools ??
-        (!closed && (
+        tools ?? (
           <div className="is-actions">
             <a
               href={src}
@@ -57,41 +56,37 @@ export function Poster({
               Print
             </Button>
           </div>
-        ))
+        )
       }
     >
       <Overview session={session} now={now} />
       <section className="is-symbol">
         <h1>
           {closed
-            ? "Submissions are closed"
+            ? "View your attendance code"
             : onCheckIn
               ? "Sample QR page"
               : "Scan to submit your info"}
         </h1>
-        {closed ? (
-          <p>Contact the program if you need help confirming attendance.</p>
+        <img
+          src={src}
+          alt={
+            "QR code for " + (session.name || session.program) + " session form"
+          }
+        />
+        <p>
+          {closed
+            ? "Submissions are closed. Scan to retrieve your saved code."
+            : onCheckIn
+              ? "This sample QR contains text only. Use the button below to try the student form."
+              : "At the end of the session, submit your details once to record attendance."}
+        </p>
+        {onCheckIn ? (
+          <Button onClick={onCheckIn}>Try student form</Button>
         ) : (
-          <>
-            <img
-              src={src}
-              alt={
-                "QR code for " +
-                (session.name || session.program) +
-                " session form"
-              }
-            />
-            <p>
-              {onCheckIn
-                ? "This sample QR contains text only. Use the button below to try the student form."
-                : "At the end of the session, submit your details once to record attendance."}
-            </p>
-            {onCheckIn ? (
-              <Button onClick={onCheckIn}>Try student form</Button>
-            ) : (
-              <a href={href}>Open form on this device</a>
-            )}
-          </>
+          <a href={href}>
+            {closed ? "View saved code" : "Open form on this device"}
+          </a>
         )}
       </section>
     </Frame>

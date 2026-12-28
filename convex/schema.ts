@@ -106,6 +106,7 @@ export default defineSchema({
   }).index("by_time", ["at"]),
   readerPricing: defineTable(readerRate),
   ownerAccess: defineTable({
+    hardStop: v.optional(v.number()),
     sessionHash: v.string(),
     expiresAt: v.number(),
     failures: v.array(v.number()),
@@ -208,7 +209,33 @@ export default defineSchema({
   })
     .index("by_interest_student", ["studentId"])
     .index("by_school_code", ["schoolCode"]),
+  attendanceChallenges: defineTable({
+    scope: v.string(),
+    emailDigest: v.string(),
+    verifier: v.string(),
+    createdAt: v.number(),
+    attempts: v.number(),
+    used: v.boolean(),
+  })
+    .index("by_recipient", ["emailDigest", "createdAt"])
+    .index("by_sent", ["createdAt"]),
+  pendingAttendance: defineTable({
+    sessionId: v.id("infoSessions"),
+    programId: v.id("programs"),
+    email: v.string(),
+    firstName: v.string(),
+    lastName: v.string(),
+    phone: v.string(),
+    confirmation: v.string(),
+    attendedOn: v.string(),
+    checkedInAt: v.number(),
+    sessionMode: v.union(v.literal("In person"), v.literal("Online")),
+  })
+    .index("by_pending_email", ["email", "sessionId"])
+    .index("by_pending_session", ["sessionId"])
+    .index("by_confirmation", ["confirmation"]),
   infoSessions: defineTable({
+    openedAt: v.optional(v.number()),
     pathwayIds: v.optional(v.array(v.id("programs"))),
     testCohortId: v.optional(v.id("programCohorts")),
     programId: v.id("programs"),
@@ -223,6 +250,7 @@ export default defineSchema({
     .index("by_session_token", ["token"]),
   // Older program check-ins predate session receipts. A draft cannot create either kind.
   programAttendance: defineTable({
+    manual: v.optional(v.boolean()),
     studentId: v.id("students"),
     programId: v.id("programs"),
     attendedOn: v.string(),
@@ -247,6 +275,7 @@ export default defineSchema({
     status: applicationStatus,
     form: v.optional(applicationForm),
     request: v.optional(v.string()),
+    offeredAt: v.optional(v.number()),
     submittedAt: v.optional(v.number()),
     revision: v.number(),
   }).index("by_application", ["studentId", "programId", "cohort"]),

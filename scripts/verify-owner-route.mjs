@@ -1,12 +1,12 @@
-// Verify browser preflight and a signed-out request, without using an owner
+// Verify browser preflight and a signed-out request, without using an admin
 // code, consuming a failed attempt, reading a record, or opening a session.
-export async function verifyOwnerRoute(target, send = fetch) {
+export async function verifyOwnerRoute(target, send = fetch, route = "owner") {
   const origin = new Map([
     ["kindred-shark-107", "https://continua.sh"],
     ["abundant-crocodile-963", "http://localhost:3000"],
   ]).get(target);
   if (!origin) throw new Error("Unknown Continua deployment.");
-  const url = "https://" + target + ".convex.site/owner";
+  const url = "https://" + target + ".convex.site/" + route;
   const run = (method, headers, body) =>
     send(url, {
       method,
@@ -28,7 +28,7 @@ export async function verifyOwnerRoute(target, send = fetch) {
     )
   )
     throw Error(
-      "Owner preflight failed on " + target + " (HTTP " + pre.status + ").",
+      "Admin preflight failed on " + target + " (HTTP " + pre.status + ").",
     );
   const response = await run(
     "POST",
@@ -40,7 +40,7 @@ export async function verifyOwnerRoute(target, send = fetch) {
     response.headers.get("access-control-allow-origin") !== origin
   )
     throw Error(
-      "Owner endpoint readiness failed on " +
+      "Admin endpoint readiness failed on " +
         target +
         " (HTTP " +
         response.status +

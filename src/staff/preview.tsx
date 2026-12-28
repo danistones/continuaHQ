@@ -371,7 +371,7 @@ function Preview() {
                 view(undefined);
               }}
             >
-              Back to owner
+              Back to admin
             </Button>
           )}
           <Button

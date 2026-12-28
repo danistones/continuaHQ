@@ -1,3 +1,4 @@
+import { beginAttendance, confirmAttendance } from "./sessionVerification.ts";
 import { httpRouter } from "convex/server";
 import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api.js";
@@ -17,7 +18,7 @@ async function digest(value: string) {
   );
 }
 
-// No cookies, redirects or Clerk tokens. Accept only the owner app. Pass
+// No cookies, redirects or Clerk tokens. Accept only the admin app. Pass
 // digests to the serialized rate limiter and only validated business data
 // to the fixed set of internal functions below.
 const owner = httpAction(async (ctx, request): Promise<Response> => {
@@ -27,7 +28,9 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
       ? origin === "https://continua.sh"
       : env.CONVEX_CLOUD_URL === development &&
         (origin === "http://localhost:3000" ||
-          origin === "http://127.0.0.1:3000");
+          origin === "http://127.0.0.1:3000" ||
+          origin === "http://localhost:3016" ||
+          origin === "http://127.0.0.1:3016");
   if (!origin || !allowed) return new Response(null, { status: 403 });
   const headers = {
     "Access-Control-Allow-Origin": origin,
@@ -57,16 +60,10 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
   const { op, args = {}, code, session } = input;
   if (!args || typeof args !== "object" || Array.isArray(args))
     return reply(400);
+  // Every operation after sign-in validates the same revocable session.
+  // Background reads and writes do not extend it or need the sign-in code.
   const operation =
-    op === "open" || op === "lock"
-      ? op
-      : op === "directory" ||
-          op === "board" ||
-          op === "metrics" ||
-          op === "infoSessions" ||
-          op === "verifyCheckIn"
-        ? "read"
-        : "confirm";
+    op === "open" || op === "lock" || op === "extend" ? op : "session";
   const token =
     operation === "open"
       ? hex(crypto.getRandomValues(new Uint8Array(32)))
@@ -77,7 +74,7 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
     "session:" + token + ":" + env.CONTINUA_OWNER_CODE_HASH,
   );
   const secret =
-    typeof code === "string"
+    operation === "open" && typeof code === "string"
       ? code.trim().toUpperCase().replaceAll("-", "")
       : "";
   const candidate = /^[A-HJ-NP-Z2-9]{16}$/.test(secret)
@@ -93,6 +90,8 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
     switch (op) {
       case "open":
         return reply(200, { session: token, lifetime });
+      case "extend":
+        return reply(200, { lifetime });
       case "lock":
         return reply(200);
       case "directory":
@@ -124,6 +123,25 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         );
       case "infoSessions":
         return reply(200, await ctx.runQuery(internal.infoSessions.list, args));
+      case "sessionRoster":
+        return reply(
+          200,
+          await ctx.runQuery(internal.infoSessions.roster, args),
+        );
+      case "findSessionCode":
+        return reply(
+          200,
+          await ctx.runQuery(internal.infoSessions.findCode, args),
+        );
+      case "beginAttendance":
+        return reply(200, await beginAttendance(ctx, sessionHash, args));
+      case "confirmAttendance":
+        return reply(200, await confirmAttendance(ctx, sessionHash, args));
+      case "sessionConversion":
+        return reply(
+          200,
+          await ctx.runQuery(internal.infoSessions.conversion, args),
+        );
       case "verifyCheckIn":
         return reply(
           200,
@@ -166,6 +184,9 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
     return reply(400);
   }
 });
+router.route({ path: "/admin", method: "POST", handler: owner });
+router.route({ path: "/admin", method: "OPTIONS", handler: owner });
+// Preserve compatibility during a rolling release and for existing tools.
 router.route({ path: "/owner", method: "POST", handler: owner });
 router.route({ path: "/owner", method: "OPTIONS", handler: owner });
 export default router;

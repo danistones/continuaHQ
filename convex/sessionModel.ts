@@ -1,6 +1,16 @@
 import { v, type Infer } from "convex/values";
 import { validDay } from "./programPolicy.ts";
 
+export const manualInput = {
+  programId: v.id("programs"),
+  sessionId: v.id("infoSessions"),
+  revision: v.number(),
+  interestProgramId: v.id("programs"),
+  email: v.string(),
+  firstName: v.string(),
+  lastName: v.string(),
+  phone: v.string(),
+};
 export const maxSessionName = 100;
 export function mainProgramName(department: string) {
   return department.trim() === "Nursing"
@@ -83,7 +93,35 @@ export function sessionWindow(d: Details) {
   return { startsAt, endsAt };
 }
 
-export type Window = { startsAt: number; endsAt: number; closed: boolean };
+export type Window = {
+  startsAt: number;
+  endsAt: number;
+  closed: boolean;
+  openedAt?: number;
+};
+
+export function submissionOpens(d: Pick<Window, "startsAt" | "openedAt">) {
+  const automatic = d.startsAt + 90 * 60_000;
+  return Math.min(d.openedAt ?? automatic, automatic);
+}
+
+export function canOpenNow(d: Window, now: number) {
+  return (
+    sessionState(d, now) === "Scheduled" &&
+    formDeadline(now) === formDeadline(d.endsAt)
+  );
+}
+
+export function cleanCode(code: string) {
+  return code.toUpperCase().replace(/[\s\p{Pd}\u2212\u200B\uFEFF]/gu, "");
+}
+export function displayCode(code: string) {
+  return (
+    cleanCode(code)
+      .match(/.{1,4}/g)
+      ?.join("-") ?? ""
+  );
+}
 // The exclusive cutoff is the next Pacific midnight. Advance the calendar
 // date before resolving the time zone, since a local day can be 23 or 25 hours.
 export function formDeadline(endsAt: number) {
@@ -96,7 +134,7 @@ export function formDeadline(endsAt: number) {
 export function sessionState(d: Window, now: number) {
   return d.closed || now >= formDeadline(d.endsAt)
     ? "Closed"
-    : now < d.startsAt
+    : now < submissionOpens(d)
       ? "Scheduled"
       : "Open";
 }

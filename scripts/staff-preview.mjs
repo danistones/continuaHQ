@@ -35,7 +35,7 @@ if (
 )
   throw Error("Preview must be standalone");
 let html =
-  "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'\"><title>Continua · Owner and staff preview</title><style>" +
+  "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'\"><title>Continua · Admin and staff preview</title><style>" +
   css +
   '</style></head><body><div id="root"></div><script>' +
   js.replace(/<\/script/gi, "<\\/script") +
@@ -48,7 +48,7 @@ if (sessions) {
   const campus = (await readFile("public/quad.webp")).toString("base64");
   html = html
     .replace("<body>", '<body data-sessions="true">')
-    .replace("Owner and staff preview", "Information sessions")
+    .replace("Admin and staff preview", "Information sessions")
     .replaceAll("/quad.webp", "data:image/webp;base64," + campus);
 }
 await writeFile(filename, html);

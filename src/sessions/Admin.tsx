@@ -3,6 +3,8 @@ import type { FunctionReturnType } from "convex/server";
 import type { internal } from "../../convex/_generated/api";
 import { ConvexError } from "convex/values";
 import {
+  canOpenNow,
+  submissionOpens,
   sessionWindow,
   maxSessionName,
   sessionName,
@@ -14,15 +16,34 @@ import {
   Button,
   Dialog,
   EmptyState,
+  DropdownMenu,
   Input,
   Badge,
   Icon,
   SegmentedControl,
   Skeleton,
 } from "../ui";
+import {
+  Verify,
+  Manual,
+  Roster,
+  PrintFlyers,
+  FlyerCard,
+  flyerLink,
+} from "./Tools";
 import { clock, displayLink, sessionDate, useClock } from "./shared";
 
 export type Row = FunctionReturnType<typeof internal.infoSessions.list>[number];
+export type Challenge = { id: string; nonce: string; test: boolean };
+export type ManualInput = {
+  sessionId: string;
+  revision: number;
+  interestProgramId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+};
 export type SessionActions = {
   list: () => Promise<Row[]>;
   save: (args: {
@@ -33,9 +54,26 @@ export type SessionActions = {
   change: (args: {
     sessionId: string;
     revision: number;
-    command: "activate" | "close";
+    command: "activate" | "open" | "close" | "reopen";
   }) => Promise<unknown>;
-  verify: (sessionId: string, code: string) => Promise<number | null>;
+  verify: (
+    code: string,
+  ) => Promise<FunctionReturnType<typeof internal.infoSessions.findCode>>;
+  roster: (
+    sessionId: string,
+  ) => Promise<FunctionReturnType<typeof internal.infoSessions.roster>>;
+  conversion: (
+    id: string,
+  ) => Promise<FunctionReturnType<typeof internal.infoSessions.conversion>>;
+  begin: (input: ManualInput) => Promise<Challenge>;
+  confirm: (request: {
+    input: ManualInput;
+    otp: string;
+    id: string;
+    nonce: string;
+  }) => Promise<
+    NonNullable<FunctionReturnType<typeof internal.infoSessions.addAttendee>>
+  >;
   preview?: (row: Row) => void;
 };
 const blank: Details = {
@@ -51,14 +89,23 @@ function errorText(e: unknown) {
     ? String(e.data)
     : "Couldn’t reach the session service. Try again.";
 }
+function openHint(form: Details) {
+  const w = sessionWindow(form);
+  if (typeof w === "string") return "";
+  return submissionOpens(w) >= formDeadline(w.endsAt)
+    ? "This late session needs a manual opening before midnight."
+    : "Automatic opening · " + clock(submissionOpens(w)) + " PT";
+}
 function Editor({
   prior,
   name,
+  school,
   actions,
   close,
 }: {
   prior?: Row;
   name: string;
+  school: string;
   actions: SessionActions;
   close: (message?: string) => void;
 }) {
@@ -101,11 +148,11 @@ function Editor({
   return (
     <Dialog
       open
-      className="sw-modal is-dialog"
+      className="sw-modal is-dialog is-editor"
       title={prior ? "Edit information session" : "New information session"}
       description={
         name +
-        " · Submissions close at 11:59 PM Pacific on the session date." +
+        " · Submissions open 90 minutes after the start or when you open them, and close at midnight Pacific." +
         (prior?.token
           ? " The QR code stays the same. Previous submissions keep their original date and format."
           : " Share the QR at the end.")
@@ -124,154 +171,130 @@ function Editor({
         </>
       }
     >
-      <fieldset disabled={saving} className="is-fields">
-        <Input
-          label="Session name"
-          maxLength={maxSessionName}
-          placeholder={name}
-          value={form.name ?? ""}
-          hint="Leave blank to use the program name."
-          onChange={(e) => patch({ name: e.target.value })}
-        />
-        <Input
-          type="date"
-          label="Session date"
-          value={form.date}
-          onChange={(e) => patch({ date: e.target.value })}
-        />
-        <div className="is-pair">
+      <div className="is-editor-layout">
+        <fieldset disabled={saving} className="is-fields">
           <Input
-            type="time"
-            label="Start time"
-            value={form.start}
-            onChange={(e) => patch({ start: e.target.value })}
+            label="Session name"
+            maxLength={maxSessionName}
+            placeholder={name}
+            value={form.name ?? ""}
+            hint="Leave blank to use the program name."
+            onChange={(e) => patch({ name: e.target.value })}
           />
           <Input
-            type="time"
-            label="End time"
-            value={form.end}
-            onChange={(e) => patch({ end: e.target.value })}
+            type="date"
+            label="Session date"
+            value={form.date}
+            onChange={(e) => patch({ date: e.target.value })}
           />
+          <div className="is-pair">
+            <Input
+              type="time"
+              label="Start time"
+              value={form.start}
+              onChange={(e) => patch({ start: e.target.value })}
+            />
+            <Input
+              type="time"
+              label="End time"
+              value={form.end}
+              onChange={(e) => patch({ end: e.target.value })}
+            />
+          </div>
+          <div className="grid gap-2">
+            <span>Format</span>
+            <SegmentedControl
+              options={["In person", "Online"]}
+              defaultValue={form.mode}
+              onChange={(mode) =>
+                patch({
+                  mode: mode === "Online" ? "Online" : "In person",
+                  place: "",
+                  link: "",
+                })
+              }
+            />
+          </div>
+          <Input
+            label={online ? "Meeting platform" : "Location"}
+            placeholder={online ? "Zoom" : "Building and room"}
+            maxLength={180}
+            value={form.place}
+            onChange={(e) => patch({ place: e.target.value })}
+          />
+          {online && (
+            <Input
+              type="url"
+              label="Meeting link"
+              maxLength={2048}
+              placeholder="https://"
+              value={form.link}
+              onChange={(e) => patch({ link: e.target.value })}
+              hint="Only signed-in students with the form link can see this URL."
+            />
+          )}
+          {error && <p role="alert">{error}</p>}
+        </fieldset>
+        <div
+          className="is-preview-card"
+          role="group"
+          aria-label="Live flyer preview"
+        >
+          <div>
+            <b>Flyer preview</b>
+            <Badge tone="accent">Live</Badge>
+          </div>
+          <FlyerCard
+            flyer={{
+              details: form,
+              school,
+              program: name,
+              href: flyerLink(prior?.token ?? null, !!actions.preview),
+              sample: !!actions.preview,
+            }}
+          />
+          <p>
+            {prior?.token
+              ? "Your existing QR code will keep working."
+              : "The QR code will appear when you activate the session."}
+          </p>
+          {form.mode === "Online" && (
+            <p>The private meeting link stays off printed flyers.</p>
+          )}
+          {prior?.openedAt && prior.details.date === form.date ? (
+            <p>Submissions already opened manually.</p>
+          ) : (
+            typeof sessionWindow(form) !== "string" && <p>{openHint(form)}</p>
+          )}
         </div>
-        <div className="grid gap-2">
-          <span>Format</span>
-          <SegmentedControl
-            options={["In person", "Online"]}
-            defaultValue={form.mode}
-            onChange={(mode) =>
-              patch({
-                mode: mode === "Online" ? "Online" : "In person",
-                place: "",
-                link: "",
-              })
-            }
-          />
-        </div>
-        <Input
-          label={online ? "Meeting platform" : "Location"}
-          placeholder={online ? "Zoom" : "Building and room"}
-          maxLength={180}
-          value={form.place}
-          onChange={(e) => patch({ place: e.target.value })}
-        />
-        {online && (
-          <Input
-            type="url"
-            label="Meeting link"
-            maxLength={2048}
-            placeholder="https://"
-            value={form.link}
-            onChange={(e) => patch({ link: e.target.value })}
-            hint="Only signed-in students with the form link can see this URL."
-          />
-        )}
-        {error && <p role="alert">{error}</p>}
-      </fieldset>
+      </div>
     </Dialog>
   );
 }
-function Verify({
-  row,
-  actions,
-  close,
-}: {
-  row: Row;
-  actions: SessionActions;
-  close: () => void;
-}) {
-  const [code, setCode] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, wait] = useState(false);
-  return (
-    <Dialog
-      open
-      className="sw-modal is-dialog"
-      title="Verify attendance"
-      description={
-        sessionDate(row.startsAt) + " · " + clock(row.startsAt) + " PT"
-      }
-      onOpenChange={(o) => {
-        if (!o) close();
-      }}
-    >
-      <form
-        className="is-fields"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          wait(true);
-          try {
-            const at = await actions.verify(row.id, code);
-            setMessage(
-              at
-                ? "Confirmed · Submitted at " + clock(at) + " PT."
-                : "No submission matches this code for this session.",
-            );
-          } catch (e) {
-            setMessage(errorText(e));
-          } finally {
-            wait(false);
-          }
-        }}
-      >
-        <Input
-          label="Student confirmation code"
-          autoComplete="off"
-          data-private=""
-          value={code}
-          maxLength={16}
-          placeholder="XXXX-XXXX-XXXX"
-          readOnly={busy}
-          onChange={(e) => {
-            setCode(e.target.value.replace(/[–—]/g, "-"));
-            setMessage("");
-          }}
-        />
-        <Button disabled={busy || !code.trim()}>
-          {busy ? "Checking…" : "Verify code"}
-        </Button>
-        {message && <div role="status">{message}</div>}
-      </form>
-    </Dialog>
-  );
-}
-
 export default function Admin({
   actions,
   name,
+  school,
   notify,
 }: {
   actions: SessionActions;
   name: string;
+  school: string;
   notify: (message: string) => void;
 }) {
   const [rows, setRows] = useState<Row[]>();
   const [editor, edit] = useState<Row | "new">();
-  const [verify, inspect] = useState<Row>();
+  const [verify, inspect] = useState(false);
+  const [printing, print] = useState<Row>();
+  const [adding, add] = useState(false);
+  const [expandedId, expand] = useState<string>();
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
   const [manual, showLink] = useState("");
   const [refresh, bump] = useState(0);
-  const now = useClock();
+  const now = useClock(
+    Math.max(0, ...(rows ?? []).map((r) => r.openedAt ?? 0)),
+  );
   const list = useRef(actions.list);
   list.current = actions.list;
   useEffect(() => {
@@ -304,11 +327,14 @@ export default function Admin({
     showLink("");
     bump((v) => v + 1);
   }
-  async function change(row: Row, command: "activate" | "close") {
+  async function change(
+    row: Row,
+    command: "activate" | "open" | "close" | "reopen",
+  ) {
     if (
       command === "close" &&
       !window.confirm(
-        "Close the form now? Students will keep their receipts. This QR code cannot be reopened.",
+        "Close submissions now? The QR page and saved codes stay accessible. You can reopen before midnight Pacific on the session date.",
       )
     )
       return;
@@ -325,7 +351,12 @@ export default function Admin({
           ? actions.preview
             ? "Sample QR page ready. Open the page to try the student form."
             : "QR page ready. Open the page to present, print or download the code."
-          : "Form closed.",
+          : command === "open" || command === "reopen"
+            ? command === "reopen" &&
+              formDeadline(Date.now()) !== formDeadline(row.endsAt)
+              ? "Submission schedule restored."
+              : "Submissions are open."
+            : "Submissions closed. The QR page stays available.",
       );
     } catch (e) {
       fail(errorText(e));
@@ -385,17 +416,39 @@ export default function Admin({
           >
             <Icon name="Refresh" size={17} />
           </Button>
-          <Button
-            className="ml-auto"
-            size="sm"
-            leading={<Icon name="plus" size={16} />}
-            onClick={() => {
-              notify("");
-              edit("new");
-            }}
-          >
-            New session
-          </Button>
+          <div className="ml-auto">
+            <DropdownMenu
+              trigger={
+                <Button
+                  size="sm"
+                  trailing={<Icon name="chevron-down" size={16} />}
+                >
+                  Actions
+                </Button>
+              }
+              items={[
+                {
+                  label: "New session",
+                  icon: "plus",
+                  onSelect: () => {
+                    notify("");
+                    edit("new");
+                  },
+                },
+                {
+                  label: "Add a student",
+                  disabled: !rows,
+                  icon: "plus",
+                  onSelect: () => add(true),
+                },
+                {
+                  label: "Verify code",
+                  icon: "UserCheckBulk",
+                  onSelect: () => inspect(true),
+                },
+              ]}
+            />
+          </div>
         </div>
         {!sorted ? (
           !error && <Skeleton />
@@ -409,116 +462,229 @@ export default function Admin({
           sorted.map((row) => {
             const status = state(row),
               live = status === "Open" || status === "Scheduled";
+            const active = !!row.token;
+            const region = "attendance-" + row.id;
+            const hasAttendance = active && row.count > 0;
+            const expanded = hasAttendance && expandedId === row.id;
+            const toggle = () => expand(expanded ? undefined : row.id);
+            const reopen =
+              active && row.closed && now < formDeadline(row.endsAt);
+            const openButton = active && canOpenNow(row, now);
             return (
-              <article key={row.id} className="is-row">
-                <div className="is-row-meta">
-                  <div>
-                    <b>{sessionName(row.details.name, name)}</b>
-                    <Badge
-                      tone={
-                        status === "Open"
-                          ? "positive"
-                          : status === "Scheduled"
-                            ? "accent"
-                            : "neutral"
-                      }
-                    >
-                      {status}
-                    </Badge>
-                  </div>
-                  <p>
-                    {sessionDate(row.startsAt)} · {clock(row.startsAt)} –{" "}
-                    {clock(row.endsAt)} PT
-                  </p>
-                  <p>
-                    {row.details.mode} · {row.details.place}{" "}
-                    {row.details.link && !actions.preview && (
-                      <a
-                        href={row.details.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Meeting link
-                      </a>
-                    )}
-                  </p>
-                </div>
-                <div className="is-row-count">
-                  {row.token && (
-                    <>
-                      <strong>{row.count}</strong> submitted
-                    </>
-                  )}
-                </div>
-                <div className="is-row-tools">
-                  {(!row.token || live) && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => edit(row)}
-                    >
-                      Edit
-                    </Button>
-                  )}
-                  {!row.token ? (
-                    <Button
-                      disabled={busy || status === "Expired"}
-                      size="sm"
-                      onClick={() => void change(row, "activate")}
-                    >
-                      Activate
-                    </Button>
-                  ) : (
-                    <>
-                      {live && (
-                        <>
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              actions.preview
-                                ? actions.preview(row)
-                                : window.open(
-                                    displayLink(row.token!),
-                                    "_blank",
-                                    "noopener,noreferrer",
-                                  )
-                            }
-                          >
-                            Open QR page
-                          </Button>
-                          {!actions.preview && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              leading={<Icon name="copy" size={15} />}
-                              onClick={() => void copy(row.token!)}
-                            >
-                              Copy school link
-                            </Button>
-                          )}
-                        </>
+              <article
+                key={row.id}
+                className={expanded ? "is-entry expanded" : "is-entry"}
+              >
+                <div
+                  className={
+                    "is-row" + (hasAttendance ? " is-interactive" : "")
+                  }
+                  onClick={
+                    !hasAttendance
+                      ? undefined
+                      : (e) => {
+                          if (
+                            e.currentTarget.contains(e.target as Node) &&
+                            !(e.target as HTMLElement).closest(
+                              "button,a,.is-row-tools",
+                            )
+                          )
+                            toggle();
+                        }
+                  }
+                >
+                  <div className="is-row-meta">
+                    <div>
+                      {hasAttendance ? (
+                        <button
+                          className="is-expander"
+                          type="button"
+                          onClick={toggle}
+                          aria-expanded={expanded}
+                          aria-controls={expanded ? region : undefined}
+                        >
+                          <Icon
+                            name={expanded ? "chevron-down" : "chevron-right"}
+                            size={18}
+                          />
+                          <b>{sessionName(row.details.name, name)}</b>
+                        </button>
+                      ) : (
+                        <b className="is-static-title">
+                          {sessionName(row.details.name, name)}
+                        </b>
                       )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => inspect(row)}
+                      <Badge
+                        tone={
+                          status === "Open"
+                            ? "positive"
+                            : status === "Scheduled"
+                              ? "accent"
+                              : "neutral"
+                        }
                       >
-                        Verify code
-                      </Button>
-                      {live && (
+                        {status}
+                      </Badge>
+                    </div>
+                    <p>
+                      {sessionDate(row.startsAt)} · {clock(row.startsAt)} –{" "}
+                      {clock(row.endsAt)} PT
+                    </p>
+                    <p>
+                      {row.details.mode} · {row.details.place}{" "}
+                      {row.details.link && !actions.preview && (
+                        <a
+                          href={row.details.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Meeting link
+                        </a>
+                      )}
+                    </p>
+                    {status === "Scheduled" && (
+                      <p className="is-open-time">
+                        {submissionOpens(row) >= formDeadline(row.endsAt)
+                          ? "Open submissions manually before midnight"
+                          : "Submissions open at " +
+                            clock(submissionOpens(row)) +
+                            " PT"}
+                      </p>
+                    )}
+                  </div>
+                  <div className="is-row-count">
+                    {hasAttendance ? (
+                      <button
+                        onClick={toggle}
+                        aria-label={
+                          (expanded ? "Hide" : "Show") +
+                          " attendance for " +
+                          row.details.date
+                        }
+                        aria-expanded={expanded}
+                      >
+                        <strong>{row.count}</strong> attended
+                      </button>
+                    ) : (
+                      active && (
+                        <span>
+                          <strong>0</strong> attended
+                        </span>
+                      )
+                    )}
+                  </div>
+                  <div className="is-row-tools">
+                    {!active ? (
+                      <>
                         <Button
                           size="sm"
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() => void change(row, "close")}
+                          variant="secondary"
+                          onClick={() => edit(row)}
                         >
-                          Close form
+                          Edit
                         </Button>
-                      )}
-                    </>
-                  )}
+                        <Button
+                          size="sm"
+                          disabled={busy || status === "Expired"}
+                          onClick={() => void change(row, "activate")}
+                        >
+                          Activate
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        {openButton && (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void change(row, "open")}
+                          >
+                            Open submissions
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant={
+                            openButton || !live ? "secondary" : "primary"
+                          }
+                          onClick={() =>
+                            actions.preview
+                              ? actions.preview(row)
+                              : window.open(
+                                  displayLink(row.token!),
+                                  "_blank",
+                                  "noopener,noreferrer",
+                                )
+                          }
+                        >
+                          Open QR page
+                        </Button>
+                        {reopen && (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void change(row, "reopen")}
+                          >
+                            Reopen submissions
+                          </Button>
+                        )}
+                        {live && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => edit(row)}
+                          >
+                            Edit
+                          </Button>
+                        )}
+                        <DropdownMenu
+                          trigger={
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label="More session actions"
+                            >
+                              <Icon name="more-horizontal" size={17} />
+                            </Button>
+                          }
+                          items={[
+                            {
+                              label: "Print",
+                              onSelect: () => print(row),
+                            },
+                            ...(!actions.preview
+                              ? [
+                                  {
+                                    label: "Copy school link",
+                                    onSelect: () => void copy(row.token!),
+                                  },
+                                ]
+                              : []),
+                            ...(live
+                              ? [
+                                  {
+                                    label: "Close submissions",
+                                    danger: true,
+                                    disabled: busy,
+                                    onSelect: () => void change(row, "close"),
+                                  },
+                                ]
+                              : []),
+                          ]}
+                        />
+                      </>
+                    )}
+                  </div>
                 </div>
+                {expanded && (
+                  <Roster
+                    row={row}
+                    actions={actions}
+                    refresh={refresh}
+                    region={region}
+                  />
+                )}
               </article>
             );
           })
@@ -529,17 +695,43 @@ export default function Admin({
           actions={actions}
           prior={editor === "new" ? undefined : editor}
           name={name}
+          school={school}
           close={(message) => {
             edit(undefined);
             if (message) update(message);
           }}
         />
       )}
-      {verify && (
-        <Verify
-          row={verify}
+      {verify && <Verify actions={actions} close={() => inspect(false)} />}
+      {printing && (
+        <PrintFlyers
+          close={() => print(undefined)}
+          flyer={{
+            details: printing.details,
+            program: name,
+            school,
+            href: flyerLink(printing.token, !!actions.preview),
+            sample: !!actions.preview,
+          }}
+        />
+      )}
+      {adding && (
+        <Manual
+          rows={(rows ?? [])
+            .filter(
+              (r) =>
+                r.token &&
+                (r.startsAt <= now || !!r.openedAt) &&
+                r.paths.length > 0,
+            )
+            .sort((a, b) => b.startsAt - a.startsAt)}
           actions={actions}
-          close={() => inspect(undefined)}
+          name={name}
+          refresh={(id) => {
+            expand(id);
+            update();
+          }}
+          close={() => add(false)}
         />
       )}
     </>

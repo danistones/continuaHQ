@@ -416,3 +416,315 @@ header.is-details h2 {
 .is-sample p {
   margin-top: 4px;
 }
+
+.is-dialog.is-editor {
+  width: min(990px, calc(100vw - 32px));
+}
+.is-dialog.is-print {
+  width: min(580px, calc(100vw - 32px));
+}
+.is-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.is-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 26px;
+  align-items: start;
+}
+.is-preview-card {
+  border-radius: 16px;
+  border: 1px solid #dbe8f2;
+  background: linear-gradient(152deg, #f7fbff, #eef4f9);
+  padding: 20px;
+  min-width: 0;
+  color: var(--fu-ink);
+  font-size: 14px;
+}
+.is-preview-card > div,
+.is-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.is-preview-card b,
+.is-roster-head b {
+  font-weight: 580;
+}
+.is-preview-card p,
+.is-roster p,
+.is-result small,
+.is-person small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fu-muted);
+  margin-top: 8px;
+}
+.is-preview-card p:last-child {
+  color: #1a5d90;
+}
+.is-flyer {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  border-radius: 5px;
+  box-shadow:
+    0 2px 6px #153b5620,
+    0 12px 28px #17344d0d;
+}
+.is-preview-card .is-flyer {
+  margin: 20px auto;
+}
+.is-row.is-interactive {
+  cursor: pointer;
+}
+.is-entry.expanded .is-row,
+.is-row.is-interactive:hover {
+  background: #f6faff;
+}
+.is-row button {
+  cursor: pointer;
+}
+.is-expander {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.is-expander svg {
+  flex-shrink: 0;
+  color: var(--fu-muted);
+}
+.is-expander:focus-visible,
+.is-row-count button:focus-visible {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.is-row-meta p {
+  margin-left: 24px;
+}
+.is-row-meta p.is-open-time {
+  color: #1269aa;
+}
+.is-row-tools {
+  cursor: default;
+}
+.is-roster {
+  padding: 0 20px 22px;
+  background: #f6faff;
+  min-width: 0;
+  color: var(--fu-ink);
+  font-size: 14px;
+}
+.is-roster-head {
+  margin-bottom: 12px;
+}
+.is-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--fu-line);
+  border-radius: 12px;
+  background: white;
+}
+.is-roster table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.is-roster th,
+.is-roster td {
+  padding: 11px 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+.is-roster th {
+  position: sticky;
+  top: 0;
+  background: #f5f8fb;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--fu-muted);
+}
+.is-roster td {
+  border-top: 1px solid var(--fu-line);
+}
+.is-roster td b,
+.is-person strong,
+.is-visit b {
+  font-weight: 570;
+}
+.is-roster small {
+  display: block;
+  color: var(--fu-muted);
+  font-size: 12px;
+}
+.is-roster code,
+.is-code strong {
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.02em;
+}
+.is-person,
+.is-visit,
+.is-result,
+.is-code {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.is-result,
+.is-code {
+  padding: 16px;
+  border-radius: 12px;
+  background: #f3f8fd;
+  border: 1px solid #d8e8f6;
+  gap: 12px;
+  justify-items: start;
+}
+.is-visit {
+  border-top: 1px solid #d8e8f6;
+  padding-top: 12px;
+  width: 100%;
+}
+.is-result small,
+.is-person small {
+  margin-top: 0;
+}
+.is-person strong {
+  font-size: 17px;
+}
+.is-code strong {
+  font-size: 22px;
+}
+.is-fields button[role="combobox"] {
+  width: 100%;
+  justify-content: space-between;
+  margin-top: 5px;
+}
+@media (min-width: 1131px) {
+  .is-row {
+    grid-template-columns: minmax(0, 1fr) 76px minmax(0, 358px);
+  }
+}
+@media (min-width: 680px) and (max-width: 860px) {
+  .is-editor-layout {
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .is-preview-card {
+    padding: 12px;
+  }
+}
+.is-roster table thead {
+  display: table-header-group;
+}
+.is-roster table tbody tr {
+  display: table-row;
+}
+.is-roster table tbody td {
+  display: table-cell;
+  width: auto;
+  text-align: left;
+  max-width: none;
+}
+.is-roster table tbody td::before {
+  display: none;
+}
+.is-admin,
+.is-entry,
+.is-roster,
+.is-table-wrap {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 679px) {
+  .is-editor-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .is-preview-card {
+    padding: 13px;
+  }
+  .is-dialog.is-editor {
+    width: min(500px, calc(100vw - 20px));
+  }
+  .is-roster {
+    padding: 0 12px 16px;
+  }
+  .is-row-meta p {
+    margin-left: 0;
+  }
+}
+.is-static-title {
+  margin-left: 24px;
+}
+.is-history-head,
+.is-history-nav,
+.is-visit-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.is-history-head {
+  width: 100%;
+  justify-content: space-between;
+}
+.is-history-nav {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fu-muted);
+  gap: 6px;
+}
+.is-history-nav button {
+  width: 30px;
+  padding: 0;
+}
+.is-history-nav button span {
+  display: flex;
+}
+.is-visit-code {
+  font-size: 13px;
+}
+.is-visit-code button {
+  cursor: pointer;
+  color: #1269aa;
+  font-weight: 550;
+}
+.is-visit-code code {
+  letter-spacing: 0.03em;
+  font-size: 13px;
+}
+.is-fields button[role="combobox"] {
+  height: auto;
+  min-height: 38px;
+  text-align: left;
+  white-space: normal;
+}
+.is-fields button[role="combobox"] > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-fields > div {
+  min-width: 0;
+}
+.is-fields .is-pair {
+  max-width: 100%;
+}
+.is-roster .is-roster-head {
+  margin: 0 0 10px;
+}
+@media (max-width: 679px) {
+  .is-static-title {
+    margin-left: 0;
+  }
+}

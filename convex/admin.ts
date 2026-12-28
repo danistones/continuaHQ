@@ -714,7 +714,7 @@ export const developmentStatus = internalAction({
   },
 });
 function verifyOwner() {
-  if (!configured()) throw new ConvexError("Configure a generated owner code.");
+  if (!configured()) throw new ConvexError("Configure a generated admin code.");
   return { ownerVerified: true, mailConfigured: !!mailConfig(clerkKey()) };
 }
 export const prepareProduction = internalAction({

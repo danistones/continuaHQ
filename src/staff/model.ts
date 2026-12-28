@@ -13,7 +13,7 @@ export type Commands = {
 };
 export const memberName = (d: Board, id: string) =>
   id === "owner"
-    ? "Continua owner"
+    ? "Continua admin"
     : (d.members.find((m) => m.id === id)?.name ?? "Former staff");
 export const day = (at: number) =>
   new Date(at).toLocaleDateString("en-US", {

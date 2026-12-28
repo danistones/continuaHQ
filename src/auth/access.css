@@ -246,25 +246,25 @@ a.access-brand {
   }
 }
 
-.owner-code input {
+.admin-code input {
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.025em;
 }
-.owner-code button.owner-visibility {
+.admin-code button.admin-visibility {
   color: var(--fu-accent-text);
   padding-inline: 0.25rem;
   flex: none;
 }
 @media (max-width: 390px) {
-  .owner-code > div {
+  .admin-code > div {
     gap: 0.125rem;
     padding-inline: 0.5rem;
   }
-  .owner-code input {
+  .admin-code input {
     letter-spacing: -0.025em;
   }
-  .owner-code button.owner-visibility {
+  .admin-code button.admin-visibility {
     font-size: 0.8125rem;
   }
 }

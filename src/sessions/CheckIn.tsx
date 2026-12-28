@@ -4,11 +4,11 @@ import { useAction, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Button, Skeleton } from "../ui";
 import { AccessForm } from "../auth/AccessForm";
-import { checkInEmail, clerkEmail } from "../auth/clerkEmail";
+import { checkInEmail } from "../auth/clerkEmail";
 import { Confirmation, DetailsForm, StudentFrame } from "./Student";
 import { Frame, Unavailable, useToken, type Receipt } from "./shared";
 
-function Verification({ existingOnly = false }: { existingOnly?: boolean }) {
+function Verification() {
   const { signIn } = useSignIn(),
     { signUp } = useSignUp();
   const [email, changeEmail] = useState("");
@@ -19,11 +19,7 @@ function Verification({ existingOnly = false }: { existingOnly?: boolean }) {
       email={email}
       changeEmail={changeEmail}
       switchMode={() => {}}
-      client={
-        existingOnly
-          ? clerkEmail("sign-in", signIn, signUp, () => {})
-          : checkInEmail(signIn, signUp)
-      }
+      client={checkInEmail(signIn, signUp)}
       challenge={<div id="clerk-captcha" />}
     />
   );
@@ -50,7 +46,7 @@ function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
     <StudentFrame
       session={session}
       receipt={receipt}
-      recovery={!signedIn && <Verification existingOnly />}
+      recovery={!signedIn && <Verification />}
       tools={
         signedIn && (
           <Button
@@ -70,6 +66,7 @@ function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
         />
       ) : data?.kind === "form" ? (
         <DetailsForm
+          session={session}
           data={data}
           key={data.revision}
           submit={async (answers) => {

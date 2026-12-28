@@ -137,7 +137,7 @@ async function activate(target, names) {
       console.log(
         "Continua • " +
           label +
-          " owner code\n\n" +
+          " admin code\n\n" +
           code.match(/.{4}/g).join("-") +
           "\n\nSave this code in your password manager. Do not send it in chat.",
       );
@@ -146,7 +146,7 @@ async function activate(target, names) {
       process.stdout.write("\x1b[2J\x1b[H\x1b[?1049l");
       input.close();
     }
-  } else console.log(label + " retains its existing owner code.");
+  } else console.log(label + " retains its existing admin code.");
   if (!rotate) {
     if (live) {
       cli([
@@ -157,7 +157,7 @@ async function activate(target, names) {
         "--cmd",
         "node scripts/owner-access.mjs verify",
         "--message",
-        "Independent owner dashboard and code verification",
+        "Independent admin dashboard and code verification",
       ]);
       cli(["run", "admin:prepareProduction", "{}"]);
     } else {
@@ -172,7 +172,7 @@ async function activate(target, names) {
   await verifyOwnerRoute(target);
   console.log(
     label +
-      " owner route verified. Browser preflight and protected POST passed.",
+      " admin route verified. Browser preflight and protected POST passed.",
   );
   const send = async (body) => {
     const r = await fetch("https://" + target + ".convex.site/owner", {
@@ -188,7 +188,7 @@ async function activate(target, names) {
     if (!r.ok)
       throw Error(
         label +
-          " owner check failed (" +
+          " admin check failed (" +
           r.status +
           "). Keep your code private.",
       );

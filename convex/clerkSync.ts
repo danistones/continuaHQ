@@ -120,6 +120,59 @@ function verifiedRecord(user: ClerkUser) {
     signedIn: user.last_sign_in_at,
   };
 }
+// Only after a one-time attendance code was redeemed. Never issue a
+// student session to the owner's browser or adopt a staff invitation.
+export async function attendanceIdentity(
+  key: string,
+  email: string,
+  expected?: string,
+) {
+  const url = new URL("https://api.clerk.com/v1/users");
+  url.searchParams.set("email_address", email);
+  url.searchParams.set("limit", "2");
+  const matches = await clerkUsers(key, url);
+  if (matches.length > 1 || (expected && matches[0]?.id !== expected))
+    return null;
+  let user = matches[0];
+  if (!user) {
+    const reply = await fetch("https://api.clerk.com/v1/users", {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        Authorization: "Bearer " + key,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email_address: [email],
+        unsafe_metadata: { registrationSource: "continua-student" },
+      }),
+    });
+    if (!reply.ok) return null;
+    user = await reply.json();
+  }
+  if (
+    !user ||
+    user.private_metadata?.role ||
+    user.public_metadata?.role ||
+    user.public_metadata?.continuaStaffInvite !== undefined ||
+    (!expected &&
+      user.unsafe_metadata?.registrationSource !== "continua-student")
+  )
+    return null;
+  const record = verifiedRecord(user);
+  if (
+    !record ||
+    record.email.trim().toLowerCase() !== email ||
+    !/^user_[A-Za-z0-9]+$/.test(record.clerkUserId)
+  )
+    return null;
+  return {
+    clerkUserId: record.clerkUserId,
+    email,
+    created: user.created_at,
+    updated: record.updated,
+  };
+}
 // Confirm the current primary address before any external account email.
 export async function verifiedStudentAddress(id: string) {
   const key = clerkKey();
