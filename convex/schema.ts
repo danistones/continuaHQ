@@ -55,6 +55,7 @@ export const studentFields = {
   documentRequests: v.optional(v.array(request)),
   documentsDeferred: v.optional(v.boolean()),
   currentStep: v.optional(step),
+  onboardingStartedAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   contactConsent: v.boolean(),
   contactConsentAt: v.optional(v.number()),
@@ -251,6 +252,7 @@ export default defineSchema({
   // Older program check-ins predate session receipts. A draft cannot create either kind.
   programAttendance: defineTable({
     manual: v.optional(v.boolean()),
+    sessionStartedAt: v.optional(v.number()),
     studentId: v.id("students"),
     programId: v.id("programs"),
     attendedOn: v.string(),
@@ -276,6 +278,9 @@ export default defineSchema({
     form: v.optional(applicationForm),
     request: v.optional(v.string()),
     offeredAt: v.optional(v.number()),
+    enrolledAt: v.optional(v.number()),
+    enrollmentBy: v.optional(v.id("programMemberships")),
+    enrollmentUpdatedAt: v.optional(v.number()),
     submittedAt: v.optional(v.number()),
     revision: v.number(),
   }).index("by_application", ["studentId", "programId", "cohort"]),

@@ -45,6 +45,7 @@ import type * as readings from "../readings.js";
 import type * as recordFields from "../recordFields.js";
 import type * as records from "../records.js";
 import type * as reviewModel from "../reviewModel.js";
+import type * as sessionAnalytics from "../sessionAnalytics.js";
 import type * as sessionAttendance from "../sessionAttendance.js";
 import type * as sessionModel from "../sessionModel.js";
 import type * as sessionVerification from "../sessionVerification.js";
@@ -103,6 +104,7 @@ declare const fullApi: ApiFromModules<{
   recordFields: typeof recordFields;
   records: typeof records;
   reviewModel: typeof reviewModel;
+  sessionAnalytics: typeof sessionAnalytics;
   sessionAttendance: typeof sessionAttendance;
   sessionModel: typeof sessionModel;
   sessionVerification: typeof sessionVerification;

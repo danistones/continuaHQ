@@ -77,7 +77,13 @@ export const criterion = v.object({
   ),
 });
 export type Criterion = Infer<typeof criterion>;
+export type Enrollment = {
+  progressId: import("./_generated/dataModel").Id<"applicationProgress">;
+  revision: number;
+  confirmed: boolean;
+};
 export type Applicant = {
+  enrollment?: Enrollment;
   attendedOn?: string | null;
   continuaId?: string;
   packetId?: import("./_generated/dataModel").Id<"applicationProgress">;

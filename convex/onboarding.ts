@@ -548,6 +548,16 @@ export const save = mutation({
         ? (s.contactConsentAt ?? Date.now())
         : undefined,
       revision: revision + 1,
+      // Account creation, QR prefill and manual entry never come through
+      // this mutation. Only a student's first successful setup write counts.
+      ...(!finished &&
+      s.onboardingStartedAt === undefined &&
+      current === "personal-information" &&
+      !s.mailing &&
+      !s.contactConsentAt &&
+      !s.documentConsentAt
+        ? { onboardingStartedAt: Date.now() }
+        : {}),
       currentStep: completedAt === undefined ? next : undefined,
       completedAt,
     });

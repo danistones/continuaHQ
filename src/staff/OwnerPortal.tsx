@@ -52,6 +52,7 @@ async function request<T>(
     | Task
     | "infoSessions"
     | "sessionRoster"
+    | "sessionAnalytics"
     | "sessionConversion"
     | "confirmAttendance"
     | "findSessionCode"
@@ -77,6 +78,7 @@ async function request<T>(
       op === "metrics" ||
       op === "infoSessions" ||
       op === "sessionRoster" ||
+      op === "sessionAnalytics" ||
       op === "sessionConversion" ||
       op === "findSessionCode" ||
       op === "directory" ||
@@ -193,7 +195,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
   const { session, lifetime } = access;
   const [selected, choose] = useState<string>(),
     [tab, switchTab] = useState(
-      location.hash === "#info-sessions" ? "Info sessions" : "Overview",
+      location.hash.startsWith("#info-sessions") ? "Info sessions" : "Overview",
     );
   const [dir, setDir] = useState<Directory>(),
     [data, setData] = useState<Board>(),
@@ -311,6 +313,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
       | "infoSessions"
       | "sessionRoster"
       | "findSessionCode"
+      | "sessionAnalytics"
       | "sessionConversion"
       | "confirmAttendance",
     args: unknown,
@@ -441,6 +444,11 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
               sessionRead("sessionRoster", {
                 programId: sessionProgramId,
                 sessionId,
+              }),
+            analytics: (days) =>
+              sessionRead("sessionAnalytics", {
+                programId: sessionProgramId,
+                days,
               }),
             conversion: (sessionId) =>
               sessionRead("sessionConversion", {

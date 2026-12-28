@@ -52,6 +52,13 @@ import {
 import { saveStudentIdentity, byToken } from "./users.ts";
 import { ensureProfile } from "./students.ts";
 import type { ObjectType } from "convex/values";
+import {
+  attendanceReport,
+  wasAdmitted,
+  type Period,
+  type Progress,
+  type Visit,
+} from "./sessionAnalytics.ts";
 import { duplicateName } from "./names.ts";
 
 const programId = v.id("programs"),
@@ -956,10 +963,7 @@ async function outcomes(
           q.eq("studentId", v.studentId).eq("programId", v.programId),
         )
         .collect();
-      const time =
-        v.manual && row.details.date === v.attendedOn
-          ? row.startsAt
-          : (v.checkedInAt ?? v._creationTime);
+      const time = visitTime(row, v);
       const started = applications.filter((app) => app._creationTime >= time);
       const submitted = started.filter(
         (app) => app.submittedAt !== undefined && app.submittedAt >= time,
@@ -970,12 +974,7 @@ async function outcomes(
         offered: submitted.some((app) =>
           app.offeredAt !== undefined
             ? app.offeredAt >= time
-            : [
-                "Accepted",
-                "Offer declined",
-                "Seat confirmed",
-                "Session attended",
-              ].includes(app.status),
+            : wasAdmitted(app.status),
         ),
       };
     }),
@@ -1028,5 +1027,169 @@ export const directorConversions = query({
       })),
     );
     return rows.filter((row) => row.counts.attendees > 0);
+  },
+});
+
+// For back-entered visits use the original meeting time. QR submissions
+// have a server timestamp. Editing the schedule must not move prior visits.
+function visitTime(row: Doc<"infoSessions">, v: Doc<"programAttendance">) {
+  if (v.manual) {
+    if (v.sessionStartedAt !== undefined) return v.sessionStartedAt;
+    if (row.details.date === v.attendedOn) return row.startsAt;
+  }
+  return v.checkedInAt ?? v._creationTime;
+}
+const range = v.union(v.literal(0), v.literal(30), v.literal(90));
+async function report(
+  ctx: QueryCtx,
+  id: Id<"programs">,
+  days: Period,
+  director: boolean,
+) {
+  const path = await activeProgram(ctx, id);
+  const hosts = await programPaths(ctx, path);
+  const allowed = new Set(director ? [id] : hosts.map((h) => h._id));
+  const today = calendarDay(Date.now(), sessionZone);
+  const rows = (
+    await Promise.all(
+      hosts.map((host) =>
+        ctx.db
+          .query("infoSessions")
+          .withIndex("by_program_time", (q) => q.eq("programId", host._id))
+          .collect(),
+      ),
+    )
+  )
+    .flat()
+    .filter(
+      (row) =>
+        !!row.token &&
+        (!director || (row.pathwayIds ?? [row.programId]).includes(id)),
+    );
+  const visits: Visit[] = [],
+    pending: string[] = [];
+  const participants = new Map<Id<"students">, Set<Id<"programs">>>();
+  for (const row of rows) {
+    const paths = row.pathwayIds ?? [row.programId];
+    const [records, unlinked] = await Promise.all([
+      ctx.db
+        .query("programAttendance")
+        .withIndex("by_session_student", (q) => q.eq("sessionId", row._id))
+        .collect(),
+      ctx.db
+        .query("pendingAttendance")
+        .withIndex("by_pending_session", (q) => q.eq("sessionId", row._id))
+        .collect(),
+    ]);
+    for (const item of unlinked)
+      if (allowed.has(item.programId) && paths.includes(item.programId))
+        pending.push(item.attendedOn);
+    for (const v of records) {
+      if (
+        !allowed.has(v.programId) ||
+        !paths.includes(v.programId) ||
+        v.attendedOn > today
+      )
+        continue;
+      const credits =
+        participants.get(v.studentId) ?? new Set<Id<"programs">>();
+      credits.add(v.programId);
+      participants.set(v.studentId, credits);
+      visits.push({
+        student: v.studentId,
+        session: row._id,
+        program: v.programId,
+        date: v.attendedOn,
+        at: visitTime(row, v),
+        title: sessionName(row.details.name, departmentFor(path)),
+        start: row.details.date === v.attendedOn ? row.details.start : "",
+      });
+    }
+  }
+  // Join once per person and credited pathway, even with repeated sessions.
+  // Never return identity, email, token, receipt or application answers.
+  const profiles = new Map<string, Progress>();
+  await Promise.all(
+    Array.from(participants, async ([studentId, programs]) => {
+      const student = await ctx.db.get(studentId);
+      if (!student) return;
+      const account = await ctx.db.get(student.userId);
+      if (account?.status !== "active" || account.role !== "student") return;
+      const apps = (
+        await Promise.all(
+          Array.from(programs, (program) =>
+            ctx.db
+              .query("applicationProgress")
+              .withIndex("by_application", (q) =>
+                q.eq("studentId", studentId).eq("programId", program),
+              )
+              .collect(),
+          ),
+        )
+      ).flat();
+      profiles.set(studentId, {
+        began: student.onboardingStartedAt,
+        priorProgress: !!(
+          student.mailing ||
+          student.contactConsent ||
+          student.documentConsentAt ||
+          (student.currentStep &&
+            student.currentStep !== "personal-information")
+        ),
+        completed: student.completedAt,
+        applications: apps.map((a) => ({
+          program: a.programId,
+          start: a._creationTime,
+          submitted: a.submittedAt,
+          offered: a.offeredAt,
+          enrolled: a.enrolledAt,
+          status: a.status,
+        })),
+      });
+    }),
+  );
+  return attendanceReport(visits, profiles, today, days, pending);
+}
+
+export const analytics = internalQuery({
+  args: { programId, days: range },
+  handler: (ctx, { programId, days }) => report(ctx, programId, days, false),
+});
+export const directorAnalytics = query({
+  args: { programId, days: range },
+  handler: async (ctx, { programId, days }) => {
+    const me = await requireProgram(ctx, programId);
+    if (!["program_director", "program_co_director"].includes(me.role))
+      throw new ConvexError("Director access required.");
+    return report(ctx, programId, days, true);
+  },
+});
+
+// Operator-only verification returns aggregate counts for the pilot.
+export const verifyDevelopmentAnalytics = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    if (
+      env.CONVEX_CLOUD_URL !== "https://abundant-crocodile-963.convex.cloud" ||
+      env.CLERK_JWT_ISSUER_DOMAIN !==
+        "https://known-platypus-9562.clerk.accounts.dev"
+    )
+      throw new ConvexError("Development only.");
+    const path = await programFor(ctx, lbccId, "adn");
+    if (!path) throw unavailable();
+    const result = await report(ctx, path._id, 0, false);
+    const { all, attendances, meetings } = result;
+    return {
+      students: all.all.students,
+      first: all.first.students,
+      returning: all.returning.students,
+      visits: attendances,
+      sessions: meetings.length,
+      progress: all.all,
+      rosterTotal: meetings.reduce(
+        (n, row) => n + row.first + row.returning,
+        0,
+      ),
+    };
   },
 });

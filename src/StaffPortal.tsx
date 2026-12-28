@@ -23,6 +23,8 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import { Button, Select, Skeleton, Panel } from "./ui";
 import { authOrigin } from "./authTarget";
+import { Analytics } from "./sessions/Analytics";
+import type { Period } from "../convex/sessionAnalytics";
 import { SessionOutcomes } from "./sessions/Conversion";
 import { Workspace } from "./staff/Workspace";
 const Submission = lazy(() =>
@@ -128,8 +130,30 @@ class ProgramBoundary extends Component<{
   }
 }
 function DirectorReport({ programId }: { programId: Id<"programs"> }) {
-  const rows = useQuery(api.infoSessions.directorConversions, { programId });
-  return <SessionOutcomes rows={rows} />;
+  const [expanded, expand] = useState(false);
+  const rows = useQuery(
+    api.infoSessions.directorConversions,
+    expanded ? { programId } : "skip",
+  );
+  const [days, setDays] = useState<Period>(0);
+  const report = useQuery(api.infoSessions.directorAnalytics, {
+    programId,
+    days,
+  });
+  return (
+    <>
+      <div className="sw-panel">
+        <Analytics days={days} setDays={setDays} report={report} />
+      </div>
+      <details
+        className="sa-director"
+        onToggle={(event) => expand(event.currentTarget.open)}
+      >
+        <summary>Application outcomes by session · All time</summary>
+        {expanded && <SessionOutcomes rows={rows} />}
+      </details>
+    </>
+  );
 }
 function ProgramBoard({
   current,
@@ -175,6 +199,7 @@ function ProgramBoard({
   useEffect(() => {
     if (status === "CanLoadMore") loadMore(12);
   }, [status, loadMore]);
+  const confirmEnrollment = useMutation(api.staff.confirmEnrollment);
   const confirmRules = useMutation(api.staff.confirmRules),
     saveRules = useMutation(api.staff.saveRules);
   if (
@@ -234,6 +259,7 @@ function ProgramBoard({
       )}
       loading={status !== "Exhausted"}
       commands={{
+        confirmEnrollment,
         saveCohort: async () => {
           throw new Error("Admin access required.");
         },

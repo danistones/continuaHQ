@@ -25,6 +25,17 @@ The expanded roster shows attendance, applications started, applications submitt
 
 **Session outcomes** in the staff portal shows aggregate counts to directors and co-directors only for their assigned pathway. The report includes no names, contact details, links, receipts or application identifiers.
 
+### Unique attendees
+
+In **Admin → Info sessions → Analytics**, select a college and program. In **Staff → Session outcomes**, directors and co-directors see only the pathway they manage. Both reports use the same Convex calculation and return aggregate counts. The admin view refreshes every 30 seconds while visible and on demand. The staff view subscribes to changes.
+
+- **All time**, **Last 90 days** and **Last 30 days** filter attendance by Pacific calendar date, including today. Only linked, active student accounts with verified session records count. Unlinked entries appear separately. Two scans or a manual entry for the same student and session count as one visit.
+- **First-time** means one distinct session attended in the program history. **Returning** means two or more, including visits before the selected dates. Each student with a visit in the period counts once. **Attendance by session** classifies each visit at the time it occurred, so a returning student also has a first visit.
+- **All progress** includes known milestones before attendance. **Since first visit** considers each milestone independently, using the first visit for onboarding and the first credited visit to the relevant pathway for applications. A draft started earlier can still count as a later submission. Percentages use unique attendees in each column. Use the figures to describe outcomes without inferring that attendance caused them.
+- A student's first successful onboarding save timestamps their start. QR, manual attendance and account creation alone do not count. Earlier profiles with saved setup progress or completion can count in All progress without inventing a start date. Completion requires the saved completion time.
+- Application creation and submission count separately. **Accepted** counts a college admission offer even if the applicant later declines. For offers missing a decision date, a submission after attendance establishes that the offer also followed attendance. **Enrolled** requires explicit college confirmation. A held seat alone is insufficient.
+- To record enrollment, a director or co-director opens an admitted applicant's status in **Applicant pool** and selects **Confirm enrollment** after checking the college roster. **Undo confirmation** corrects mistakes. Each change checks the record version and writes a staff activity event. It leaves the decision, signed packet and seat count unchanged and sends no message. The timestamp records when staff confirmed enrollment. There is no automatic registrar feed.
+
 ## Data and permissions
 
 - The display at `/info-session#<token>` encodes `/check-in#<token>`. The URL fragment stays out of ordinary HTTP request paths. The public query uses the token to return program and meeting details without the online meeting URL, attendee names or private codes. Treat the school link and the QR as shareable only with intended participants.
@@ -45,6 +56,8 @@ On December 26, 2026, a hosted 390 × 844 browser test with a fictional account 
 ## Local development
 
 Run `bash scripts/sessions-local.sh` in a signed-in development checkout. This verifies the development issuer, deploys development functions and activates a temporary LBCC test session. Leave the terminal running. The development admin portal is at http://localhost:3016/admin#info-sessions and the isolated gallery at http://localhost:3016/sessions-preview.html. Local QR codes work on the same computer. Use the hosted development flow for a phone.
+
+For analytics alone, run `node scripts/info-session-dev.mjs --analytics` in a signed-in development checkout. This checks the deployment and Clerk issuer, pushes the functions and schema to development, verifies the handlers and checks the LBCC aggregate totals. It writes a local counts-only receipt under `.staff-preview` and adds no records. Open [development analytics](http://localhost:3016/admin#info-sessions/analytics) with your admin session. The [isolated sample](http://localhost:3016/sessions-preview.html#info-sessions/analytics) uses fictional records.
 
 ## Test the hosted student form
 

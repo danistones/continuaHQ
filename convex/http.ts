@@ -137,6 +137,11 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         return reply(200, await beginAttendance(ctx, sessionHash, args));
       case "confirmAttendance":
         return reply(200, await confirmAttendance(ctx, sessionHash, args));
+      case "sessionAnalytics":
+        return reply(
+          200,
+          await ctx.runQuery(internal.infoSessions.analytics, args),
+        );
       case "sessionConversion":
         return reply(
           200,

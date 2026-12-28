@@ -114,7 +114,7 @@ const subtitles: Record<string, string> = {
   "Info sessions":
     "Schedule a session, share its QR code with the college and track attendance.",
   "Session outcomes":
-    "Students who started an application for this pathway after attending. Each person counts once per session.",
+    "Track unique attendees and their progress through enrollment for this pathway.",
   Activity: "The latest 60 staff changes in this program.",
 };
 const route = () =>
@@ -257,6 +257,11 @@ export function Workspace({
     ),
     [selected, select] = useState(() => (directory ? "" : route())),
     [message, notify] = useState("");
+  useEffect(() => {
+    if (!message || tab !== "Info sessions") return;
+    const timer = window.setTimeout(() => notify(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [message, tab]);
   useEffect(() => {
     if (!outcomeReport && tab === "Session outcomes")
       navigate("Applicant pool");
@@ -506,7 +511,14 @@ export function Workspace({
                 </div>
               )}
               {message && (
-                <div className="sw-notice" role="status">
+                <div
+                  className={
+                    tab === "Info sessions"
+                      ? "sw-notice is-notice"
+                      : "sw-notice"
+                  }
+                  role="status"
+                >
                   <Icon name="CircleCheck" size={18} />
                   {message}
                   <Button variant="ghost" size="sm" onClick={() => notify("")}>
@@ -526,6 +538,7 @@ export function Workspace({
               <ApplicantPool
                 onProgram={choose}
                 previewStatus={previewStatus}
+                confirmEnrollment={commands?.confirmEnrollment}
                 rows={rows}
                 programs={programs}
                 loading={loading}

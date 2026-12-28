@@ -252,12 +252,14 @@ header.is-details h2 {
 .is-row {
   padding: 20px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 94px minmax(0, 310px);
+  grid-template-columns: minmax(0, 1fr) 76px 358px;
   gap: 14px;
   align-items: center;
   border-top: 1px solid var(--fu-line);
 }
 .is-row-meta {
+  /* Reserve the chevron gutter even on an empty or draft session. */
+  padding-left: 24px;
   overflow-wrap: anywhere;
 }
 .is-row-meta b {
@@ -294,11 +296,11 @@ header.is-details h2 {
 }
 @media (max-width: 1130px) {
   .is-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 76px;
   }
   .is-row-tools {
     grid-column: 1/-1;
-    justify-content: start;
+    justify-content: end;
   }
 }
 @media (max-width: 800px) {
@@ -489,6 +491,7 @@ header.is-details h2 {
   cursor: pointer;
 }
 .is-expander {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -497,7 +500,8 @@ header.is-details h2 {
   overflow-wrap: anywhere;
 }
 .is-expander svg {
-  flex-shrink: 0;
+  position: absolute;
+  right: calc(100% + 6px);
   color: var(--fu-muted);
 }
 .is-expander:focus-visible,
@@ -505,9 +509,6 @@ header.is-details h2 {
   outline: 2px solid var(--fu-accent);
   outline-offset: 3px;
   border-radius: 4px;
-}
-.is-row-meta p {
-  margin-left: 24px;
 }
 .is-row-meta p.is-open-time {
   color: #1269aa;
@@ -608,11 +609,6 @@ header.is-details h2 {
   justify-content: space-between;
   margin-top: 5px;
 }
-@media (min-width: 1131px) {
-  .is-row {
-    grid-template-columns: minmax(0, 1fr) 76px minmax(0, 358px);
-  }
-}
 @media (min-width: 680px) and (max-width: 860px) {
   .is-editor-layout {
     gap: 16px;
@@ -658,12 +654,6 @@ header.is-details h2 {
   .is-roster {
     padding: 0 12px 16px;
   }
-  .is-row-meta p {
-    margin-left: 0;
-  }
-}
-.is-static-title {
-  margin-left: 24px;
 }
 .is-history-head,
 .is-history-nav,
@@ -723,8 +713,95 @@ header.is-details h2 {
 .is-roster .is-roster-head {
   margin: 0 0 10px;
 }
-@media (max-width: 679px) {
-  .is-static-title {
-    margin-left: 0;
+.sw-notice.is-notice {
+  position: fixed;
+  z-index: 15;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(540px, calc(100% - 24px));
+  box-shadow: 0 3px 20px #1526391f;
+  border: 1px solid #c3e8d9;
+  font-size: 14px;
+}
+.sw-notice.is-notice > svg {
+  flex-shrink: 0;
+}
+/* Stable columns across zero, populated and expanded states. */
+html:has(.is-admin) {
+  scrollbar-gutter: stable;
+}
+.is-admin .is-row-count,
+.is-admin .is-row-count > :is(button, span) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  line-height: 1.45;
+}
+.is-row-meta,
+.is-row-meta > div,
+.is-row-meta .is-expander {
+  min-width: 0;
+}
+.is-admin .is-row-tools.active {
+  flex-wrap: nowrap;
+}
+.is-admin .is-row-tools.active button {
+  white-space: nowrap;
+  padding-inline: 10px;
+  flex-shrink: 0;
+}
+.is-admin .is-row-tools.active button[aria-label="More session actions"] {
+  width: 34px;
+  padding-inline: 0;
+}
+.is-views {
+  width: 208px;
+}
+@media (max-width: 510px) {
+  .is-admin .sw-head {
+    gap: 4px;
+    flex-wrap: nowrap;
+    padding: 12px 10px;
+  }
+  .is-views {
+    width: min(48vw, 178px);
+  }
+  .is-views button {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  .is-admin .sw-head > button {
+    width: 28px;
+    padding-inline: 0;
+  }
+  .is-admin .sw-head .ml-auto button {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .is-row {
+    grid-template-columns: minmax(0, 1fr) 60px;
+  }
+  .is-admin .is-row-tools.active button {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 355px) {
+  .is-admin .is-row-tools.active button:first-child:nth-last-child(3) {
+    padding-inline: 3px;
+    white-space: normal;
+    min-width: 0;
+    flex-shrink: 1;
+    line-height: 1.15;
+  }
+  .is-admin .sw-head {
+    flex-wrap: wrap;
   }
 }

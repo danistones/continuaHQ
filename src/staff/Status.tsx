@@ -13,13 +13,21 @@ export type PreviewStatus = {
 export function StatusDialog({
   row,
   preview,
+  confirmEnrollment,
   close,
 }: {
   row: Applicant;
   preview?: PreviewStatus;
+  confirmEnrollment?: import("./model").Commands["confirmEnrollment"];
   close: () => void;
 }) {
   const [next, select] = useState<Status>();
+  const [saving, wait] = useState(false),
+    [problem, fail] = useState("");
+  const enrollment =
+    !preview && confirmEnrollment && row.status === "Accepted"
+      ? row.enrollment
+      : undefined;
   const cohort = preview?.cohorts.find(
     (c) => c.programId === row.programId && c.settings.name === row.cohort,
   );
@@ -56,13 +64,39 @@ export function StatusDialog({
       title={row.name + " · " + statusLabel(row.status)}
       description={descriptions[row.status]}
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open && !saving) close();
       }}
       footer={
         <>
-          <Button variant="secondary" onClick={close}>
+          <Button variant="secondary" disabled={saving} onClick={close}>
             {choices.length ? "Cancel" : "Close"}
           </Button>
+          {enrollment && confirmEnrollment && (
+            <Button
+              disabled={saving}
+              onClick={async () => {
+                wait(true);
+                try {
+                  await confirmEnrollment({
+                    ...enrollment,
+                    confirmed: !enrollment.confirmed,
+                  });
+                  close();
+                } catch {
+                  fail(
+                    "Couldn’t save enrollment. Close and reopen the status to check the latest record.",
+                  );
+                  wait(false);
+                }
+              }}
+            >
+              {saving
+                ? "Saving…"
+                : enrollment.confirmed
+                  ? "Undo confirmation"
+                  : "Confirm enrollment"}
+            </Button>
+          )}
           {choices.length > 0 && (
             <Button
               disabled={!next || !!error}
@@ -111,6 +145,21 @@ export function StatusDialog({
           <p role="alert" className="sw-error">
             {error}
           </p>
+        )}
+        {enrollment && (
+          <div className="pc-box">
+            <b>{row.cohort}</b>
+            <p>
+              {enrollment.confirmed
+                ? "Enrollment confirmed. Undo only to correct an error."
+                : "Confirm only after the college lists this student as enrolled in this cohort."}
+            </p>
+            {problem && (
+              <p role="alert" className="sw-error">
+                {problem}
+              </p>
+            )}
+          </div>
         )}
         <p className="pc-hint">
           {preview

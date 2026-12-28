@@ -118,6 +118,9 @@ export async function recordManual(
     confirmation,
     checkedInAt,
     manual: true,
+    ...(session?.details.date === attendedOn
+      ? { sessionStartedAt: session.startsAt }
+      : {}),
   });
   await syncInterests(
     ctx,

@@ -6,6 +6,7 @@ import {
   canOpenNow,
   submissionOpens,
   sessionWindow,
+  sessionZone,
   maxSessionName,
   sessionName,
   formDeadline,
@@ -31,6 +32,8 @@ import {
   FlyerCard,
   flyerLink,
 } from "./Tools";
+import { AdminAnalytics } from "./Analytics";
+import type { Period, AttendanceReport } from "../../convex/sessionAnalytics";
 import { clock, displayLink, sessionDate, useClock } from "./shared";
 
 export type Row = FunctionReturnType<typeof internal.infoSessions.list>[number];
@@ -45,6 +48,7 @@ export type ManualInput = {
   phone: string;
 };
 export type SessionActions = {
+  analytics: (days: Period) => Promise<AttendanceReport>;
   list: () => Promise<Row[]>;
   save: (args: {
     details: Details;
@@ -283,6 +287,9 @@ export default function Admin({
   notify: (message: string) => void;
 }) {
   const [rows, setRows] = useState<Row[]>();
+  const [analytics, showAnalytics] = useState(
+    () => location.hash === "#info-sessions/analytics",
+  );
   const [editor, edit] = useState<Row | "new">();
   const [verify, inspect] = useState(false);
   const [printing, print] = useState<Row>();
@@ -380,12 +387,14 @@ export default function Admin({
       : formDeadline(r.endsAt) <= now
         ? "Expired"
         : "Draft";
+  // Closing and reopening must leave the same row under the pointer.
+  const today = new Date(now).toLocaleDateString("sv-SE", {
+    timeZone: sessionZone,
+  });
   const sorted = rows?.slice().sort((a, b) => {
-    const rank = (r: Row) =>
-      ["Open", "Scheduled", "Draft", "Closed", "Expired"].indexOf(state(r));
-    return (
-      rank(a) - rank(b) || (a.startsAt - b.startsAt) * (rank(a) >= 3 ? -1 : 1)
-    );
+    const past = a.details.date < today;
+    if (past !== b.details.date < today) return past ? 1 : -1;
+    return past ? b.startsAt - a.startsAt : a.startsAt - b.startsAt;
   });
   return (
     <>
@@ -407,7 +416,24 @@ export default function Admin({
       )}
       <section className="sw-panel is-admin">
         <div className="sw-head">
-          <h2>Session schedule</h2>
+          <h2 className="sr-only">
+            {analytics ? "Session analytics" : "Session schedule"}
+          </h2>
+          <SegmentedControl
+            className="is-views"
+            options={["Schedule", "Analytics"]}
+            defaultValue={analytics ? "Analytics" : "Schedule"}
+            onChange={(next) => {
+              showAnalytics(next === "Analytics");
+              history.replaceState(
+                null,
+                "",
+                next === "Analytics"
+                  ? "#info-sessions/analytics"
+                  : "#info-sessions",
+              );
+            }}
+          />
           <Button
             size="sm"
             variant="ghost"
@@ -450,7 +476,9 @@ export default function Admin({
             />
           </div>
         </div>
-        {!sorted ? (
+        {analytics ? (
+          <AdminAnalytics load={actions.analytics} refresh={refresh} />
+        ) : !sorted ? (
           !error && <Skeleton />
         ) : !sorted.length ? (
           <EmptyState
@@ -510,9 +538,7 @@ export default function Admin({
                           <b>{sessionName(row.details.name, name)}</b>
                         </button>
                       ) : (
-                        <b className="is-static-title">
-                          {sessionName(row.details.name, name)}
-                        </b>
+                        <b>{sessionName(row.details.name, name)}</b>
                       )}
                       <Badge
                         tone={
@@ -542,13 +568,17 @@ export default function Admin({
                         </a>
                       )}
                     </p>
-                    {status === "Scheduled" && (
+                    {active && row.details.date >= today && (
                       <p className="is-open-time">
-                        {submissionOpens(row) >= formDeadline(row.endsAt)
-                          ? "Open submissions manually before midnight"
-                          : "Submissions open at " +
-                            clock(submissionOpens(row)) +
-                            " PT"}
+                        {reopen
+                          ? "Closed manually"
+                          : status === "Open"
+                            ? "Closes at midnight PT"
+                            : submissionOpens(row) >= formDeadline(row.endsAt)
+                              ? "Manual opening only"
+                              : "Opens at " +
+                                clock(submissionOpens(row)) +
+                                " PT"}
                       </p>
                     )}
                   </div>
@@ -573,7 +603,7 @@ export default function Admin({
                       )
                     )}
                   </div>
-                  <div className="is-row-tools">
+                  <div className={"is-row-tools" + (active ? " active" : "")}>
                     {!active ? (
                       <>
                         <Button
@@ -602,10 +632,34 @@ export default function Admin({
                             Open submissions
                           </Button>
                         )}
+                        {reopen && (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void change(row, "reopen")}
+                          >
+                            Reopen submissions
+                          </Button>
+                        )}
+                        {live && !openButton && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => edit(row)}
+                          >
+                            Edit
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant={
                             openButton || !live ? "secondary" : "primary"
+                          }
+                          className={
+                            live && !openButton
+                              ? "border border-transparent"
+                              : undefined
                           }
                           onClick={() =>
                             actions.preview
@@ -619,25 +673,6 @@ export default function Admin({
                         >
                           Open QR page
                         </Button>
-                        {reopen && (
-                          <Button
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => void change(row, "reopen")}
-                          >
-                            Reopen submissions
-                          </Button>
-                        )}
-                        {live && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={() => edit(row)}
-                          >
-                            Edit
-                          </Button>
-                        )}
                         <DropdownMenu
                           trigger={
                             <Button
@@ -653,6 +688,9 @@ export default function Admin({
                               label: "Print",
                               onSelect: () => print(row),
                             },
+                            ...(openButton
+                              ? [{ label: "Edit", onSelect: () => edit(row) }]
+                              : []),
                             ...(!actions.preview
                               ? [
                                   {

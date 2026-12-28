@@ -216,8 +216,16 @@ test("draft, back, resume and finish persist with required documents and keep co
   const t = db(),
     u = await start(t);
   assert.equal((await read(u)).step, "personal");
+  const began = () =>
+    t.run(
+      async (ctx) =>
+        (await ctx.db.query("students").unique()).onboardingStartedAt,
+    );
+  assert.equal(await began(), null);
   const partial = { ...(await read(u)).draft, firstName: "Maya" };
   await save(u, 0, "draft", partial);
+  const firstSave = await began();
+  assert.ok(Number.isFinite(firstSave));
   assert.deepEqual((await read(await start(t))).draft, partial);
   await assert.rejects(save(u, 1, "next", partial), /legal/);
   await assert.rejects(save(u, 1, "edit"), /latest/);
@@ -232,6 +240,7 @@ test("draft, back, resume and finish persist with required documents and keep co
   await save(u, 6);
   assert.equal((await read(await start(t))).step, "review");
   await save(u, 7, "finish");
+  assert.equal(await began(), firstSave);
   assert.equal((await read(await start(t))).step, "home");
   await assert.rejects(save(u, 8, "back"), /latest/);
   await save(u, 8, "edit", {

@@ -3,6 +3,9 @@ import type { api, internal } from "../../convex/_generated/api";
 import type { Applicant } from "../../convex/poolModel.ts";
 export type Board = FunctionReturnType<typeof api.staff.board>;
 export type Commands = {
+  confirmEnrollment?: (
+    args: FunctionArgs<typeof api.staff.confirmEnrollment>,
+  ) => Promise<unknown>;
   confirmRules?: (revision: number) => Promise<unknown>;
   saveCohort: (
     args: Omit<FunctionArgs<typeof internal.staff.saveCohort>, "programId">,

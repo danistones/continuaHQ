@@ -535,6 +535,7 @@ const catalog = {
       "responses[].choices":
         "Selected evidence categories. Checked boxes alone never earn points.",
       currentStep: "Step to resume during onboarding.",
+      onboardingStartedAt: "First successful student setup save. Excludes identity creation and session prefill.",
       completedAt: "When the student finished setup.",
       contactConsent: "Explicit permission to make contact by email or phone.",
       documentConsent:
@@ -743,6 +744,7 @@ const catalog = {
       programId: "One pathway credited for this session submission.",
       attendedOn: "Local date of the information session.",
       sessionId: "Source event for a QR submission.",
+      sessionStartedAt: "Original session start for manually recorded attendance.",
       checkedInAt: "Server timestamp when attendance was first recorded.",
       confirmation: "Unique private code saved for this student and session. Repeat submissions keep the same code.",
       interestProgramId: "Student’s program preference at the host college.",
@@ -767,6 +769,9 @@ const catalog = {
       status: "Latest operational state.",
       request: "Outstanding evidence request.",
       offeredAt: "First recorded admission offer, retained after a decline.",
+      enrolledAt: "Time program staff confirmed actual enrollment.",
+      enrollmentBy: "Membership that last verified or corrected enrollment.",
+      enrollmentUpdatedAt: "Time of the most recent enrollment verification or correction.",
       submittedAt: "First submission time in milliseconds.",
       revision: "Concurrent write protection.",
     },

@@ -60,11 +60,13 @@ export function ApplicantPool({
   loading,
   onProgram,
   previewStatus,
+  confirmEnrollment,
 }: {
   rows: Applicant[];
   programs: Program[];
   loading: boolean;
   previewStatus?: PreviewStatus;
+  confirmEnrollment?: import("./model").Commands["confirmEnrollment"];
   onProgram: (value: string) => void;
 }) {
   const [review, display] = useState<Applicant>();
@@ -294,12 +296,20 @@ export function ApplicantPool({
                     {r.stage === 5 ? (
                       <button
                         className="pc-status"
-                        aria-label={statusLabel(r.status) + " for " + r.name}
+                        aria-label={
+                          (r.enrollment?.confirmed
+                            ? "Enrolled"
+                            : statusLabel(r.status)) +
+                          " for " +
+                          r.name
+                        }
                         title="View status details"
                         onClick={() => display(r)}
                       >
                         <RequestStatus tone={colors[r.status]}>
-                          {statusLabel(r.status)}
+                          {r.enrollment?.confirmed
+                            ? "Enrolled"
+                            : statusLabel(r.status)}
                         </RequestStatus>
                       </button>
                     ) : (
@@ -425,6 +435,7 @@ export function ApplicantPool({
         <StatusDialog
           row={review}
           preview={previewStatus}
+          confirmEnrollment={confirmEnrollment}
           close={() => display(undefined)}
         />
       )}

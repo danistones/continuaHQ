@@ -328,6 +328,10 @@ export const recordProgress = internalMutation({
       (a.status !== "Draft" && a.step !== steps.length)
     )
       throw new ConvexError("Invalid submission transition.");
+    if (row?.enrolledAt !== undefined)
+      throw new ConvexError(
+        "Correct the enrollment record before changing admission status.",
+      );
     if (row?.submittedAt) {
       const problem = statusError(
         row.status,
@@ -345,6 +349,8 @@ export const recordProgress = internalMutation({
       ...a,
       cohort,
       revision: a.revision + 1,
+      enrollmentUpdatedAt: row?.enrollmentUpdatedAt,
+      enrollmentBy: row?.enrollmentBy,
       offeredAt:
         row?.offeredAt ?? (a.status === "Accepted" ? Date.now() : undefined),
       submittedAt:
@@ -352,6 +358,56 @@ export const recordProgress = internalMutation({
     };
     if (row) await ctx.db.replace(row._id, record);
     else await ctx.db.insert("applicationProgress", record);
+  },
+});
+
+const isDirector = (role: string) =>
+  role === "program_director" || role === "program_co_director";
+
+// Staff verify a fact from the college roster. This neither issues an
+// admission decision nor changes a signed packet, seat count or offer.
+export const confirmEnrollment = mutation({
+  args: {
+    progressId: v.id("applicationProgress"),
+    revision,
+    confirmed: v.boolean(),
+  },
+  handler: async (ctx, { progressId, revision, confirmed }) => {
+    const row = await ctx.db.get(progressId);
+    if (!row) throw new ConvexError("Application unavailable.");
+    const me = await requireProgram(ctx, row.programId);
+    if (!isDirector(me.role))
+      throw new ConvexError("Director access required.");
+    checkVersion(row.revision, revision);
+    const s = await ctx.db.get(row.studentId);
+    const user = s && (await ctx.db.get(s.userId));
+    if (
+      user?.status !== "active" ||
+      user.role !== "student" ||
+      row.submittedAt === undefined ||
+      reviewStatus(row.status) !== "Accepted"
+    )
+      throw new ConvexError(
+        "Only an admitted applicant can have enrollment confirmed.",
+      );
+    if ((row.enrolledAt !== undefined) === confirmed) return;
+    const now = Date.now();
+    await ctx.db.patch(row._id, {
+      enrolledAt: confirmed ? now : undefined,
+      enrollmentUpdatedAt: now,
+      enrollmentBy: me.membershipId,
+      revision: revision + 1,
+    });
+    await logStaff(ctx, {
+      programId: row.programId,
+      actor: me.membershipId,
+      action:
+        (confirmed
+          ? "Confirmed enrollment"
+          : "Corrected enrollment confirmation") +
+        " · " +
+        row.cohort,
+    });
   },
 });
 
@@ -585,6 +641,20 @@ export const pool = query({
                   }
                 : await points(app.cohort)),
               id: app._id,
+              ...(app.submittedAt !== undefined &&
+              reviewStatus(app.status) === "Accepted" &&
+              memberships.some(
+                (m) => m.programId === p._id && !m.paused && isDirector(m.role),
+              ) &&
+              (admissions || shared || visit || interest.listed)
+                ? {
+                    enrollment: {
+                      progressId: app._id,
+                      revision: app.revision,
+                      confirmed: app.enrolledAt !== undefined,
+                    },
+                  }
+                : {}),
               ...(admissions ? { packetId: app._id, continuaId: ref } : {}),
               name: admissions ? packet.applicant.name : base.name,
               cohort: app.cohort,

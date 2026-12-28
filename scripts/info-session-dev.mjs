@@ -41,6 +41,64 @@ if (
   throw Error("Check development deployment and Clerk settings.");
 console.log("Verified Continua development and the test Clerk issuer.");
 if (process.argv.includes("--check")) process.exit(0);
+if (process.argv.includes("--analytics")) {
+  const functions = () =>
+    spec().functions.flatMap((f) =>
+      f.identifier ? [f.identifier.replace(/\.js:/, ":")] : [],
+    );
+  const before = functions();
+  for (const entry of before) {
+    const [module, handler] = entry.split(":");
+    if (!handler || !/^\w+$/.test(module)) continue;
+    const file = "convex/" + module + ".ts";
+    if (!existsSync(file) || !readFileSync(file, "utf8").includes(handler))
+      throw Error(
+        "Development has changes missing here. Reconcile " +
+          module +
+          " before syncing.",
+      );
+  }
+  const result = JSON.parse(
+    cli(
+      "run",
+      "infoSessions:verifyDevelopmentAnalytics",
+      "{}",
+      "--push",
+      "--codegen",
+      "disable",
+    ),
+  );
+  const available = functions();
+  for (const name of [
+    ...before,
+    "infoSessions:analytics",
+    "infoSessions:directorAnalytics",
+    "staff:confirmEnrollment",
+    "onboarding:save",
+    "infoSessions:verifyDevelopmentAnalytics",
+  ])
+    if (!available.includes(name))
+      throw Error("Check development handler " + name);
+  if (
+    result.first + result.returning !== result.students ||
+    result.rosterTotal !== result.visits ||
+    result.students + result.returning > result.visits ||
+    result.progress.accepted > result.progress.submitted ||
+    result.progress.enrolled > result.progress.accepted ||
+    result.progress.completed > result.progress.began
+  )
+    throw Error("The report and attendance totals do not reconcile.");
+  mkdirSync(".staff-preview", { recursive: true });
+  writeFileSync(
+    ".staff-preview/analytics-check.json",
+    JSON.stringify({ target: name, verifiedAt: Date.now(), ...result }),
+    { mode: 0o600 },
+  );
+  console.log(
+    "Development analytics verified · LBCC attendance and progress reconciled. No test records added.",
+  );
+  process.exit(0);
+}
 if (process.argv.includes("--sync-only")) {
   const readiness = JSON.parse(
     cli(

@@ -1,4 +1,9 @@
 // Imported exclusively from the offline admin gallery. No Clerk or Convex client.
+import {
+  attendanceReport,
+  type Progress,
+  type Visit,
+} from "../../convex/sessionAnalytics";
 import { useState } from "react";
 import { ConvexError } from "convex/values";
 import {
@@ -175,6 +180,60 @@ export function useSessionPreview(
     format: r.details.mode,
     at: p.at,
   });
+  // Shared event history for the aggregate report and individual rosters.
+  const history = () => {
+    const visits: Visit[] = [],
+      profiles = new Map<string, Progress>();
+    for (const row of rows.filter(
+      (r) => r.token && r.path === root.programId,
+    )) {
+      for (const person of row.people) {
+        visits.push({
+          student: person.email,
+          session: row.id,
+          program: row.path,
+          date: row.details.date,
+          at: person.source === "Manual" ? row.startsAt : person.at,
+          title: sessionName(row.details.name, department),
+          start: row.details.start,
+        });
+        if (profiles.has(person.email)) continue;
+        const i = people.findIndex(
+          (name) =>
+            name.split(" ")[0].toLowerCase() + "@example.test" === person.email,
+        );
+        const profile: Progress = { applications: [] };
+        profiles.set(person.email, profile);
+        if (i < 0 || i % 6 === 5) continue;
+        const day = 86400000;
+        const first = Math.min(
+          ...rows
+            .filter(
+              (r) =>
+                r.path === row.path &&
+                r.people.some((p) => p.email === person.email),
+            )
+            .map((r) => r.startsAt),
+        );
+        const start = first + (i % 9 === 0 ? -8 : 1) * day;
+        profile.began = start;
+        if (i % 5 === 4) continue;
+        profile.completed = start + day;
+        if (i % 7 === 6) continue;
+        const submitted = i % 8 !== 3,
+          accepted = submitted && i % 3 !== 1;
+        profile.applications.push({
+          program: row.path,
+          start: start + 2 * day,
+          submitted: submitted ? start + 3 * day : undefined,
+          status: accepted ? "Accepted" : submitted ? "Submitted" : "Draft",
+          offered: accepted ? start + 4 * day : undefined,
+          enrolled: accepted && i % 2 === 0 ? start + 6 * day : undefined,
+        });
+      }
+    }
+    return { visits, profiles };
+  };
   const actions: SessionActions = {
     list: async () =>
       rows
@@ -237,28 +296,28 @@ export function useSessionPreview(
         ),
       ),
     roster: async (id) => rows.find((r) => r.id === id)?.people ?? [],
+    analytics: async (days) => {
+      const { visits, profiles } = history();
+      return attendanceReport(
+        visits,
+        profiles,
+        new Date().toLocaleDateString("sv-SE", {
+          timeZone: "America/Los_Angeles",
+        }),
+        days,
+      );
+    },
     conversion: async (id) => {
-      const r = rows.find((r) => r.id === id)!;
-      const nowForSample = Date.now();
-      // Repeated attendees share a single set of simulated milestones.
-      const countAfter = (stage: number) =>
-        r.people.filter((person) => {
-          const n = people.indexOf(person.name);
-          if (n < 0) return false;
-          const started = nowForSample - ((n * 7) % 32) * 86400000;
-          return (
-            n % 5 !== 4 &&
-            (stage === 0 ||
-              (n % 3 !== 2 && (stage === 1 ? n % 4 !== 3 : n % 4 === 0))) &&
-            started >= r.startsAt &&
-            started + stage * 3 * 86400000 <= nowForSample
-          );
-        }).length;
+      const { visits, profiles } = history();
+      const roster = visits.filter((v) => v.session === id);
+      const starts = roster.map((v) =>
+        profiles.get(v.student)!.applications.find((a) => a.start >= v.at),
+      );
       return {
-        attendees: r.people.length,
-        started: countAfter(0),
-        submitted: countAfter(1),
-        offered: countAfter(2),
+        attendees: roster.length,
+        started: starts.filter(Boolean).length,
+        submitted: starts.filter((a) => a?.submitted !== undefined).length,
+        offered: starts.filter((a) => a?.offered !== undefined).length,
       };
     },
     verify: async (code) => {
