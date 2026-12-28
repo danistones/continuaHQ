@@ -1,0 +1,59 @@
+# Account closure and orphan audit
+
+An authenticated Continua admin, a deployment operator or a verified Clerk deletion event can initiate account closure. Each environment uses its own Clerk instance, signing secret, storage and cleanup key. A single program revocation leaves the account and other programs alone.
+
+## Admin workflow
+
+Open [Accounts](https://continua.sh/admin#accounts) in Admin. Use Staff to change a program assignment. Use Accounts only when the person should lose access across all programs.
+
+1. Look up one exact email. Verify the environment, role, creation date, profile, documents, draft count, submitted records, signed packets and staff assignments. Resolve any ambiguity or required preservation hold before proceeding.
+2. Choose **Review deletion**. Type the confirmation shown and re-enter the admin code. This check uses the existing rate limiter and does not extend the session. The ten-minute approval covers the current session, exact identity and impact. Clerk must still show that verified primary address for the selected identity. Changed data requires a fresh review.
+3. Keep the request number. The 25 most recent requests show Clerk confirmation, local cleanup, institutional retention and provider exceptions separately. After a lost response, check recent requests before trying again. Give the request number to a deployment operator for investigation if review is required. Do not include an applicant email or file in an issue.
+
+Local completion does not establish vendor erasure. Reducto upload deletion and processing job deletion are separate operations. A rejected request stays in review with an encrypted reference if available. See [Reducto deletion semantics](https://docs.reducto.ai/workflows/deletion). Never re-upload a document to recover a missing handle.
+
+## Read-only inventory
+
+In a clean checkout with Node 24, installed dependencies and a signed-in Convex CLI, run `node scripts/account-audit.mjs both`. Choose `development` or `production` for one deployment. The script uses only the CLI's sandboxed inline query. It refuses deployment overrides, checks both the server URL and issuer on every page and disables optional CLI telemetry. No deployment or migration is needed.
+
+A scan reads pages of rows and storage metadata, never PDF bytes. It replaces relationship IDs with run-specific digests before returning a page to the local process. Only aggregate numbers and fixed issue names are printed. There is one creation cutoff across pages of each scan. Concurrent edits can affect counts. Rerun before disposition. An interrupted scan provides no report for that environment.
+
+| Output | Interpretation |
+| --- | --- |
+| A table and field under issues | A referenced parent is missing. One row may have multiple findings. |
+| unreferenced | A stored object has no reference in the inventoried tables. New uploads can briefly appear here. |
+| detachedOnly | All known references lead through a missing student or user. The count excludes files with any packet reference or other intact owner. |
+| missingFiles | Unique file references without a stored object. |
+| cleanupFailureRecorded | An attempt recorded a cleanup problem. Historical entries cannot prove current vendor retention. |
+| retainedAnchors | Identity-free student or staff rows that keep institutional references intact. |
+| requiresReview or providerReview | A closure or provider operation needs investigation. |
+
+This is a database audit. It cannot establish whether a Clerk identity currently exists, whether a provider still has a copy, or whether disposal is authorized. Do not delete audit candidates automatically. Investigate historical records separately. Never infer ownership from a reused address, a name, a timestamp or a partial reader code.
+
+## Configuration and release
+
+1. Run the audit and the local checks. Use a separate release branch. Verify the target, issuer and provider account before any release. Test in development with a designated synthetic account.
+2. Each deployment needs the existing Clerk secret and issuer plus its own `CLERK_INSTANCE_ID` and `CLERK_WEBHOOK_SIGNING_SECRET`. Configure the paired Clerk instance to send only `user.deleted` to the matching Convex site URL at `/clerk/events`. Validate delivery and replay with synthetic events. A missing user in a list never initiates deletion.
+3. Set a strong independent `REDUCTO_CLEANUP_KEY` for each deployment before enabling reads. Keep it stable while work is outstanding. If absent, encryption derives from the existing Reducto API key. Drain outstanding work before changing key material. Keys belong in server configuration only.
+4. Use the project checks and the synthetic scenarios in [the lifecycle suite](../tests/account-deletion.test.mjs). Verify provider responses and deletion permissions on the actual account. Test a missed response, webhook replay, re-registration, a held account and shared signed evidence. Check hosted storage again before a production release.
+5. Confirm the college's retention, inspection and backup procedures before live use. The default preserves signed packets, submitted milestones, evidence, rule history and seat counts for institutional review. The service does not schedule disposal of institutional records. It does not create a backup deletion ledger. Reconcile any restored backup with the independent closure history and Clerk before restoring access.
+
+## Operator workflow
+
+For operational exceptions use protected internal Convex functions. Never use the database dashboard to delete individual user or student rows. This bypasses application logic. Do not place identifiers, provider responses or document details in logs or shell history.
+
+- `accountDeletion:setHold` takes the exact deployment URL, local user ID, Clerk subject and a held flag. Apply any required preservation hold before requesting removal. A hold blocks subsequent destructive batches. It cannot reverse completed work or recall a provider request already in flight.
+- `accountDeletion:request` takes `deployment`, `userId` and `clerkUserId`. Verify the specific identity and authority to close the account first. A signed deletion event uses the same intake. Access closes immediately. A missing local user on a valid event still creates a replay guard.
+- `accountDeletion:status` takes the request ID. Local closure, Clerk confirmation, retained institutional references, historical reader uncertainty, possible mail delivery and outstanding provider work are separate signals. Closed means the local private cleanup finished. It does not guarantee erasure from all systems.
+- `accountDeletion:retry` takes a request ID and deployment URL. Review the reason, resolve any hold, inconsistent links or configuration error and retry deliberately. Only a verified deletion receipt or a signed event permits the private cascade. A generic 404 is insufficient.
+- `providerTasks:retry` takes a task ID and deployment URL. Retry only after addressing the cause. An upload receipt must identify that upload. A processing job requires a final 410 after asynchronous deletion. Denials, unrecognized responses and exhausted retries remain visible. Missing handles require provider investigation. No retry resends a PDF.
+
+The two scheduled sweepers recover expired leases every two minutes. The account worker allows six consecutive failed attempts per batch. Provider work allows seven retries. Successful provider cleanup removes the encrypted handle. Requests lose their account link when local cleanup finishes. The replay guard remains for 30 days and longer while provider tasks remain open.
+
+## Ownership boundaries
+
+Private cleanup covers pending name checks, consent, forms, drafts, coursework and history, all visits, live and revoked grants, related private reviews and download history, interests, queued mail, file metadata and stored bytes after the final reference disappears. Usage counts and costs remain without the student's grouping code. An active hold stops this work.
+
+Staff accounts lose all assignments, display names, copied reviewer names and linked invitations. Open program checks transfer to Admin. A paused actor reference preserves the role on historical events and rule versions. Removing a login does not withdraw an application or free a seat. The active pool excludes a retired profile. Retained packets remain accessible by receipt to authorized admissions staff under the existing program rules.
+
+Expired attendance challenges have their own ten-minute cleanup. Unclaimed attendance, unaccepted invitations, free text in retained institutional records, prior exports, delivered mail, backups and provider history without confirmed handles need separate review. A signed application can still contain identifying information. A historical foreign key that was lost before this change cannot be reconstructed safely from an email match.

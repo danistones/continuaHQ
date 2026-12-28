@@ -132,11 +132,13 @@ const boardSpec = scopedRead({
       name: program!.name,
       activeRevision: program!.activeRevision ?? null,
       activeRules: active,
-      members: members.map((m) => ({
-        id: m._id,
-        name: m.displayName || "Staff · " + m._id.slice(-6),
-        role: m.role,
-      })),
+      members: members
+        .filter((m) => m.userId)
+        .map((m) => ({
+          id: m._id,
+          name: m.displayName || "Staff · " + m._id.slice(-6),
+          role: m.role,
+        })),
       checks: checks.map(({ item, state, reference, revision, owner }) => ({
         item,
         state,
@@ -262,7 +264,8 @@ export const backfillInterests = internalMutation({
       .query("students")
       .paginate({ cursor, numItems: 50 });
     for (const s of batch.page)
-      await syncInterests(ctx, s._id, currentSchoolIds(s.schools ?? []));
+      if (s.userId && (await ctx.db.get(s.userId))?.status === "active")
+        await syncInterests(ctx, s._id, currentSchoolIds(s.schools ?? []));
     return { done: batch.isDone, cursor: batch.continueCursor };
   },
 });
@@ -285,7 +288,9 @@ export const recordProgress = internalMutation({
     if (
       !p?.active ||
       !college?.active ||
-      s?.completedAt === undefined ||
+      !s?.userId ||
+      (await ctx.db.get(s.userId))?.status !== "active" ||
+      s.completedAt === undefined ||
       !qualify(s.schools ?? [], s.pathways ?? []).includes(
         college.code + ":" + p.code,
       )
@@ -380,7 +385,7 @@ export const confirmEnrollment = mutation({
       throw new ConvexError("Director access required.");
     checkVersion(row.revision, revision);
     const s = await ctx.db.get(row.studentId);
-    const user = s && (await ctx.db.get(s.userId));
+    const user = s?.userId ? await ctx.db.get(s.userId) : null;
     if (
       user?.status !== "active" ||
       user.role !== "student" ||
@@ -494,7 +499,7 @@ export const pool = query({
     const page = await Promise.all(
       batch.page.map(async (interest): Promise<Applicant[]> => {
         const s = await ctx.db.get(interest.studentId);
-        if (!s) return [];
+        if (!s?.userId) return [];
         const interested = currentSchoolIds(s.schools ?? []).includes(
           school.code,
         );

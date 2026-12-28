@@ -18,7 +18,7 @@ const expiry = 6 * 3600000;
 type Job = Doc<"studentEmails">;
 async function recipient(ctx: QueryCtx, job: Job) {
   const student = await ctx.db.get(job.studentId);
-  if (!student || job.channel !== mailMode()) return null;
+  if (!student?.userId || job.channel !== mailMode()) return null;
   if (job.kind !== "welcome" && student.completedAt !== undefined) return null;
   if (job.kind === "reminder" && !student.contactConsent) return null;
   const user = await ctx.db.get(student.userId);

@@ -49,6 +49,7 @@ function make(t) {
         "guides",
         "records",
         "syllabi",
+        "fileRelease",
         "transcripts",
         "clerkSync",
         "onboarding",

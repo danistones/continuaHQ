@@ -78,7 +78,7 @@ export const receipts = query({
     const entry = await resolveRow(ctx, args);
     if (!entry) return [];
     const student = await ctx.db.get(entry.studentId);
-    const user = student && (await ctx.db.get(student.userId));
+    const user = student?.userId && (await ctx.db.get(student.userId));
     if (!user || user.role !== "student" || user.status !== "active") return [];
     return sessionReceipts(ctx, entry.studentId, args.programId);
   },
@@ -375,7 +375,7 @@ async function personalInfo(ctx: QueryCtx, a: Access): Promise<PersonalInfo> {
   return {
     ...identity,
     preferred: s.preferredFirstName,
-    email: (await ctx.db.get(s.userId))?.email,
+    email: s.userId ? (await ctx.db.get(s.userId))?.email : undefined,
     phone: s.phone,
     mailing: m
       ? [m.street, m.unit, m.city, [m.state, m.zip].filter(Boolean).join(" ")]

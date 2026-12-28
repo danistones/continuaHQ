@@ -11,6 +11,9 @@ export default defineApp({
     STUDENT_EMAIL_FROM: v.optional(v.string()),
     RESEND_API_KEY: v.optional(v.string()),
     CONTINUA_OWNER_CODE_HASH: v.optional(v.string()),
+    REDUCTO_CLEANUP_KEY: v.optional(v.string()),
+    CLERK_WEBHOOK_SIGNING_SECRET: v.optional(v.string()),
+    CLERK_INSTANCE_ID: v.optional(v.string()),
     CLERK_SECRET_KEY: v.optional(v.string()),
   },
 });

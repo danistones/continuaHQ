@@ -40,6 +40,7 @@ export const authorize = internalMutation({
     operation: v.union(
       v.literal("open"),
       v.literal("session"),
+      v.literal("verify"),
       v.literal("extend"),
       v.literal("lock"),
     ),
@@ -71,6 +72,10 @@ export const authorize = internalMutation({
     const recent = (row?.failures ?? []).filter((at) => at > now - windowMs);
     if (recent.length >= 5) return 429;
     const valid = equal(candidate ?? "", env.CONTINUA_OWNER_CODE_HASH!);
+    if (operation === "verify" && row) {
+      await ctx.db.patch(row._id, { failures: valid ? [] : [...recent, now] });
+      return valid ? 200 : 403;
+    }
     const next = {
       sessionHash: valid ? sessionHash : (row?.sessionHash ?? ""),
       hardStop: valid ? now + maximum : row?.hardStop,

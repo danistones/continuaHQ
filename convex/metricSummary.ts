@@ -64,13 +64,18 @@ export function summarize(runs: Run[], rate: Rate, provisional = false) {
   >();
   for (const run of runs) {
     const { student, process } = run;
-    people.add(student);
+    if (student) people.add(student);
     const group = processes.get(process) ?? {
       students: new Set<string>(),
       totals: bucket(),
     };
-    group.students.add(student);
+    if (student) group.students.add(student);
     processes.set(process, group);
+    if (!student) {
+      count(total, run, rate);
+      count(group.totals, run, rate);
+      continue;
+    }
     const key = student + "/" + process;
     const pair = pairs.get(key) ?? { student, process, totals: bucket() };
     pairs.set(key, pair);

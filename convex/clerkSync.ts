@@ -1,3 +1,4 @@
+import { closure } from "./accountGuard.ts";
 import { staffRole } from "./schema.ts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
@@ -19,7 +20,10 @@ export const page = internalQuery({
       .query("users")
       .paginate({ cursor, numItems: 50 });
     return {
-      ids: batch.page.map((u) => u.clerkUserId).filter(Boolean),
+      ids: batch.page
+        .filter((u) => u.status !== "pending_deletion")
+        .map((u) => u.clerkUserId)
+        .filter(Boolean),
       next: batch.isDone ? null : batch.continueCursor,
     };
   },
@@ -42,7 +46,13 @@ export const applyVerified = internalMutation({
       const { clerkUserId } = record;
       const tokenIdentifier = env.CLERK_JWT_ISSUER_DOMAIN + "|" + clerkUserId;
       const user = await byToken(ctx, tokenIdentifier);
-      if (!user || user.clerkUserId !== clerkUserId) continue;
+      if (
+        !user ||
+        user.status === "pending_deletion" ||
+        user.clerkUserId !== clerkUserId ||
+        (await closure(ctx, tokenIdentifier))
+      )
+        continue;
       const patch = updates(user, {
         tokenIdentifier,
         clerkUserId,
@@ -238,6 +248,7 @@ export const provisionMissing = internalMutation({
     let created = 0;
     for (const r of records) {
       const tokenIdentifier = env.CLERK_JWT_ISSUER_DOMAIN + "|" + r.clerkUserId;
+      if (await closure(ctx, tokenIdentifier)) continue;
       const existing = await byToken(ctx, tokenIdentifier);
       if (existing) {
         if (

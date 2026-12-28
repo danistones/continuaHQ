@@ -9,6 +9,7 @@ import { FormSurface, FormIntro, FormAction } from "../patterns/Form";
 import { AccessFrame } from "../auth/AccessFrame";
 import { localStudent } from "../authTarget";
 import type { Report } from "./Overview";
+import { Accounts, type Operation } from "./Accounts";
 import { saveAccess } from "./accessDirectory";
 import { OwnerLoading, Workspace } from "./Workspace";
 import type { Board } from "./model";
@@ -49,6 +50,7 @@ class Locked extends Error {}
 class InvalidCode extends Error {}
 async function request<T>(
   op:
+    | Operation
     | Task
     | "infoSessions"
     | "sessionRoster"
@@ -195,11 +197,26 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
   const { session, lifetime } = access;
   const [selected, choose] = useState<string>(),
     [tab, switchTab] = useState(
-      location.hash.startsWith("#info-sessions") ? "Info sessions" : "Overview",
+      location.hash === "#accounts"
+        ? "Accounts"
+        : location.hash.startsWith("#info-sessions")
+          ? "Info sessions"
+          : "Overview",
     );
   const [dir, setDir] = useState<Directory>(),
     [data, setData] = useState<Board>(),
     [error, fail] = useState("");
+  const accountCall = useCallback(
+    async <T,>(op: Operation, args?: unknown, code?: string) => {
+      try {
+        return await request<T>(op, session, args, code);
+      } catch (e) {
+        if (e instanceof Locked) lock();
+        throw e;
+      }
+    },
+    [session, lock],
+  );
   const loadReport = useCallback(
     async (days: number) => {
       try {
@@ -399,6 +416,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
         <Workspace
           data={data}
           startTab={tab}
+          accounts={<Accounts call={accountCall} />}
           reports={
             dir.metricsAvailable
               ? { load: loadReport, save: (rate) => write("saveRate", rate) }

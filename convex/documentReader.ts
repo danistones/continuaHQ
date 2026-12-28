@@ -5,7 +5,9 @@ import Reducto, { toFile } from "reductoai";
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { readerCode } from "./metricSummary.ts";
-import { internalAction } from "./_generated/server.js";
+import { clean, remember } from "./providerCleanup.ts";
+import type { Id } from "./_generated/dataModel";
+import { internalAction, type ActionCtx } from "./_generated/server.js";
 import { evidenceRegions } from "../program-review/evidenceRegions.ts";
 import { reductoPages } from "../program-review/reducto.mjs";
 import { interpret } from "../src/onboarding/interpret.ts";
@@ -43,7 +45,14 @@ type Meter = {
   failed: boolean;
   attempted?: boolean;
 };
-async function read(bytes: ArrayBuffer, count: number, meter: Meter) {
+async function read(
+  ctx: ActionCtx,
+  studentId: Id<"students">,
+  consentAt: number,
+  bytes: ArrayBuffer,
+  count: number,
+  meter: Meter,
+) {
   const apiKey = process.env.REDUCTO_API_KEY;
   if (!apiKey) throw Error();
   const client = new Reducto({
@@ -53,18 +62,31 @@ async function read(bytes: ArrayBuffer, count: number, meter: Meter) {
     timeout: 85000,
   });
   // Send only the PDF. Never forward the original filename, student ID or answers.
+  const reserve = (kind: "upload" | "job") =>
+    ctx.runMutation(internal.providerTasks.reserve, {
+      studentId,
+      consentAt,
+      kind,
+    });
+  const source = await reserve("upload");
+  let parse: Id<"deletionTasks"> | undefined;
   meter.attempted = true;
+  meter.cleanupFailed = true;
   const upload = await client.upload({
     file: await toFile(new Uint8Array(bytes), "record.pdf", {
       type: "application/pdf",
     }),
   });
   try {
+    await remember(ctx, source, "upload", upload.file_id);
+    parse = await reserve("job");
     const job = await client.parse.run({
       input: upload.file_id,
       settings: { model: "r-1", persist_results: false },
       formatting: { table_output_format: "md" },
     });
+    if ("job_id" in job && job.job_id)
+      await remember(ctx, parse, "job", job.job_id);
     if (!("result" in job)) throw Error();
     const { num_pages, credits } = job.usage;
     if (Number.isSafeInteger(num_pages) && num_pages >= 0)
@@ -95,9 +117,12 @@ async function read(bytes: ArrayBuffer, count: number, meter: Meter) {
     return { pages, chunks };
   } finally {
     // Deletion depends on the vendor plan. Disclose possible retention before consent.
-    await client.deleteUpload(upload.file_id, { timeout: 5000 }).catch(() => {
-      meter.cleanupFailed = true;
-    });
+    const results = await Promise.all(
+      [source, parse].map((id) =>
+        id ? clean(ctx, id, 0).catch(() => false) : true,
+      ),
+    );
+    meter.cleanupFailed = results.includes(false);
   }
 }
 
@@ -129,7 +154,14 @@ export const inspect = internalAction({
     });
     const started = Date.now();
     const meter: Meter = { failed: true, cleanupFailed: false };
-    const { pages, chunks } = await read(bytes, count, meter)
+    const { pages, chunks } = await read(
+      ctx,
+      studentId,
+      consent.at,
+      bytes,
+      count,
+      meter,
+    )
       .finally(async () => {
         // Meter the provider attempt even when a later issuer or name check fails.
         // A pending name confirmation reuses this read. Never send IDs to Reducto.
@@ -139,6 +171,7 @@ export const inspect = internalAction({
           .then((student) =>
             ctx.runMutation(internal.metrics.record, {
               student,
+              studentId,
               process: syllabus ? "syllabus" : slot,
               duration: Date.now() - started,
               ...counts,

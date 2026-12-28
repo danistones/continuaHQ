@@ -1,3 +1,4 @@
+import { closure } from "./accountGuard.ts";
 import { logStaff } from "./staffAccess.ts";
 import { ConvexError, v } from "convex/values";
 import {
@@ -52,7 +53,7 @@ function allowed(user: Doc<"users"> | null, claims: Claims) {
 async function lookup(ctx: QueryCtx) {
   const claims = await identity(ctx);
   const user = await byToken(ctx, claims.tokenIdentifier);
-  if (!allowed(user, claims))
+  if (!allowed(user, claims) || (await closure(ctx, claims.tokenIdentifier)))
     throw new ConvexError("A verified, active student account is required.");
   return { user, claims };
 }
@@ -79,7 +80,8 @@ export const access = query({
     const claims = await identity(ctx);
     const user = await byToken(ctx, claims.tokenIdentifier);
     if (!claims.email) return "verification_required" as const;
-    if (!allowed(user, claims)) return "blocked" as const;
+    if (!allowed(user, claims) || (await closure(ctx, claims.tokenIdentifier)))
+      return "blocked" as const;
     return !user || updates(user, claims)
       ? ("sync" as const)
       : ("ready" as const);
@@ -93,7 +95,7 @@ export async function saveStudentIdentity(
   createdAt?: number,
 ) {
   const user = await byToken(ctx, claims.tokenIdentifier);
-  if (!allowed(user, claims))
+  if (!allowed(user, claims) || (await closure(ctx, claims.tokenIdentifier)))
     throw new ConvexError("A verified, active student account is required.");
   const now = Date.now();
   if (user) {
@@ -164,7 +166,10 @@ export const assignStaff = internalMutation({
       );
     const tokenIdentifier = issuer + "|" + clerkUserId;
     const prior = await byToken(ctx, tokenIdentifier);
-    if (prior && (prior.role !== "staff" || prior.status !== "active"))
+    if (
+      (prior && (prior.role !== "staff" || prior.status !== "active")) ||
+      (await closure(ctx, tokenIdentifier))
+    )
       throw new ConvexError("Use a separate active staff identity.");
     const now = Date.now();
     const userId =
@@ -192,12 +197,14 @@ export const assignStaff = internalMutation({
           "Use the admin directory to manage this entire program.",
         );
       if (
+        !membership.paused &&
         membership.role === role &&
         (!name || membership.displayName === name)
       )
         return;
       await ctx.db.patch(membership._id, {
         role,
+        paused: false,
         displayName: name ?? membership.displayName,
         revision: (membership.revision ?? 0) + 1,
         updatedAt: now,

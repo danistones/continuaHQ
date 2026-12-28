@@ -46,9 +46,9 @@ import {
 
 export async function currentStudent(ctx: QueryCtx) {
   const student = await ownStudent(ctx);
-  if (!student)
+  if (!student?.userId)
     throw new ConvexError("Sign in again to load your student account.");
-  return student;
+  return { ...student, userId: student.userId };
 }
 
 export async function originalDocuments(ctx: QueryCtx, s: Doc<"students">) {
@@ -257,7 +257,7 @@ export async function profileFor(
   );
   const [documents, user, releases] = await Promise.all([
     documentsFor(ctx, s, !!version),
-    ctx.db.get(s.userId),
+    s.userId ? ctx.db.get(s.userId) : null,
     pinned ? [pinned] : resolvePlans(ctx, schools, s.cohorts),
   ]);
   const programRules = releases.map(({ id, release }) =>
@@ -582,7 +582,11 @@ export const setDocumentRequests = internalMutation({
   args: { studentId: v.id("students"), requests: v.array(request) },
   handler: async (ctx, { studentId, requests }) => {
     const s = await ctx.db.get(studentId);
-    if (!s || requests.length > 25)
+    if (
+      !s?.userId ||
+      (await ctx.db.get(s.userId))?.status !== "active" ||
+      requests.length > 25
+    )
       throw new ConvexError("Check student and request count.");
     const schools = currentSchoolIds(s.schools ?? []);
     const plans = selectedPlans(

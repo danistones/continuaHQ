@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as accountDeletion from "../accountDeletion.js";
+import type * as accountGuard from "../accountGuard.js";
 import type * as admin from "../admin.js";
 import type * as adnSchools from "../adnSchools.js";
 import type * as applicantReview from "../applicantReview.js";
@@ -24,6 +26,7 @@ import type * as documentReader from "../documentReader.js";
 import type * as emailQueue from "../emailQueue.js";
 import type * as emailTemplates from "../emailTemplates.js";
 import type * as evidence from "../evidence.js";
+import type * as fileRelease from "../fileRelease.js";
 import type * as guideSchema from "../guideSchema.js";
 import type * as guides from "../guides.js";
 import type * as http from "../http.js";
@@ -41,6 +44,8 @@ import type * as poolModel from "../poolModel.js";
 import type * as portals from "../portals.js";
 import type * as programPolicy from "../programPolicy.js";
 import type * as programRelease from "../programRelease.js";
+import type * as providerCleanup from "../providerCleanup.js";
+import type * as providerTasks from "../providerTasks.js";
 import type * as readings from "../readings.js";
 import type * as recordFields from "../recordFields.js";
 import type * as records from "../records.js";
@@ -67,6 +72,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accountDeletion: typeof accountDeletion;
+  accountGuard: typeof accountGuard;
   admin: typeof admin;
   adnSchools: typeof adnSchools;
   applicantReview: typeof applicantReview;
@@ -83,6 +90,7 @@ declare const fullApi: ApiFromModules<{
   emailQueue: typeof emailQueue;
   emailTemplates: typeof emailTemplates;
   evidence: typeof evidence;
+  fileRelease: typeof fileRelease;
   guideSchema: typeof guideSchema;
   guides: typeof guides;
   http: typeof http;
@@ -100,6 +108,8 @@ declare const fullApi: ApiFromModules<{
   portals: typeof portals;
   programPolicy: typeof programPolicy;
   programRelease: typeof programRelease;
+  providerCleanup: typeof providerCleanup;
+  providerTasks: typeof providerTasks;
   readings: typeof readings;
   recordFields: typeof recordFields;
   records: typeof records;

@@ -30,6 +30,7 @@ async function setup(t) {
     CLERK_JWT_ISSUER_DOMAIN: issuer,
     CONVEX_CLOUD_URL: "https://abundant-crocodile-963.convex.cloud",
     CLERK_SECRET_KEY: "sk_test_stub",
+    CLERK_INSTANCE_ID: "ins_synthetic",
     STAFF_EMAIL_FROM: "no-reply@continua.example",
     RESEND_API_KEY: "re_test_stub",
     STAFF_EMAIL_TEST_TO: invitee.email,
@@ -53,6 +54,7 @@ async function setup(t) {
       "admin",
       "http",
       "ownerGate",
+      "accountDeletion",
       "metrics",
       "guides",
       "onboarding",
@@ -2108,4 +2110,109 @@ test("access choices distinguish colleges, ignore invitations and stop a stale o
     /Change saved/,
   );
   assert.equal(writes, 2);
+});
+
+test("Admin approval is tied to the exact account, current impact, code and session", async (t) => {
+  const { db, request, code } = await gate(t);
+  const email = "closure@example.test",
+    subject = "user_AdminFixture";
+  const userId = await db.run((ctx) =>
+    ctx.db.insert("users", {
+      email,
+      role: "student",
+      status: "active",
+      tokenIdentifier: issuer + "|" + subject,
+      clerkUserId: subject,
+      createdAt: 2,
+      updatedAt: 2,
+    }),
+  );
+  const open = async () =>
+    (await (await request({ op: "open", code })).json()).session;
+  let session = await open();
+  const read = async () =>
+    await (
+      await request({ op: "previewDeletion", args: { email }, session })
+    ).json();
+  const submit = (p, secret = code, extra = {}) =>
+    request({
+      op: "confirmDeletion",
+      args: {
+        email,
+        approval: p.approval,
+        expires: p.expires,
+        confirmation: "DELETE " + email,
+        ...extra,
+      },
+      code: secret,
+      session,
+    });
+  for (const op of ["previewDeletion", "confirmDeletion", "recentDeletions"])
+    assert.equal((await request({ op, args: { email }, code })).status, 401);
+  const preview = await read();
+  assert.equal(preview.email, email);
+  assert.equal(preview.profile, false);
+  assert.ok(!JSON.stringify(preview).includes(subject));
+  assert.equal((await submit(preview, "")).status, 403);
+  assert.equal(
+    (await submit(preview, code, { confirmation: "DELETE" })).status,
+    409,
+  );
+  assert.equal(
+    (await submit(preview, code, { clerkUserId: subject })).status,
+    400,
+  );
+  session = await open();
+  assert.equal((await submit(preview)).status, 409);
+  const fresh = await read();
+  await db.run((ctx) =>
+    ctx.db.insert("students", {
+      userId,
+      schemaVersion: 3,
+      revision: 0,
+      contactConsent: false,
+    }),
+  );
+  assert.equal((await submit(fresh)).status, 409);
+  await db.run((ctx) => ctx.db.patch(userId, { deletionHold: true }));
+  const held = await read();
+  assert.match(held.blocked, /hold/);
+  assert.equal((await submit(held)).status, 409);
+  assert.equal((await db.run((ctx) => ctx.db.get(userId))).status, "active");
+  await db.run((ctx) => ctx.db.patch(userId, { deletionHold: false }));
+  const valid = await read();
+  let currentEmail = "different@example.test";
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, "https://api.clerk.com/v1/users/" + subject);
+    assert.equal(init.redirect, "error");
+    return Response.json({
+      id: subject,
+      primary_email_address_id: "primary",
+      email_addresses: [
+        {
+          id: "primary",
+          email_address: currentEmail,
+          verification: { status: "verified" },
+        },
+      ],
+    });
+  };
+  assert.equal((await submit(valid)).status, 409);
+  assert.equal((await db.run((ctx) => ctx.db.get(userId))).status, "active");
+  currentEmail = email;
+  const result = await submit(valid);
+  assert.equal(result.status, 200);
+  const { receipt } = await result.json();
+  assert.equal((await submit(valid)).status, 409);
+  assert.equal(
+    (await db.run((ctx) => ctx.db.get(userId))).status,
+    "pending_deletion",
+  );
+  const history = await (
+    await request({ op: "recentDeletions", session })
+  ).json();
+  assert.equal(history.length, 1);
+  assert.equal(history[0].receipt, receipt);
+  assert.ok(!JSON.stringify(history).includes(email));
+  assert.ok(!JSON.stringify(history).includes(subject));
 });

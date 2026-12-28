@@ -412,6 +412,47 @@ const catalog = {
         "Prior release replaced by this version. Preserve it for historical evaluations.",
     },
   ],
+  deletionRequests: [
+    "Account closure",
+    "One request per deployment and verified identity. A closed request may still have provider tasks.",
+    {
+      key: "Digest of the deployment and issuer-qualified identity for replay protection.",
+      deployment: "Convex deployment that accepted the request.",
+      userId: "Account being closed. Removed after the local cleanup completes.",
+      state: "Current local cleanup state.",
+      legacyReader: "Past reads lack a complete provider deletion history.",
+      deliveredMail: "A live delivery attempt may have reached the mail service.",
+      clerkGone: "Whether Clerk confirmed identity removal.",
+      retained: "Whether a college record or historical actor remains.",
+      attempts: "Consecutive attempts since the last completed batch.",
+      generation: "Lease version that rejects stale results.",
+      due: "Next worker attempt or replay guard expiry in milliseconds.",
+      issue: "Reason an operator needs to intervene.",
+    },
+  ],
+  deletionTasks: [
+    "Document provider cleanup",
+    "One tracked obligation per upload or processing attempt.",
+    {
+      owner: "Opaque student digest, replaced with the closure key during removal.",
+      deployment: "Environment that created the provider reference.",
+      kind: "Provider resource to remove.",
+      handle: "Encrypted provider reference for a retry, when available.",
+      state: "Pending work or a request for manual review.",
+      checking: "Poll for a completed deletion on the next attempt.",
+      attempts: "Number of retries made.",
+      generation: "Lease version for the current provider attempt.",
+      due: "Next retry time or current lease expiry in milliseconds.",
+    },
+  ],
+  revokedGrants: [
+    "Former record grants",
+    "Keeps historical reviews traceable to a student without granting file access.",
+    {
+      shareId: "Former grant identifier used by a review or download.",
+      studentId: "Student whose record was shared.",
+    },
+  ],
   users: [
     "Account identity",
     "One identity per person. Sign-in comes from Clerk. Public registration creates a student account.",
@@ -421,6 +462,7 @@ const catalog = {
       clerkUserId: "Clerk subject used for account synchronization.",
       email: "Verified email supplied by Clerk. A legacy record may have none.",
       role: "Selects the student or staff experience. Detailed staff permissions come from memberships.",
+      deletionHold: "Pauses destructive work for a documented preservation request.",
       status: "Account access state, independent of school admissions.",
       createdAt: "Recorded account creation time.",
       updatedAt: "Last local change to the account record.",
@@ -451,8 +493,9 @@ const catalog = {
     "One provider attempt, separate from the private document and its contents.",
     {
       at: "Time of the attempt, or original upload time for a recovered read.",
+      tracked: "Whether the reader started durable cleanup tracking.",
       historical: "Recovered from a retained upload without performance data.",
-      student: "Stable pseudonym used to group reads in admin reports.",
+      student: "Pseudonym for grouping reads. Empty after account closure.",
       process: "Transcript, TEAS, supporting document or syllabus.",
       pages: "Pages reported by Reducto when available.",
       credits: "Credits reported by Reducto when available.",
@@ -499,7 +542,8 @@ const catalog = {
     {
       groupProgramId:
         "First pathway of a shared program grant for this staff member.",
-      userId: "Staff account receiving the assignment.",
+      userId: "Staff account, or null for a former actor without sign-in access.",
+      retiredAt: "Time the former assignment became a historical reference.",
       programId: "Program governed by the assignment.",
       role: "Program-specific responsibility used for role checks.",
       displayName: "Operator-provided name for program staff.",
@@ -513,7 +557,8 @@ const catalog = {
     "Student profile",
     "One profile per student account. Supports partial autosaves while onboarding is in progress.",
     {
-      userId: "Linked student account.",
+      userId: "Linked account, or null on a retained application reference.",
+      retiredAt: "Time when private fields were removed from this application reference.",
       schemaVersion: "Profile format version. Current format is 3.",
       revision: "Edit counter for detecting conflicting saves.",
       documentRequests:
@@ -1184,6 +1229,16 @@ const formats = {
   },
 };
 const indexNotes = {
+  by_key: "Deduplicate account closure requests.",
+  by_due: "Resume eligible work and expire old replay guards.",
+  by_owner: "Find work associated with one owner.",
+  by_reviewer: "Find copied reviewer names for a former staff member.",
+  by_member: "Find invitations attached to the exact staff grant.",
+  by_actor: "Check for remaining account attribution before removal.",
+  by_reader: "Unlink usage counts without losing cost totals.",
+  by_share: "Find access history even without an application.",
+  by_student_status: "Separate draft work from submitted applications.",
+  by_file: "Check remaining file references before releasing storage.",
   by_record: "Find GPA reviews for a specific applicant and cohort.",
   by_time: "Find reader activity by its original date.",
   by_unit: "Check the IPEDS identifier before adding an attended college.",
@@ -1348,6 +1403,9 @@ export function dictionary() {
         ? "Evidence & policy"
         : [
               "users",
+              "deletionRequests",
+              "deletionTasks",
+              "revokedGrants",
               "programMemberships",
               "ownerAccess",
               "staffInvitations",

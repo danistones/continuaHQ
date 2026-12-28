@@ -197,7 +197,7 @@ async function eventDetails(ctx: QueryCtx, visit: Visit) {
 export async function attendee(ctx: QueryCtx, visit: Visit) {
   if ("studentId" in visit) {
     const student = await ctx.db.get(visit.studentId);
-    const account = student && (await ctx.db.get(student.userId));
+    const account = student?.userId && (await ctx.db.get(student.userId));
     if (
       !student ||
       !account ||

@@ -100,9 +100,12 @@ const db = () =>
         "onboarding",
         "transcripts",
         "documentReader",
+        "providerTasks",
+        "providerCleanup",
         "metrics",
         "records",
         "syllabi",
+        "fileRelease",
         "collegeDirectory",
         "_generated/server",
       ].map((n) => [
@@ -1089,6 +1092,11 @@ test("consent precedes every transfer and a Reducto outage cannot overwrite an e
     runs.every((r) => r.cleanupFailed && r.student === runs[0].student),
   );
   assert.match(runs[0].student, /^[a-f0-9]{12}$/);
+  const obligations = await t.run((ctx) => ctx.db.query("deletionTasks").collect());
+  const uploads = obligations.filter((task) => task.kind === "upload");
+  assert.equal(uploads.length, 2);
+  assert.ok(uploads.every((task) => task.state === "review" && task.handle));
+  assert.doesNotMatch(JSON.stringify(obligations), /Maya|@|\.pdf|test-/i);
   assert.doesNotMatch(JSON.stringify(runs), /Maya|@|\.pdf|test-/i);
 });
 test("portal menu links don't turn schedules into transcripts or completed courses", async () => {

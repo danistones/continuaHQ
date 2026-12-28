@@ -85,6 +85,7 @@ type Props = {
   loading?: boolean;
   collegePicker?: ReactNode;
   directory?: DirectoryProps;
+  accounts?: ReactNode;
   ownerName?: string;
   reports?: Reports;
   sessions?: SessionActions;
@@ -99,12 +100,14 @@ const tabs: { label: string; icon: IconName }[] = [
 const ownerTabs: typeof tabs = [
   { label: "Overview", icon: "ChartLineBulk" },
   { label: "Staff", icon: "Users" },
+  { label: "Accounts", icon: "ShieldBulk" },
   ...tabs.slice(1, 3),
   { label: "Info sessions", icon: "UserCheckBulk" },
   ...tabs.slice(3),
 ];
 const subtitles: Record<string, string> = {
   Overview: "Student onboarding and document processing across all programs.",
+  Accounts: "Review account deletion across all colleges and programs.",
   Staff: "Invite staff and manage their program access.",
   "Applicant pool":
     "Everyone who selected this college, from first interest to enrollment.",
@@ -231,6 +234,7 @@ export function Workspace({
   loading = false,
   collegePicker,
   directory,
+  accounts,
   ownerName,
   reports,
   sessions,
@@ -243,7 +247,7 @@ export function Workspace({
     ? ownerName || "Continua admin"
     : me?.name || "Staff member";
   const navigation: typeof tabs = directory
-    ? ownerTabs
+    ? ownerTabs.filter(({ label }) => label !== "Accounts" || !!accounts)
     : outcomeReport
       ? [
           ...tabs.slice(0, 3),
@@ -360,7 +364,7 @@ export function Workspace({
           {collegePicker}
           <span className="sw-crumb">
             {!collegePicker &&
-              (["Staff", "Overview"].includes(tab)
+              (["Staff", "Overview", "Accounts"].includes(tab)
                 ? "Administration"
                 : school)}{" "}
             <span aria-hidden="true">/</span> <b>{header}</b>
@@ -455,61 +459,65 @@ export function Workspace({
                   </p>
                 </div>
               </div>
-              {!pool && tab !== "Staff" && tab !== "Overview" && current && (
-                <div className="oa-scope">
-                  {!collegePicker && (
+              {!pool &&
+                tab !== "Staff" &&
+                tab !== "Overview" &&
+                tab !== "Accounts" &&
+                current && (
+                  <div className="oa-scope">
+                    {!collegePicker && (
+                      <div>
+                        <span>College</span>
+                        <Select
+                          ariaLabel="College"
+                          value={current.institutionId ?? school}
+                          options={colleges.map((p) => ({
+                            value: p.institutionId ?? school,
+                            label: p.school ?? school,
+                          }))}
+                          onValueChange={(id) =>
+                            changePath(
+                              colleges.find((p) => p.institutionId === id)
+                                ?.value ?? "",
+                            )
+                          }
+                        />
+                      </div>
+                    )}
                     <div>
-                      <span>College</span>
+                      <span>Program</span>
                       <Select
-                        ariaLabel="College"
-                        value={current.institutionId ?? school}
-                        options={colleges.map((p) => ({
-                          value: p.institutionId ?? school,
-                          label: p.school ?? school,
+                        ariaLabel="Program"
+                        value={current.department ?? current.label}
+                        options={departments.map((p) => ({
+                          value: p.department ?? p.label,
+                          label:
+                            tab === "Info sessions"
+                              ? mainProgramName(p.department ?? p.label)
+                              : (p.department ?? p.label),
                         }))}
-                        onValueChange={(id) =>
+                        onValueChange={(dept) =>
                           changePath(
-                            colleges.find((p) => p.institutionId === id)
-                              ?.value ?? "",
+                            departments.find(
+                              (p) => (p.department ?? p.label) === dept,
+                            )?.value ?? "",
                           )
                         }
                       />
                     </div>
-                  )}
-                  <div>
-                    <span>Program</span>
-                    <Select
-                      ariaLabel="Program"
-                      value={current.department ?? current.label}
-                      options={departments.map((p) => ({
-                        value: p.department ?? p.label,
-                        label:
-                          tab === "Info sessions"
-                            ? mainProgramName(p.department ?? p.label)
-                            : (p.department ?? p.label),
-                      }))}
-                      onValueChange={(dept) =>
-                        changePath(
-                          departments.find(
-                            (p) => (p.department ?? p.label) === dept,
-                          )?.value ?? "",
-                        )
-                      }
-                    />
+                    {tab !== "Info sessions" && (
+                      <div>
+                        <span>Pathway</span>
+                        <Select
+                          ariaLabel="Pathway"
+                          value={data.programId}
+                          options={paths}
+                          onValueChange={changePath}
+                        />
+                      </div>
+                    )}
                   </div>
-                  {tab !== "Info sessions" && (
-                    <div>
-                      <span>Pathway</span>
-                      <Select
-                        ariaLabel="Pathway"
-                        value={data.programId}
-                        options={paths}
-                        onValueChange={changePath}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
               {message && (
                 <div
                   className={
@@ -531,6 +539,7 @@ export function Workspace({
           {tab === "Overview" && directory && (
             <Overview board={data} reports={reports} directory={directory} />
           )}
+          {tab === "Accounts" && directory && accounts}
           {tab === "Staff" && directory && <StaffDirectory {...directory} />}
           {!directory && (
             <div className="ap-keep" hidden={!pool || !!selected}>

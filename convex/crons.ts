@@ -14,4 +14,16 @@ crons.interval(
   internal.clerkSync.recoverSignups,
   {},
 );
+crons.interval(
+  "Resume account cleanup",
+  { minutes: 2 },
+  internal.accountDeletion.sweep,
+  {},
+);
+crons.interval(
+  "Reconcile provider deletions",
+  { minutes: 2 },
+  internal.providerTasks.sweep,
+  {},
+);
 export default crons;
