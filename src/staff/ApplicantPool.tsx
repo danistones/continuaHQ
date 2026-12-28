@@ -267,15 +267,13 @@ export function ApplicantPool({
                     </div>
                   </td>
                   <td data-label="Info session">
-                    {r.attendedOn ? (
+                    {r.attendedOn && (
                       <div className="ap-attended">
                         <span>Attended</span>
                         <time dateTime={r.attendedOn}>
                           {sessionDay(r.attendedOn)}
                         </time>
                       </div>
-                    ) : (
-                      <span className="text-fu-muted">Not attended</span>
                     )}
                   </td>
                   <td className="ap-progress">

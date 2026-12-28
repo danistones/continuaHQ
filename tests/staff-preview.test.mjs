@@ -66,6 +66,8 @@ test("all staff roles get the same Spendix applicant table and program controls"
   const output = await build({
     stdin: {
       contents: `
+ import {ReceiptCodes} from "./src/record/RecordIdentity";
+ export const identity=(receipts,showProgram)=>render(<ReceiptCodes receipts={receipts} showProgram={showProgram}/>);
  import {Workspace,OwnerLoading} from "./src/staff/Workspace";
  import {Details} from "./src/staff/Overview";
  import {summarize} from "./convex/metricSummary";
@@ -101,7 +103,26 @@ test("all staff roles get the same Spendix applicant table and program controls"
     mod.exports,
     require,
   );
-  const { screen, principles } = mod.exports;
+  const { screen, principles, identity } = mod.exports;
+  const latest = {
+    code: "DEMO-LATE-0003",
+    date: "2027-01-14",
+    program: "Example Nursing",
+  };
+  const earlier = [
+    { ...latest, code: "DEMO-ALSO-0002" },
+    { ...latest, code: "DEMO-PAST-0001", date: "2027-01-13" },
+  ];
+  for (const studentView of [true, false]) {
+    assert.equal(identity(undefined, studentView), "");
+    assert.equal(identity([], studentView), "");
+    const single = identity([latest], studentView);
+    assert.match(single, /Session code/);
+    assert.match(single, /DEMO-LATE-0003/);
+    assert.match(single, /Jan 14, 2027/);
+    assert.equal(single.includes(latest.program), studentView);
+    assert.equal(identity([latest, ...earlier], studentView), single);
+  }
   const loading = mod.exports.loading();
   assert.match(loading, /sw-shell/);
   assert.match(loading, /aria-busy="true"/);
@@ -127,6 +148,13 @@ test("all staff roles get the same Spendix applicant table and program controls"
   ])
     assert.ok(analytics.includes(value), value);
   const d = seed(0);
+  const absent = { ...sampleRows[0], attendedOn: null };
+  const noSession = screen(d, [absent], programs);
+  assert.match(noSession, /<td data-label="Info session"><\/td>/);
+  assert.deepEqual(
+    filterPool([absent], { ...initial, attendance: "absent" }, null, false),
+    [absent],
+  );
   for (const m of d.members) {
     const html = screen({ ...d, me: m.id }, sampleRows, programs);
     for (const phrase of [

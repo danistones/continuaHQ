@@ -15,26 +15,17 @@ export function ReceiptCodes({
   receipts?: Receipt[];
   showProgram?: boolean;
 }) {
-  if (!receipts.length) return null;
-  const entry = (r: Receipt) => (
-    <span key={r.code} className="ct-id" data-private="">
-      <span>Session code</span> <strong>{r.code}</strong>
+  // sessionReceipts orders by attendance date, then check-in time, newest first.
+  const [latest] = receipts;
+  if (!latest) return null;
+  return (
+    <span className="ct-id" data-private="">
+      <span>Session code</span> <strong>{latest.code}</strong>
       <span>
-        {sessionDay(r.date)}
-        {showProgram && r.program ? " · " + r.program : ""}
+        <time dateTime={latest.date}>{sessionDay(latest.date)}</time>
+        {showProgram && latest.program ? " · " + latest.program : ""}
       </span>
     </span>
-  );
-  return (
-    <>
-      {entry(receipts[0])}
-      {receipts.length > 1 && (
-        <details className="ct-receipts">
-          <summary>Previous sessions ({receipts.length - 1})</summary>
-          {receipts.slice(1).map(entry)}
-        </details>
-      )}
-    </>
   );
 }
 export function ContinuaId({ value }: { value?: string }) {

@@ -469,10 +469,15 @@ test("verified new students receive a single linked draft and receipt without au
     (row) => row.continuaId === prospect.continuaId,
   );
   assert.equal(repeat.length, 1);
-  const visits = await officer.query(api.applicantReview.receipts, {
-    programId,
-    row: repeat[0].id,
-  });
+  assert.equal(repeat[0].attendedOn, "2027-01-14");
+  const currentTarget = { programId, row: repeat[0].id };
+  const visits = await officer.query(
+    api.applicantReview.receipts,
+    currentTarget,
+  );
+  const updated = await student.query(api.records.mine, {});
+  assert.equal(visits[0].date, repeat[0].attendedOn);
+  assert.equal(updated.receipts[0].code, visits[0].code);
   assert.deepEqual(
     visits.map((v) => v.code.replaceAll("-", "")),
     [another.code, receipt.code],
@@ -485,6 +490,25 @@ test("verified new students receive a single linked draft and receipt without au
       code: another.code,
     }),
     null,
+  );
+  // Simulate two check-ins on the same day, with the later one stored first.
+  await db.run(async (ctx) => {
+    const original = (await ctx.db.query("programAttendance").collect()).find(
+      (event) => event.confirmation === receipt.code,
+    );
+    await ctx.db.patch(original._id, {
+      attendedOn: visits[0].date,
+      checkedInAt: now + 60000,
+    });
+  });
+  const sameDay = await officer.query(
+    api.applicantReview.receipts,
+    currentTarget,
+  );
+  assert.equal(sameDay[0].code, codes[0].code);
+  assert.equal(
+    (await student.query(api.records.mine, {})).receipts[0].code,
+    sameDay[0].code,
   );
   await db.run(async (ctx) => {
     const account = (await ctx.db.query("users").collect()).find(

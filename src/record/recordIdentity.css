@@ -5,8 +5,7 @@
   gap: 4px 22px;
   margin-top: 8px;
 }
-.ct-id,
-.ct-receipts {
+.ct-id {
   display: block;
   color: var(--fu-muted);
   font-size: 13px;
@@ -20,14 +19,6 @@
   letter-spacing: 0.015em;
   white-space: nowrap;
 }
-.ct-receipts summary {
-  cursor: pointer;
-  color: var(--fu-accent);
-}
-.ct-receipts[open] {
-  flex-basis: 100%;
-}
-
 .ct-identity .ct-id {
   display: flex;
   gap: 2px 7px;
