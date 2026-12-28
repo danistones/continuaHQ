@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { internal } from "../../convex/_generated/api";
-import { Badge, Button, Dialog, Input, Panel, timestamp } from "../ui";
+import { Badge, Button, Dialog, Icon, Input, timestamp } from "../ui";
 import { editOwnerCode, ownerCodeError } from "./ownerCode";
+import "./accounts.css";
 
 type Preview = FunctionReturnType<typeof internal.accountDeletion.preview>;
 type History = FunctionReturnType<typeof internal.accountDeletion.recent>;
@@ -33,30 +34,30 @@ function Receipt({ row }: { row: History[number] }) {
           ? "Checking provider tasks"
           : "No open provider tasks";
   return (
-    <li className="grid gap-2 border-t border-fu-line py-4 text-sm first:border-0 sm:grid-cols-[10rem_1fr]">
+    <li className="oa-receipt">
       <div>
-        <strong className="font-medium text-fu-ink">#{row.receipt}</strong>
+        <b>#{row.receipt}</b>
         <div className="text-xs text-fu-muted">{timestamp(row.created)}</div>
       </div>
-      <div className="grid gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            tone={
-              row.state === "closed"
-                ? "positive"
-                : row.state === "pending"
-                  ? "accent"
-                  : "warning"
-            }
-          >
-            {row.state === "closed"
-              ? "Local cleanup complete"
-              : row.state === "pending"
-                ? "In progress"
-                : "Review needed"}
-          </Badge>
+      <Badge
+        className="justify-self-start"
+        tone={
+          row.state === "closed"
+            ? "positive"
+            : row.state === "pending"
+              ? "accent"
+              : "warning"
+        }
+      >
+        {row.state === "closed"
+          ? "Local cleanup complete"
+          : row.state === "pending"
+            ? "In progress"
+            : "Review needed"}
+      </Badge>
+      <div className="grid gap-1 text-fu-muted">
+        <div className="oa-provider-status">
           <span>{row.clerkGone ? "Clerk confirmed" : "Awaiting Clerk"}</span>
-          <span aria-hidden="true">·</span>
           <span>{provider}</span>
         </div>
         {(row.issue || row.provider === "review") && (
@@ -76,6 +77,92 @@ function Receipt({ row }: { row: History[number] }) {
     </li>
   );
 }
+
+type Account = NonNullable<Preview>;
+export function AccountSummary({
+  account,
+  review,
+}: {
+  account: Account;
+  review: () => void;
+}) {
+  return (
+    <div className="oa-account-result">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2>{account.email}</h2>
+          <div className="flex items-center gap-2">
+            <Badge>{account.role === "staff" ? "Staff" : "Student"}</Badge>
+            <Badge
+              tone={account.environment === "Production" ? "warning" : "accent"}
+            >
+              {account.environment}
+            </Badge>
+          </div>
+        </div>
+        <p className="oa-account-meta">
+          <span>
+            Created{" "}
+            {new Date(account.created).toLocaleDateString("en-US", {
+              dateStyle: "medium",
+            })}
+          </span>
+          <span>
+            {account.profile ? "Student profile linked" : "No student profile"}
+          </span>
+        </p>
+      </div>
+      <dl className="oa-account-counts" aria-label="Linked records">
+        {[
+          ["Documents", account.documents],
+          ["Draft applications", account.drafts],
+          ["Submitted applications", account.submitted],
+          ["Signed packets", account.packets],
+          ["Staff assignments", account.assignments],
+        ].map(([label, count]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{count}</dd>
+          </div>
+        ))}
+      </dl>
+      {account.blocked ? (
+        <p role="alert" className="col-span-full text-fu-warning-text">
+          {account.blocked}
+        </p>
+      ) : (
+        <Button
+          variant="secondary"
+          leading={<Icon name="Trash" size={16} />}
+          onClick={review}
+        >
+          Review deletion
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function DeletionImpact({ documents }: { documents: number }) {
+  return (
+    <dl className="oa-account-impact">
+      <dt>Removed</dt>
+      <dd>Private records, drafts, unshared files and staff access.</dd>
+      <dt>Retained</dt>
+      <dd>
+        Signed applications, supporting evidence, seat decisions and
+        institutional history.
+      </dd>
+      {documents > 0 && (
+        <>
+          <dt>Reducto</dt>
+          <dd>May retain copies of processed documents.</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
 export function Accounts({ call }: { call: Call }) {
   const [email, setEmail] = useState(""),
     [preview, setPreview] = useState<Preview>(),
@@ -132,11 +219,11 @@ export function Accounts({ call }: { call: Call }) {
     !ownerCodeError(code) &&
     !busy;
   return (
-    <div className="grid max-w-4xl gap-5 text-sm text-fu-body">
-      <Panel title="Find an account">
-        <div className="grid gap-4 p-5">
+    <div className="oa-accounts">
+      <section className="sw-panel" aria-label="Account lookup">
+        <div className="oa-account-lookup">
           <form
-            className="flex flex-wrap items-end gap-3"
+            role="search"
             onSubmit={async (e) => {
               e.preventDefault();
               if (busy) return;
@@ -155,7 +242,11 @@ export function Accounts({ call }: { call: Call }) {
           >
             <Input
               label="Account email"
-              className="min-w-0 grow basis-60"
+              leadingIcon="search"
+              placeholder="name@college.edu"
+              className="min-w-0"
+              autoCapitalize="none"
+              spellCheck={false}
               autoComplete="off"
               type="email"
               maxLength={254}
@@ -170,129 +261,101 @@ export function Accounts({ call }: { call: Call }) {
               }}
             />
             <Button type="submit" disabled={busy || !email.trim()}>
-              Find account
+              {busy && !open ? "Searching…" : "Find account"}
             </Button>
           </form>
-          {busy && !open && <p role="status">Checking account…</p>}
+          {busy && !open && (
+            <span className="sr-only" role="status">
+              Checking account…
+            </span>
+          )}
           {preview === null && (
             <p role="status">No account matches this email.</p>
           )}
-          {error && !open && <p role="alert">{error}</p>}
-          {receipt && (
-            <p role="status">
-              Request #{receipt} received. Access is blocked. Follow the cleanup
-              below.
+          {error && !open && (
+            <p role="alert" className="text-fu-negative-text">
+              {error}
             </p>
           )}
-          {preview && (
-            <div className="grid gap-4 border-t border-fu-line pt-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <strong className="break-all text-base font-medium text-fu-ink">
-                  {preview.email}
-                </strong>
-                <Badge>{preview.role === "staff" ? "Staff" : "Student"}</Badge>
-                <Badge
-                  tone={
-                    preview.environment === "Production" ? "warning" : "accent"
-                  }
-                >
-                  {preview.environment}
-                </Badge>
-              </div>
-              <p>
-                Created{" "}
-                {new Date(preview.created).toLocaleDateString("en-US", {
-                  dateStyle: "medium",
-                })}{" "}
-                ·{" "}
-                {preview.profile
-                  ? "Student profile linked"
-                  : "No student profile"}
-              </p>
-              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-                {[
-                  ["Documents", preview.documents],
-                  ["Drafts", preview.drafts],
-                  ["Submitted", preview.submitted],
-                  ["Signed packets", preview.packets],
-                  ["Staff assignments", preview.assignments],
-                ].map(([label, n]) => (
-                  <div key={label}>
-                    <dt className="text-fu-muted">{label}</dt>
-                    <dd className="text-xl font-medium tabular-nums text-fu-ink">
-                      {n}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <p>
-                This closes the login across all programs. It removes private
-                records, drafts, unshared files and staff access. Signed
-                applications, their evidence, seat decisions and institutional
-                history stay on file.
-              </p>
-              {preview.documents > 0 && (
-                <p className="text-fu-body">
-                  Reducto may keep a copy of processed documents. Closing the
-                  account cannot guarantee removal from Reducto.
-                </p>
-              )}
-              {preview.blocked ? (
-                <p role="alert">{preview.blocked}</p>
-              ) : (
-                <div>
-                  <Button variant="secondary" onClick={() => setOpen(true)}>
-                    Review deletion
-                  </Button>
-                </div>
-              )}
-            </div>
+          {receipt && (
+            <p role="status">Access blocked. Track request #{receipt} below.</p>
           )}
         </div>
-      </Panel>
-      <Panel
-        title="Recent requests"
-        action={
-          <Button variant="secondary" size="sm" onClick={() => void refresh()}>
+        {preview && (
+          <AccountSummary account={preview} review={() => setOpen(true)} />
+        )}
+      </section>
+      <section className="sw-panel" aria-labelledby="oa-requests-heading">
+        <div className="oa-request-head">
+          <h2 id="oa-requests-heading">Recent deletion requests</h2>
+          <Button
+            variant="secondary"
+            size="sm"
+            leading={<Icon name="Refresh" size={15} />}
+            onClick={() => void refresh()}
+          >
             Refresh
           </Button>
-        }
-      >
-        <div className="px-5 pb-4 pt-3">
-          {loadError && <p role="alert">{loadError}</p>}
-          {!history && !loadError ? (
-            <p role="status">Loading requests…</p>
-          ) : history?.length ? (
-            <ul>
-              {history.map((row) => (
-                <Receipt key={row.receipt} row={row} />
-              ))}
-            </ul>
-          ) : (
-            history && <p>No recent requests.</p>
-          )}
-          <p className="mt-3 text-xs leading-relaxed text-fu-muted">
-            Up to 25 recent requests. Local cleanup can finish while a provider
-            still has a copy. Delivered email and backups require separate
-            review.
-          </p>
         </div>
-      </Panel>
+        {loadError && (
+          <p role="alert" className="text-fu-negative-text">
+            {loadError}
+          </p>
+        )}
+        {!history && !loadError ? (
+          <p role="status">Loading requests…</p>
+        ) : history?.length ? (
+          <ul>
+            {history.map((row) => (
+              <Receipt key={row.receipt} row={row} />
+            ))}
+          </ul>
+        ) : (
+          history && <p>No recent requests.</p>
+        )}
+        {!!history?.length && (
+          <p className="oa-history-note">
+            Showing up to 25 requests. Providers may retain copies after local
+            cleanup. Review delivered email and backups separately.
+          </p>
+        )}
+      </section>
       {preview && (
         <Dialog
           open={open}
           onOpenChange={(o) => {
             if (!o && !busy) reset();
           }}
-          title="Delete this account?"
-          description={
-            preview.environment +
-            " · This action is permanent. Access stops immediately. Signed records remain."
+          title={
+            preview.environment === "Production"
+              ? "Delete production account?"
+              : "Delete development account?"
           }
-          className="max-h-[90dvh] overflow-y-auto"
+          description="Deletion is permanent. All program access ends immediately."
+          className="sw-modal oa-delete"
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                type="button"
+                disabled={busy}
+                onClick={reset}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="oa-confirm-delete"
+                disabled={!canDelete}
+                variant="danger"
+              >
+                {busy ? "Requesting…" : "Delete account"}
+              </Button>
+            </>
+          }
         >
           <form
-            className="grid gap-4 text-sm"
+            id="oa-confirm-delete"
             onSubmit={async (e) => {
               e.preventDefault();
               if (!canDelete) return;
@@ -322,40 +385,39 @@ export function Accounts({ call }: { call: Call }) {
               }
             }}
           >
-            <p className="break-all">
-              Type <strong>{phrase}</strong> to confirm.
-            </p>
-            <Input
-              label="Confirmation"
-              autoComplete="off"
-              value={confirmation}
-              disabled={busy}
-              spellCheck={false}
-              onChange={(e) => confirm(e.target.value)}
-            />
+            <DeletionImpact documents={preview.documents} />
+            <div className="grid min-w-0 gap-1.5">
+              <label className="font-medium" htmlFor="oa-confirmation">
+                Type the text below to confirm
+              </label>
+              <code id="oa-phrase">{phrase}</code>
+              <Input
+                id="oa-confirmation"
+                aria-describedby="oa-phrase"
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                value={confirmation}
+                disabled={busy}
+                spellCheck={false}
+                onChange={(e) => confirm(e.target.value)}
+              />
+            </div>
             <Input
               type="password"
               label="Re-enter admin code"
+              data-private=""
               autoComplete="off"
               maxLength={64}
               value={code}
               disabled={busy}
               onChange={(e) => setCode(e.target.value)}
             />
-            {error && <p role="alert">{error}</p>}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                variant="secondary"
-                type="button"
-                disabled={busy}
-                onClick={reset}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!canDelete} variant="danger">
-                {busy ? "Requesting…" : "Delete account"}
-              </Button>
-            </div>
+            {error && (
+              <p role="alert" className="text-fu-negative-text">
+                {error}
+              </p>
+            )}
           </form>
         </Dialog>
       )}

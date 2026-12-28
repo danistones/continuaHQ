@@ -70,6 +70,9 @@ test("all staff roles get the same Spendix applicant table and program controls"
  export const identity=(receipts,showProgram)=>render(<ReceiptCodes receipts={receipts} showProgram={showProgram}/>);
  import {AssignmentDetails} from "./src/staff/ProgramAccess";
  export const assignment=(programs,row)=>render(<AssignmentDetails programs={programs} row={row} edit={()=>{}}/>);
+ import {AccountSummary, DeletionImpact} from "./src/staff/Accounts";
+ export const account=data=>render(<AccountSummary account={data} review={()=>{}}/>);
+ export const impact=count=>render(<DeletionImpact documents={count}/>);
  import {Workspace,OwnerLoading} from "./src/staff/Workspace";
  import {Details} from "./src/staff/Overview";
  import {summarize} from "./convex/metricSummary";
@@ -106,6 +109,39 @@ test("all staff roles get the same Spendix applicant table and program controls"
     require,
   );
   const { screen, principles, identity } = mod.exports;
+  const account = {
+    email: "long.account.name@college.example",
+    role: "student",
+    environment: "Production",
+    created: Date.now(),
+    profile: true,
+    documents: 12,
+    drafts: 3,
+    submitted: 2,
+    packets: 1,
+    assignments: 0,
+  };
+  const summary = mod.exports.account(account);
+  for (const [label, value] of [
+    ["Documents", 12],
+    ["Draft applications", 3],
+    ["Submitted applications", 2],
+    ["Signed packets", 1],
+    ["Staff assignments", 0],
+  ])
+    assert.ok(summary.includes(`<dt>${label}</dt><dd>${value}</dd>`));
+  assert.match(summary, /Production/);
+  assert.match(summary, /Review deletion/);
+  assert.doesNotMatch(summary, /Delete account/);
+  const held = mod.exports.account({
+    ...account,
+    blocked: "Preservation hold",
+  });
+  assert.match(held, /Preservation hold/);
+  assert.doesNotMatch(held, /Review deletion/);
+  assert.match(mod.exports.impact(12), /Reducto/);
+  assert.doesNotMatch(mod.exports.impact(0), /Reducto/);
+  assert.match(mod.exports.impact(0), /Signed applications/);
   const latest = {
     code: "DEMO-LATE-0003",
     date: "2027-01-14",
