@@ -132,6 +132,18 @@ test("all staff roles get the same Spendix applicant table and program controls"
     assert.ok(summary.includes(`<dt>${label}</dt><dd>${value}</dd>`));
   assert.match(summary, /Account #DEMO0001/);
   assert.match(summary, /Review deletion/);
+  assert.match(summary, /Grant Tester status/);
+  const tester = { ...account, tester: true, submitted: 0, packets: 0 };
+  assert.match(mod.exports.account(tester), /Reset test account/);
+  assert.match(mod.exports.account(tester), /Remove Tester status/);
+  assert.doesNotMatch(
+    mod.exports.account({ ...tester, role: "staff" }),
+    /Reset test account/,
+  );
+  assert.doesNotMatch(
+    mod.exports.account({ ...tester, submitted: 1 }),
+    /Reset test account/,
+  );
   assert.doesNotMatch(summary, /Delete account/);
   const held = mod.exports.account({
     ...account,

@@ -3355,3 +3355,30 @@ test("grade migration upgrades only current and Fall 2027, retains draft and arc
   for (const version of prior)
     assert.deepEqual(await db.run((ctx) => ctx.db.get(version._id)), version);
 });
+
+test("production student Testers can save drafts but cannot sign or enter the live applicant pool", async (t) => {
+  const { db, first, saveDraft, preview, submit, backfill, pool } =
+    await applicationFixture(t);
+  const { id } = await first.query(api.students.me, {});
+  await db.run(async (ctx) => {
+    const s = await ctx.db.get(id);
+    await ctx.db.patch(s.userId, { tester: true });
+  });
+  await backfill();
+  process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
+  await saveDraft(0, 4);
+  const { version } = await preview();
+  await assert.rejects(submit(version), /cannot sign a production application/);
+  assert.equal(
+    (await pool()).some((r) => r.cohort === "Intake A"),
+    false,
+  );
+  assert.equal(
+    await db.run((ctx) => ctx.db.query("applicationPackets").first()),
+    null,
+  );
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("applicationProgress").first())).status,
+    "Draft",
+  );
+});

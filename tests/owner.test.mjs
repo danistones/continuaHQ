@@ -56,6 +56,7 @@ async function setup(t) {
       "ownerGate",
       "accountDeletion",
       "accountSearch",
+      "testAccounts",
       "metrics",
       "guides",
       "onboarding",
@@ -2435,4 +2436,350 @@ test("same-email account review verifies the specific row, typed reference and c
     (await db.run((ctx) => ctx.db.get(b))).status,
     "pending_deletion",
   );
+});
+
+test("every admin tab round-trips, including session analytics and old bookmarks", async () => {
+  const { adminHash, adminTab } = await import("../src/staff/adminRoute.ts");
+  for (const tab of [
+    "Overview",
+    "Staff",
+    "Accounts",
+    "Program rules",
+    "Cohorts",
+    "Info sessions",
+    "Activity",
+  ]) {
+    assert.equal(adminTab(adminHash(tab)), tab);
+  }
+  assert.equal(adminHash("Accounts"), "#accounts");
+  assert.equal(adminTab("#info-sessions/analytics"), "Info sessions");
+  assert.equal(adminTab("#info-sessions-fake"), "Overview");
+  assert.equal(adminTab(""), "Overview");
+});
+
+async function testerFixture(t) {
+  const { db, request, code, programId } = await gate(t);
+  const { session } = await (await request({ op: "open", code })).json();
+  const email = "tester@college.example";
+  const create = (id, role = "student", domain = issuer) =>
+    db.run((ctx) =>
+      ctx.db.insert("users", {
+        email,
+        role,
+        status: "active",
+        tokenIdentifier: domain + "|" + id,
+        clerkUserId: id,
+        createdAt: 1,
+        updatedAt: 1,
+      }),
+    );
+  const userId = await create("user_Tester");
+  const studentId = await db.run((ctx) =>
+    ctx.db.insert("students", {
+      userId,
+      schemaVersion: 3,
+      revision: 8,
+      contactConsent: true,
+      firstName: "Taylor",
+      completedAt: 1,
+    }),
+  );
+  const change = (enabled, version, id = userId, auth = code) =>
+    request({
+      op: "setTester",
+      args: { userId: id, email, enabled, version },
+      session,
+      code: auth,
+    });
+  const review = async (id = userId) => {
+    const result = await request({
+      op: "previewDeletion",
+      session,
+      args: { email, userId: id },
+    });
+    assert.equal(result.status, 200);
+    const { approval, expires, reference } = await result.json();
+    return {
+      email,
+      userId: id,
+      approval,
+      expires,
+      confirmation: "RESET #" + reference,
+    };
+  };
+  const reset = (args, auth = code) =>
+    request({ op: "resetTestAccount", args, code: auth, session });
+  const rows = (name) => db.run((ctx) => ctx.db.query(name).collect());
+  const get = (id) => db.run((ctx) => ctx.db.get(id));
+  const verify = async (url, init) => {
+    assert.equal(url, "https://api.clerk.com/v1/users/user_Tester");
+    assert.notEqual(init.method, "DELETE");
+    return Response.json({
+      id: "user_Tester",
+      primary_email_address_id: "primary",
+      email_addresses: [
+        {
+          id: "primary",
+          email_address: email,
+          verification: { status: "verified" },
+        },
+      ],
+    });
+  };
+  globalThis.fetch = verify;
+  return {
+    db,
+    request,
+    session,
+    code,
+    programId,
+    email,
+    userId,
+    studentId,
+    review,
+    change,
+    reset,
+    rows,
+    create,
+    get,
+    verify,
+  };
+}
+
+test("Tester reset reuses a verified login and atomically removes only the selected profile's private data", async (t) => {
+  const {
+    db,
+    request,
+    session,
+    code,
+    userId,
+    studentId,
+    email,
+    programId,
+    review,
+    change,
+    reset,
+    rows,
+    create,
+    get,
+  } = await testerFixture(t);
+  const other = await create("user_Other");
+  const store = await db.run(async (ctx) => {
+    const second = await ctx.db.insert("students", {
+      userId: other,
+      revision: 1,
+      contactConsent: false,
+      schemaVersion: 3,
+    });
+    const pdf = () =>
+      ctx.storage.store(new Blob(["test"], { type: "application/pdf" }));
+    const own = await pdf(),
+      shared = await pdf();
+    const file = (storageId) => ({
+      storageId,
+      name: "test.pdf",
+      size: 4,
+      uploadedAt: 1,
+    });
+    await ctx.db.insert("teasTranscripts", { studentId, file: file(own) });
+    await ctx.db.insert("transcripts", {
+      studentId,
+      school: "Test",
+      file: file(shared),
+    });
+    await ctx.db.insert("transcripts", {
+      studentId: second,
+      school: "Other",
+      file: file(shared),
+    });
+    await ctx.db.insert("applicationProgress", {
+      studentId,
+      programId,
+      cohort: "test",
+      status: "Draft",
+      step: 1,
+      revision: 0,
+    });
+    await ctx.db.insert("programAttendance", {
+      studentId,
+      programId,
+      attendedOn: "2026-12-01",
+    });
+    await ctx.db.insert("recordShares", {
+      studentId,
+      programId,
+      pathway: "example",
+      sharedAt: 1,
+    });
+    await ctx.db.insert("studentEmails", {
+      studentId,
+      kind: "reminder",
+      channel: "preview",
+      status: "pending",
+      attempts: 0,
+      dueAt: 1000,
+    });
+    return { own, shared, second };
+  });
+  assert.equal(
+    (await request({ op: "resetTestAccount", code, args: await review() }))
+      .status,
+    401,
+  );
+  assert.equal((await reset(await review())).status, 409);
+  assert.equal((await change(true, 0, userId, "")).status, 403);
+  assert.equal((await change(true, 0)).status, 200);
+  assert.equal((await change(true, 0)).status, 409);
+  const result = await (
+    await request({
+      op: "searchAccounts",
+      session,
+      args: { text: email, cursor: null },
+    })
+  ).json();
+  assert.deepEqual(
+    result.rows.filter((r) => r.tester).map((r) => r.userId),
+    [userId],
+  );
+  const counts = () =>
+    db.query(internal.metrics.studentPage, {
+      cursor: null,
+      since: 0,
+      asOf: Date.now() + 10000,
+    });
+  assert.equal((await counts()).result.total, 1);
+  await db.mutation(internal.metrics.record, {
+    studentId,
+    student: "test",
+    process: "school",
+    pages: 2,
+    failed: false,
+    cleanupFailed: false,
+    duration: 40,
+  });
+  const approved = await review();
+  assert.equal((await reset(approved, "")).status, 403);
+  assert.equal(
+    (await reset({ ...approved, confirmation: "RESET" })).status,
+    409,
+  );
+  assert.equal((await reset({ ...approved, userId: other })).status, 409);
+  assert.equal((await reset(approved)).status, 200);
+  assert.equal((await reset(approved)).status, 409);
+  assert.equal(await get(studentId), null);
+  assert.equal((await get(userId)).clerkUserId, "user_Tester");
+  assert.equal((await get(userId)).tester, true);
+  assert.equal((await get(other)).tester, undefined);
+  const fresh = (await rows("students")).find((x) => x.userId === userId);
+  assert.equal(fresh.currentStep, "personal-information");
+  assert.equal(fresh.revision, 9);
+  assert.equal(fresh.contactConsent, false);
+  assert.equal(fresh.firstName, undefined);
+  for (const table of [
+    "teasTranscripts",
+    "applicationProgress",
+    "recordShares",
+    "studentEmails",
+    "programAttendance",
+    "deletionRequests",
+  ])
+    assert.equal((await rows(table)).length, 0, table);
+  assert.deepEqual(
+    (await rows("transcripts")).map((x) => x.studentId),
+    [store.second],
+  );
+  assert.equal(
+    await db.run((ctx) => ctx.db.system.get("_storage", store.own)),
+    null,
+  );
+  assert.ok(await db.run((ctx) => ctx.db.system.get("_storage", store.shared)));
+  assert.equal((await change(false, 2)).status, 200);
+  assert.equal((await counts()).result.total, 2);
+  const usage = await db.query(internal.metrics.usage, {
+    since: 0,
+    asOf: Date.now() + 10000,
+  });
+  assert.equal(usage.total.runs, 0);
+  assert.equal(usage.testing.usd, 0.02);
+  const events = await rows("testerEvents");
+  assert.deepEqual(
+    events.map((e) => e.action),
+    ["grant", "reset", "revoke"],
+  );
+  for (const value of [email, code, session, userId, "user_Tester"])
+    assert.ok(!JSON.stringify(events).includes(value));
+});
+
+test("Tester status respects deployment, live staff roles and inactive identities. Missing users never appear as blocked staff", async (t) => {
+  const { db, change, create, review, reset, get, programId } =
+    await testerFixture(t);
+  const foreign = await create(
+    "user_Foreign",
+    "student",
+    "https://other.example",
+  );
+  assert.equal((await change(true, 0, foreign)).status, 409);
+  const staff = await create("user_Staff", "staff");
+  const membership = await db.run((ctx) =>
+    ctx.db.insert("programMemberships", {
+      userId: staff,
+      programId,
+      displayName: "Staff example",
+      role: "counselor",
+      updatedAt: 10,
+    }),
+  );
+  const directory = () => db.query(internal.admin.directory, {});
+  assert.equal((await change(true, 0, staff)).status, 200);
+  assert.equal((await get(staff)).role, "staff");
+  assert.equal((await get(membership)).role, "counselor");
+  assert.equal((await reset(await review(staff))).status, 409);
+  await db.run((ctx) => ctx.db.patch(staff, { status: "suspended" }));
+  assert.equal((await change(false, 1, staff)).status, 409);
+  assert.equal((await directory()).rows[0].state, "blocked");
+  await db.run((ctx) => ctx.db.delete(staff));
+  assert.equal((await directory()).rows.length, 0);
+  assert.equal((await directory()).missingStaffLinks, 1);
+  assert.ok(await get(membership));
+  assert.equal(
+    (await db.query(internal.staff.ownerBoard, { programId })).members.length,
+    0,
+  );
+});
+
+test("Tester reset refuses stale reviews, holds, changed Clerk identity and submitted applications", async (t) => {
+  const {
+    db,
+    userId,
+    studentId,
+    programId,
+    review,
+    change,
+    reset,
+    get,
+    verify,
+  } = await testerFixture(t);
+  assert.equal((await change(true, 0)).status, 200);
+  const approval = await review();
+  globalThis.fetch = async () => new Response(null, { status: 404 });
+  assert.equal((await reset(approval)).status, 409);
+  globalThis.fetch = verify;
+  await db.run((ctx) => ctx.db.patch(studentId, { revision: 12 }));
+  assert.equal((await reset(approval)).status, 409);
+  await db.run((ctx) => ctx.db.patch(userId, { deletionHold: true }));
+  assert.equal((await reset(await review())).status, 409);
+  await db.run(async (ctx) => {
+    await ctx.db.patch(userId, { deletionHold: undefined });
+    await ctx.db.insert("applicationProgress", {
+      studentId,
+      programId,
+      cohort: "test",
+      status: "Submitted",
+      submittedAt: 10,
+      step: 1,
+      revision: 0,
+    });
+  });
+  assert.equal((await reset(await review())).status, 409);
+  assert.equal((await get(studentId)).firstName, "Taylor");
 });

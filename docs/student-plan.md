@@ -187,6 +187,10 @@ The local [session analytics](information-sessions.md#unique-attendees) view com
 2. Scan the session form with a physical phone and verify a completed student’s draft and submission handoff on the hosted development portals with synthetic records. The mobile browser test passed for a new account, receipt, prefill and student setup on December 26, 2026. Confirm the official application channel, transcript delivery and retention arrangements with the college before opening a real intake.
 3. Connect the staff decision workflow to authorized review events. Preserve the reviewer, decision, rationale and time before releasing any outcome to the student. Evidence requests are paused.
 
+### Student testing in Admin
+
+[Accounts](account-deletion.md) supports admin-managed Tester status and a same-login reset for private student practice. Testers cannot sign production applications. Use hosted development for the submission handoff. Check for dangling references after manual account removal before a pilot.
+
 ### Remaining student and program work
 
 Student access uses custom Clerk email and verification forms with Axon blue styling and shared Ingot controls. The synthetic gallery has separate sign-in, sign-up and code states. See [interface decisions and acceptance checks](interface.md) for the interactive preview and the controls selected for each student step.

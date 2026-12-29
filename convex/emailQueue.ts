@@ -34,6 +34,7 @@ export async function enroll(
   const user = await ctx.db.get(userId);
   if (
     !user?.email ||
+    user.tester ||
     user.role !== "student" ||
     user.status !== "active" ||
     Date.now() - user.createdAt > 24 * hour

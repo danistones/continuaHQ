@@ -202,3 +202,27 @@
     padding-inline: 10px;
   }
 }
+.oa-account-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.oa-account-actions:empty {
+  display: none;
+}
+.oa-account-actions .oa-review-deletion {
+  margin-left: auto;
+}
+.oa-request-head,
+.oa-request-head > div {
+  flex-wrap: wrap;
+}
+@container (max-width: 540px) {
+  .oa-account-actions button {
+    width: 100%;
+  }
+  .oa-request-head > div {
+    margin-left: 0;
+  }
+}

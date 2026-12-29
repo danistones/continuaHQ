@@ -463,12 +463,24 @@ const catalog = {
       email: "Verified email supplied by Clerk. A legacy record may have none.",
       role: "Selects the student or staff experience. Detailed staff permissions come from memberships.",
       deletionHold: "Pauses destructive work for a documented preservation request.",
+      tester: "Admin-assigned testing designation, separate from the login role.",
+      testerVersion: "Incremented for each permission change and reset to reject stale requests.",
       status: "Account access state, independent of school admissions.",
       createdAt: "Recorded account creation time.",
       updatedAt: "Last local change to the account record.",
       lastSignInAt: "Most recent known sign-in time from Clerk.",
       clerkUpdatedAt:
         "Latest source update seen from Clerk, used to prevent stale updates.",
+    },
+  ],
+  testerEvents: [
+    "Tester change history",
+    "Admin actions on test accounts, without email addresses or student details.",
+    {
+      account: "Deployment-specific digest of the account identity.",
+      actor: "Admin dashboard authority.",
+      action: "Grant, removal or private profile reset.",
+      version: "New account testing revision.",
     },
   ],
   readerImport: [
@@ -494,6 +506,7 @@ const catalog = {
     {
       at: "Time of the attempt, or original upload time for a recovered read.",
       tracked: "Whether the reader started durable cleanup tracking.",
+      tester: "The account was designated for testing when the usage was recorded.",
       historical: "Recovered from a retained upload without performance data.",
       student: "Pseudonym for grouping reads. Empty after account closure.",
       process: "Transcript, TEAS, supporting document or syllabus.",
@@ -1403,6 +1416,7 @@ export function dictionary() {
         ? "Evidence & policy"
         : [
               "users",
+              "testerEvents",
               "deletionRequests",
               "deletionTasks",
               "revokedGrants",

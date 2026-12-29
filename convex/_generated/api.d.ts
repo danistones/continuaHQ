@@ -63,6 +63,7 @@ import type * as staffEmail from "../staffEmail.js";
 import type * as staffIdentity from "../staffIdentity.js";
 import type * as students from "../students.js";
 import type * as syllabi from "../syllabi.js";
+import type * as testAccounts from "../testAccounts.js";
 import type * as transcripts from "../transcripts.js";
 import type * as users from "../users.js";
 
@@ -128,6 +129,7 @@ declare const fullApi: ApiFromModules<{
   staffIdentity: typeof staffIdentity;
   students: typeof students;
   syllabi: typeof syllabi;
+  testAccounts: typeof testAccounts;
   transcripts: typeof transcripts;
   users: typeof users;
 }>;

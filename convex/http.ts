@@ -75,16 +75,17 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
   const sessionHash = await digest(
     "session:" + token + ":" + env.CONTINUA_OWNER_CODE_HASH,
   );
+  const verifyCode =
+    op === "confirmDeletion" || op === "setTester" || op === "resetTestAccount";
   const secret =
-    (operation === "open" || op === "confirmDeletion") &&
-    typeof code === "string"
+    (operation === "open" || verifyCode) && typeof code === "string"
       ? code.trim().toUpperCase().replaceAll("-", "")
       : "";
   const candidate = /^[A-HJ-NP-Z2-9]{16}$/.test(secret)
     ? await digest("continua-owner-v1:" + env.CONVEX_CLOUD_URL + ":" + secret)
     : "";
   const status = await ctx.runMutation(internal.ownerGate.authorize, {
-    operation: op === "confirmDeletion" ? "verify" : operation,
+    operation: verifyCode ? "verify" : operation,
     sessionHash,
     candidate,
   });
@@ -101,6 +102,22 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         return reply(
           200,
           await ctx.runQuery(internal.accountSearch.page, args),
+        );
+      case "setTester":
+        return reply(
+          200,
+          await ctx.runMutation(internal.testAccounts.setTester, {
+            ...args,
+            sessionHash,
+          }),
+        );
+      case "resetTestAccount":
+        return reply(
+          200,
+          await ctx.runAction(internal.testAccounts.resetVerified, {
+            ...args,
+            sessionHash,
+          }),
         );
       case "previewDeletion":
         return reply(

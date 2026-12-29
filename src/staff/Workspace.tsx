@@ -1,3 +1,4 @@
+import { adminTab, adminHash } from "./adminRoute";
 import { ApplicantActionTarget } from "./ApplicantActionTarget";
 import { ContinuaId, ReceiptCodes } from "../record/RecordIdentity";
 import { mainProgramName } from "../../convex/sessionModel";
@@ -319,6 +320,32 @@ export function Workspace({
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
+  // Synthetic previews and applicant routes have their own navigation.
+  useEffect(() => {
+    if (!rememberTab) return;
+    const sync = () => {
+      const next = adminTab(location.hash);
+      if (next !== tab && !allowNavigation()) {
+        history.replaceState(null, "", adminHash(tab));
+        return;
+      }
+      if (
+        location.hash &&
+        location.hash !== "#info-sessions/analytics" &&
+        location.hash !== adminHash(next)
+      )
+        history.replaceState(null, "", adminHash(next));
+      if (next !== tab) {
+        notify("");
+        navigate(next);
+        rememberTab(next);
+        window.scrollTo(0, 0);
+      }
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [tab, dirty, rememberTab]);
   const focused = rows.find((r) => encodeURIComponent(r.id) === selected);
   const go = (next: string) => {
     if (next !== tab && !allowNavigation()) return;
@@ -328,7 +355,11 @@ export function Workspace({
     }
     notify("");
     navigate(next);
-    rememberTab?.(next);
+    if (rememberTab && next !== tab) {
+      location.hash = adminHash(next);
+      rememberTab(next);
+      window.scrollTo(0, 0);
+    }
   };
   const current = programs.find((p) => p.value === data.programId);
   const atCollege = programs.filter(

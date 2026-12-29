@@ -477,6 +477,12 @@ export function Details({
           }
         />
       </div>
+      {!!u.testing?.runs && (
+        <p className="text-sm text-fu-muted">
+          Tester activity excluded above · {amount(u.testing.runs)} document
+          reads · {estimate(u.testing)} estimated spend
+        </p>
+      )}
       <div className="ov-pair">
         <section className="sw-panel ov-group">
           <div className="sw-head">

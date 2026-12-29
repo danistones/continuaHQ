@@ -4,7 +4,7 @@ An authenticated Continua admin, a deployment operator or a verified Clerk delet
 
 ## Admin workflow
 
-Open [Accounts](https://continua.sh/admin#accounts) in Admin. Use Staff to change a program assignment. Use Accounts only when the person should lose access across all programs.
+Open [Accounts](https://continua.sh/admin#accounts) in Admin. Use Staff to change a program assignment. Use Accounts for tester settings, a private student reset or closure across all programs.
 
 1. Search by email, legal, preferred, former or staff name, phone (including the last four digits), Continua ID, account reference, date of birth (MM/DD/YYYY or YYYY-MM-DD), street, city or ZIP. Each deployment searches only its own Clerk identities. Full email lookup uses the email index. Other lookups scan the current issuer in pages and read linked profiles without creating a second directory. Only a phone suffix is displayed. Addresses and birth dates stay off the results list.
 2. For multiple matches, compare account references and choose **View details** on one row. Review the role, creation date, profile, documents, drafts, submissions, signed packets and staff assignments. An account with inconsistent links or a preservation hold needs separate review.
@@ -13,9 +13,17 @@ Open [Accounts](https://continua.sh/admin#accounts) in Admin. Use Staff to chang
 
 Local completion does not establish vendor erasure. Reducto upload deletion and processing job deletion are separate operations. A rejected request stays in review with an encrypted reference if available. See [Reducto deletion semantics](https://docs.reducto.ai/workflows/deletion). Never re-upload a document to recover a missing handle.
 
-## Repeating a workflow
+## Testing with the same login
 
-Prefer synthetic development identities. Use a fresh test login and a separate test cohort to exercise a new path. If the same test email must be reused, first confirm the exact account and allow the standard closure process to finish, including Clerk confirmation. Register again with a new Clerk identity. Never attach a previous student's records to a new identity by email. Prior signed packets, seats and other retained records are separate from login access, and may still affect reporting. A new login does not reset those records.
+1. Use a dedicated synthetic identity. Under [Accounts](https://continua.sh/admin#accounts) search for the login, check the exact account reference, then choose **Grant Tester status**. Enter the admin code. Tester is a database setting on that account. It grants no admin, program or other student access. A staff Tester retains the existing staff role and cannot reset staff work.
+2. Student Testers can practice onboarding, check-in, uploads and drafts. Their regular student email sequence is suppressed. They are excluded from active student and conversion reporting, and from the prospect pool unless a signed application already exists. Reads made while marked Tester retain their actual costs separately. Prior activity is not reclassified. Production Testers cannot submit applications. Use a development cohort for signing and decisions.
+3. Choose **Reset test account**, check the counts, type the displayed account-specific phrase and re-enter the admin code. The server checks the current verified Clerk email, original identity, live admin session, approval, account status and linked records again before writing. Submit only for a known test profile. Signed applications, seat decisions, staff assignments, holds or ambiguous links prevent a reset.
+4. The same Clerk login and user remain. Private drafts, uploads without another reference, grants, course history, attendance, queued messages, interests and the previous profile are cleared together. A fresh student ID and revision reopen personal information without signup emails. Close old student tabs before restarting. A rejected or oversized reset rolls back. Provider cleanup, prior emails, audit events and metered costs remain separate.
+5. **Remove Tester status** restores normal treatment for that account. Check the remaining profile before doing this. Grant, removal and reset each record a pseudonymous admin event. No permission follows a reused email to a new identity.
+
+## After manual removal
+
+Completed deletion receipts are collapsed. Unresolved items stay visible. A receipt is a replay guard, not a login. Program assignments with a missing user are omitted from Staff and counted in Accounts. Suspended users remain visible as blocked. Run the read-only inventory below before repairing data. Never infer ownership of a remaining file from an email. Keep signed records, required institutional references and cleanup tasks intact.
 
 ## Read-only inventory
 

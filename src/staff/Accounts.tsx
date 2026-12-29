@@ -11,7 +11,12 @@ type SearchPage = FunctionReturnType<typeof internal.accountSearch.page>;
 type Hit = SearchPage["rows"][number];
 type History = FunctionReturnType<typeof internal.accountDeletion.recent>;
 export type Operation =
-  "searchAccounts" | "previewDeletion" | "confirmDeletion" | "recentDeletions";
+  | "setTester"
+  | "resetTestAccount"
+  | "searchAccounts"
+  | "previewDeletion"
+  | "confirmDeletion"
+  | "recentDeletions";
 type Call = <T>(op: Operation, args?: unknown, code?: string) => Promise<T>;
 const reasons = {
   hold: "Preservation hold",
@@ -81,19 +86,185 @@ function Receipt({ row }: { row: History[number] }) {
 }
 
 type Account = NonNullable<Preview>;
+type TesterChange = "grant" | "revoke" | "reset";
+const testLabel = {
+  grant: "Grant Tester status",
+  revoke: "Remove Tester status",
+  reset: "Reset test account",
+};
+type TesterSelection = { action: TesterChange; hit: Hit };
+function TesterDialog({
+  selection,
+  account,
+  production,
+  close,
+  save,
+}: {
+  selection: TesterSelection;
+  account?: Account;
+  production: boolean;
+  close: () => void;
+  save: (confirmation: string, code: string) => Promise<void>;
+}) {
+  const { hit, action } = selection;
+  const [busy, wait] = useState(false);
+  const [phrase, type] = useState("");
+  const [code, enter] = useState("");
+  const [error, fail] = useState("");
+  const resetting = action === "reset";
+  const required = "RESET #" + hit.ref;
+  const ready =
+    !busy && !ownerCodeError(code) && (!resetting || phrase === required);
+  return (
+    <Dialog
+      open
+      title={testLabel[action] + "?"}
+      description={
+        (production ? "Production" : "Development") + " · Account #" + hit.ref
+      }
+      className="sw-modal oa-delete"
+      onOpenChange={(o) => {
+        if (!o && !busy) close();
+      }}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={close}
+            disabled={busy}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="oa-tester"
+            variant={resetting ? "danger" : "primary"}
+            disabled={!ready}
+          >
+            {busy ? "Saving…" : testLabel[action]}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="oa-tester"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!ready) return;
+          wait(true);
+          fail("");
+          try {
+            await save(
+              phrase,
+              editOwnerCode("", code, code.length, "insertText").value,
+            );
+          } catch (e) {
+            fail(errorText(e));
+            enter("");
+            wait(false);
+          }
+        }}
+      >
+        <p>
+          <b>{hit.email || hit.name || "Email sync pending"}</b>
+        </p>
+        {resetting ? (
+          <>
+            <dl className="oa-account-impact">
+              <dt>Reset</dt>
+              <dd>
+                Profile, onboarding, coursework, check-ins, sharing,{" "}
+                {account?.documents}{" "}
+                {account?.documents === 1 ? "document" : "documents"} and{" "}
+                {account?.drafts}{" "}
+                {account?.drafts === 1
+                  ? "draft application"
+                  : "draft applications"}
+                .
+              </dd>
+              <dt>Keep</dt>
+              <dd>
+                Login, email, Tester status, usage costs and audit history.
+              </dd>
+            </dl>
+            <p>
+              This cannot be undone. Previously sent email and provider copies
+              may remain.
+            </p>
+            <div className="grid gap-1.5">
+              <label htmlFor="oa-reset-confirmation">
+                Type <strong>{required}</strong> to confirm
+              </label>
+              <Input
+                id="oa-reset-confirmation"
+                value={phrase}
+                disabled={busy}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => type(e.target.value)}
+              />
+            </div>
+          </>
+        ) : hit.role === "staff" ? (
+          <p>
+            This changes the Tester label only. Staff roles and program access
+            stay the same. Student resets require a student account.
+          </p>
+        ) : action === "grant" ? (
+          <p>
+            Use only for a test login. Admins can reset its private data.
+            Student metrics exclude this account and routine emails stop.{" "}
+            {production && "Production applications stay in draft."}
+          </p>
+        ) : (
+          <p>
+            This student returns to normal reporting and loses reset
+            eligibility. Existing data stays on file.{" "}
+            {production && "The student can submit real applications."}
+          </p>
+        )}
+        <Input
+          type="password"
+          label="Re-enter admin code"
+          data-private=""
+          autoComplete="off"
+          maxLength={64}
+          value={code}
+          disabled={busy}
+          onChange={(e) => enter(e.target.value)}
+        />
+        {error && (
+          <p role="alert" className="text-fu-negative-text">
+            {error}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
 export function AccountSummary({
   account,
   hit,
   review,
   inspect,
+  manage,
   disabled,
 }: {
   account?: Account;
   hit: Hit;
   review: () => void;
   inspect: () => void;
+  manage: (action: TesterChange) => void;
   disabled: boolean;
 }) {
+  const tester = account?.tester ?? hit.tester;
+  const change = tester ? "revoke" : "grant";
+  const studentTest = tester && hit.role === "student";
+  const protectedRecords =
+    account &&
+    (account.packets > 0 || account.submitted > 0 || account.assignments > 0);
   const blocked = hit.linkIssue
     ? "Check the linked student profiles."
     : !hit.email
@@ -105,6 +276,7 @@ export function AccountSummary({
         <div className="flex flex-wrap items-center gap-2">
           <h2>{hit.name || hit.email || "Account #" + hit.ref}</h2>
           <Badge>{hit.role === "staff" ? "Staff" : "Student"}</Badge>
+          {tester && <Badge tone="accent">Tester</Badge>}
           {hit.status !== "active" && (
             <Badge tone="warning">
               {hit.status === "suspended" ? "Suspended" : "Pending deletion"}
@@ -150,9 +322,16 @@ export function AccountSummary({
           ))}
         </dl>
       )}
-      {blocked ? (
+      {blocked && (
         <p className="col-span-full text-fu-warning-text">{blocked}</p>
-      ) : !account ? (
+      )}
+      {studentTest && protectedRecords && (
+        <p className="col-span-full text-fu-muted">
+          Reset unavailable for accounts with submissions, signed records or
+          staff access.
+        </p>
+      )}
+      {!blocked && !account ? (
         <Button
           variant="secondary"
           disabled={disabled}
@@ -162,15 +341,39 @@ export function AccountSummary({
           View details
         </Button>
       ) : (
-        <Button
-          variant="secondary"
-          className="oa-review-deletion"
-          disabled={disabled}
-          leading={<Icon name="Trash" size={16} />}
-          onClick={review}
-        >
-          Review deletion
-        </Button>
+        <div className="oa-account-actions">
+          {hit.status === "active" && !hit.linkIssue && !account?.blocked && (
+            <>
+              {studentTest && account?.profile && !protectedRecords && (
+                <Button
+                  variant="secondary"
+                  disabled={disabled}
+                  onClick={() => manage("reset")}
+                >
+                  Reset test account
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                disabled={disabled}
+                onClick={() => manage(change)}
+              >
+                {testLabel[change]}
+              </Button>
+            </>
+          )}
+          {!blocked && account && (
+            <Button
+              variant="secondary"
+              className="oa-review-deletion"
+              disabled={disabled}
+              leading={<Icon name="Trash" size={16} />}
+              onClick={review}
+            >
+              Review deletion
+            </Button>
+          )}
+        </div>
       )}
     </li>
   );
@@ -196,7 +399,16 @@ export function DeletionImpact({ documents }: { documents: number }) {
   );
 }
 
-export function Accounts({ call }: { call: Call }) {
+export function Accounts({
+  call,
+  missingLinks = 0,
+}: {
+  call: Call;
+  missingLinks?: number;
+}) {
+  const [management, manage] = useState<TesterSelection>();
+  const [saved, success] = useState("");
+  const [showHistory, expand] = useState(false);
   const [query, setQuery] = useState(""),
     [results, setResults] = useState<SearchPage>(),
     [looking, setLooking] = useState(false),
@@ -273,7 +485,7 @@ export function Accounts({ call }: { call: Call }) {
       setBusy(false);
     }
   }
-  async function search() {
+  async function search(text = query, selected?: Hit["userId"]) {
     const run = ++searchId.current;
     setLooking(true);
     setPreview(undefined);
@@ -285,7 +497,7 @@ export function Accounts({ call }: { call: Call }) {
       const rows = new Map<string, Hit>();
       do {
         const page: SearchPage = await call<SearchPage>("searchAccounts", {
-          text: query.trim(),
+          text: text.trim(),
           cursor,
         });
         if (run !== searchId.current) return;
@@ -294,13 +506,70 @@ export function Accounts({ call }: { call: Call }) {
         setResults({ ...page, rows: [...rows.values()] });
       } while (cursor !== null);
       setLooking(false);
-      if (rows.size === 1) await inspect([...rows.values()][0]);
+      const next = selected
+        ? rows.get(selected)
+        : rows.size === 1
+          ? [...rows.values()][0]
+          : null;
+      if (next) await inspect(next);
     } catch (e) {
       if (run === searchId.current) setError(errorText(e));
     } finally {
       if (run === searchId.current) setLooking(false);
     }
   }
+  async function saveTester(confirmation: string, secret: string) {
+    if (!management) return;
+    const { hit, action } = management;
+    if (action === "reset") {
+      if (!preview || preview.userId !== hit.userId || !preview.tester)
+        throw new Error("Refresh this account.");
+      await call(
+        "resetTestAccount",
+        {
+          userId: hit.userId,
+          email: preview.email,
+          approval: preview.approval,
+          expires: preview.expires,
+          confirmation,
+        },
+        secret,
+      );
+    } else {
+      await call(
+        "setTester",
+        {
+          userId: hit.userId,
+          email: hit.email,
+          enabled: action === "grant",
+          version:
+            preview?.userId === hit.userId
+              ? preview.testerVersion
+              : hit.testerVersion,
+        },
+        secret,
+      );
+    }
+    manage(undefined);
+    const term = action === "reset" ? "#" + hit.ref : query;
+    setQuery(term);
+    success(
+      (action === "reset"
+        ? "Onboarding reset"
+        : action === "grant"
+          ? "Tester status granted"
+          : "Tester status removed") +
+        " for account #" +
+        hit.ref +
+        ".",
+    );
+    await search(term, hit.userId);
+  }
+  const pending =
+    history?.filter(
+      (row) => row.state !== "closed" || row.provider !== "clear",
+    ) ?? [];
+  const visible = showHistory ? history : pending;
   const phrase =
     "DELETE " +
     preview?.email +
@@ -320,7 +589,10 @@ export function Accounts({ call }: { call: Call }) {
             role="search"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!busy && !looking && query.trim()) void search();
+              if (!busy && !looking && query.trim()) {
+                success("");
+                void search();
+              }
             }}
           >
             <Input
@@ -340,6 +612,7 @@ export function Accounts({ call }: { call: Call }) {
               onChange={(e) => {
                 ++searchId.current;
                 setLooking(false);
+                success("");
                 setQuery(e.target.value);
                 setResults(undefined);
                 setPreview(undefined);
@@ -380,6 +653,7 @@ export function Accounts({ call }: { call: Call }) {
               {error}
             </p>
           )}
+          {saved && <p role="status">{saved}</p>}
           {receipt && (
             <p role="status">Access blocked. Track request #{receipt} below.</p>
           )}
@@ -393,23 +667,60 @@ export function Accounts({ call }: { call: Call }) {
                 account={preview?.userId === hit.userId ? preview : undefined}
                 inspect={() => void inspect(hit)}
                 disabled={busy || looking}
+                manage={(action) => manage({ hit, action })}
                 review={() => setOpen(true)}
               />
             ))}
           </ul>
         )}
       </section>
+      {management && (
+        <TesterDialog
+          selection={management}
+          account={preview ?? undefined}
+          production={results?.environment === "Production"}
+          close={() => manage(undefined)}
+          save={saveTester}
+        />
+      )}
+      {missingLinks > 0 && (
+        <p role="status" className="text-sm text-fu-muted">
+          {missingLinks} staff{" "}
+          {missingLinks === 1 ? "assignment has" : "assignments have"} no linked
+          account. These records are excluded from Staff and need database
+          review.
+        </p>
+      )}
       <section className="sw-panel" aria-labelledby="oa-requests-heading">
         <div className="oa-request-head">
-          <h2 id="oa-requests-heading">Recent deletion requests</h2>
-          <Button
-            variant="secondary"
-            size="sm"
-            leading={<Icon name="Refresh" size={15} />}
-            onClick={() => void refresh()}
-          >
-            Refresh
-          </Button>
+          <h2 id="oa-requests-heading">Deletion history</h2>
+          {pending.length > 0 && (
+            <Badge tone="warning">{pending.length} unresolved</Badge>
+          )}
+          <div className="ml-auto flex gap-2">
+            {!!history?.length && history.length > pending.length && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={showHistory}
+                onClick={() => expand(!showHistory)}
+              >
+                {showHistory
+                  ? "Hide completed"
+                  : "Show completed (" +
+                    (history.length - pending.length) +
+                    ")"}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              leading={<Icon name="Refresh" size={15} />}
+              onClick={() => void refresh()}
+            >
+              Refresh
+            </Button>
+          </div>
         </div>
         {loadError && (
           <p role="alert" className="text-fu-negative-text">
@@ -418,16 +729,16 @@ export function Accounts({ call }: { call: Call }) {
         )}
         {!history && !loadError ? (
           <p role="status">Loading requests…</p>
-        ) : history?.length ? (
+        ) : visible?.length ? (
           <ul>
-            {history.map((row) => (
+            {visible.map((row) => (
               <Receipt key={row.receipt} row={row} />
             ))}
           </ul>
         ) : (
-          history && <p>No recent requests.</p>
+          history?.length === 0 && <p>No recent requests.</p>
         )}
-        {!!history?.length && (
+        {showHistory && !!history?.length && (
           <p className="oa-history-note">
             Showing up to 25 requests. Providers may retain copies after local
             cleanup. Review delivered email and backups separately.
@@ -487,6 +798,7 @@ export function Accounts({ call }: { call: Call }) {
                   },
                   editOwnerCode("", code, code.length, "insertText").value,
                 );
+                success("");
                 setReceipt(result.receipt);
                 setQuery("");
                 setResults(undefined);

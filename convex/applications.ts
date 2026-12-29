@@ -992,6 +992,15 @@ export const submit = mutation({
       if (prior?.version === version) return row._id;
       return fail("Already submitted. Open the receipt in your profile.");
     }
+    if (
+      deployment.CONVEX_CLOUD_URL ===
+        "https://kindred-shark-107.convex.cloud" &&
+      s.userId &&
+      (await ctx.db.get(s.userId))?.tester
+    )
+      return fail(
+        "Test accounts can save drafts but cannot sign a production application.",
+      );
     const { attachments, view, academics } = await prepare(ctx, env);
     if (view.period !== "Open")
       return fail("This application window is not open.");

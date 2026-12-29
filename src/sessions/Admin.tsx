@@ -34,7 +34,7 @@ import {
 } from "./Tools";
 import { AdminAnalytics } from "./Analytics";
 import type { Period, AttendanceReport } from "../../convex/sessionAnalytics";
-import { clock, displayLink, sessionDate, useClock } from "./shared";
+import { clock, displayLink, sessionDate, useClock, useToken } from "./shared";
 
 export type Row = FunctionReturnType<typeof internal.infoSessions.list>[number];
 export type Challenge = { id: string; nonce: string; test: boolean };
@@ -287,9 +287,7 @@ export default function Admin({
   notify: (message: string) => void;
 }) {
   const [rows, setRows] = useState<Row[]>();
-  const [analytics, showAnalytics] = useState(
-    () => location.hash === "#info-sessions/analytics",
-  );
+  const analytics = useToken() === "info-sessions/analytics";
   const [editor, edit] = useState<Row | "new">();
   const [verify, inspect] = useState(false);
   const [printing, print] = useState<Row>();
@@ -420,18 +418,15 @@ export default function Admin({
             {analytics ? "Session analytics" : "Session schedule"}
           </h2>
           <SegmentedControl
+            key={analytics ? "analytics" : "schedule"}
             className="is-views"
             options={["Schedule", "Analytics"]}
             defaultValue={analytics ? "Analytics" : "Schedule"}
             onChange={(next) => {
-              showAnalytics(next === "Analytics");
-              history.replaceState(
-                null,
-                "",
+              location.hash =
                 next === "Analytics"
                   ? "#info-sessions/analytics"
-                  : "#info-sessions",
-              );
+                  : "#info-sessions";
             }}
           />
           <Button

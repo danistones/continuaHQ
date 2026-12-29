@@ -12,17 +12,13 @@ import { readerCode, summarize } from "./metricSummary.ts";
 export const record = internalMutation({
   args: { ...readerEvent, studentId: v.optional(v.id("students")) },
   handler: async (ctx, { studentId, ...event }) => {
-    if (studentId) {
-      const student = await ctx.db.get(studentId);
-      if (
-        !student?.userId ||
-        (await ctx.db.get(student.userId))?.status !== "active"
-      )
-        event.student = "";
-    }
+    const student = studentId && (await ctx.db.get(studentId));
+    const user = student?.userId && (await ctx.db.get(student.userId));
+    if (studentId && user?.status !== "active") event.student = "";
     await ctx.db.insert("readerUsage", {
       ...event,
       tracked: !!studentId,
+      ...(user?.tester ? { tester: true } : {}),
       at: Date.now(),
       historical: false,
     });
@@ -130,7 +126,8 @@ export const studentPage = internalQuery({
     );
     for (const [index, s] of page.entries()) {
       const user = users[index];
-      if (user?.role !== "student" || user.status !== "active") continue;
+      if (user?.role !== "student" || user.status !== "active" || user.tester)
+        continue;
       result.total++;
       if (s._creationTime >= since) result.joined++;
       if (s.completedAt != null) {
@@ -159,7 +156,18 @@ export const usage = internalQuery({
       .take(maxRuns + 1);
     if (runs.length > maxRuns)
       throw new ConvexError("More than 10,000 reads. Choose a shorter period.");
-    return summarize(runs, rate, !pricing);
+    // Retain actual provider costs, even after a reset or change of designation.
+    return {
+      ...summarize(
+        runs.filter((r) => !r.tester),
+        rate,
+        !pricing,
+      ),
+      testing: summarize(
+        runs.filter((r) => r.tester),
+        rate,
+      ).total,
+    };
   },
 });
 
@@ -167,7 +175,9 @@ type Report = {
   days: number;
   asOf: number;
   students: ReturnType<typeof emptyStudents>;
-  usage: ReturnType<typeof summarize>;
+  usage: ReturnType<typeof summarize> & {
+    testing?: ReturnType<typeof summarize>["total"];
+  };
 };
 export const overview = internalAction({
   args: {

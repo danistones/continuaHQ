@@ -119,6 +119,13 @@ const boardSpec = scopedRead({
         .withIndex("by_program_term", (q) => q.eq("programId", programId))
         .collect(),
     ]);
+    // Deleted users may still have historical memberships. Never make these
+    // selectable as staff or expose their old display names.
+    const linkedMembers = await Promise.all(
+      members.map(async (m) =>
+        m.userId && !m.retiredAt && (await ctx.db.get(m.userId)) ? m : null,
+      ),
+    );
     const published = guideCriteria(guide?.pathway.entries ?? []);
     const editor =
       me.membershipId === "owner" ||
@@ -132,8 +139,8 @@ const boardSpec = scopedRead({
       name: program!.name,
       activeRevision: program!.activeRevision ?? null,
       activeRules: active,
-      members: members
-        .filter((m) => m.userId)
+      members: linkedMembers
+        .filter((m) => m !== null)
         .map((m) => ({
           id: m._id,
           name: m.displayName || "Staff · " + m._id.slice(-6),
@@ -526,7 +533,12 @@ export const pool = query({
           );
         if (!interested && !submitted.length && !attended.length) return [];
         const user = await ctx.db.get(s.userId);
-        if (user?.status !== "active" || user.role !== "student") return [];
+        if (
+          user?.status !== "active" ||
+          user.role !== "student" ||
+          (user.tester && !submitted.length)
+        )
+          return [];
         const paths = qualify(s.schools ?? [], s.pathways ?? []).filter((k) =>
           k.startsWith(school.code + ":"),
         );

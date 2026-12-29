@@ -1,3 +1,4 @@
+import { adminTab } from "./adminRoute";
 import { editOwnerCode, ownerCodeError } from "./ownerCode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -196,13 +197,7 @@ function CodeForm({
 function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
   const { session, lifetime } = access;
   const [selected, choose] = useState<string>(),
-    [tab, switchTab] = useState(
-      location.hash === "#accounts"
-        ? "Accounts"
-        : location.hash.startsWith("#info-sessions")
-          ? "Info sessions"
-          : "Overview",
-    );
+    [tab, switchTab] = useState<string>(() => adminTab(location.hash));
   const [dir, setDir] = useState<Directory>(),
     [data, setData] = useState<Board>(),
     [error, fail] = useState("");
@@ -416,7 +411,9 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
         <Workspace
           data={data}
           startTab={tab}
-          accounts={<Accounts call={accountCall} />}
+          accounts={
+            <Accounts call={accountCall} missingLinks={dir.missingStaffLinks} />
+          }
           reports={
             dir.metricsAvailable
               ? { load: loadReport, save: (rate) => write("saveRate", rate) }

@@ -50,6 +50,7 @@ export const relationships = {
 };
 // Config, public reference data and aggregate import settings have no account links.
 export const independent = [
+  "testerEvents",
   "readerImport",
   "readerPricing",
   "ownerAccess",

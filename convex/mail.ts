@@ -24,6 +24,7 @@ async function recipient(ctx: QueryCtx, job: Job) {
   const user = await ctx.db.get(student.userId);
   if (
     !user?.email ||
+    user.tester ||
     user.role !== "student" ||
     user.status !== "active" ||
     user.tokenIdentifier !==

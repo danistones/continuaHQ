@@ -402,13 +402,25 @@ async function retireMember(ctx: MutationCtx, m: Doc<"programMemberships">) {
   });
 }
 
-async function privateBatch(ctx: MutationCtx, s: Doc<"students">, job: Job) {
+function inconsistent(ctx: MutationCtx, job: Job | null) {
+  if (!job) throw new ConvexError("An application needs an operator review.");
+  return review(ctx, job, "inconsistent");
+}
+
+// A reset reuses the private cleanup operations inside a single transaction.
+// It cannot queue a login deletion or alter a provider cleanup request.
+async function privateBatch(
+  ctx: MutationCtx,
+  s: Doc<"students">,
+  job: Job | null,
+) {
   const id = s._id;
   const messages = await ctx.db
     .query("studentEmails")
     .withIndex("by_student_kind", (q) => q.eq("studentId", id))
     .take(10);
   if (
+    job &&
     messages.some(
       (m) =>
         m.channel === "live" && (m.status === "accepted" || m.attempts > 0),
@@ -470,20 +482,21 @@ async function privateBatch(ctx: MutationCtx, s: Doc<"students">, job: Job) {
       draft.submittedAt !== undefined ||
       draft.offeredAt !== undefined ||
       draft.enrollmentBy !== undefined ||
+      draft.enrollmentUpdatedAt !== undefined ||
       draft.enrolledAt !== undefined ||
       (await ctx.db
         .query("applicationPackets")
         .withIndex("by_progress", (q) => q.eq("progressId", draft._id))
         .first())
     )
-      return review(ctx, job, "inconsistent");
+      return inconsistent(ctx, job);
     const attachment = await ctx.db
       .query("applicationFiles")
       .withIndex("by_progress_key", (q) => q.eq("progressId", draft._id))
       .first();
     if (attachment) {
       if (attachment.file.storageId !== attachment.storageId)
-        return review(ctx, job, "inconsistent");
+        return inconsistent(ctx, job);
       await ctx.db.delete(attachment._id);
       return releaseUpload(ctx, attachment.storageId);
     }
@@ -560,6 +573,10 @@ async function privateBatch(ctx: MutationCtx, s: Doc<"students">, job: Job) {
     const storageId = "storageId" in doc ? doc.storageId : doc.file?.storageId;
     await ctx.db.delete(doc._id);
     if (storageId) await releaseUpload(ctx, storageId);
+    return;
+  }
+  if (!job) {
+    await ctx.db.delete(id);
     return;
   }
   // Remove the linkage only. A historical short code is not unique proof of
@@ -643,7 +660,7 @@ export const batch = internalMutation({
           .withIndex("by_actor", (q) => q.eq("actorId", u._id))
           .first()
       )
-        return review(ctx, job, "inconsistent");
+        return inconsistent(ctx, job);
       await ctx.db.delete(u._id);
       await ctx.db.patch(id, {
         state: "closed",
@@ -671,7 +688,7 @@ const previewArgs = {
   userId: v.optional(v.id("users")),
   sessionHash: v.string(),
 };
-async function impact(
+export async function impact(
   ctx: QueryCtx,
   email: string,
   sessionHash: string,
@@ -760,6 +777,7 @@ async function impact(
               (a.submittedAt !== undefined ||
                 a.offeredAt !== undefined ||
                 a.enrollmentBy !== undefined ||
+                a.enrollmentUpdatedAt !== undefined ||
                 a.enrolledAt !== undefined ||
                 packets.some((p) => p.progressId === a._id)),
           )
@@ -771,6 +789,8 @@ async function impact(
     userId: u._id,
     reference: u._id.slice(-8).toUpperCase(),
     shared,
+    tester: !!u.tester,
+    testerVersion: u.testerVersion ?? 0,
     role: u.role,
     environment: env.CONVEX_CLOUD_URL.includes("kindred-shark-107")
       ? "Production"
@@ -808,7 +828,7 @@ async function impact(
       summary,
     ]),
   );
-  return { preview: { ...summary, approval }, u };
+  return { preview: { ...summary, approval }, u, s };
 }
 export const preview = internalQuery({
   args: previewArgs,
@@ -816,7 +836,7 @@ export const preview = internalQuery({
     (await impact(ctx, a.email, a.sessionHash, Date.now() + 600000, a.userId))
       ?.preview ?? null,
 });
-const approvalArgs = {
+export const approvalArgs = {
   ...previewArgs,
   expires: v.number(),
   approval: v.string(),
@@ -846,6 +866,53 @@ async function approved(ctx: QueryCtx, a: ObjectType<typeof approvalArgs>) {
     );
   return current.u;
 }
+export async function verifyClerkAddress(id: string, email: string) {
+  const key = clerkKey();
+  if (!key) throw targetError();
+  let verified = false;
+  try {
+    const r = await fetch("https://api.clerk.com/v1/users/" + id, {
+      headers: { Authorization: "Bearer " + key },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (r.ok) {
+      const user = await r.json();
+      verified =
+        user.id === id &&
+        !!user.primary_email_address_id &&
+        user.email_addresses.some(
+          (address: {
+            id: string;
+            email_address: string;
+            verification?: { status: string };
+          }) =>
+            address.id === user.primary_email_address_id &&
+            address.verification?.status === "verified" &&
+            address.email_address.trim().toLowerCase() ===
+              email.trim().toLowerCase(),
+        );
+    }
+  } catch {
+    /* Never forward account details or provider errors. */
+  }
+  if (!verified)
+    throw new ConvexError(
+      "Clerk could not verify the current address. Refresh the account and try again.",
+    );
+}
+
+// Call only after a fresh, verified reset review in the same transaction.
+// Convex rolls back the entire mutation if a bound or consistency check fails.
+export async function resetPrivate(ctx: MutationCtx, s: Doc<"students">) {
+  for (let pass = 0; pass < 100; pass++) {
+    await privateBatch(ctx, s, null);
+    if (!(await ctx.db.get(s._id))) return;
+  }
+  throw new ConvexError(
+    "This account is too large to reset safely. No changes were saved.",
+  );
+}
 export const approvalSubject = internalQuery({
   args: approvalArgs,
   handler: async (ctx, a) => (await approved(ctx, a)).clerkUserId,
@@ -860,39 +927,7 @@ export const confirmVerified = internalAction({
       internal.accountDeletion.approvalSubject,
       a,
     );
-    const key = clerkKey();
-    if (!key) throw targetError();
-    let verified = false;
-    try {
-      const r = await fetch("https://api.clerk.com/v1/users/" + id, {
-        headers: { Authorization: "Bearer " + key },
-        redirect: "error",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (r.ok) {
-        const user = await r.json();
-        verified =
-          user.id === id &&
-          !!user.primary_email_address_id &&
-          user.email_addresses.some(
-            (address: {
-              id: string;
-              email_address: string;
-              verification?: { status: string };
-            }) =>
-              address.id === user.primary_email_address_id &&
-              address.verification?.status === "verified" &&
-              address.email_address.trim().toLowerCase() ===
-                a.email.trim().toLowerCase(),
-          );
-      }
-    } catch {
-      /* Never forward account details or provider errors. */
-    }
-    if (!verified)
-      throw new ConvexError(
-        "Clerk could not verify the current address. Refresh the account and try again.",
-      );
+    await verifyClerkAddress(id, a.email);
     return ctx.runMutation(internal.accountDeletion.confirm, a);
   },
 });

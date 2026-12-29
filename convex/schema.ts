@@ -38,6 +38,8 @@ export const userFields = {
   email: v.optional(v.string()),
   role: v.union(v.literal("student"), v.literal("staff")),
   deletionHold: v.optional(v.boolean()),
+  tester: v.optional(v.boolean()),
+  testerVersion: v.optional(v.number()),
   status: v.union(
     v.literal("active"),
     v.literal("suspended"),
@@ -141,6 +143,17 @@ export default defineSchema({
     shareId: v.id("recordShares"),
     studentId: v.id("students"),
   }).index("by_student", ["studentId"]),
+  // Audit references are deployment-scoped digests, never login identifiers.
+  testerEvents: defineTable({
+    account: v.string(),
+    actor: v.literal("owner"),
+    action: v.union(
+      v.literal("grant"),
+      v.literal("revoke"),
+      v.literal("reset"),
+    ),
+    version: v.number(),
+  }),
   readerImport: defineTable({
     before: v.number(),
     source: v.number(),
@@ -151,6 +164,7 @@ export default defineSchema({
     at: v.number(),
     historical: v.boolean(),
     tracked: v.optional(v.boolean()),
+    tester: v.optional(v.boolean()),
     // Performance fields do not exist on recovered uploads.
     failed: v.optional(v.boolean()),
     duration: v.optional(v.number()),

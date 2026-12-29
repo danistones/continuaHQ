@@ -1114,7 +1114,12 @@ async function report(
       const student = await ctx.db.get(studentId);
       if (!student?.userId) return;
       const account = await ctx.db.get(student.userId);
-      if (account?.status !== "active" || account.role !== "student") return;
+      if (
+        account?.status !== "active" ||
+        account.role !== "student" ||
+        account.tester
+      )
+        return;
       const apps = (
         await Promise.all(
           Array.from(programs, (program) =>

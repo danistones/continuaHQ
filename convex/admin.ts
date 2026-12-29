@@ -91,11 +91,21 @@ export const directory = internalQuery({
         : [];
     });
     const members = (await ctx.db.query("programMemberships").collect()).filter(
-      (m) => m.userId,
+      (m) => m.userId && !m.retiredAt,
+    );
+    const accountIds = [...new Set(members.map((m) => m.userId!))];
+    const accounts = new Map(
+      await Promise.all(
+        accountIds.map(async (id) => [id, await ctx.db.get(id)] as const),
+      ),
     );
     const rows: AccessRow[] = await Promise.all(
       members
-        .filter((m) => !m.groupProgramId || m.programId === m.groupProgramId)
+        .filter(
+          (m) =>
+            accounts.get(m.userId!) &&
+            (!m.groupProgramId || m.programId === m.groupProgramId),
+        )
         .map(async (m) => {
           const pathwayIds = m.groupProgramId
             ? members
@@ -106,7 +116,7 @@ export const directory = internalQuery({
                 )
                 .map((x) => x.programId)
             : [m.programId];
-          const user = await ctx.db.get(m.userId!);
+          const user = accounts.get(m.userId!)!;
           return {
             id: m._id,
             pathwayIds,
@@ -151,6 +161,7 @@ export const directory = internalQuery({
           a.code.localeCompare(b.code),
       ),
       rows: rows.sort((a, b) => b.updatedAt - a.updatedAt),
+      missingStaffLinks: members.filter((m) => !accounts.get(m.userId!)).length,
       canSend: !!mailConfig(clerkKey()),
       development:
         env.CONVEX_CLOUD_URL === "https://abundant-crocodile-963.convex.cloud",

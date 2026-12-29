@@ -131,6 +131,8 @@ async function lookup(
         : null,
     role: user.role,
     status: user.status,
+    tester: !!user.tester,
+    testerVersion: user.testerVersion ?? 0,
     created: user.createdAt,
     matched,
     linkIssue: profiles.length > 1,
