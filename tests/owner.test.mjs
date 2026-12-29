@@ -7,6 +7,7 @@ import schema from "../convex/schema.ts";
 import { api, internal } from "../convex/_generated/api.js";
 import {
   assignments,
+  directoryInviteCheck,
   choices,
   pathwayNames,
   saveAccess,
@@ -964,6 +965,58 @@ async function gate(t) {
   return { ...setupData, code, configure, request };
 }
 
+test("the existing owner endpoints support work email checks during a rolling release", async (t) => {
+  const { request, code, fields, send, accept, mock } = await gate(t);
+  const { session } = await (await request({ op: "open", code })).json();
+  const unknown = await request({ op: "unsupportedOperation", session });
+  assert.equal(unknown.status, 400);
+  assert.equal(await unknown.json(), null);
+  const check = async () => {
+    const { rows } = await (await request({ op: "directory", session })).json();
+    const accounts = await (
+      await request({
+        op: "searchAccounts",
+        session,
+        args: { text: fields.email, cursor: null },
+      })
+    ).json();
+    return directoryInviteCheck(
+      fields.email,
+      rows.map(({ accountId, ...row }) => row),
+      accounts,
+      Date.now(),
+    );
+  };
+  assert.deepEqual(await check(), { kind: "available" });
+  await send();
+  assert.equal((await check()).kind, "pending");
+  await accept();
+  const match = await check();
+  assert.equal(match.kind, "staff");
+  assert.equal(match.name, "Nora Vale");
+  assert.equal(mock.mail.length, 1);
+  assert.equal(
+    directoryInviteCheck(
+      fields.email,
+      [],
+      { rows: [], next: "more" },
+      Date.now(),
+    ).kind,
+    "ambiguous",
+  );
+  assert.equal(
+    directoryInviteCheck(
+      fields.email,
+      [],
+      {
+        rows: [{ status: "active", role: "student", email: fields.email }],
+        next: null,
+      },
+      Date.now(),
+    ).kind,
+    "student",
+  );
+});
 test("only an unlocked admin can check work email and manage the matching staff identity", async (t) => {
   const { request, code, fields, send, accept, get, mock, db, staff } =
     await gate(t);

@@ -12,7 +12,7 @@ import { AccessFrame } from "../auth/AccessFrame";
 import { localStudent } from "../authTarget";
 import type { Report } from "./Overview";
 import { Accounts, type Operation } from "./Accounts";
-import { saveAccess } from "./accessDirectory";
+import { directoryInviteCheck, saveAccess } from "./accessDirectory";
 import { OwnerLoading, Workspace } from "./Workspace";
 import type { Board } from "./model";
 import "../app.css";
@@ -48,6 +48,7 @@ type Task =
 const endpoint = localStudent
   ? "https://abundant-crocodile-963.convex.site/admin"
   : "https://kindred-shark-107.convex.site/admin";
+class LegacyDirectory extends Error {}
 class Locked extends Error {}
 class InvalidCode extends Error {}
 async function request<T>(
@@ -81,6 +82,7 @@ async function request<T>(
     signal:
       op === "extend" ||
       op === "checkInvite" ||
+      op === "searchAccounts" ||
       op === "metrics" ||
       op === "infoSessions" ||
       op === "sessionRoster" ||
@@ -93,6 +95,10 @@ async function request<T>(
         : undefined,
     body: JSON.stringify({ op, session, args, code }),
   });
+  // Older owner routes return exactly 400/null for an unknown operation.
+  // A failed session or outage must never fall back to a cached directory.
+  if (op === "checkInvite" && r.status === 400 && (await r.json()) === null)
+    throw new LegacyDirectory();
   if (r.status === 401) throw new Locked();
   if (r.status === 403)
     throw new InvalidCode("That code didn’t match. Check all four groups.");
@@ -206,7 +212,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
     [error, fail] = useState("");
   const accountCall = useCallback(
     async <T,>(
-      op: Operation | "checkInvite",
+      op: Operation | "checkInvite" | "directory",
       args?: unknown,
       code?: string,
     ) => {
@@ -220,7 +226,26 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
     [session, lock],
   );
   const checkInvite = useCallback(
-    (email: string) => accountCall<InviteCheck>("checkInvite", { email }),
+    async (email: string) => {
+      try {
+        return await accountCall<InviteCheck>("checkInvite", { email });
+      } catch (e) {
+        if (!(e instanceof LegacyDirectory)) throw e;
+        const [directory, accounts] = await Promise.all([
+          accountCall<Directory>("directory"),
+          accountCall<FunctionReturnType<typeof internal.accountSearch.page>>(
+            "searchAccounts",
+            { text: email, cursor: null },
+          ),
+        ]);
+        return directoryInviteCheck(
+          email,
+          directory.rows,
+          accounts,
+          Date.now(),
+        );
+      }
+    },
     [accountCall],
   );
   const loadReport = useCallback(

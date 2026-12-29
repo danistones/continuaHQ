@@ -1,5 +1,10 @@
 import { ConvexError } from "convex/values";
-import type { AccessRow, StaffRole } from "../../convex/staffIdentity.ts";
+import {
+  visibleState,
+  type InviteCheck,
+  type AccessRow,
+  type StaffRole,
+} from "../../convex/staffIdentity.ts";
 import { roles } from "../../convex/staffChecks.ts";
 
 export type DirectoryProgram = {
@@ -45,6 +50,46 @@ export function assignments(rows: AccessRow[], selected: AccessRow) {
     .sort(
       (a, b) => Number(b.id === selected.id) - Number(a.id === selected.id),
     );
+}
+// During a staggered web/Convex rollout, use only the two authenticated
+// directory responses. The reservation mutation still makes the final check.
+export function directoryInviteCheck(
+  address: string,
+  rows: AccessRow[],
+  accounts: {
+    rows: {
+      userId: string;
+      email: string | null;
+      role: string;
+      status: string;
+    }[];
+    next: string | null;
+  },
+  now: number,
+): InviteCheck {
+  if (accounts.next || accounts.rows.length > 1) return { kind: "ambiguous" };
+  const account = accounts.rows[0];
+  const matches = rows.filter((r) => email(r) === address);
+  if (account) {
+    if (account.email !== address || account.status !== "active")
+      return { kind: "blocked" };
+    if (account.role !== "staff") return { kind: "student" };
+    const primary =
+      matches.find((r) => r.state === "active") ??
+      matches.find((r) => r.state === "paused");
+    if (!primary || (primary.accountId && primary.accountId !== account.userId))
+      return { kind: "blocked" };
+    return { kind: "staff", id: primary.id, name: primary.name };
+  }
+  for (const row of matches) {
+    if (member(row) || row.state === "blocked") return { kind: "blocked" };
+    if (row.revocationPending && row.expiresAt && row.expiresAt > now)
+      return { kind: "revoking" };
+    if (visibleState(row, now) === "creating") return { kind: "sending" };
+    if (row.state === "pending" && row.expiresAt && row.expiresAt > now)
+      return { kind: "pending", expiresAt: row.expiresAt };
+  }
+  return { kind: "available" };
 }
 export function pathwayNames(programs: DirectoryProgram[], row: AccessRow) {
   return (row.pathwayIds ?? [row.programId]).map(
