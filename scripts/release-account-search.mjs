@@ -19,13 +19,19 @@ if (!ci && ([".env", ".env.local"].some(existsSync) ||
 if (!["--check", "--release"].includes(process.argv[2]))
   throw Error("Choose --check or --release.");
 
+// Use the existing deployment-scoped key when available. Otherwise the
+// official CLI must complete the Vercel integration's token exchange.
+const deploymentEnv = { ...process.env };
+if (ci && deploymentEnv.CONVEX_DEPLOY_KEY?.startsWith("prod:" + target + "|"))
+  delete deploymentEnv.CONVEX_DEPLOY_CONFIG;
+
 function cli(...args) {
   const result = spawnSync(process.execPath, [
     "node_modules/convex/bin/main.js", ...args,
     ...(args[0] === "deploy" ? [] : ci ? ["--prod"] : ["--deployment", target]),
   ], {
     env: {
-      ...process.env,
+      ...deploymentEnv,
       ...(!ci && { CONVEX_DEPLOYMENT: "prod:" + target }),
       CONVEX_DISABLE_TELEMETRY: "1",
     },
