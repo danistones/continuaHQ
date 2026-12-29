@@ -30,15 +30,17 @@ export const groups = (paths: DirectoryProgram[]) =>
 export const member = (row: AccessRow) =>
   row.state === "active" || row.state === "paused";
 const email = (r: AccessRow) => r.email.trim().toLowerCase();
-// The address is for display grouping only. The server resolves every write
-// from a specific membership ID and its revision, never from an address.
+// Group real memberships by their account. Only synthetic and legacy
+// directories without account IDs fall back to display email.
 export function assignments(rows: AccessRow[], selected: AccessRow) {
   return rows
     .filter(
       (r) =>
         member(r) &&
         (r.id === selected.id ||
-          (!!email(selected) && email(r) === email(selected))),
+          (r.accountId || selected.accountId
+            ? r.accountId === selected.accountId
+            : !!email(selected) && email(r) === email(selected))),
     )
     .sort(
       (a, b) => Number(b.id === selected.id) - Number(a.id === selected.id),
@@ -68,6 +70,7 @@ const scope = (programs: DirectoryProgram[], ids: string[]) =>
 export function assignmentKey(programs: DirectoryProgram[], row: AccessRow) {
   return JSON.stringify([
     row.id,
+    row.accountId,
     row.programId,
     row.revision,
     row.role,

@@ -14,6 +14,19 @@ export const normalizeInvite = <T extends InviteFields>(a: T) => ({
   lastName: a.lastName.trim().replace(/\s+/g, " "),
   email: a.email.trim().toLowerCase(),
 });
+export type InviteCheck =
+  | { kind: "available" | "student" | "blocked" | "ambiguous" }
+  | { kind: "staff"; id: string; name: string }
+  | { kind: "pending"; expiresAt: number }
+  | { kind: "sending" | "revoking" }
+  | { kind: "cooldown"; retryAfter: number };
+
+export function validInviteEmail(email: string) {
+  return (
+    email.length <= 254 &&
+    /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)
+  );
+}
 export function inviteError(input: InviteFields) {
   const a = normalizeInvite(input);
   if (
@@ -22,16 +35,13 @@ export function inviteError(input: InviteFields) {
     a.firstName.length + a.lastName.length > 79
   )
     return "Enter a first and last name totaling at most 79 characters.";
-  if (
-    !/^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(a.email) ||
-    a.email.length > 254
-  )
-    return "Enter a valid work email address.";
+  if (!validInviteEmail(a.email)) return "Enter a valid work email address.";
   if (!a.programId || !Object.hasOwn(roles, a.role))
     return "Choose a program and role.";
   return "";
 }
 export type AccessRow = {
+  accountId?: string;
   id: string;
   pathwayIds?: string[];
   name: string;

@@ -1,3 +1,5 @@
+import type { FunctionReturnType } from "convex/server";
+import { TesterBanner } from "./patterns/TesterBanner";
 import { BrandMark } from "./BrandMark";
 import {
   Component,
@@ -259,6 +261,23 @@ function Status({ children }: { children: ReactNode }) {
 
 function PortalRoute({ page }: { page: string }) {
   const identity = useQuery(api.portals.session);
+  return (
+    <>
+      <TesterBanner
+        tester={!!identity && "tester" in identity && identity.tester === true}
+      />
+      <PortalContent page={page} identity={identity} />
+    </>
+  );
+}
+
+function PortalContent({
+  page,
+  identity,
+}: {
+  page: string;
+  identity: FunctionReturnType<typeof api.portals.session> | undefined;
+}) {
   const { signOut } = useClerk();
   const activate = useAction(api.clerkSync.activateSignup);
   const [activation, setActivation] = useState<

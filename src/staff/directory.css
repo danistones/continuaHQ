@@ -219,6 +219,12 @@
   gap: 4px 8px;
   font-size: 13px;
 }
+.oa-invite-match:not(:empty) {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--fu-body);
+  overflow-wrap: anywhere;
+}
 .oa-invite-options button {
   color: var(--fu-accent-text);
   margin-left: -8px;

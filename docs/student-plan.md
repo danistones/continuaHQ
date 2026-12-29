@@ -189,7 +189,7 @@ The local [session analytics](information-sessions.md#unique-attendees) view com
 
 ### Student testing in Admin
 
-[Accounts](account-deletion.md) supports admin-managed Tester status and a same-login reset for private student practice. Testers cannot sign production applications. Use hosted development for the submission handoff. Check for dangling references after manual account removal before a pilot.
+[Accounts](account-deletion.md) supports admin-managed Tester status and a same-login reset for private student practice. The student and staff portals show a full-width “Tester account” banner while the signed-in user has that status. Testers cannot sign production applications. Use hosted development for the submission handoff. Check for dangling references after manual account removal before a pilot.
 
 ### Remaining student and program work
 

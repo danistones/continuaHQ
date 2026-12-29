@@ -1,3 +1,4 @@
+import { localIdentity } from "./accountSearch.ts";
 import { closure } from "./accountGuard.ts";
 import { initializeRules } from "./programRelease.ts";
 import { ConvexError, v } from "convex/values";
@@ -22,6 +23,8 @@ import {
   inviteError,
   lifetime,
   normalizeInvite,
+  validInviteEmail,
+  type InviteCheck,
   type AccessRow,
 } from "./staffIdentity.ts";
 import { lbccId } from "./intake.ts";
@@ -119,6 +122,7 @@ export const directory = internalQuery({
           const user = accounts.get(m.userId!)!;
           return {
             id: m._id,
+            accountId: user._id,
             pathwayIds,
             programId: m.programId,
             name: m.displayName || "Staff member",
@@ -253,6 +257,74 @@ export const initializePrograms = internalMutation({
   },
 });
 
+// The early lookup is advisory. Repeat the same indexed reads inside the
+// reservation transaction so two owners cannot invite the same address.
+async function invitationStatus(
+  ctx: QueryCtx,
+  email: string,
+  now: number,
+): Promise<InviteCheck> {
+  const users = await ctx.db
+    .query("users")
+    .withIndex("by_email", (q) => q.eq("email", email))
+    .take(2);
+  if (users.length > 1) return { kind: "ambiguous" };
+  const user = users[0];
+  if (user) {
+    if (
+      !localIdentity(user) ||
+      user.status !== "active" ||
+      (await closure(ctx, user.tokenIdentifier))
+    )
+      return { kind: "blocked" };
+    if (user.role !== "staff") return { kind: "student" };
+    const memberships = await ctx.db
+      .query("programMemberships")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    // The access editor needs a primary assignment. Prefer an active one
+    // so adding a program is available if any assignment allows it.
+    for (const m of memberships.sort(
+      (a, b) => Number(!!a.paused) - Number(!!b.paused),
+    )) {
+      if (m.retiredAt || (m.groupProgramId && m.groupProgramId !== m.programId))
+        continue;
+      const p = await ctx.db.get(m.programId);
+      if (p?.active && (await ctx.db.get(p.institutionId))?.active)
+        return {
+          kind: "staff",
+          id: m._id,
+          name: m.displayName || "Staff member",
+        };
+    }
+    return { kind: "blocked" };
+  }
+  const prior = await ctx.db
+    .query("staffInvitations")
+    .withIndex("by_invitee", (q) => q.eq("email", email))
+    .collect();
+  let retryAfter = 0;
+  for (const i of prior) {
+    if (i.revocationPending && i.expiresAt > now) return { kind: "revoking" };
+    if (i.state === "pending" && i.expiresAt > now)
+      return { kind: "pending", expiresAt: i.expiresAt };
+    if (i.state === "creating" && now - i.createdAt < 120000)
+      return { kind: "sending" };
+    retryAfter = Math.max(retryAfter, i.createdAt + 30000 - now);
+  }
+  return retryAfter ? { kind: "cooldown", retryAfter } : { kind: "available" };
+}
+
+export const checkInvite = internalQuery({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const email = args.email.trim().toLowerCase();
+    if (!validInviteEmail(email))
+      throw new ConvexError("Enter a valid work email address.");
+    return invitationStatus(ctx, email, Date.now());
+  },
+});
+
 export const reserve = internalMutation({
   args: details,
   handler: async (ctx, fields) => {
@@ -273,36 +345,31 @@ export const reserve = internalMutation({
       throw new ConvexError("Use a separate work address for staff.");
     if (a.programId !== pathwayIds[0])
       throw new ConvexError("Review program access again.");
-    const existing = await ctx.db
-      .query("users")
-      .withIndex("by_email", (q) => q.eq("email", a.email))
-      .first();
-    if (existing)
-      throw new ConvexError(
-        existing.role === "staff"
-          ? "Already on staff. Manage their existing access to add a program."
-          : "Use a separate staff email.",
-      );
     const now = Date.now();
-    const prior = await ctx.db
-      .query("staffInvitations")
-      .withIndex("by_invitee", (q) => q.eq("email", a.email))
-      .collect();
-    if (
-      prior.some(
-        (i) =>
-          (i.state === "pending" && i.expiresAt > now) ||
-          (i.revocationPending && i.expiresAt > now) ||
-          (i.state === "creating" && now - i.createdAt < 120000),
-      )
-    )
-      throw new ConvexError(
-        "This address has an outstanding invitation. Cancel it before sending another.",
-      );
-    if (prior.some((i) => now - i.createdAt < 30000))
-      throw new ConvexError(
-        "Please wait 30 seconds before sending another invitation.",
-      );
+    const status = await invitationStatus(ctx, a.email, now);
+    switch (status.kind) {
+      case "available":
+        break;
+      case "staff":
+        throw new ConvexError(
+          "Already on staff. Manage their existing access to add a program.",
+        );
+      case "student":
+        throw new ConvexError("Use a separate staff email.");
+      case "cooldown":
+        throw new ConvexError(
+          "Please wait 30 seconds before sending another invitation.",
+        );
+      case "blocked":
+      case "ambiguous":
+        throw new ConvexError(
+          "Check the existing account before inviting this address.",
+        );
+      default:
+        throw new ConvexError(
+          "This address has an outstanding invitation. Cancel it before sending another.",
+        );
+    }
     if (
       (await ctx.db.query("staffInvitations").order("desc").take(20)).filter(
         (i) => now - i.createdAt < 60000,

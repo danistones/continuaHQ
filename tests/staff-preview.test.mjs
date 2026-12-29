@@ -68,6 +68,8 @@ test("all staff roles get the same Spendix applicant table and program controls"
       contents: `
  import {ReceiptCodes} from "./src/record/RecordIdentity";
  export const identity=(receipts,showProgram)=>render(<ReceiptCodes receipts={receipts} showProgram={showProgram}/>);
+ import {TesterBanner} from "./src/patterns/TesterBanner";
+ export const banner=tester=>render(<TesterBanner tester={tester}/>);
  import {InvitationDetails} from "./src/staff/StaffDirectory";
  export const invitation=(programs,row)=>render(<InvitationDetails program={programs[0]} pathways={programs.map(p=>p.name)} name={row.name} email={row.email} role={row.role}/>);
  import {AssignmentDetails} from "./src/staff/ProgramAccess";
@@ -110,7 +112,9 @@ test("all staff roles get the same Spendix applicant table and program controls"
     mod.exports,
     require,
   );
-  const { screen, principles, identity } = mod.exports;
+  const { screen, principles, identity, banner } = mod.exports;
+  assert.equal(banner(false), "");
+  assert.match(banner(true), /role="status">Tester account</);
   const account = {
     email: "long.account.name@college.example",
     role: "student",

@@ -153,8 +153,9 @@ async function account(ctx: QueryCtx) {
     return { kind: requiresRegistration() ? "unlinked" : "student" } as const;
   if (user.status !== "active" || user.clerkUserId !== claims.clerkUserId)
     return { kind: "blocked" } as const;
-  if (user.role === "student") return { kind: "student" } as const;
-  return { kind: "staff", userId: user._id } as const;
+  const flags = user.tester ? { tester: true as const } : {};
+  if (user.role === "student") return { kind: "student", ...flags } as const;
+  return { kind: "staff", userId: user._id, ...flags } as const;
 }
 export const session = query({
   args: {},
@@ -168,9 +169,10 @@ export const session = query({
     const workspaces = (
       await Promise.all(memberships.map((m) => scope(ctx, m)))
     ).filter((w) => w !== null);
+    const flags = result.tester ? { tester: true as const } : {};
     return workspaces.length
-      ? { kind: "staff" as const, workspaces }
-      : { kind: "unassigned" as const };
+      ? { kind: "staff" as const, workspaces, ...flags }
+      : { kind: "unassigned" as const, ...flags };
   },
 });
 

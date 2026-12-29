@@ -101,6 +101,19 @@ export function syntheticDirectory(
     programs,
     rows,
     canSend: true,
+    async checkInvite(email) {
+      const matches = rows.filter((r) => r.email === email);
+      const member =
+        matches.find((r) => r.state === "active") ??
+        matches.find((r) => r.state === "paused");
+      if (member) return { kind: "staff", id: member.id, name: member.name };
+      const pending = matches.find(
+        (r) => r.state === "pending" && r.expiresAt! > Date.now(),
+      );
+      return pending
+        ? { kind: "pending", expiresAt: pending.expiresAt! }
+        : { kind: "available" };
+    },
     async invite(input) {
       const a = normalizeInvite(input),
         issue = inviteError(a);

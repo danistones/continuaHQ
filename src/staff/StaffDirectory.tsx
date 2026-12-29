@@ -9,6 +9,8 @@ import {
   lifetime,
   normalizeInvite,
   inviteError,
+  validInviteEmail,
+  type InviteCheck,
   type StaffRole,
   type AccessRow,
   type InviteFields,
@@ -34,9 +36,10 @@ export type DirectoryProps = {
   rows: AccessRow[];
   canSend: boolean;
   development?: boolean;
+  checkInvite: (email: string) => Promise<InviteCheck>;
   invite: (a: InviteFields & { pathwayIds: string[] }) => Promise<unknown>;
   cancel: (id: string) => Promise<boolean>;
-  refresh?: () => Promise<unknown>;
+  refresh?: () => Promise<{ rows: AccessRow[] } | undefined>;
   manage: (a: Change) => Promise<unknown>;
   preview?: {
     accept: (row: AccessRow) => void;
@@ -139,11 +142,89 @@ export function InvitationDetails({
     </>
   );
 }
+type Recipient = InviteCheck | { kind: "error" | "checking" };
+function useRecipient(email: string, { checkInvite, rows }: DirectoryProps) {
+  const [attempt, setAttempt] = useState(0);
+  const [response, setResponse] = useState<{
+    email: string;
+    result: Recipient;
+  }>();
+  const valid = validInviteEmail(email);
+  useEffect(() => {
+    if (!valid) return;
+    let cancelled = false;
+    let timer = window.setTimeout(async function lookup() {
+      try {
+        const result = await checkInvite(email);
+        if (cancelled) return;
+        setResponse({ email, result });
+        if (result.kind === "cooldown")
+          timer = window.setTimeout(lookup, result.retryAfter + 100);
+        else if (result.kind === "sending" || result.kind === "revoking")
+          timer = window.setTimeout(lookup, 5000);
+        else if (result.kind === "pending")
+          timer = window.setTimeout(
+            lookup,
+            Math.max(5000, result.expiresAt - Date.now() + 100),
+          );
+      } catch {
+        if (!cancelled) setResponse({ email, result: { kind: "error" } });
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [email, valid, checkInvite, rows, attempt]);
+  const clear = () => setResponse(undefined);
+  const retry = () => {
+    clear();
+    setAttempt((n) => n + 1);
+  };
+  const result: Recipient | undefined = valid
+    ? response?.email === email
+      ? response.result
+      : { kind: "checking" }
+    : undefined;
+  return { result, clear, retry };
+}
+
+function recipientNote(result: Recipient) {
+  switch (result.kind) {
+    case "staff":
+      return result.name + " already has a staff account.";
+    case "pending":
+      return "Already invited. The link expires " + day(result.expiresAt) + ".";
+    case "revoking":
+      return "An earlier invitation is waiting for revocation.";
+    case "sending":
+      return "An invitation is already being sent.";
+    case "cooldown":
+      return "Recently invited. You can try again in a few seconds.";
+    case "student":
+      return "This is a student account. Use a separate work email.";
+    case "blocked":
+      return "This account is unavailable. Review it in Accounts.";
+    case "ambiguous":
+      return "Several accounts use this email. Review them in Accounts.";
+    case "error":
+      return "Couldn’t check this email. Try again.";
+    case "checking":
+      return "Checking email…";
+    case "available":
+      return "";
+  }
+}
+
 function Editor({
   d,
   modal,
   close,
+  manage,
+  viewInvitation,
 }: {
+  manage: (id: string) => void;
+  viewInvitation: (email: string) => void;
   d: DirectoryProps;
   modal: Invitation;
   close: (m?: string) => void;
@@ -177,7 +258,21 @@ function Editor({
     const focus = step === "edit" ? body.querySelector("input") : body;
     focus?.focus({ preventScroll: true });
   }, [step]);
+  const values = normalizeInvite(fields);
+  const recipient = useRecipient(values.email, d);
+  const match = recipient.result;
+  const conflict =
+    match && match.kind !== "available" && match.kind !== "checking";
+  const [touched, setTouched] = useState(false);
+  const invalid = touched && !!values.email && !validInviteEmail(values.email);
   const patch = (a: Partial<InviteFields>) => {
+    if (
+      a.email !== undefined &&
+      a.email.trim().toLowerCase() !== values.email
+    ) {
+      recipient.clear();
+      setTouched(false);
+    }
     set({ ...fields, ...a });
     fail("");
   };
@@ -201,7 +296,6 @@ function Editor({
   const names = paths.map((p) => p.name);
   const changed =
     review && (!target || groupKey(d.programs, target) !== review.scope);
-  const values = normalizeInvite(fields);
   const email =
     (previewEmail || accepting) && target && !changed
       ? staffEmail({
@@ -230,7 +324,38 @@ function Editor({
         : d.preview
           ? "Create preview invite"
           : "Send invitation";
-  const disabled = busy || !!changed || (!!review && !d.canSend);
+  const disabled =
+    busy ||
+    !!changed ||
+    (!!review && !d.canSend) ||
+    (creating && match?.kind !== "available");
+  async function openExisting() {
+    if (busy || !match) return;
+    fail("");
+    wait(true);
+    try {
+      const current = d.refresh ? await d.refresh() : d;
+      if (!current) return fail("Couldn’t refresh the directory. Try again.");
+      if (match.kind === "staff") {
+        if (
+          !current.rows.some(
+            (r) =>
+              r.id === match.id &&
+              r.email === values.email &&
+              (r.state === "active" || r.state === "paused"),
+          )
+        ) {
+          recipient.retry();
+          return;
+        }
+        manage(match.id);
+      } else viewInvitation(values.email);
+    } catch {
+      fail("Couldn’t refresh the directory. Try again.");
+    } finally {
+      wait(false);
+    }
+  }
   async function submit() {
     if (disabled || previewEmail) return;
     fail("");
@@ -266,6 +391,7 @@ function Editor({
         close();
       }
     } catch (e) {
+      if (creating) recipient.retry();
       fail(errorText(e));
       wait(false);
     }
@@ -309,13 +435,32 @@ function Editor({
             >
               {review ? "Edit details" : "Cancel"}
             </Button>
-            <Button
-              disabled={disabled}
-              variant={cancelling ? "danger" : "primary"}
-              onClick={submit}
-            >
-              {busy ? (cancelling ? "Revoking…" : "Sending…") : button}
-            </Button>
+            {conflict && !review ? (
+              match.kind === "error" ? (
+                <Button onClick={recipient.retry}>Retry</Button>
+              ) : (
+                (match.kind === "staff" ||
+                  match.kind === "pending" ||
+                  match.kind === "revoking" ||
+                  match.kind === "sending") && (
+                  <Button disabled={busy} onClick={openExisting}>
+                    {busy
+                      ? "Opening…"
+                      : match.kind === "staff"
+                        ? "Manage program access"
+                        : "View invitation"}
+                  </Button>
+                )
+              )
+            ) : (
+              <Button
+                disabled={disabled}
+                variant={cancelling ? "danger" : "primary"}
+                onClick={submit}
+              >
+                {busy ? (cancelling ? "Revoking…" : "Sending…") : button}
+              </Button>
+            )}
           </>
         )
       }
@@ -324,93 +469,114 @@ function Editor({
         <div className="pc-stack">
           {creating && !review && (
             <>
-              <div className="pc-grid">
+              <div>
                 <Input
-                  label="First name"
+                  label="Work email"
+                  type="email"
                   autoComplete="off"
-                  maxLength={60}
-                  value={fields.firstName}
-                  onChange={(e) => patch({ firstName: e.target.value })}
+                  placeholder="name@college.example"
+                  value={fields.email}
+                  disabled={busy}
+                  onChange={(e) => patch({ email: e.target.value })}
+                  onBlur={() => setTouched(true)}
+                  error={
+                    invalid ? "Enter a valid work email address." : undefined
+                  }
+                  aria-describedby={
+                    match && match.kind !== "available"
+                      ? "invite-match"
+                      : invalid
+                        ? "in-work-email-help"
+                        : undefined
+                  }
                 />
-                <Input
-                  label="Last name"
-                  autoComplete="off"
-                  maxLength={60}
-                  value={fields.lastName}
-                  onChange={(e) => patch({ lastName: e.target.value })}
-                />
-              </div>
-              <Input
-                label="Work email"
-                type="email"
-                autoComplete="off"
-                placeholder="name@college.example"
-                value={fields.email}
-                onChange={(e) => patch({ email: e.target.value })}
-              />
-              <div className="pc-stack pc-choice">
-                <span>College</span>
-                <Select
-                  ariaLabel="College"
-                  portalContainer={portal}
-                  options={[
-                    { label: "Select a college", value: "" },
-                    ...colleges,
-                  ]}
-                  value={college}
-                  onValueChange={(v) => {
-                    setCollege(v);
-                    patch({ programId: "" });
-                    selectRole(false);
-                  }}
-                />
-              </div>
-              <div className="pc-grid">
-                <div className="pc-stack pc-choice">
-                  <span>Program</span>
-                  <Select
-                    ariaLabel="Program"
-                    portalContainer={portal}
-                    disabled={!college}
-                    options={[
-                      { label: "Select a program", value: "" },
-                      ...options,
-                    ]}
-                    value={fields.programId}
-                    onValueChange={(programId) => {
-                      patch({ programId });
-                      selectRole(false);
-                    }}
-                  />
-                </div>
-                <div className="pc-stack pc-choice">
-                  <span>Program role</span>
-                  <Select
-                    ariaLabel="Program role"
-                    portalContainer={portal}
-                    options={
-                      chosenRole
-                        ? roleOptions
-                        : [
-                            { label: "Select a role", value: "" },
-                            ...roleOptions,
-                          ]
-                    }
-                    disabled={!target}
-                    value={chosenRole ? fields.role : ""}
-                    onValueChange={(v) => {
-                      if (v) {
-                        selectRole(true);
-                        patch({ role: v as StaffRole });
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-              {target && showPathways(target, names) && (
-                <p className="pc-hint" role="status">
-                  Includes {new Intl.ListFormat("en").format(names)}
+                <p id="invite-match" className="oa-invite-match" role="status">
+                  {match && recipientNote(match)}
                 </p>
+              </div>
+              {!conflict && (
+                <>
+                  <div className="pc-grid">
+                    <Input
+                      label="First name"
+                      autoComplete="off"
+                      maxLength={60}
+                      value={fields.firstName}
+                      onChange={(e) => patch({ firstName: e.target.value })}
+                    />
+                    <Input
+                      label="Last name"
+                      autoComplete="off"
+                      maxLength={60}
+                      value={fields.lastName}
+                      onChange={(e) => patch({ lastName: e.target.value })}
+                    />
+                  </div>
+                  <div className="pc-stack pc-choice">
+                    <span>College</span>
+                    <Select
+                      ariaLabel="College"
+                      portalContainer={portal}
+                      options={[
+                        { label: "Select a college", value: "" },
+                        ...colleges,
+                      ]}
+                      value={college}
+                      onValueChange={(v) => {
+                        setCollege(v);
+                        patch({ programId: "" });
+                        selectRole(false);
+                      }}
+                    />
+                  </div>
+                  <div className="pc-grid">
+                    <div className="pc-stack pc-choice">
+                      <span>Program</span>
+                      <Select
+                        ariaLabel="Program"
+                        portalContainer={portal}
+                        disabled={!college}
+                        options={[
+                          { label: "Select a program", value: "" },
+                          ...options,
+                        ]}
+                        value={fields.programId}
+                        onValueChange={(programId) => {
+                          patch({ programId });
+                          selectRole(false);
+                        }}
+                      />
+                    </div>
+                    <div className="pc-stack pc-choice">
+                      <span>Program role</span>
+                      <Select
+                        ariaLabel="Program role"
+                        portalContainer={portal}
+                        options={
+                          chosenRole
+                            ? roleOptions
+                            : [
+                                { label: "Select a role", value: "" },
+                                ...roleOptions,
+                              ]
+                        }
+                        disabled={!target}
+                        value={chosenRole ? fields.role : ""}
+                        onValueChange={(v) => {
+                          if (v) {
+                            selectRole(true);
+                            patch({ role: v as StaffRole });
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                  {target && showPathways(target, names) && (
+                    <p className="pc-hint" role="status">
+                      Includes {new Intl.ListFormat("en").format(names)}
+                    </p>
+                  )}
+                </>
               )}
             </>
           )}
@@ -436,6 +602,11 @@ function Editor({
               </Button>
               <span>Link expires in {lifetime / 86400000} days</span>
             </div>
+          )}
+          {review && conflict && !previewEmail && (
+            <p className="sw-error" role="alert">
+              {recipientNote(match)} Edit details to continue.
+            </p>
           )}
           {changed && (
             <p className="sw-error" role="alert">
@@ -467,7 +638,7 @@ function Editor({
               This link will no longer grant program access.
             </p>
           )}
-          {error && !previewEmail && (
+          {error && !previewEmail && !(review && conflict) && (
             <p className="sw-error" role="alert">
               {error}
             </p>
@@ -530,7 +701,20 @@ export function StaffDirectory(d: DirectoryProps) {
       {modal?.kind === "manage" ? (
         <ProgramAccess d={d} id={modal.id} close={close} />
       ) : (
-        modal && <Editor d={d} modal={modal} close={close} />
+        modal && (
+          <Editor
+            d={d}
+            modal={modal}
+            close={close}
+            manage={(id) => edit({ kind: "manage", id })}
+            viewInvitation={(email) => {
+              clear();
+              find(email);
+              tick(Date.now());
+              close();
+            }}
+          />
+        )
       )}
       <section className="sw-panel oa-directory">
         <div className="sw-head">

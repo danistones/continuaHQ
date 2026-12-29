@@ -156,6 +156,8 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         return reply(200, await ctx.runQuery(internal.staff.ownerBoard, args));
       case "setupPilot":
         return reply(200, await ctx.runMutation(internal.admin.setupPilot, {}));
+      case "checkInvite":
+        return reply(200, await ctx.runQuery(internal.admin.checkInvite, args));
       case "invite":
         return reply(200, await ctx.runAction(internal.admin.invite, args));
       case "cancel":

@@ -14,13 +14,15 @@ The provisional estimate is $0.01 per reported page. Under **Edit rate**, select
 
 Run `./Start-Staff.command` from this checkout to open the offline preview at [localhost](http://127.0.0.1:3184/admin). If the port is unavailable, the launcher opens the HTML file. Use fictional entries only. The offline version stores preview edits in the current tab and has no network connection.
 
-1. In Staff, use **Invite staff**. Enter a fictional name and work email. Choose Long Beach City College, Nursing, then Program administrator. Check both included pathways and preview the subject and message before creating the invitation.
+1. In Staff, use **Invite staff**. Enter a fictional work email, then the name. Choose Long Beach City College, Nursing, then Program administrator. Check both included pathways and preview the subject and message before creating the invitation.
 2. Choose **Preview email** on that row, then **Accept invitation**. Both Generic ADN and LVN to RN should be available. Dental Hygiene and other colleges stay outside this grant. Use **Back to admin** to return. The authenticated admin portal has no impersonation control.
 3. Under **Manage**, grant a second program, change one role, pause one assignment and confirm that the other remains active. Restore access if needed. Revoke an outstanding invitation and confirm it cannot be accepted.
 4. Open **Program rules**. Select a college, program and pathway. **Cohorts** retains this selection. Inspect requirements and the scoring reference. Resolve uncertainties with the college. Confirm a saved version using **Publish rules**. Create a cohort, change the draft, and expand **View active rules**. Both the active version and existing cohort must remain unchanged until further action. Publishing updates the live student experience and defaults for new cohorts. Existing cohorts keep their snapshots.
 5. Open **Activity** to review changes in the selected program.
 
 ## Admin access
+
+In **Staff → Invite staff**, enter the work email first. An existing staff account opens **Manage program access**, including paused assignments. **View invitation** locates a pending invitation in the directory. Student logins stay separate. Ambiguous or unavailable accounts require review in Accounts. Convex repeats the duplicate check when reserving the invitation, before sending email.
 
 Open [the admin dashboard](https://continua.sh/admin) or [its development counterpart](http://localhost:3000/admin). Use the code for that environment. Each has 16 random characters displayed in four groups. The form hides your code as you type. Choose **Show** to check it. The form capitalizes letters and groups typed or pasted characters automatically. A failed verification leaves the field editable. A Clerk sign-in has no admin privileges. The student and staff portals continue to use Clerk.
 

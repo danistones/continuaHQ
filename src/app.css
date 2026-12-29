@@ -1410,3 +1410,39 @@ footer button {
     align-items: center;
   }
 }
+
+/* One account marker above both portals, including the full staff sidebar. */
+:root:has(.tester-banner) {
+  --tester-height: 32px;
+  scroll-padding-top: var(--tester-height);
+}
+.tester-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  height: var(--tester-height);
+  background: #fff0dc;
+  color: #8c420c;
+  border-bottom: 1px solid #f6d4a9;
+  font:
+    600 13px/1.3 Geist,
+    system-ui,
+    sans-serif;
+}
+.tester-banner + :is(.sw-shell, main.student-setup) {
+  min-height: calc(100dvh - var(--tester-height));
+}
+@media (min-width: 1031px) {
+  .tester-banner + .sw-shell .sw-side {
+    top: var(--tester-height);
+    height: calc(100dvh - var(--tester-height));
+  }
+}
+@media (min-width: 901px) {
+  .tester-banner + .student-setup .pt-panel {
+    top: calc(12px + var(--tester-height));
+    max-height: calc(100dvh - 24px - var(--tester-height));
+  }
+}

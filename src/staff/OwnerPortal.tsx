@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
+import type { InviteCheck } from "../../convex/staffIdentity";
 import type { internal } from "../../convex/_generated/api";
 import { Button, Input } from "../ui";
 import { FormSurface, FormIntro, FormAction } from "../patterns/Form";
@@ -59,6 +60,7 @@ async function request<T>(
     | "sessionConversion"
     | "confirmAttendance"
     | "findSessionCode"
+    | "checkInvite"
     | "metrics"
     | "extend"
     | "open"
@@ -78,6 +80,7 @@ async function request<T>(
     redirect: "error",
     signal:
       op === "extend" ||
+      op === "checkInvite" ||
       op === "metrics" ||
       op === "infoSessions" ||
       op === "sessionRoster" ||
@@ -202,7 +205,11 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
     [data, setData] = useState<Board>(),
     [error, fail] = useState("");
   const accountCall = useCallback(
-    async <T,>(op: Operation, args?: unknown, code?: string) => {
+    async <T,>(
+      op: Operation | "checkInvite",
+      args?: unknown,
+      code?: string,
+    ) => {
       try {
         return await request<T>(op, session, args, code);
       } catch (e) {
@@ -211,6 +218,10 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
       }
     },
     [session, lock],
+  );
+  const checkInvite = useCallback(
+    (email: string) => accountCall<InviteCheck>("checkInvite", { email }),
+    [accountCall],
   );
   const loadReport = useCallback(
     async (days: number) => {
@@ -434,6 +445,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
           }))}
           directory={{
             ...dir,
+            checkInvite,
             invite: (a) => write("invite", a),
             cancel: (id) => write<boolean>("cancel", { id }),
             refresh: load,

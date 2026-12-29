@@ -182,6 +182,7 @@ test("owner handlers are internal, Clerk claims do not authorize configuration o
   const { db, as, programId, get, mock } = await setup(t);
   for (const name of [
     "directory",
+    "checkInvite",
     "invite",
     "cancel",
     "manage",
@@ -962,6 +963,118 @@ async function gate(t) {
     });
   return { ...setupData, code, configure, request };
 }
+
+test("only an unlocked admin can check work email and manage the matching staff identity", async (t) => {
+  const { request, code, fields, send, accept, get, mock, db, staff } =
+    await gate(t);
+  const args = { email: " " + fields.email.toUpperCase() + " " };
+  const op = "checkInvite";
+  assert.equal((await request({ op, args })).status, 401);
+  const { session } = await (await request({ op: "open", code })).json();
+  const check = async () => (await request({ op, session, args })).json();
+  assert.equal(
+    (await request({ op, session, args: { email: "nora@" } })).status,
+    409,
+  );
+  assert.deepEqual(await check(), { kind: "available" });
+  assert.equal(mock.posted.length, 0);
+  await send();
+  const pending = (await get()).rows[0];
+  assert.deepEqual(await check(), {
+    kind: "pending",
+    expiresAt: pending.expiresAt,
+  });
+  await assert.rejects(send(), /outstanding/);
+  assert.equal(mock.mail.length, 1);
+  await accept();
+  const row = (await get()).rows[0];
+  const match = { kind: "staff", id: row.id, name: row.name };
+  assert.deepEqual(await check(), match);
+  assert.equal((await staff.query(api.portals.session, {})).tester, undefined);
+  await db.run((ctx) => ctx.db.patch(row.accountId, { tester: true }));
+  assert.equal((await staff.query(api.portals.session, {})).tester, true);
+  await db.mutation(internal.admin.manage, {
+    id: row.id,
+    programId: row.programId,
+    role: row.role,
+    revision: row.revision,
+    operation: "pause",
+  });
+  assert.deepEqual(await check(), match);
+  await assert.rejects(send(), /Already on staff/);
+  assert.equal(mock.mail.length, 1);
+  const other = { ...row, id: "other", accountId: "different" };
+  assert.deepEqual(assignments([row, other], row), [row]);
+  await db.run(async (ctx) => {
+    const user = await ctx.db.get(row.accountId);
+    assert.ok(user);
+    await ctx.db.insert("users", {
+      tokenIdentifier: issuer + "|user_Other",
+      clerkUserId: "user_Other",
+      status: "active",
+      role: "staff",
+      email: user.email,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  });
+  assert.deepEqual(await check(), { kind: "ambiguous" });
+  await assert.rejects(send(), /existing account/);
+  await request({ op: "lock", session });
+  assert.equal((await request({ op, session, args })).status, 401);
+});
+
+test("reservation, revocation, cooldown and expiration determine whether the address can be reused", async (t) => {
+  const { db, fields, mock } = await setup(t);
+  const lookup = () =>
+    db.query(internal.admin.checkInvite, { email: fields.email });
+  const { id } = await db.mutation(internal.admin.reserve, fields);
+  const patch = (changes) => db.run((ctx) => ctx.db.patch(id, changes));
+  assert.deepEqual(await lookup(), { kind: "sending" });
+  await assert.rejects(
+    db.mutation(internal.admin.reserve, fields),
+    /outstanding/,
+  );
+  await patch({ state: "revoked", revocationPending: true });
+  assert.deepEqual(await lookup(), { kind: "revoking" });
+  await patch({ revocationPending: false });
+  assert.equal((await lookup()).kind, "cooldown");
+  await patch({ createdAt: Date.now() - 60000 });
+  assert.deepEqual(await lookup(), { kind: "available" });
+  await patch({ state: "pending", expiresAt: Date.now() - 1 });
+  assert.deepEqual(await lookup(), { kind: "available" });
+  assert.equal(mock.posted.length, 0);
+});
+
+test("Tester status follows the signed-in account and never changes a student into staff", async (t) => {
+  const { as, db, fields, send } = await setup(t);
+  const student = as("user_Student");
+  const id = await db.run((ctx) =>
+    ctx.db.insert("users", {
+      clerkUserId: "user_Student",
+      tokenIdentifier: issuer + "|user_Student",
+      email: fields.email,
+      role: "student",
+      status: "active",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    }),
+  );
+  const read = () => student.query(api.portals.session, {});
+  const lookup = () =>
+    db.query(internal.admin.checkInvite, { email: fields.email });
+  assert.deepEqual(await read(), { kind: "student" });
+  await db.run((ctx) => ctx.db.patch(id, { tester: true }));
+  assert.deepEqual(await read(), { kind: "student", tester: true });
+  assert.deepEqual(await lookup(), { kind: "student" });
+  await assert.rejects(send(), /separate staff email/);
+  await db.run((ctx) => ctx.db.patch(id, { tester: false }));
+  assert.deepEqual(await read(), { kind: "student" });
+  await db.run((ctx) =>
+    ctx.db.patch(id, { tokenIdentifier: "other|user_Student" }),
+  );
+  assert.deepEqual(await lookup(), { kind: "blocked" });
+});
 
 test("one admin sign-in authorizes writes until revocation, including the actual invite", async (t) => {
   const { request, code, fields, mock, db } = await gate(t);
