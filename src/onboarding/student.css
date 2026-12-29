@@ -99,11 +99,14 @@ main.student-setup {
 .setup-progress li:not(:last-child):after {
   content: "";
   position: absolute;
-  top: 33px;
-  height: 16px;
-  background: #cad8e5;
-  width: 1px;
-  left: 14px;
+  top: calc(50% + 15px);
+  height: calc(100% + 22px - 30px);
+  background: #bdcedf;
+  width: 2px;
+  left: 13.5px;
+}
+.setup-progress li[data-saved="true"]::after {
+  background: var(--fu-positive);
 }
 .setup-progress li span:first-child,
 .setup-avatar {
@@ -290,7 +293,7 @@ main.student-setup {
   flex-wrap: wrap;
   gap: 8px;
 }
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 530px) {
   .setup-workspace {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
@@ -299,7 +302,6 @@ main.student-setup {
     padding: 0;
   }
   .setup-progress > div,
-  .setup-progress li:not(:last-child):after,
   .setup-long {
     display: none;
   }
@@ -310,6 +312,12 @@ main.student-setup {
     margin: 0;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 5px;
+  }
+  .setup-progress li:not(:last-child)::after {
+    height: 2px;
+    width: calc(100% + 5px - 30px);
+    left: calc(50% + 15px);
+    top: 13.5px;
   }
   .setup-progress li {
     flex-direction: column;
@@ -376,6 +384,53 @@ main.student-setup {
 }
 .setup-street {
   grid-column: span 2;
+}
+.physical-options {
+  display: grid;
+  grid-template-columns: 1.2fr 1.1fr 0.8fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.physical-options label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--fu-line);
+  border-radius: var(--fu-radius-sm);
+  color: var(--fu-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.physical-options input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  cursor: inherit;
+}
+.physical-options label:hover {
+  border-color: var(--fu-line-strong);
+}
+.physical-options label:has(:checked) {
+  color: var(--fu-accent-text);
+  background: var(--fu-accent-soft);
+  border-color: var(--fu-accent);
+}
+.physical-options label:has(:focus-visible) {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 535px) {
+  .physical-options {
+    grid-template-columns: 1fr;
+  }
+  .physical-options label {
+    justify-content: flex-start;
+    padding-inline: 14px;
+  }
 }
 .setup-consent label {
   align-items: flex-start;
@@ -1196,4 +1251,174 @@ button.setup-avatar:is(:hover, :focus-visible) {
   height: 136px;
   font-size: 2rem;
   margin-bottom: 6px;
+}
+
+/* Let the form body take the remaining viewport, including on tester accounts. */
+main.student-setup:has(> .setup-bounded) {
+  height: calc(100dvh - var(--tester-height, 0px));
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.student-setup:has(> .setup-bounded) > .setup-header {
+  flex: none;
+  margin: 0;
+}
+.setup-bounded {
+  min-height: 0;
+  flex: 1;
+  padding-block: clamp(16px, 4vh, 42px);
+  grid-template-rows: minmax(0, 1fr);
+}
+.setup-bounded > .panel {
+  padding: 0;
+  max-height: 100%;
+  overflow: hidden;
+  min-height: 0;
+}
+.setup-bounded > .panel,
+.setup-bounded > .panel > form {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.setup-bounded > .panel > form > fieldset {
+  display: contents;
+}
+.setup-bounded .setup-title,
+.setup-bounded .setup-footer {
+  flex: none;
+  padding-inline: var(--pad);
+  margin: 0;
+}
+.setup-bounded .setup-title {
+  padding-block: clamp(14px, 2.6vh, 24px);
+  border-bottom: 1px solid var(--fu-line);
+}
+.setup-bounded .setup-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px var(--pad) 20px;
+  scroll-padding-block: 20px;
+}
+.setup-bounded .setup-scroll :is(input, button) {
+  scroll-margin-block: 12px;
+}
+.setup-bounded .setup-scroll .setup-names {
+  margin-top: 0;
+}
+.setup-bounded .setup-footer {
+  padding-block: clamp(12px, 2vh, 18px);
+}
+.setup-bounded fieldset > .setup-error {
+  margin: 0;
+  padding-inline: var(--pad);
+  border-radius: 0;
+  max-height: 24dvh;
+  overflow-y: auto;
+}
+.setup-fix {
+  color: var(--fu-negative-text);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  font-size: 0.86rem;
+}
+.setup-fix:hover {
+  text-decoration: underline;
+}
+.box-recipient {
+  display: flex;
+  gap: 6px;
+  flex-direction: column;
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+.setup-recipient {
+  grid-column: span 2;
+}
+.box-recipient .recipient-picker {
+  justify-content: space-between;
+  height: 40px;
+  font-weight: 400;
+  text-align: left;
+}
+.recipient-picker > span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recipient-picker[aria-invalid="true"],
+.setup-consent [aria-invalid="true"] {
+  border-color: var(--fu-negative);
+}
+.box-street small {
+  margin: 2px 0 10px;
+}
+.postal-label {
+  display: grid;
+  padding: 12px 16px;
+  border-left: 3px solid var(--fu-accent);
+  background: var(--fu-sunken);
+  border-radius: 0 var(--fu-radius-sm) var(--fu-radius-sm) 0;
+  color: var(--fu-body);
+  font-size: 0.875rem;
+}
+.postal-label span:first-child {
+  font-weight: 600;
+}
+@media (max-width: 900px), (max-height: 530px) {
+  .setup-bounded {
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 16px;
+    padding-block: 16px;
+  }
+}
+@media (max-width: 650px) {
+  .setup-bounded {
+    padding-inline: 12px;
+  }
+  .setup-bounded .setup-title {
+    padding-block: 16px;
+  }
+  .setup-bounded .setup-footer {
+    padding-block: 12px;
+  }
+  .setup-address:has(.setup-recipient) > :first-child {
+    grid-column: 1/-1;
+  }
+  .box-recipient .recipient-picker {
+    font-size: 1rem;
+  }
+  .setup-fix {
+    font-size: 0.8rem;
+  }
+  .setup-edit .setup-fix {
+    order: -1;
+    flex-basis: 100%;
+    min-height: 26px;
+  }
+}
+@media (max-height: 530px) {
+  .student-setup:has(> .setup-bounded) > .setup-header {
+    padding-block: 2px;
+  }
+  .setup-bounded {
+    gap: 8px;
+    padding-block: 8px;
+  }
+  .setup-bounded .setup-title {
+    padding-block: 7px;
+  }
+  .setup-bounded .setup-title h1 {
+    font-size: 1.14rem;
+  }
+  .setup-bounded .setup-footer {
+    padding-block: 4px;
+  }
+  .setup-progress .setup-short {
+    display: none;
+  }
 }

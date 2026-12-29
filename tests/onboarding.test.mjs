@@ -57,7 +57,13 @@ import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema.ts";
 import { api, internal } from "../convex/_generated/api.js";
-import { maxBytes } from "../convex/setup.ts";
+import {
+  addressLines,
+  maxBytes,
+  personalErrors,
+  poBoxNumber,
+  recipientNames,
+} from "../convex/setup.ts";
 
 const maya = {
   subject: "maya",
@@ -402,6 +408,159 @@ test("every field from the current forms survives a save and a new session", asy
   const shared = await read(await start(t));
   assert.deepEqual(shared.draft, data);
   assert.equal(shared.draft.physical, null);
+});
+
+test("permissions alone cannot advance Personal and field errors agree with the database", async () => {
+  const t = db(),
+    u = await start(t);
+  const incomplete = {
+    ...data,
+    firstName: " ",
+    lastName: "",
+    phone: "",
+    dateOfBirth: "",
+    mailing: { street: "", city: " ", state: "", zip: "" },
+  };
+  const today = "2026-12-28";
+  const errors = personalErrors(incomplete, today);
+  assert.deepEqual(Object.keys(errors), [
+    "firstName",
+    "lastName",
+    "phone",
+    "dateOfBirth",
+    "mailing-street",
+    "mailing-city",
+    "mailing-state",
+    "mailing-zip",
+  ]);
+  await save(u, 0, "draft", incomplete);
+  for (const [change, key] of [
+    [incomplete, "firstName"],
+    [{ dateOfBirth: "2001-02-29" }, "dateOfBirth"],
+    [{ phone: "31055" }, "phone"],
+    [{ mailing: { ...address, state: "XX" } }, "mailing-state"],
+    [{ physical: { ...address, zip: "902" } }, "physical-zip"],
+    [
+      {
+        otherNames: [
+          { firstName: "", lastName: "" },
+          { firstName: "Jen", lastName: "" },
+        ],
+      },
+      "other-last-1",
+    ],
+    [{ documentConsent: false }, "documentConsent"],
+    [{ contactConsent: false }, "contactConsent"],
+  ]) {
+    const draft = { ...data, ...change };
+    const message = personalErrors(draft, today)[key];
+    assert.ok(message, key);
+    await assert.rejects(save(u, 1, "next", draft), (err) =>
+      err.message.includes(message),
+    );
+  }
+  const resumed = await read(await start(t));
+  assert.equal(resumed.revision, 1);
+  assert.equal(resumed.draft.firstName, "");
+  assert.deepEqual(personalErrors(data, today), {});
+  await save(u, 1, "next", data);
+  assert.equal((await read(u)).step, "schools");
+});
+
+test("PO Box names follow the profile, preserve a chosen recipient and support post office street addressing", async () => {
+  const t = db(),
+    u = await start(t);
+  const mailing = { ...address, street: "PO Box 0098" };
+  const names = { otherNames: [{ firstName: "Maya", lastName: "Jones" }] };
+  const draft = { ...data, ...names, mailing };
+  assert.deepEqual(recipientNames(draft), [
+    "Maya Example",
+    "May Example",
+    "Maya Jones",
+  ]);
+  assert.deepEqual(addressLines(mailing, draft), [
+    "Maya Example",
+    "PO Box 0098",
+    "Long Beach, CA 90801",
+  ]);
+  assert.equal(
+    addressLines(mailing, { ...draft, lastName: "Smith" })[0],
+    "Maya Smith",
+  );
+  const physical = {
+    ...mailing,
+    boxName: "May Example",
+    boxStreet: "  10   Main St ",
+  };
+  await save(u, 0, "draft", {
+    ...draft,
+    mailing: { ...mailing, boxName: "Maya Jones" },
+    physical,
+  });
+  const { draft: resumed } = await read(await start(t));
+  assert.equal(resumed.mailing.boxName, "Maya Jones");
+  assert.equal(resumed.physical.boxStreet, "10 Main St");
+  assert.deepEqual(addressLines(resumed.physical, resumed), [
+    "May Example",
+    "10 Main St UNIT 0098",
+    "Long Beach, CA 90801",
+  ]);
+  await assert.rejects(
+    save(u, 1, "next", { ...resumed, otherNames: [] }),
+    /Choose a name/,
+  );
+  await assert.rejects(
+    save(u, 1, "next", {
+      ...resumed,
+      physical: { ...physical, boxStreet: "PO Box 5" },
+    }),
+    /post office street address/,
+  );
+  await save(u, 1, "next", {
+    ...resumed,
+    physical: { ...physical, street: address.street },
+  });
+  assert.deepEqual((await read(u)).draft.physical, address);
+});
+
+test("PO Box drafts resume, require a number, and preserve leading zeroes in both addresses", async () => {
+  const t = db();
+  const u = await start(t);
+  const draft = {
+    ...data,
+    mailing: { ...address, street: "P.O. Box #0021" },
+    physical: { ...address, street: "PO Box " },
+  };
+  await save(u, 0, "draft", draft);
+  const restored = await read(await start(t));
+  assert.equal(restored.draft.mailing.street, "PO Box 0021");
+  assert.equal(poBoxNumber(restored.draft.physical.street), "");
+  await assert.rejects(save(u, 1, "next", draft), /PO Box number.*physical/);
+  await assert.rejects(
+    save(u, 1, "next", {
+      ...draft,
+      mailing: { ...address, street: "Post Office Box" },
+      physical: null,
+    }),
+    /PO Box number.*mailing/,
+  );
+  await save(u, 1, "next", {
+    ...draft,
+    physical: { ...address, street: "PO Box 0004", zip: "908010042" },
+  });
+  const next = await read(await start(t));
+  assert.equal(next.step, "schools");
+  assert.deepEqual(next.draft.physical, {
+    ...address,
+    street: "PO Box 0004",
+    zip: "90801-0042",
+  });
+  assert.equal(poBoxNumber(next.draft.physical.street), "0004");
+  assert.equal(poBoxNumber("171 Boxwood St"), null);
+  await save(u, 2, "draft", { ...draft, physical: null });
+  const same = await read(await start(t));
+  assert.equal(same.draft.physical, null);
+  assert.equal(same.draft.mailing.street, "PO Box 0021");
 });
 
 test("drafts allow incomplete details, require consent to advance, and support withdrawal after completion", async () => {

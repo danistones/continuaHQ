@@ -3,7 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import { selectedSchools } from "../../convex/adnSchools";
 import { selectedPlans, pathwayLabel } from "../../convex/intake";
-import { displayPhone, type Draft } from "../../convex/setup";
+import { addressLines, displayPhone } from "../../convex/setup";
 import { Button, Icon } from "../ui";
 import { fileSource, SourceInfo } from "./DocumentReading";
 import {
@@ -23,11 +23,6 @@ const sections = [
 type Edit = (typeof sections)[number][0];
 export const reviewCount = sections.length;
 
-function address(a: Draft["mailing"]) {
-  return [a.street, a.unit, a.city, [a.state, a.zip].filter(Boolean).join(" ")]
-    .filter(Boolean)
-    .join(", ");
-}
 export function PersonalSummary({
   profile,
   full = false,
@@ -55,11 +50,11 @@ export function PersonalSummary({
     ],
     ["Verified email", profile.email],
     ["Phone", displayPhone(d.phone)],
-    ["Mailing address", address(d.mailing)],
+    ["Mailing address", addressLines(d.mailing, d).join(", ")],
     [
       "Physical address",
       d.physical || full
-        ? address(d.physical ?? d.mailing)
+        ? addressLines(d.physical ?? d.mailing, d).join(", ")
         : "Same as mailing address",
     ],
   ];

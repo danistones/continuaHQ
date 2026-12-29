@@ -10,6 +10,7 @@ import { api } from "../../convex/_generated/api";
 import { selectedSchools } from "../../convex/adnSchools";
 import {
   canonicalStep,
+  personalErrors,
   steps,
   validateDraft,
   type Draft,
@@ -247,6 +248,7 @@ function Progress({ step }: { step: Step }) {
           return (
             <li
               key={s}
+              aria-label={titles[s]}
               aria-current={s === step ? "step" : undefined}
               data-saved={i < index}
             >
@@ -392,12 +394,41 @@ function Editor({
       lock.current = false;
     }
   }
+  const personal = step === "personal-information";
+  const [reveal, setReveal] = useState(false);
+  const issues = personal
+    ? personalErrors(data, new Date().toISOString().slice(0, 10), !editing)
+    : {};
+  const remaining = Object.keys(issues);
+  const showAll =
+    reveal || (!editing && !!data.contactConsent && !!data.documentConsent);
+  const showShortcut =
+    remaining.length > 0 &&
+    (editing ||
+      reveal ||
+      data.contactConsent ||
+      data.documentConsent ||
+      remaining.every(
+        (id) => id === "contactConsent" || id === "documentConsent",
+      ));
+  function firstProblem() {
+    setReveal(true);
+    requestAnimationFrame(() => {
+      const control = document.getElementById(remaining[0]);
+      if (!control) return;
+      const details = control.closest("details");
+      if (details) details.open = true;
+      control.focus({ preventScroll: true });
+      control.scrollIntoView({ block: "center" });
+    });
+  }
   const addedCollege =
     editing &&
     step === "colleges" &&
     data.schools.some((id) => !profile.draft.schools.includes(id));
   function submit(intent: "exit" | SaveIntent) {
     if (intent !== "exit" && intent !== "draft" && intent !== "back") {
+      if (remaining.length) return firstProblem();
       // Let the server reconcile prior answers against the newly selected term.
       const invalid = validateDraft(
         step === "pathways"
@@ -508,92 +539,123 @@ function Editor({
           </div>
         }
       />
-      <div className={editing ? "setup-edit" : "setup-workspace"}>
+      <div
+        className={
+          (editing ? "setup-edit" : "setup-workspace") +
+          (!editing || personal ? " setup-bounded" : "")
+        }
+      >
         {!editing && <Progress step={step} />}
         <Panel>
           <form
+            noValidate={personal}
             onSubmit={(e) => {
               e.preventDefault();
               if (!emptyChoice) submit(forward);
             }}
           >
             <fieldset disabled={busy}>
-              {editing && step === "personal-information" ? (
-                <div className="flex flex-wrap items-center gap-3">
+              <div className="setup-title">
+                {editing && step === "personal-information" ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h1>{titles[step]}</h1>
+                    <RecordButton
+                      onClick={() =>
+                        status ? setConfirmExit("record") : record()
+                      }
+                    />
+                  </div>
+                ) : (
                   <h1>{titles[step]}</h1>
-                  <RecordButton
-                    onClick={() =>
-                      status ? setConfirmExit("record") : record()
+                )}
+              </div>
+              <div className="setup-scroll">
+                {permissionNeeded ? (
+                  <section className="setup-part">
+                    <h2>Document permission needed</h2>
+                    <p>
+                      Review how your files are processed in Personal
+                      information. Your saved records will stay in place.
+                    </p>
+                    <Button
+                      variant="accent"
+                      type="button"
+                      onClick={() =>
+                        editing
+                          ? location.assign(routes["personal-information"])
+                          : void run(() =>
+                              write(
+                                latest.current,
+                                "back",
+                                "personal-information",
+                              ),
+                            )
+                      }
+                    >
+                      Review document permission
+                    </Button>
+                  </section>
+                ) : step === "review" ? (
+                  <Review
+                    confirmed={confirmed}
+                    confirm={() => setConfirmed(confirmed + 1)}
+                    blocked={missing.length > 0}
+                    profile={profile}
+                    open={(s) =>
+                      void run(() => write(latest.current, "back", s))
                     }
                   />
-                </div>
-              ) : (
-                <h1>{titles[step]}</h1>
-              )}
-              {permissionNeeded ? (
-                <section className="setup-part">
-                  <h2>Document permission needed</h2>
-                  <p>
-                    Review how your files are processed in Personal information.
-                    Your saved records will stay in place.
-                  </p>
-                  <Button
-                    variant="accent"
-                    type="button"
-                    onClick={() =>
-                      editing
-                        ? location.assign(routes["personal-information"])
-                        : void run(() =>
-                            write(
-                              latest.current,
-                              "back",
-                              "personal-information",
-                            ),
-                          )
+                ) : step === "personal-information" ? (
+                  <Personal
+                    issues={issues}
+                    showAll={showAll}
+                    email={profile.email}
+                    editing={editing}
+                    locked={
+                      access?.some((o) => o.shared && !o.needsNotice)
+                        ? profile.draft
+                        : undefined
                     }
-                  >
-                    Review document permission
-                  </Button>
-                </section>
-              ) : step === "review" ? (
-                <Review
-                  confirmed={confirmed}
-                  confirm={() => setConfirmed(confirmed + 1)}
-                  blocked={missing.length > 0}
-                  profile={profile}
-                  open={(s) => void run(() => write(latest.current, "back", s))}
-                />
-              ) : step === "personal-information" ? (
-                <Personal
-                  email={profile.email}
-                  editing={editing}
-                  locked={
-                    access?.some((o) => o.shared && !o.needsNotice)
-                      ? profile.draft
-                      : undefined
-                  }
-                  data={data}
-                  change={change}
-                />
-              ) : step === "documents" ? (
-                <Documents
-                  profile={profile}
-                  run={run}
-                  data={data}
-                  change={change}
-                />
-              ) : step === "colleges" ? (
-                <SchoolPicker
-                  selected={data.schools}
-                  onChange={(schools) => change({ schools })}
-                />
-              ) : (
-                <Pathways
-                  data={data}
-                  change={change}
-                  rules={profile.programRules}
-                />
-              )}
+                    data={data}
+                    change={change}
+                  />
+                ) : step === "documents" ? (
+                  <Documents
+                    profile={profile}
+                    run={run}
+                    data={data}
+                    change={change}
+                  />
+                ) : step === "colleges" ? (
+                  <SchoolPicker
+                    selected={data.schools}
+                    onChange={(schools) => change({ schools })}
+                  />
+                ) : (
+                  <Pathways
+                    data={data}
+                    change={change}
+                    rules={profile.programRules}
+                  />
+                )}
+                {!permissionNeeded &&
+                  missing.length > 0 &&
+                  (step === "review" || profile.coverage) && (
+                    <button
+                      className="next-document"
+                      type="button"
+                      onClick={() =>
+                        step === "review"
+                          ? submit("back")
+                          : focusEvidence(missing[0].target)
+                      }
+                    >
+                      <Icon name="FileUpload" size={17} />
+                      {missing[0].message}
+                      <Icon name="chevron-right" size={18} />
+                    </button>
+                  )}
+              </div>
               {error && (
                 <div className="setup-error" role="alert">
                   {error}
@@ -621,30 +683,15 @@ function Editor({
                   )}
                 </div>
               )}
-              {!permissionNeeded &&
-                missing.length > 0 &&
-                (step === "review" || profile.coverage) && (
-                  <button
-                    className="next-document"
-                    type="button"
-                    onClick={() =>
-                      step === "review"
-                        ? submit("back")
-                        : focusEvidence(missing[0].target)
-                    }
-                  >
-                    <Icon name="FileUpload" size={17} />
-                    {missing[0].message}
-                    <Icon name="chevron-right" size={18} />
-                  </button>
-                )}
               <div className="setup-footer">
                 {editing ? (
                   <Button type="button" variant="ghost" onClick={home}>
                     Cancel
                   </Button>
                 ) : index === 0 ? (
-                  <small>Step 1 of {steps.length}</small>
+                  !showShortcut ? (
+                    <small>Step 1 of {steps.length}</small>
+                  ) : null
                 ) : (
                   <Button
                     type="button"
@@ -655,6 +702,17 @@ function Editor({
                     Back
                   </Button>
                 )}
+                {showShortcut && (
+                  <button
+                    type="button"
+                    className="setup-fix"
+                    onClick={firstProblem}
+                  >
+                    <Icon name="AlertTriangleBulk" size={16} />
+                    Check {remaining.length}{" "}
+                    {remaining.length === 1 ? "field" : "fields"}
+                  </button>
+                )}
                 {reviewing ? (
                   <small role="status">
                     {confirmed} of {reviewCount} sections confirmed
@@ -662,12 +720,7 @@ function Editor({
                 ) : (
                   <Button
                     type="submit"
-                    disabled={
-                      emptyChoice ||
-                      (!editing &&
-                        step === "personal-information" &&
-                        (!data.contactConsent || !data.documentConsent))
-                    }
+                    disabled={emptyChoice || remaining.length > 0}
                     variant="accent"
                     className="ml-auto"
                     trailing={

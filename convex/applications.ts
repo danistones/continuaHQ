@@ -32,7 +32,7 @@ import {
   proofFor,
   proofStatus,
 } from "./evidence.ts";
-import { cleanText, maxBytes, validateDraft } from "./setup.ts";
+import { addressLines, cleanText, maxBytes, validateDraft } from "./setup.ts";
 import {
   type Requirement,
   currentYearSession,
@@ -699,14 +699,7 @@ async function prepare(
       name: (firstName + " " + lastName).trim(),
       email: profile.email ?? "",
       phone,
-      mailing: [
-        mailing.street,
-        s.mailing?.unit,
-        mailing.city,
-        mailing.state + " " + mailing.zip,
-      ]
-        .filter(Boolean)
-        .join(", "),
+      mailing: addressLines(mailing, draft).join(", "),
     },
     form,
     ...(recorded ? { sessionRecorded: true as const } : {}),

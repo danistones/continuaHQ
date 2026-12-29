@@ -6,7 +6,7 @@ import {
   validResponses,
   type ProgramRules,
 } from "./intake.ts";
-import { duplicateName } from "./names.ts";
+import { duplicateNameRows } from "./names.ts";
 import { schools } from "./adnSchools.ts";
 
 export const steps = [
@@ -38,6 +38,9 @@ export const step = v.union(
 export const address = v.object({
   street: v.string(),
   unit: v.optional(v.string()),
+  // A missing override follows the student's current legal name.
+  boxName: v.optional(v.string()),
+  boxStreet: v.optional(v.string()),
   city: v.string(),
   state: v.string(),
   zip: v.string(),
@@ -110,6 +113,14 @@ export function formatPhoneInput(value: string) {
 }
 export const formatZip = (s: string) =>
   cleanText(s).replace(/^(\d{5})[ -]?(\d{4})$/, "$1-$2");
+
+// An empty string keeps an unfinished box selected when the draft resumes.
+// A regular street has no box number at all.
+export function poBoxNumber(line: string): string | null {
+  const prefix =
+    /^\s*(?:p\.?\s*o\.?|post\s+office)\s*box(?=\s|#|\d|$)\s*#?\s*/i;
+  return prefix.test(line) ? line.replace(prefix, "") : null;
+}
 const states = new Set(
   "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI AA AE AP FM MH PW".split(
     " ",
@@ -134,10 +145,54 @@ export function displayPhone(input: string) {
     "($1) $2-$3",
   );
 }
+type Recipient = {
+  firstName?: string;
+  lastName?: string;
+  preferredFirstName?: string;
+  otherNames?: Draft["otherNames"];
+};
+export function legalName(person: Recipient) {
+  return cleanText((person.firstName ?? "") + " " + (person.lastName ?? ""));
+}
+export function recipientNames(person: Recipient) {
+  const names = [legalName(person)];
+  if (person.preferredFirstName?.trim() && person.lastName?.trim())
+    names.push(
+      legalName({
+        firstName: person.preferredFirstName,
+        lastName: person.lastName,
+      }),
+    );
+  for (const pair of person.otherNames ?? [])
+    if (pair.firstName.trim() && pair.lastName.trim())
+      names.push(legalName(pair));
+  return [...new Set(names)];
+}
+
+export function addressLines(value: Draft["mailing"], person: Recipient) {
+  const a = normalizeAddress(value);
+  const box = poBoxNumber(a.street);
+  const recipient = box === null ? "" : a.boxName || legalName(person);
+  const street =
+    box !== null && a.boxStreet ? a.boxStreet + " UNIT " + box : a.street;
+  return [
+    recipient,
+    [street, a.unit].filter(Boolean).join(", "),
+    [a.city, [a.state, a.zip].filter(Boolean).join(" ")]
+      .filter(Boolean)
+      .join(", "),
+  ].filter(Boolean);
+}
+
 export function normalizeAddress(value: Infer<typeof address>) {
   const unit = cleanText(value.unit ?? "");
+  const box = poBoxNumber(value.street);
+  const boxName = box === null ? "" : cleanText(value.boxName ?? "");
+  const boxStreet = box === null ? "" : cleanText(value.boxStreet ?? "");
   return {
-    street: cleanText(value.street),
+    ...(boxName ? { boxName } : {}),
+    ...(boxStreet ? { boxStreet } : {}),
+    street: cleanText(box === null ? value.street : "PO Box " + box),
     ...(unit ? { unit } : {}),
     city: cleanText(value.city),
     state: cleanText(value.state).toUpperCase(),
@@ -197,46 +252,98 @@ export function validateDraft(
       ))
   )
     return "Choose one cohort for each selected pathway.";
-  const lines = [data.mailing, ...(data.physical ? [data.physical] : [])];
-  if (
-    [
-      data.firstName,
-      data.lastName,
-      data.preferredFirstName,
-      ...(data.otherNames ?? []).flatMap((n) => [n.firstName, n.lastName]),
-      ...lines.flatMap((a) => Object.values(a)),
-    ].some((s) => s.length > 160) ||
-    data.phone.length > 32 ||
-    data.dateOfBirth.length > 10
-  )
-    return "One or more fields are too long.";
-  if (!requirePersonal) return null;
-  if (!data.firstName || !data.lastName)
-    return "Enter your legal first and last names.";
-  if (data.otherNames?.some((n) => !n.firstName || !n.lastName))
-    return "Enter both parts of each other name or remove the unused row.";
-  if (duplicateName(data))
-    return "List each name once. Your legal and preferred names are already checked.";
-  if (!validPhone(data.phone))
-    return "Enter a 10-digit phone number or include an international country code.";
+  const errors = personalErrors(input, today, requireConsent, requirePersonal);
+  return Object.values(errors)[0] ?? null;
+}
+
+// The client uses these keys to connect each error to the field. Check raw
+// name indexes before normalization removes empty optional rows.
+export function personalErrors(
+  input: Draft,
+  today: string,
+  requireConsent = true,
+  requirePersonal = true,
+) {
+  const errors: Record<string, string> = {};
+  const data = normalizeDraft(input);
+  const checkLength = (id: string, value: string, limit = 160) => {
+    if (value.length > limit)
+      errors[id] = "Use " + limit + " characters or fewer.";
+  };
+  for (const field of ["firstName", "lastName", "preferredFirstName"] as const)
+    checkLength(field, data[field]);
+  if (requirePersonal && !data.firstName)
+    errors.firstName = "Enter your legal first name.";
+  if (requirePersonal && !data.lastName)
+    errors.lastName = "Enter your legal last name.";
+  const repeats = new Set(duplicateNameRows(input));
+  input.otherNames?.forEach((name, i) => {
+    const first = cleanText(name.firstName),
+      last = cleanText(name.lastName);
+    checkLength("other-first-" + i, first);
+    checkLength("other-last-" + i, last);
+    if (!requirePersonal || (!first && !last)) return;
+    if (!first || !last)
+      errors[(first ? "other-last-" : "other-first-") + i] =
+        "Enter both parts of this name or remove the row.";
+    else if (repeats.has(i))
+      errors["other-first-" + i] =
+        "List each name once. This name is already included.";
+  });
+  checkLength("phone", data.phone, 32);
+  if (requirePersonal && !validPhone(data.phone))
+    errors.phone = data.phone
+      ? "Use 10 digits or include an international country code."
+      : "Enter your phone number.";
+  checkLength("dateOfBirth", data.dateOfBirth, 10);
   const dob = new Date(data.dateOfBirth + "T00:00:00Z");
   if (
-    !Number.isFinite(dob.valueOf()) ||
-    dob.toISOString().slice(0, 10) !== data.dateOfBirth ||
-    data.dateOfBirth >= today
+    requirePersonal &&
+    (!Number.isFinite(dob.valueOf()) ||
+      dob.toISOString().slice(0, 10) !== data.dateOfBirth ||
+      data.dateOfBirth >= today)
   )
-    return "Enter a valid date of birth in the past.";
-  for (const a of lines) {
-    if (!a.street || !a.city || !a.state || !a.zip)
-      return "Complete each address.";
+    errors.dateOfBirth = data.dateOfBirth
+      ? "Enter a valid date of birth before today."
+      : "Enter your date of birth.";
+  for (const key of ["mailing", "physical"] as const) {
+    const a = data[key];
+    if (!a) continue;
+    for (const [field, value] of Object.entries(a))
+      checkLength(key + "-" + field, value, field === "boxName" ? 321 : 160);
+    if (!requirePersonal) continue;
+    const box = poBoxNumber(a.street);
+    if (!a.street)
+      errors[key + "-street"] =
+        key === "mailing"
+          ? "Enter your street address or PO Box."
+          : "Enter your street address.";
+    if (box !== null) {
+      if (!/^(?=.*[0-9])[a-z0-9-]+$/i.test(box))
+        errors[key + "-street"] =
+          "Enter the PO Box number for your " + key + " address.";
+      if (a.boxName && !recipientNames(data).includes(a.boxName))
+        errors[key + "-boxName"] = "Choose a name listed on your profile.";
+      if (a.boxStreet && poBoxNumber(a.boxStreet) !== null)
+        errors[key + "-boxStreet"] =
+          "Enter the post office street address without the box number.";
+    }
+    if (!a.city) errors[key + "-city"] = "Enter the city.";
     if (!states.has(a.state))
-      return "Enter the two-letter state or territory code.";
+      errors[key + "-state"] = a.state
+        ? "Use a two-letter state or territory code."
+        : "Enter the state.";
     if (!/^\d{5}(-\d{4})?$/.test(a.zip))
-      return "Enter a five-digit ZIP code or ZIP+4.";
+      errors[key + "-zip"] = a.zip
+        ? "Enter a five-digit ZIP code or ZIP+4."
+        : "Enter the ZIP code.";
   }
-  if (requireConsent && !data.contactConsent)
-    return "Confirm that Continua may contact you by email or phone to continue.";
-  if (requireConsent && !data.documentConsent)
-    return "Please accept the document processing terms in Personal information.";
-  return null;
+  if (requirePersonal && requireConsent) {
+    if (!data.contactConsent)
+      errors.contactConsent = "Confirm contact permission to continue.";
+    if (!data.documentConsent)
+      errors.documentConsent =
+        "Confirm document processing permission to continue.";
+  }
+  return errors;
 }

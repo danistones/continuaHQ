@@ -9,7 +9,7 @@ import {
   type QueryCtx,
 } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
-import { maxBytes } from "./setup.ts";
+import { addressLines, maxBytes } from "./setup.ts";
 import type { Id, Doc } from "./_generated/dataModel";
 import { authorizedPacket, receipt } from "./applications.ts";
 import { requireProgram } from "./portals.ts";
@@ -377,11 +377,7 @@ async function personalInfo(ctx: QueryCtx, a: Access): Promise<PersonalInfo> {
     preferred: s.preferredFirstName,
     email: s.userId ? (await ctx.db.get(s.userId))?.email : undefined,
     phone: s.phone,
-    mailing: m
-      ? [m.street, m.unit, m.city, [m.state, m.zip].filter(Boolean).join(" ")]
-          .filter(Boolean)
-          .join(", ")
-      : undefined,
+    mailing: m ? addressLines(m, s).join(", ") : undefined,
   };
 }
 

@@ -17,21 +17,24 @@ const normalize = (s = "") =>
     .trim()
     .replace(/\s+/g, " ");
 
-export function duplicateName(profile: ProfileNames) {
+export function duplicateNameRows(profile: ProfileNames) {
   const key = (first?: string, last?: string) =>
     JSON.stringify([normalize(first), normalize(last)]);
   const seen = new Set([
     key(profile.firstName, profile.lastName),
     key(profile.preferredFirstName, profile.lastName),
   ]);
-  return (
-    profile.otherNames?.some(({ firstName, lastName }) => {
-      const pair = key(firstName, lastName);
-      if (seen.has(pair)) return true;
-      seen.add(pair);
-      return false;
-    }) ?? false
-  );
+  const duplicates: number[] = [];
+  profile.otherNames?.forEach(({ firstName, lastName }, index) => {
+    const pair = key(firstName, lastName);
+    if (seen.has(pair)) duplicates.push(index);
+    seen.add(pair);
+  });
+  return duplicates;
+}
+
+export function duplicateName(profile: ProfileNames) {
+  return duplicateNameRows(profile).length > 0;
 }
 
 export function matchHolder(person: ProfileNames, holder?: string): NameMatch {

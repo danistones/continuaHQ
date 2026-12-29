@@ -2,7 +2,11 @@
 // from the actual validators. Fail the build on unexplained fields.
 import schema, { catalogTables } from "./tables.ts";
 const address = {
-  street: "Street number and street name.",
+  street: "Street address or PO Box and number.",
+  boxName:
+    "PO Box recipient selected from the student's names. Defaults to the current legal name.",
+  boxStreet:
+    "Post office street address when the student uses street addressing.",
   unit: "Apartment, suite or unit when provided.",
   city: "City used for the address.",
   state: "Two-letter US state or territory code.",

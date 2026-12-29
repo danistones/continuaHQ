@@ -57,6 +57,10 @@ New students begin at `personal-information` with revision 0. Drafts autosave to
 
 Both addresses support `street`, optional `unit`, `city`, `state` and `zip`. A null physical address follows the mailing address. The [shared validators](../convex/setup.ts) trim extra spaces, preserve name spelling, capitalize state codes, format ZIP+4 and store completed phone numbers with a country code. Dates of birth use YYYY-MM-DD. Partial drafts can contain incomplete values. A completed profile has `completedAt` and no `currentStep`.
 
+Personal information and Edit profile offer **Same as mailing**, **Street address** and **PO Box**. The form keeps alternate entries in memory until the student leaves. Only the selected address is saved. A PO Box uses the existing first address line, preserves leading zeroes and requires a box number to continue. The mailing line also accepts a PO Box. The optional `boxName` chooses a preferred or other profile name. When unset, the recipient follows the legal name. The optional `boxStreet` supports post office street addressing, displayed with UNIT and the box number. Existing records need neither field. Switching back to an ordinary street clears both in storage. Review, the profile and authorized application mailing details use the same formatter.
+
+The Personal form and the Convex save handler share field checks. Incomplete drafts can autosave, but advancing requires valid personal details, all applicable address fields and both permissions. Errors appear beside affected fields, with a shortcut to the first problem. Throughout setup, connected step markers, the title and navigation stay visible while the form body scrolls.
+
 ### College and pathway intake
 
 The student portal requests version 2 of the onboarding view over the existing version 3 student schema. The saved checkpoint controls routing. The older personal and schools routes remain valid entry points. Legacy checkpoint and pathway names are read in their current form and converted on the next save. There is no destructive migration. A browser running an old form must reload after a new form saves.

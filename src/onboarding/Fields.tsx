@@ -5,20 +5,25 @@ import {
   type ProgramRules,
 } from "../../convex/intake";
 import { selectedSchools } from "../../convex/adnSchools";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Button, Checkbox, Icon, Input, Select, Tile } from "../ui";
 import {
+  addressLines,
   blankAddress,
+  recipientNames,
   cleanText,
   displayPhone,
   formatZip,
+  poBoxNumber,
   type Draft,
 } from "../../convex/setup";
 
 function OtherNames({
   names,
+  issue,
   update,
 }: {
+  issue: (id: string) => string | undefined;
   names: NonNullable<Draft["otherNames"]>;
   update: (names: NonNullable<Draft["otherNames"]>) => void;
 }) {
@@ -63,6 +68,7 @@ function OtherNames({
         >
           <Input
             id={"other-first-" + i}
+            error={issue("other-first-" + i)}
             label="First name"
             autoComplete="off"
             maxLength={160}
@@ -71,6 +77,7 @@ function OtherNames({
           />
           <Input
             id={"other-last-" + i}
+            error={issue("other-last-" + i)}
             label="Last name"
             autoComplete="off"
             maxLength={160}
@@ -95,24 +102,60 @@ function OtherNames({
   );
 }
 
+const physicalOptions = [
+  ["same", "Same as mailing"],
+  ["street", "Street address"],
+  ["box", "PO Box"],
+] as const;
+type PhysicalOption = (typeof physicalOptions)[number][0];
+
 export function Personal({
   data,
+  issues,
+  showAll,
   email,
   editing,
   locked,
   change,
 }: {
   data: Draft;
+  issues: Record<string, string>;
+  showAll: boolean;
   editing: boolean;
   locked?: Pick<Draft, "documentConsent" | "contactConsent">;
   email?: string;
   change: (update: Partial<Draft>) => void;
 }) {
-  const physical = useRef(data.physical ?? blankAddress());
+  const [touched, setTouched] = useState<Set<string>>(() => new Set());
+  const issue = (id: string) =>
+    showAll || touched.has(id) ? issues[id] : undefined;
+  const [option, setOption] = useState<PhysicalOption>(() => {
+    if (!data.physical) return "same";
+    // Keep a legacy second line visible and editable.
+    return !data.physical.unit && poBoxNumber(data.physical.street) !== null
+      ? "box"
+      : "street";
+  });
+  // Remember alternatives in this form only. Save just the selected address.
+  const alternatives = useRef<Record<"street" | "box", Draft["mailing"]>>({
+    street: blankAddress(),
+    box: { ...blankAddress(), street: "PO Box" },
+  });
+  function selectPhysical(next: PhysicalOption) {
+    if (option !== "same" && data.physical)
+      alternatives.current[option] = data.physical;
+    setOption(next);
+    change({ physical: next === "same" ? null : alternatives.current[next] });
+  }
   const address = (key: "mailing" | "physical") => {
     const value = data[key]!;
+    const box = key === "physical" && option === "box";
+    const isPO = poBoxNumber(value.street) !== null;
+    const names = recipientNames(data);
+    const boxName = value.boxName || names[0];
+    const staleName = !!boxName && !names.includes(boxName);
     const field = (
-      id: keyof typeof value,
+      id: Exclude<keyof typeof value, "boxName">,
       label: string,
       auto: string,
       span = "",
@@ -120,13 +163,19 @@ export function Personal({
       <Input
         id={key + "-" + id}
         label={label}
-        required={id !== "unit"}
+        error={issue(key + "-" + id)}
+        required={id !== "unit" && id !== "boxStreet"}
         placeholder={
-          id === "unit" ? "Optional" : id === "state" ? "CA" : undefined
+          id === "unit" || id === "boxStreet"
+            ? "Optional"
+            : id === "state"
+              ? "CA"
+              : undefined
         }
         className={span}
+        inputMode={id === "zip" ? "numeric" : undefined}
         maxLength={id === "state" ? 2 : id === "zip" ? 10 : 160}
-        autoComplete={"section-" + key + " " + auto}
+        autoComplete={auto === "off" ? "off" : "section-" + key + " " + auto}
         value={value[id] ?? ""}
         onBlur={(e) => {
           const cleaned =
@@ -148,15 +197,86 @@ export function Personal({
       />
     );
     return (
-      <div className="setup-part">
-        <h2>{key === "mailing" ? "Mailing" : "Physical"} address</h2>
-        <div className="setup-address">
-          {field("street", "Street address", "address-line1", "setup-street")}
-          {field("unit", "Apt, suite or unit", "address-line2", "setup-unit")}
-          {field("city", "City", "address-level2", "setup-city")}
-          {field("state", "State", "address-level1")}
-          {field("zip", "ZIP code", "postal-code")}
-        </div>
+      <div className="setup-address">
+        {box ? (
+          <Input
+            id="physical-street"
+            label="PO Box number"
+            error={issue("physical-street")}
+            required
+            autoComplete="off"
+            inputMode="numeric"
+            maxLength={153}
+            value={poBoxNumber(value.street) ?? ""}
+            onChange={(e) => {
+              const raw = e.target.value;
+              const number = poBoxNumber(raw) ?? raw.replace(/^\s*#?\s*/, "");
+              change({ physical: { ...value, street: "PO Box " + number } });
+            }}
+          />
+        ) : (
+          <>
+            {field(
+              "street",
+              key === "mailing" ? "Street address or PO Box" : "Street address",
+              "address-line1",
+              "setup-street",
+            )}
+            {field("unit", "Apt, suite or unit", "address-line2", "setup-unit")}
+          </>
+        )}
+        {isPO && (
+          <div
+            className={
+              "box-recipient " + (box ? "setup-recipient" : "setup-full")
+            }
+          >
+            <label htmlFor={key + "-boxName"}>Name on PO Box</label>
+            <Select
+              id={key + "-boxName"}
+              className="recipient-picker"
+              error={staleName ? issues[key + "-boxName"] : undefined}
+              ariaLabel="Name on PO Box"
+              value={boxName}
+              options={[...(staleName ? [boxName] : []), ...names].map(
+                (name) => ({ value: name, label: name || "Your legal name" }),
+              )}
+              onValueChange={(name) =>
+                change({
+                  [key]: {
+                    ...value,
+                    boxName: name === names[0] ? undefined : name,
+                  },
+                })
+              }
+            />
+          </div>
+        )}
+        {field("city", "City", "address-level2", "setup-city")}
+        {field("state", "State", "address-level1")}
+        {field("zip", "ZIP code", "postal-code")}
+        {isPO && (
+          <>
+            <details
+              className="setup-full box-street"
+              open={value.boxStreet !== undefined || undefined}
+            >
+              <summary>Post office street addressing (optional)</summary>
+              <small>
+                Only use this if your post office offers it. We’ll add the box
+                number as the unit.
+              </small>
+              {field("boxStreet", "Post office street address", "off")}
+            </details>
+            {poBoxNumber(value.street) && (
+              <div className="setup-full postal-label">
+                {addressLines(value, data).map((line, i) => (
+                  <span key={i}>{line}</span>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
     );
   };
@@ -164,6 +284,8 @@ export function Personal({
     key:
       "firstName" | "lastName" | "preferredFirstName" | "phone" | "dateOfBirth",
   ) => ({
+    id: key,
+    error: issue(key),
     value: data[key],
     maxLength: 160,
     required: key !== "preferredFirstName",
@@ -176,12 +298,13 @@ export function Personal({
       change({ [key]: e.target.value }),
   });
   return (
-    <>
-      <p className="setup-hint">
-        Use fictional details for testing. We check your documents against your
-        legal name, preferred first name with your legal last name, and any
-        other names you add.
-      </p>
+    <div
+      className="personal-fields"
+      onBlurCapture={(event) => {
+        const id = event.target.id;
+        if (id) setTouched((seen) => new Set(seen).add(id));
+      }}
+    >
       <div className="setup-names">
         <Input
           label="Legal first name"
@@ -201,6 +324,7 @@ export function Personal({
         />
       </div>
       <OtherNames
+        issue={issue}
         names={data.otherNames ?? []}
         update={(otherNames) => change({ otherNames })}
       />
@@ -223,21 +347,37 @@ export function Personal({
       {email && (
         <Input label="Verified email" readOnly type="email" value={email} />
       )}
-      {address("mailing")}
-      <div className="mt-4">
-        <Checkbox
-          label="My physical address is the same as my mailing address"
-          checked={data.physical === null}
-          onCheckedChange={(same) => {
-            if (data.physical) physical.current = data.physical;
-            change({ physical: same ? null : physical.current });
-          }}
-        />
-      </div>
-      {data.physical && address("physical")}
+      <section className="setup-part" aria-labelledby="mailing-heading">
+        <h2 id="mailing-heading">Mailing address</h2>
+        {address("mailing")}
+      </section>
+      <section className="setup-part" aria-labelledby="physical-heading">
+        <h2 id="physical-heading">Physical address</h2>
+        <div
+          className="physical-options"
+          role="radiogroup"
+          aria-labelledby="physical-heading"
+        >
+          {physicalOptions.map(([key, label]) => (
+            <label key={key}>
+              <input
+                type="radio"
+                name="physical-address"
+                value={key}
+                checked={option === key}
+                onChange={() => selectPhysical(key)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        {data.physical && address("physical")}
+      </section>
       <div className="setup-part setup-consent">
         <h2>Contact permission{!editing && " (required)"}</h2>
         <Checkbox
+          id="contactConsent"
+          error={issue("contactConsent")}
           label="I agree that Continua may contact me by email or phone about my student account and applications."
           disabled={!!locked?.contactConsent}
           checked={data.contactConsent}
@@ -245,16 +385,13 @@ export function Personal({
         />
         <h2 className="mt-4">Document processing{!editing && " (required)"}</h2>
         <Checkbox
+          id="documentConsent"
+          error={issue("documentConsent")}
           label="I authorize Continua to store my documents and send each new PDF to Reducto to read and check my records."
           disabled={!!locked?.documentConsent}
           checked={!!data.documentConsent}
           onCheckedChange={(documentConsent) => change({ documentConsent })}
         />
-        <small>
-          Upload only your own files. Reducto receives the entire PDF, including
-          personal details, and may retain a copy even if a check fails or you
-          delete it here. Continua can’t delete that copy through Reducto’s API.
-        </small>
         {locked ? (
           <small>
             These permissions are required while you have pathways with full
@@ -269,7 +406,7 @@ export function Personal({
           )
         )}
       </div>
-    </>
+    </div>
   );
 }
 

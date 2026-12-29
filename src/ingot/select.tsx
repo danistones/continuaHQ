@@ -8,6 +8,8 @@ export interface SelectOption {
   label: string;
 }
 export interface SelectProps {
+  id?: string;
+  error?: string;
   options: SelectOption[];
   disabled?: boolean;
   defaultValue?: string;
@@ -19,6 +21,8 @@ export interface SelectProps {
 }
 
 export function Select({
+  id,
+  error,
   options,
   disabled,
   defaultValue,
@@ -39,6 +43,9 @@ export function Select({
       onValueChange={(v) => onValueChange?.(v as string)}
     >
       <S.Trigger
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={id && error ? id + "-help" : undefined}
         aria-label={ariaLabel}
         className={cx(
           "inline-flex h-8 items-center gap-1.5 rounded-fu-sm border border-fu-line-strong bg-fu-surface pl-2.5 pr-2 text-sm font-medium text-fu-ink transition-colors hover:bg-fu-hover data-[popup-open]:bg-fu-hover focus-visible:outline-2 focus-visible:outline-fu-accent",
@@ -50,6 +57,15 @@ export function Select({
           <Icon name="chevron-down" size={14} />
         </S.Icon>
       </S.Trigger>
+      {error && (
+        <p
+          role="alert"
+          id={id ? id + "-help" : undefined}
+          className="text-xs text-fu-negative-text"
+        >
+          {error}
+        </p>
+      )}
       <S.Portal container={portalContainer}>
         <S.Positioner
           sideOffset={6}
