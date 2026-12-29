@@ -22,7 +22,7 @@ if (!["--check", "--release"].includes(process.argv[2]))
 function cli(...args) {
   const result = spawnSync(process.execPath, [
     "node_modules/convex/bin/main.js", ...args,
-    ...(!ci && args[0] !== "deploy" ? ["--deployment", target] : []),
+    ...(args[0] === "deploy" ? [] : ci ? ["--prod"] : ["--deployment", target]),
   ], {
     env: {
       ...process.env,
@@ -35,6 +35,17 @@ function cli(...args) {
     encoding: "utf8",
   });
   if (result.status !== 0) {
+    // Diagnose the integration without logging CLI output or environment values.
+    const labels = [
+      "minting", "vercel token", "exchanging", "short-lived", "not found",
+      "invalid", "permission", "access denied", "CONVEX_DEPLOY_CONFIG",
+      "HTTP 400", "HTTP 401", "HTTP 403", "HTTP 404", "HTTP 409", "HTTP 500",
+      "unauthorized", "forbidden", "deployment", "login", "preview", "project",
+      "select", "project key", "token", "production", "resource", "integration",
+      "version", "cli.bundle", "cannot find module", "node.js", "typeerror",
+      "validation", "convex.cloud", "paginatedapispec", "system function",
+    ].filter(label => result.stderr?.toLowerCase().includes(label.toLowerCase()));
+    console.error("Convex diagnostic categories", result.status, labels.join(", "));
     const kind = /ENOTFOUND|EAI_AGAIN|fetch failed|ETIMEDOUT/i.test(result.stderr) ? "network"
       : /OIDC|unauthorized|authenticat|not logged in|deploy key|CONVEX_DEPLOY_KEY/i.test(result.stderr) ? "authentication"
       : /unknown option|unexpected argument/i.test(result.stderr) ? "CLI option"
