@@ -38,6 +38,8 @@
 }
 .oa-account-result > button {
   grid-area: 1 / 2;
+}
+.oa-account-result .oa-review-deletion {
   color: var(--fu-negative-text);
 }
 .oa-account-meta,
@@ -48,6 +50,7 @@
   color: var(--fu-body);
 }
 .oa-account-meta {
+  overflow-wrap: anywhere;
   margin-top: 5px;
   color: var(--fu-muted);
   font-size: 13px;

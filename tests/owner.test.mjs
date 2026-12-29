@@ -55,6 +55,7 @@ async function setup(t) {
       "http",
       "ownerGate",
       "accountDeletion",
+      "accountSearch",
       "metrics",
       "guides",
       "onboarding",
@@ -2215,4 +2216,223 @@ test("Admin approval is tied to the exact account, current impact, code and sess
   assert.equal(history[0].receipt, receipt);
   assert.ok(!JSON.stringify(history).includes(email));
   assert.ok(!JSON.stringify(history).includes(subject));
+});
+
+test("production account search lists every local identity, including repeated emails across pages, without returning private profile fields", async (t) => {
+  const { db, request, code, configure, programId } = await gate(t);
+  const live = "https://clerk.continua.sh";
+  const origin = "https://continua.sh";
+  process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
+  process.env.CLERK_JWT_ISSUER_DOMAIN = live;
+  process.env.CLERK_SECRET_KEY = "sk_live_synthetic";
+  configure(code);
+  const email = "shared@college.example";
+  const create = async (subject, role = "student", domain = live) =>
+    db.run((ctx) =>
+      ctx.db.insert("users", {
+        email,
+        role,
+        status: "active",
+        clerkUserId: subject,
+        tokenIdentifier: domain + "|" + subject,
+        createdAt: 5,
+        updatedAt: 5,
+      }),
+    );
+  const foreign = await create("user_Foreign", "student", issuer);
+  const first = await create("user_First");
+  await db.run((ctx) =>
+    ctx.db.insert("students", {
+      userId: first,
+      schemaVersion: 3,
+      revision: 1,
+      contactConsent: true,
+      firstName: "Amélie",
+      lastName: "O’Neil",
+      preferredFirstName: "Emmy",
+      otherNames: [{ firstName: "Mary", lastName: "García" }],
+      phone: "(202) 555-0123",
+      dateOfBirth: "2000-02-03",
+      mailing: {
+        street: "100 Sample Lane",
+        city: "Long Beach",
+        state: "CA",
+        zip: "90806",
+      },
+      physical: {
+        street: "200 Example St",
+        city: "Lakewood",
+        state: "CA",
+        zip: "90711",
+      },
+    }),
+  );
+  for (let i = 0; i < 13; i++) await create("user_Shared" + i);
+  const last = await create("user_Last", "staff");
+  await db.run((ctx) =>
+    ctx.db.insert("programMemberships", {
+      userId: last,
+      programId,
+      displayName: "River Smith",
+      role: "program_director",
+      updatedAt: 8,
+    }),
+  );
+  const session = (await (await request({ op: "open", code }, origin)).json())
+    .session;
+  assert.ok(session);
+  const op = "searchAccounts",
+    args = { text: email, cursor: null };
+  assert.equal((await request({ op, args }, origin)).status, 401);
+  assert.equal((await request({ op, args, session })).status, 403);
+  assert.equal(
+    (
+      await request(
+        { op, args: { ...args, environment: "Development" }, session },
+        origin,
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (await request({ op, args: { ...args, text: "  " }, session }, origin))
+      .status,
+    409,
+  );
+  async function search(text) {
+    let cursor = null;
+    const hits = [];
+    do {
+      const res = await request(
+        { op, args: { text, cursor }, session },
+        origin,
+      );
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("cache-control"), "private, no-store");
+      const page = await res.json();
+      assert.equal(page.environment, "Production");
+      hits.push(...page.rows);
+      cursor = page.next;
+    } while (cursor);
+    return hits;
+  }
+  const matches = await search(" SHARED@COLLEGE.EXAMPLE ");
+  assert.equal(matches.length, 15);
+  assert.equal(new Set(matches.map((r) => r.userId)).size, 15);
+  assert.equal(
+    matches.some((r) => r.userId === foreign),
+    false,
+  );
+  const student = matches.find((r) => r.userId === first);
+  assert.equal(student.phoneLast4, "0123");
+  assert.doesNotMatch(
+    JSON.stringify(matches),
+    /2000-02-03|100 Sample|Lakewood|user_First|tokenIdentifier|clerkUserId|555-0123|approval/,
+  );
+  for (const term of [
+    "Amelie",
+    "O'Neil, Amelie",
+    "emmy oneil",
+    "Garcia Mary",
+    "2025550123",
+    "+1 (202) 555-0123",
+    "0123",
+    "2000-02-03",
+    "2/3/2000",
+    "90806",
+    "Lakewood",
+    "100 Sample",
+    "Long Beach",
+    student.continuaId,
+    "#" + student.ref,
+  ]) {
+    assert.deepEqual(
+      (await search(term)).map((x) => x.userId),
+      [first],
+      term,
+    );
+  }
+  assert.equal((await search("shared")).length, 15);
+  assert.equal((await search("Emmy García")).length, 0);
+  assert.deepEqual(
+    (await search("river smith")).map((x) => x.userId),
+    [last],
+  );
+  const read = async (userId) =>
+    (
+      await request(
+        { op: "previewDeletion", args: { email, userId }, session },
+        origin,
+      )
+    ).json();
+  assert.equal(await read(foreign), null);
+  assert.equal((await read(first)).shared, true);
+  process.env.CLERK_JWT_ISSUER_DOMAIN = issuer;
+  assert.equal((await request({ op, args, session }, origin)).status, 409);
+});
+
+test("same-email account review verifies the specific row, typed reference and current Clerk subject", async (t) => {
+  const { db, request, code } = await gate(t);
+  const email = "duplicate@college.example";
+  const create = (id) =>
+    db.run((ctx) =>
+      ctx.db.insert("users", {
+        email,
+        role: "student",
+        status: "active",
+        tokenIdentifier: issuer + "|" + id,
+        clerkUserId: id,
+        createdAt: 1,
+        updatedAt: 1,
+      }),
+    );
+  const a = await create("user_One"),
+    b = await create("user_Two");
+  const { session } = await (await request({ op: "open", code })).json();
+  const preview = async (userId) =>
+    request({ op: "previewDeletion", session, args: { userId, email } });
+  assert.equal((await preview()).status, 409);
+  const selected = await (await preview(b)).json();
+  assert.equal(selected.userId, b);
+  const submit = (userId, confirmation) =>
+    request({
+      op: "confirmDeletion",
+      session,
+      code,
+      args: {
+        email,
+        userId,
+        approval: selected.approval,
+        expires: selected.expires,
+        confirmation,
+      },
+    });
+  const phrase = "DELETE " + email + " #" + selected.reference;
+  assert.equal((await submit(a, phrase)).status, 409);
+  assert.equal((await submit(b, "DELETE " + email)).status, 409);
+  assert.equal(
+    (await submit(b, "DELETE " + email + " #" + a.slice(-8).toUpperCase()))
+      .status,
+    409,
+  );
+  globalThis.fetch = async (url) => {
+    assert.equal(url, "https://api.clerk.com/v1/users/user_Two");
+    return Response.json({
+      id: "user_Two",
+      primary_email_address_id: "verified",
+      email_addresses: [
+        {
+          id: "verified",
+          email_address: email,
+          verification: { status: "verified" },
+        },
+      ],
+    });
+  };
+  assert.equal((await submit(b, phrase)).status, 200);
+  assert.equal((await db.run((ctx) => ctx.db.get(a))).status, "active");
+  assert.equal(
+    (await db.run((ctx) => ctx.db.get(b))).status,
+    "pending_deletion",
+  );
 });

@@ -97,6 +97,11 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         return reply(200, { lifetime });
       case "lock":
         return reply(200);
+      case "searchAccounts":
+        return reply(
+          200,
+          await ctx.runQuery(internal.accountSearch.page, args),
+        );
       case "previewDeletion":
         return reply(
           200,

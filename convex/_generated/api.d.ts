@@ -10,6 +10,7 @@
 
 import type * as accountDeletion from "../accountDeletion.js";
 import type * as accountGuard from "../accountGuard.js";
+import type * as accountSearch from "../accountSearch.js";
 import type * as admin from "../admin.js";
 import type * as adnSchools from "../adnSchools.js";
 import type * as applicantReview from "../applicantReview.js";
@@ -74,6 +75,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   accountDeletion: typeof accountDeletion;
   accountGuard: typeof accountGuard;
+  accountSearch: typeof accountSearch;
   admin: typeof admin;
   adnSchools: typeof adnSchools;
   applicantReview: typeof applicantReview;

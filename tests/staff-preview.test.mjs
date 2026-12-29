@@ -71,7 +71,7 @@ test("all staff roles get the same Spendix applicant table and program controls"
  import {AssignmentDetails} from "./src/staff/ProgramAccess";
  export const assignment=(programs,row)=>render(<AssignmentDetails programs={programs} row={row} edit={()=>{}}/>);
  import {AccountSummary, DeletionImpact} from "./src/staff/Accounts";
- export const account=data=>render(<AccountSummary account={data} review={()=>{}}/>);
+ export const account=data=>render(<AccountSummary hit={{...data,ref:"DEMO0001",matched:"Email",status:"active"}} account={data} review={()=>{}}/>);
  export const impact=count=>render(<DeletionImpact documents={count}/>);
  import {Workspace,OwnerLoading} from "./src/staff/Workspace";
  import {Details} from "./src/staff/Overview";
@@ -130,7 +130,7 @@ test("all staff roles get the same Spendix applicant table and program controls"
     ["Staff assignments", 0],
   ])
     assert.ok(summary.includes(`<dt>${label}</dt><dd>${value}</dd>`));
-  assert.match(summary, /Production/);
+  assert.match(summary, /Account #DEMO0001/);
   assert.match(summary, /Review deletion/);
   assert.doesNotMatch(summary, /Delete account/);
   const held = mod.exports.account({

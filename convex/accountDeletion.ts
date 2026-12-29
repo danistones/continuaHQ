@@ -10,6 +10,7 @@ import {
 } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
 import { accountKey, closure, fingerprint } from "./accountGuard.ts";
+import { localIdentity } from "./accountSearch.ts";
 import { clerkKey } from "./clerkSync.ts";
 import { readerCode } from "./metricSummary.ts";
 import { releaseUpload } from "./fileRelease.ts";
@@ -663,28 +664,36 @@ export const batch = internalMutation({
   },
 });
 
-// The admin portal can inspect one exact account, but cannot choose a Clerk
-// subject. Bind the approval to this session, deployment and current impact.
-const previewArgs = { email: v.string(), sessionHash: v.string() };
+// Existing email-only clients must still resolve a unique local account.
+// The directory selects a local row, never a browser-supplied Clerk subject.
+const previewArgs = {
+  email: v.string(),
+  userId: v.optional(v.id("users")),
+  sessionHash: v.string(),
+};
 async function impact(
   ctx: QueryCtx,
   email: string,
   sessionHash: string,
   expires: number,
+  userId?: Id<"users">,
 ) {
   const address = email.trim().toLowerCase();
   if (address.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(address))
     throw new ConvexError("Enter the full account email.");
-  const users = await ctx.db
+  const users = ctx.db
     .query("users")
-    .withIndex("by_email", (q) => q.eq("email", address))
-    .take(2);
-  if (!users.length) return null;
-  if (users.length !== 1)
-    throw new ConvexError(
-      "Multiple records match. Have an operator check the account links.",
-    );
-  const u = users[0];
+    .withIndex("by_email", (q) => q.eq("email", address));
+  let u: Doc<"users"> | undefined;
+  let shared = false;
+  for await (const candidate of users) {
+    if (!localIdentity(candidate)) continue;
+    if (userId && candidate._id !== userId) shared = true;
+    else if (u) throw new ConvexError("Select one matching account to review.");
+    else u = candidate;
+    if (shared && u) break;
+  }
+  if (!u) return null;
   const members = await ctx.db
     .query("programMemberships")
     .withIndex("by_user", (q) => q.eq("userId", u._id))
@@ -759,6 +768,9 @@ async function impact(
   const drafts = apps.filter((a) => a.status === "Draft").length;
   const summary = {
     email: address,
+    userId: u._id,
+    reference: u._id.slice(-8).toUpperCase(),
+    shared,
     role: u.role,
     environment: env.CONVEX_CLOUD_URL.includes("kindred-shark-107")
       ? "Production"
@@ -801,8 +813,8 @@ async function impact(
 export const preview = internalQuery({
   args: previewArgs,
   handler: async (ctx, a) =>
-    (await impact(ctx, a.email, a.sessionHash, Date.now() + 600000))?.preview ??
-    null,
+    (await impact(ctx, a.email, a.sessionHash, Date.now() + 600000, a.userId))
+      ?.preview ?? null,
 });
 const approvalArgs = {
   ...previewArgs,
@@ -811,14 +823,23 @@ const approvalArgs = {
   confirmation: v.string(),
 };
 async function approved(ctx: QueryCtx, a: ObjectType<typeof approvalArgs>) {
-  const current = await impact(ctx, a.email, a.sessionHash, a.expires);
+  const current = await impact(
+    ctx,
+    a.email,
+    a.sessionHash,
+    a.expires,
+    a.userId,
+  );
   if (
     !current ||
     a.expires <= Date.now() ||
     a.expires > Date.now() + 600000 ||
     current.preview.approval !== a.approval ||
     current.preview.blocked ||
-    a.confirmation !== "DELETE " + current.preview.email
+    a.confirmation !==
+      "DELETE " +
+        current.preview.email +
+        (current.preview.shared ? " #" + current.preview.reference : "")
   )
     throw new ConvexError(
       "Approval expired or the account changed. Review the account again.",

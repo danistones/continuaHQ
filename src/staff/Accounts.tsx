@@ -7,9 +7,11 @@ import { editOwnerCode, ownerCodeError } from "./ownerCode";
 import "./accounts.css";
 
 type Preview = FunctionReturnType<typeof internal.accountDeletion.preview>;
+type SearchPage = FunctionReturnType<typeof internal.accountSearch.page>;
+type Hit = SearchPage["rows"][number];
 type History = FunctionReturnType<typeof internal.accountDeletion.recent>;
 export type Operation =
-  "previewDeletion" | "confirmDeletion" | "recentDeletions";
+  "searchAccounts" | "previewDeletion" | "confirmDeletion" | "recentDeletions";
 type Call = <T>(op: Operation, args?: unknown, code?: string) => Promise<T>;
 const reasons = {
   hold: "Preservation hold",
@@ -81,65 +83,96 @@ function Receipt({ row }: { row: History[number] }) {
 type Account = NonNullable<Preview>;
 export function AccountSummary({
   account,
+  hit,
   review,
+  inspect,
+  disabled,
 }: {
-  account: Account;
+  account?: Account;
+  hit: Hit;
   review: () => void;
+  inspect: () => void;
+  disabled: boolean;
 }) {
+  const blocked = hit.linkIssue
+    ? "Check the linked student profiles."
+    : !hit.email
+      ? "Email sync pending."
+      : account?.blocked;
   return (
-    <div className="oa-account-result">
-      <div>
+    <li className="oa-account-result">
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <h2>{account.email}</h2>
-          <div className="flex items-center gap-2">
-            <Badge>{account.role === "staff" ? "Staff" : "Student"}</Badge>
-            <Badge
-              tone={account.environment === "Production" ? "warning" : "accent"}
-            >
-              {account.environment}
+          <h2>{hit.name || hit.email || "Account #" + hit.ref}</h2>
+          <Badge>{hit.role === "staff" ? "Staff" : "Student"}</Badge>
+          {hit.status !== "active" && (
+            <Badge tone="warning">
+              {hit.status === "suspended" ? "Suspended" : "Pending deletion"}
             </Badge>
-          </div>
+          )}
         </div>
         <p className="oa-account-meta">
+          {hit.name && hit.email && <span>{hit.email}</span>}
+          {hit.phoneLast4 && <span>Phone ending in {hit.phoneLast4}</span>}
+          {hit.continuaId && <span>{hit.continuaId}</span>}
+        </p>
+        <p className="oa-account-meta">
+          <span>Account #{hit.ref}</span>
           <span>
             Created{" "}
-            {new Date(account.created).toLocaleDateString("en-US", {
+            {new Date(hit.created).toLocaleDateString("en-US", {
               dateStyle: "medium",
             })}
           </span>
-          <span>
-            {account.profile ? "Student profile linked" : "No student profile"}
-          </span>
+          <span>Matched on {hit.matched.toLowerCase()}</span>
+          {account && (
+            <span>
+              {account.profile
+                ? "Student profile linked"
+                : "No student profile"}
+            </span>
+          )}
         </p>
       </div>
-      <dl className="oa-account-counts" aria-label="Linked records">
-        {[
-          ["Documents", account.documents],
-          ["Draft applications", account.drafts],
-          ["Submitted applications", account.submitted],
-          ["Signed packets", account.packets],
-          ["Staff assignments", account.assignments],
-        ].map(([label, count]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{count}</dd>
-          </div>
-        ))}
-      </dl>
-      {account.blocked ? (
-        <p role="alert" className="col-span-full text-fu-warning-text">
-          {account.blocked}
-        </p>
+      {account && (
+        <dl className="oa-account-counts" aria-label="Linked records">
+          {[
+            ["Documents", account.documents],
+            ["Draft applications", account.drafts],
+            ["Submitted applications", account.submitted],
+            ["Signed packets", account.packets],
+            ["Staff assignments", account.assignments],
+          ].map(([label, count]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{count}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {blocked ? (
+        <p className="col-span-full text-fu-warning-text">{blocked}</p>
+      ) : !account ? (
+        <Button
+          variant="secondary"
+          disabled={disabled}
+          onClick={inspect}
+          aria-label={"View details for account #" + hit.ref}
+        >
+          View details
+        </Button>
       ) : (
         <Button
           variant="secondary"
+          className="oa-review-deletion"
+          disabled={disabled}
           leading={<Icon name="Trash" size={16} />}
           onClick={review}
         >
           Review deletion
         </Button>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -164,7 +197,9 @@ export function DeletionImpact({ documents }: { documents: number }) {
 }
 
 export function Accounts({ call }: { call: Call }) {
-  const [email, setEmail] = useState(""),
+  const [query, setQuery] = useState(""),
+    [results, setResults] = useState<SearchPage>(),
+    [looking, setLooking] = useState(false),
     [preview, setPreview] = useState<Preview>(),
     [history, setHistory] = useState<History>(),
     [error, setError] = useState(""),
@@ -210,7 +245,66 @@ export function Accounts({ call }: { call: Call }) {
     confirm("");
     setError("");
   }
-  const phrase = "DELETE " + preview?.email;
+  const searchId = useRef(0);
+  useEffect(
+    () => () => {
+      ++searchId.current;
+    },
+    [],
+  );
+  async function inspect(hit: Hit) {
+    if (!hit.email || hit.linkIssue) return;
+    setBusy(true);
+    setPreview(undefined);
+    setError("");
+    try {
+      const result = await call<Preview>("previewDeletion", {
+        email: hit.email,
+        userId: hit.userId,
+      });
+      if (!result || result.userId !== hit.userId || result.email !== hit.email)
+        throw new Error(
+          "This account changed. Search again to see the latest details.",
+        );
+      setPreview(result);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function search() {
+    const run = ++searchId.current;
+    setLooking(true);
+    setPreview(undefined);
+    setResults(undefined);
+    setError("");
+    setReceipt("");
+    try {
+      let cursor: string | null = null;
+      const rows = new Map<string, Hit>();
+      do {
+        const page: SearchPage = await call<SearchPage>("searchAccounts", {
+          text: query.trim(),
+          cursor,
+        });
+        if (run !== searchId.current) return;
+        for (const row of page.rows) rows.set(row.userId, row);
+        cursor = page.next;
+        setResults({ ...page, rows: [...rows.values()] });
+      } while (cursor !== null);
+      setLooking(false);
+      if (rows.size === 1) await inspect([...rows.values()][0]);
+    } catch (e) {
+      if (run === searchId.current) setError(errorText(e));
+    } finally {
+      if (run === searchId.current) setLooking(false);
+    }
+  }
+  const phrase =
+    "DELETE " +
+    preview?.email +
+    (preview?.shared ? " #" + preview.reference : "");
   const canDelete =
     preview &&
     !preview.blocked &&
@@ -224,53 +318,62 @@ export function Accounts({ call }: { call: Call }) {
         <div className="oa-account-lookup">
           <form
             role="search"
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              if (busy) return;
-              setBusy(true);
-              setError("");
-              setPreview(undefined);
-              setReceipt("");
-              try {
-                setPreview(await call<Preview>("previewDeletion", { email }));
-              } catch (e) {
-                setError(errorText(e));
-              } finally {
-                setBusy(false);
-              }
+              if (!busy && !looking && query.trim()) void search();
             }}
           >
             <Input
-              label="Account email"
+              label="Search accounts"
               leadingIcon="search"
-              placeholder="name@college.edu"
+              placeholder="Name, email, phone or Continua ID"
               className="min-w-0"
+              aria-describedby="oa-account-search-help"
               autoCapitalize="none"
               spellCheck={false}
               autoComplete="off"
-              type="email"
+              type="search"
               maxLength={254}
-              value={email}
+              value={query}
               required
               disabled={busy}
               onChange={(e) => {
-                setEmail(e.target.value);
+                ++searchId.current;
+                setLooking(false);
+                setQuery(e.target.value);
+                setResults(undefined);
                 setPreview(undefined);
                 setError("");
                 setReceipt("");
               }}
             />
-            <Button type="submit" disabled={busy || !email.trim()}>
-              {busy && !open ? "Searching…" : "Find account"}
+            <Button
+              type="submit"
+              disabled={busy || looking || query.trim().length < 2}
+            >
+              {looking ? "Searching…" : "Search"}
             </Button>
           </form>
-          {busy && !open && (
-            <span className="sr-only" role="status">
-              Checking account…
-            </span>
-          )}
-          {preview === null && (
-            <p role="status">No account matches this email.</p>
+          <p id="oa-account-search-help" className="text-fu-muted text-[13px]">
+            Includes preferred and former names. You can also search by birth
+            date, address or ZIP code.
+          </p>
+          {results && (
+            <div role="status" className="flex items-center gap-2">
+              <b>
+                {results.rows.length}{" "}
+                {results.rows.length === 1 ? "account" : "accounts"}
+                {results.next ? " so far" : ""}
+              </b>
+              <Badge
+                tone={
+                  results.environment === "Production" ? "warning" : "accent"
+                }
+              >
+                {results.environment}
+              </Badge>
+              {busy && !open && <span>Loading details…</span>}
+            </div>
           )}
           {error && !open && (
             <p role="alert" className="text-fu-negative-text">
@@ -281,8 +384,19 @@ export function Accounts({ call }: { call: Call }) {
             <p role="status">Access blocked. Track request #{receipt} below.</p>
           )}
         </div>
-        {preview && (
-          <AccountSummary account={preview} review={() => setOpen(true)} />
+        {!!results?.rows.length && (
+          <ul aria-label="Matching accounts">
+            {results.rows.map((hit) => (
+              <AccountSummary
+                key={hit.userId}
+                hit={hit}
+                account={preview?.userId === hit.userId ? preview : undefined}
+                inspect={() => void inspect(hit)}
+                disabled={busy || looking}
+                review={() => setOpen(true)}
+              />
+            ))}
+          </ul>
         )}
       </section>
       <section className="sw-panel" aria-labelledby="oa-requests-heading">
@@ -365,6 +479,7 @@ export function Accounts({ call }: { call: Call }) {
                 const result = await call<{ receipt: string }>(
                   "confirmDeletion",
                   {
+                    userId: preview.userId,
                     email: preview.email,
                     approval: preview.approval,
                     expires: preview.expires,
@@ -373,7 +488,8 @@ export function Accounts({ call }: { call: Call }) {
                   editOwnerCode("", code, code.length, "insertText").value,
                 );
                 setReceipt(result.receipt);
-                setEmail("");
+                setQuery("");
+                setResults(undefined);
                 setPreview(undefined);
                 reset();
               } catch (e) {
@@ -385,6 +501,12 @@ export function Accounts({ call }: { call: Call }) {
               }
             }}
           >
+            {preview.shared && (
+              <p className="text-fu-warning-text">
+                This email belongs to multiple accounts. Only account #
+                {preview.reference} is selected.
+              </p>
+            )}
             <DeletionImpact documents={preview.documents} />
             <div className="grid min-w-0 gap-1.5">
               <label className="font-medium" htmlFor="oa-confirmation">

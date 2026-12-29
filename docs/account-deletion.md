@@ -6,11 +6,16 @@ An authenticated Continua admin, a deployment operator or a verified Clerk delet
 
 Open [Accounts](https://continua.sh/admin#accounts) in Admin. Use Staff to change a program assignment. Use Accounts only when the person should lose access across all programs.
 
-1. Look up one exact email. Verify the environment, role, creation date, profile, documents, draft count, submitted records, signed packets and staff assignments. Resolve any ambiguity or required preservation hold before proceeding.
-2. Choose **Review deletion**. Type the confirmation shown and re-enter the admin code. This check uses the existing rate limiter and does not extend the session. The ten-minute approval covers the current session, exact identity and impact. Clerk must still show that verified primary address for the selected identity. Changed data requires a fresh review.
-3. Keep the request number. The 25 most recent requests show Clerk confirmation, local cleanup, institutional retention and provider exceptions separately. After a lost response, check recent requests before trying again. Give the request number to a deployment operator for investigation if review is required. Do not include an applicant email or file in an issue.
+1. Search by email, legal, preferred, former or staff name, phone (including the last four digits), Continua ID, account reference, date of birth (MM/DD/YYYY or YYYY-MM-DD), street, city or ZIP. Each deployment searches only its own Clerk identities. Full email lookup uses the email index. Other lookups scan the current issuer in pages and read linked profiles without creating a second directory. Only a phone suffix is displayed. Addresses and birth dates stay off the results list.
+2. For multiple matches, compare account references and choose **View details** on one row. Review the role, creation date, profile, documents, drafts, submissions, signed packets and staff assignments. An account with inconsistent links or a preservation hold needs separate review.
+3. Choose **Review deletion**. When several local accounts share an email, the required phrase includes the account reference. Type the confirmation shown and re-enter the admin code. This check uses the existing rate limiter and does not extend the session. The ten-minute approval covers the current session, exact identity and impact. Clerk must still show that verified primary address for the selected identity. Changed data requires a fresh review.
+4. Keep the request number. The 25 most recent requests show Clerk confirmation, local cleanup, institutional retention and provider exceptions separately. After a lost response, check recent requests before trying again. Give the request number to a deployment operator for investigation if review is required. Do not include an applicant email or file in an issue.
 
 Local completion does not establish vendor erasure. Reducto upload deletion and processing job deletion are separate operations. A rejected request stays in review with an encrypted reference if available. See [Reducto deletion semantics](https://docs.reducto.ai/workflows/deletion). Never re-upload a document to recover a missing handle.
+
+## Repeating a workflow
+
+Prefer synthetic development identities. Use a fresh test login and a separate test cohort to exercise a new path. If the same test email must be reused, first confirm the exact account and allow the standard closure process to finish, including Clerk confirmation. Register again with a new Clerk identity. Never attach a previous student's records to a new identity by email. Prior signed packets, seats and other retained records are separate from login access, and may still affect reporting. A new login does not reset those records.
 
 ## Read-only inventory
 

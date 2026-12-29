@@ -107,7 +107,7 @@ const ownerTabs: typeof tabs = [
 ];
 const subtitles: Record<string, string> = {
   Overview: "Student onboarding and document processing across all programs.",
-  Accounts: "Review account deletion across all colleges and programs.",
+  Accounts: "Find students and staff across all colleges and programs.",
   Staff: "Invite staff and manage their program access.",
   "Applicant pool":
     "Everyone who selected this college, from first interest to enrollment.",
