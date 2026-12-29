@@ -6,6 +6,7 @@ import { roles } from "../../convex/staffChecks";
 import {
   stateLabels,
   visibleState,
+  lifetime,
   normalizeInvite,
   inviteError,
   type StaffRole,
@@ -21,6 +22,7 @@ import {
   type DirectoryProgram,
   type Change,
   groups,
+  groupKey,
   label,
   sameGroup,
   roleOptions,
@@ -82,6 +84,61 @@ function EmailPreview({ markup }: { markup: string }) {
     />
   );
 }
+function showPathways(program: DirectoryProgram | undefined, paths: string[]) {
+  return (
+    paths.length > 1 || (paths.length === 1 && paths[0] !== program?.department)
+  );
+}
+
+export function InvitationDetails({
+  name,
+  email,
+  program,
+  pathways,
+  role,
+}: {
+  name: string;
+  email: string;
+  program?: DirectoryProgram;
+  pathways: string[];
+  role: StaffRole;
+}) {
+  return (
+    <>
+      <div className="oa-recipient">
+        <span className="sw-initials" aria-hidden="true">
+          {name
+            .split(" ")
+            .slice(0, 2)
+            .map((n) => n[0])
+            .join("")}
+        </span>
+        <div>
+          <strong>{name}</strong>
+          <span>{email}</span>
+        </div>
+      </div>
+      <dl className="oa-invite-details">
+        {program && (
+          <>
+            <dt>College</dt>
+            <dd>{program.school}</dd>
+          </>
+        )}
+        <dt>Program</dt>
+        <dd>{program?.department ?? "Inactive program"}</dd>
+        {showPathways(program, pathways) && (
+          <>
+            <dt>{pathways.length === 1 ? "Pathway" : "Pathways"}</dt>
+            <dd>{pathways.join(", ")}</dd>
+          </>
+        )}
+        <dt>Role</dt>
+        <dd>{roles[role]}</dd>
+      </dl>
+    </>
+  );
+}
 function Editor({
   d,
   modal,
@@ -101,15 +158,25 @@ function Editor({
   });
   const [college, setCollege] = useState("");
   const [chosenRole, selectRole] = useState(!!row);
-  const [reviewedPaths, rememberPaths] = useState<string[]>([]);
+  const [review, setReview] = useState<{
+    pathwayIds: string[];
+    scope: string;
+  }>();
+  const [previewEmail, showEmail] = useState(false);
   const [busy, wait] = useState(false),
-    [error, fail] = useState(""),
-    [review, confirm] = useState(false);
+    [error, fail] = useState("");
   const portal = useRef<HTMLDivElement>(null);
-  const summaryRef = useRef<HTMLDivElement>(null);
+  const step = previewEmail ? "email" : review ? "review" : "edit";
+  const previous = useRef(step);
   useEffect(() => {
-    if (review) summaryRef.current?.focus();
-  }, [review]);
+    if (previous.current === step) return;
+    previous.current = step;
+    const body = portal.current;
+    if (!body) return;
+    body.parentElement?.scrollTo(0, 0);
+    const focus = step === "edit" ? body.querySelector("input") : body;
+    focus?.focus({ preventScroll: true });
+  }, [step]);
   const patch = (a: Partial<InviteFields>) => {
     set({ ...fields, ...a });
     fail("");
@@ -131,61 +198,61 @@ function Editor({
       ? (row.pathwayIds ?? [row.programId]).includes(p.id)
       : target && sameGroup(p, target),
   );
-  const ids = paths.map((p) => p.id);
+  const names = paths.map((p) => p.name);
   const changed =
-    review &&
-    (ids.length !== reviewedPaths.length ||
-      ids.some((id) => !reviewedPaths.includes(id)));
-  const summary = target ? label(target) : "Inactive program";
+    review && (!target || groupKey(d.programs, target) !== review.scope);
   const values = normalizeInvite(fields);
   const email =
-    (review || accepting) && target
+    (previewEmail || accepting) && target && !changed
       ? staffEmail({
           development: d.development,
           role: fields.role,
           firstName: row?.name.split(" ")[0] ?? values.firstName,
           school: target.school,
           department: target.department,
-          pathways: paths.map((p) => p.name),
+          pathways: names,
         })
       : null;
 
-  const title = creating
-    ? review
-      ? "Review invitation"
-      : "Invite staff"
-    : accepting
-      ? "Invitation to Continua"
-      : "Revoke invitation?";
-  const button = creating
-    ? review
-      ? d.preview
-        ? "Create preview invite"
-        : "Send invitation"
-      : "Review invitation"
+  const title = cancelling
+    ? "Revoke invitation?"
+    : previewEmail || accepting
+      ? "Email preview"
+      : review
+        ? "Review invitation"
+        : "Invite staff";
+  const button = cancelling
+    ? "Revoke invitation"
     : accepting
       ? "Accept invitation"
-      : "Revoke invitation";
+      : !review
+        ? "Review invitation"
+        : d.preview
+          ? "Create preview invite"
+          : "Send invitation";
+  const disabled = busy || !!changed || (!!review && !d.canSend);
   async function submit() {
-    if (busy) return;
+    if (disabled || previewEmail) return;
     fail("");
     if (creating && !review) {
       const problem = inviteError(fields);
       if (problem) return fail(problem);
-      if (!target || !chosenRole)
-        return fail("Select a college, program and role.");
-      rememberPaths(ids);
-      confirm(true);
+      if (!target) return fail("Select a program.");
+      if (!chosenRole) return fail("Select a program role.");
+      setReview({
+        pathwayIds: paths.map((p) => p.id),
+        scope: groupKey(d.programs, target),
+      });
       return;
     }
     wait(true);
     try {
-      if (creating) {
-        await d.invite({ ...values, pathwayIds: reviewedPaths });
+      if (creating && review) {
+        await d.invite({ ...values, pathwayIds: review.pathwayIds });
         close(
           d.preview
-            ? "Preview ready. Select Preview email in the invited row. No email was sent."
-            : "Resend accepted the invitation for delivery.",
+            ? "Preview created. No email was sent."
+            : "Invitation sent to " + values.email + ".",
         );
       } else if (modal.kind === "cancel") {
         const ok = await d.cancel(modal.row.id);
@@ -206,186 +273,206 @@ function Editor({
   return (
     <Dialog
       open
-      className={"sw-modal pc-dialog oa-invite" + (email ? " oa-review" : "")}
+      className="sw-modal pc-dialog oa-invite"
       title={title}
       onOpenChange={(o) => {
-        if (!o && !busy) close();
+        if (o || busy) return;
+        if (previewEmail) showEmail(false);
+        else close();
       }}
       description={
-        creating
-          ? d.preview
-            ? "Synthetic preview · Use fictional information. Email delivery is disabled."
-            : "Review the program access and email before sending. The link is valid for seven days."
-          : accepting
-            ? "Simulated email · No live account is created."
-            : row?.name + " · " + row?.email
+        accepting
+          ? "Simulated email. No account will be created."
+          : creating && d.preview
+            ? "Use fictional details. No email will be sent."
+            : undefined
       }
       footer={
-        <>
-          <Button disabled={busy} variant="secondary" onClick={() => close()}>
-            Cancel
+        previewEmail ? (
+          <Button
+            variant="secondary"
+            leading={<Icon name="ChevronLeft" size={16} />}
+            onClick={() => showEmail(false)}
+          >
+            Back to review
           </Button>
-          {review && (
+        ) : (
+          <>
             <Button
               disabled={busy}
-              variant="ghost"
+              variant="secondary"
               onClick={() => {
-                confirm(false);
+                if (!review) return close();
+                setReview(undefined);
                 fail("");
               }}
             >
-              Back
+              {review ? "Edit details" : "Cancel"}
             </Button>
-          )}
-          <Button
-            disabled={busy || changed || (creating && review && !d.canSend)}
-            variant={cancelling ? "danger" : "primary"}
-            onClick={submit}
-          >
-            {busy ? "Working…" : button}
-          </Button>
-        </>
+            <Button
+              disabled={disabled}
+              variant={cancelling ? "danger" : "primary"}
+              onClick={submit}
+            >
+              {busy ? (cancelling ? "Revoking…" : "Sending…") : button}
+            </Button>
+          </>
+        )
       }
     >
-      <div ref={portal} className="pc-stack">
-        {creating && !review && (
-          <div className="pc-stack pc-choice">
-            <span>College</span>
-            <Select
-              ariaLabel="College"
-              portalContainer={portal}
-              options={[{ label: "Select a college", value: "" }, ...colleges]}
-              value={college}
-              onValueChange={(v) => {
-                setCollege(v);
-                patch({ programId: "" });
-                if (creating) selectRole(false);
-              }}
-            />
-            <span>Program</span>
-            <Select
-              ariaLabel="Program"
-              portalContainer={portal}
-              disabled={!college}
-              options={[{ label: "Select a program", value: "" }, ...options]}
-              value={fields.programId}
-              onValueChange={(programId) => {
-                patch({ programId });
-                if (creating) selectRole(false);
-              }}
-            />
-            {target && (
-              <p className="pc-hint" role="status">
-                Includes {paths.map((p) => p.name).join(" · ")}
-              </p>
-            )}
-          </div>
-        )}
-        {creating && !review && (
-          <div className="pc-stack pc-choice">
-            <span>Program role</span>
-            <Select
-              ariaLabel="Program role"
-              portalContainer={portal}
-              options={
-                chosenRole
-                  ? roleOptions
-                  : [{ label: "Select a role", value: "" }, ...roleOptions]
-              }
-              disabled={!target}
-              value={chosenRole ? fields.role : ""}
-              onValueChange={(v) => {
-                if (v) {
-                  selectRole(true);
-                  patch({ role: v as StaffRole });
-                }
-              }}
-            />
-          </div>
-        )}
-        {creating && !review && (
-          <>
-            <div className="pc-grid">
+      <div ref={portal} className="oa-invite-body" tabIndex={-1}>
+        <div className="pc-stack">
+          {creating && !review && (
+            <>
+              <div className="pc-grid">
+                <Input
+                  label="First name"
+                  autoComplete="off"
+                  maxLength={60}
+                  value={fields.firstName}
+                  onChange={(e) => patch({ firstName: e.target.value })}
+                />
+                <Input
+                  label="Last name"
+                  autoComplete="off"
+                  maxLength={60}
+                  value={fields.lastName}
+                  onChange={(e) => patch({ lastName: e.target.value })}
+                />
+              </div>
               <Input
-                label="First name"
+                label="Work email"
+                type="email"
                 autoComplete="off"
-                maxLength={60}
-                value={fields.firstName}
-                onChange={(e) => patch({ firstName: e.target.value })}
+                placeholder="name@college.example"
+                value={fields.email}
+                onChange={(e) => patch({ email: e.target.value })}
               />
-              <Input
-                label="Last name"
-                autoComplete="off"
-                maxLength={60}
-                value={fields.lastName}
-                onChange={(e) => patch({ lastName: e.target.value })}
-              />
+              <div className="pc-stack pc-choice">
+                <span>College</span>
+                <Select
+                  ariaLabel="College"
+                  portalContainer={portal}
+                  options={[
+                    { label: "Select a college", value: "" },
+                    ...colleges,
+                  ]}
+                  value={college}
+                  onValueChange={(v) => {
+                    setCollege(v);
+                    patch({ programId: "" });
+                    selectRole(false);
+                  }}
+                />
+              </div>
+              <div className="pc-grid">
+                <div className="pc-stack pc-choice">
+                  <span>Program</span>
+                  <Select
+                    ariaLabel="Program"
+                    portalContainer={portal}
+                    disabled={!college}
+                    options={[
+                      { label: "Select a program", value: "" },
+                      ...options,
+                    ]}
+                    value={fields.programId}
+                    onValueChange={(programId) => {
+                      patch({ programId });
+                      selectRole(false);
+                    }}
+                  />
+                </div>
+                <div className="pc-stack pc-choice">
+                  <span>Program role</span>
+                  <Select
+                    ariaLabel="Program role"
+                    portalContainer={portal}
+                    options={
+                      chosenRole
+                        ? roleOptions
+                        : [
+                            { label: "Select a role", value: "" },
+                            ...roleOptions,
+                          ]
+                    }
+                    disabled={!target}
+                    value={chosenRole ? fields.role : ""}
+                    onValueChange={(v) => {
+                      if (v) {
+                        selectRole(true);
+                        patch({ role: v as StaffRole });
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+              {target && showPathways(target, names) && (
+                <p className="pc-hint" role="status">
+                  Includes {new Intl.ListFormat("en").format(names)}
+                </p>
+              )}
+            </>
+          )}
+          {(cancelling || (review && !previewEmail)) && (
+            <InvitationDetails
+              name={row?.name ?? values.firstName + " " + values.lastName}
+              email={row?.email ?? values.email}
+              program={target}
+              pathways={row ? pathwayNames(d.programs, row) : names}
+              role={fields.role}
+            />
+          )}
+          {review && !previewEmail && (
+            <div className="oa-invite-options">
+              <Button
+                size="sm"
+                variant="ghost"
+                leading={<Icon name="mail" size={17} />}
+                disabled={busy || !!changed}
+                onClick={() => showEmail(true)}
+              >
+                Preview email
+              </Button>
+              <span>Link expires in {lifetime / 86400000} days</span>
             </div>
-            <Input
-              label="Work email"
-              type="email"
-              autoComplete="off"
-              placeholder="name@college.example"
-              value={fields.email}
-              onChange={(e) => patch({ email: e.target.value })}
-            />
-          </>
-        )}
-        {(review || row) && (
-          <div className="pc-box" ref={summaryRef} tabIndex={-1}>
-            {review && (
-              <>
-                <strong>
-                  {values.firstName} {values.lastName}
-                </strong>
-                <span>{values.email}</span>
-              </>
-            )}
-            {accepting && (
-              <p>
-                Hello {row?.name}, you’ve been invited to join the admissions
-                team.
-              </p>
-            )}
-            <strong>{summary}</strong>
-            <span>{paths.map((p) => p.name).join(" · ")}</span>
-            <span>{roles[fields.role]}</span>
-            {accepting && (
-              <p>
-                Sign in with {row?.email}. This invitation expires{" "}
-                {day(row!.expiresAt!)}.
-              </p>
-            )}
-          </div>
-        )}
-        {changed && (
-          <p role="alert">
-            Program access changed. Go back and review the invitation again.
-          </p>
-        )}
-        {review && !d.canSend && (
-          <p role="status">
-            Email delivery is disabled. Check Clerk, Resend and the test
-            recipient.
-          </p>
-        )}
-        {email && (
-          <div className="pc-stack">
-            <strong>Preview email</strong>
-            <span className="pc-hint">{email.subject}</span>
-            <EmailPreview markup={email.html} />
-          </div>
-        )}
-        {cancelling && (
-          <p className="pc-hint">
-            This link will no longer grant program access.
-          </p>
-        )}
-        {error && (
-          <p className="sw-error" role="alert">
-            {error}
-          </p>
-        )}
+          )}
+          {changed && (
+            <p className="sw-error" role="alert">
+              Program access changed. Edit the details and review again.
+            </p>
+          )}
+          {review && !d.canSend && !previewEmail && (
+            <p role="status">Email delivery is disabled.</p>
+          )}
+          {email && (
+            <>
+              <dl className="oa-invite-details">
+                <dt>To</dt>
+                <dd>{row?.email ?? values.email}</dd>
+                <dt>Subject</dt>
+                <dd>{email.subject}</dd>
+                {accepting && row?.expiresAt && (
+                  <>
+                    <dt>Expires</dt>
+                    <dd>{day(row.expiresAt)}</dd>
+                  </>
+                )}
+              </dl>
+              <EmailPreview markup={email.html} />
+            </>
+          )}
+          {cancelling && (
+            <p className="pc-hint">
+              This link will no longer grant program access.
+            </p>
+          )}
+          {error && !previewEmail && (
+            <p className="sw-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
       </div>
     </Dialog>
   );
@@ -587,7 +674,7 @@ export function StaffDirectory(d: DirectoryProps) {
                     <td>
                       <strong>{p?.department ?? "Inactive program"}</strong>
                       <small>{p?.school}</small>
-                      {p && (paths.length > 1 || paths[0] !== p.department) && (
+                      {p && showPathways(p, paths) && (
                         <small>{paths.join(" · ")}</small>
                       )}
                     </td>

@@ -70,14 +70,6 @@
   }
 }
 
-.oa-email {
-  width: 100%;
-  overflow: hidden;
-  min-width: 0;
-  border: 1px solid var(--fu-line);
-  border-radius: 12px;
-  background: white;
-}
 .oa-scope {
   display: flex;
   gap: 12px;
@@ -125,75 +117,126 @@
   min-width: 0;
 }
 
-.sw-modal.pc-dialog.oa-review {
-  width: min(610px, calc(100vw - 26px));
-}
-.oa-invite > div:last-child {
-  position: sticky;
-  bottom: -24px;
-  background: white;
-  flex-wrap: wrap;
-  border-top: 1px solid var(--fu-line);
-  padding: 14px 0 20px;
-  margin-bottom: -16px;
-  z-index: 1;
-}
-.oa-invite .pc-choice > span {
-  font-weight: 500;
-}
-.oa-invite .pc-choice button[role="combobox"] {
-  width: 100%;
-}
-.oa-invite .pc-stack {
-  min-width: 0;
-}
-@media (max-width: 650px) {
-  .oa-invite > div:last-child {
-    bottom: -18px;
-    padding-block: 12px 16px;
-  }
-  .oa-invite > div:last-child button {
-    padding-inline: 10px;
-  }
-}
-
-.oa-email {
-  overflow-wrap: normal;
-}
-
-.sw-modal.pc-dialog.oa-access {
+.sw-modal.pc-dialog:is(.oa-invite, .oa-access) {
   width: min(528px, calc(100vw - 28px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  --access-inset: clamp(16px, 4vw, 24px);
+  --dialog-inset: clamp(16px, 4vw, 24px);
   color: var(--fu-ink);
   font-size: 14px;
   line-height: 1.5;
 }
-.oa-access > div:first-child {
-  padding: 20px var(--access-inset) 16px;
+:is(.oa-invite, .oa-access) > div:first-child {
+  padding: 20px var(--dialog-inset) 16px;
   border-bottom: 1px solid var(--fu-line);
   overflow-wrap: anywhere;
 }
-.oa-access > div:first-child > div {
+:is(.oa-invite, .oa-access) > div:first-child > div {
   min-width: 0;
 }
-.oa-access > div:first-child button {
+:is(.oa-invite, .oa-access) > div:first-child button {
   flex-shrink: 0;
 }
-.oa-access > div:nth-child(2) {
+:is(.oa-invite, .oa-access) > div:nth-child(2) {
   margin: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 18px var(--access-inset) 20px;
+  padding: 18px var(--dialog-inset) 20px;
 }
-.oa-access > div:nth-child(3) {
+:is(.oa-invite, .oa-access) > div:nth-child(3) {
   margin: 0;
   flex-wrap: wrap;
   border-top: 1px solid var(--fu-line);
-  padding: 16px var(--access-inset);
+  padding: 16px var(--dialog-inset);
+}
+
+.sw-modal.pc-dialog.oa-invite {
+  width: min(504px, calc(100vw - 28px));
+}
+.oa-invite-body {
+  outline: none;
+}
+.oa-invite-body > .pc-stack {
+  gap: 16px;
+}
+.oa-invite .pc-choice button[role="combobox"] {
+  min-height: 40px;
+  height: auto;
+  text-align: left;
+  padding-block: 8px;
+  white-space: normal;
+}
+.oa-invite .pc-choice button[role="combobox"] > span:first-child {
+  min-width: 0;
+}
+.oa-invite .pc-grid {
+  align-items: start;
+}
+.oa-recipient {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.oa-recipient .sw-initials {
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
+  text-transform: uppercase;
+}
+.oa-recipient strong {
+  display: block;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: -0.015em;
+}
+.oa-recipient div > span,
+.oa-invite-details dt,
+.oa-invite-options > span {
+  color: var(--fu-muted);
+}
+.oa-invite-details {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px clamp(18px, 5vw, 36px);
+}
+.oa-recipient + .oa-invite-details {
+  border-top: 1px solid var(--fu-line);
+  padding-top: 16px;
+}
+.oa-invite-details dd {
+  text-align: left;
+  margin: 0;
+  font-weight: 500;
+}
+.oa-invite-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+.oa-invite-options button {
+  color: var(--fu-accent-text);
+  margin-left: -8px;
+  padding-inline: 8px 4px;
+}
+.oa-email {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin: 0 calc(-1 * var(--dialog-inset)) -20px;
+  border-top: 1px solid var(--fu-line);
+}
+@media (max-width: 440px) {
+  .oa-invite > div:nth-child(3) button {
+    padding-inline: 10px;
+  }
+  .oa-invite input {
+    font-size: 16px;
+  }
 }
 .oa-access-content {
   outline: none;

@@ -68,6 +68,8 @@ test("all staff roles get the same Spendix applicant table and program controls"
       contents: `
  import {ReceiptCodes} from "./src/record/RecordIdentity";
  export const identity=(receipts,showProgram)=>render(<ReceiptCodes receipts={receipts} showProgram={showProgram}/>);
+ import {InvitationDetails} from "./src/staff/StaffDirectory";
+ export const invitation=(programs,row)=>render(<InvitationDetails program={programs[0]} pathways={programs.map(p=>p.name)} name={row.name} email={row.email} role={row.role}/>);
  import {AssignmentDetails} from "./src/staff/ProgramAccess";
  export const assignment=(programs,row)=>render(<AssignmentDetails programs={programs} row={row} edit={()=>{}}/>);
  import {AccountSummary, DeletionImpact} from "./src/staff/Accounts";
@@ -233,6 +235,33 @@ test("all staff roles get the same Spendix applicant table and program controls"
     department: "Nursing",
     name: i ? "LVN to RN" : "Generic ADN",
   }));
+  const invitation = mod.exports.invitation(paths, {
+    ...example,
+    role: "program_administrator",
+  });
+  for (const term of [
+    example.name,
+    example.email,
+    "College",
+    "Example College",
+    "Program",
+    "Nursing",
+    "Pathways",
+    "Generic ADN, LVN to RN",
+    "Role",
+    "Program administrator",
+  ])
+    assert.ok(invitation.includes(term), term);
+  assert.doesNotMatch(invitation, /pc-box|Join your admissions team|oa-email/);
+  const singlePath = mod.exports.invitation(paths.slice(0, 1), example);
+  assert.match(singlePath, /<dt>Pathway<\/dt>/);
+  assert.doesNotMatch(singlePath, /LVN to RN/);
+  const sameName = mod.exports.invitation(
+    [{ ...paths[0], name: "Nursing" }],
+    example,
+  );
+  assert.equal(sameName.split("Nursing").length - 1, 1);
+  assert.doesNotMatch(sameName, /<dt>Pathway/);
   const details = mod.exports.assignment(paths, example);
   for (const term of [
     "Example College",
