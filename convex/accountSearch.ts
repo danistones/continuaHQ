@@ -47,7 +47,7 @@ function criteria(text: string) {
 async function lookup(
   ctx: QueryCtx,
   user: Doc<"users">,
-  q: ReturnType<typeof criteria>,
+  q: ReturnType<typeof criteria> | null,
 ) {
   if (!localIdentity(user)) return null;
   const profiles = await ctx.db
@@ -74,6 +74,7 @@ async function lookup(
   const id = student ? await continuaId(student._id) : null;
   const ref = user._id.slice(-8).toUpperCase();
   function match() {
+    if (!q) return "Tester status";
     if (q.fullEmail) return "Email"; // Already matched on the email index.
     if (q.date) return student?.dateOfBirth === q.date ? "Date of birth" : null;
     if (user.email?.toLowerCase().includes(q.term)) return "Email";
@@ -142,22 +143,39 @@ async function lookup(
 // Search the source records without making a second store of personal data.
 // Each request is bounded and reauthorised by the admin HTTP handler.
 export const page = internalQuery({
-  args: { text: v.string(), cursor: v.union(v.null(), v.string()) },
-  handler: async (ctx, { text, cursor }) => {
+  args: {
+    text: v.string(),
+    cursor: v.union(v.null(), v.string()),
+    testersOnly: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { text, cursor, testersOnly }) => {
     if (!clerkKey())
       throw new ConvexError("Check the account directory configuration.");
-    const q = criteria(text);
+    // An empty search is only valid for the explicitly limited Tester list.
+    const q =
+      testersOnly && !text.trim() && text.length <= 254 ? null : criteria(text);
     const issuer = env.CLERK_JWT_ISSUER_DOMAIN!;
     const users = ctx.db.query("users");
-    const query = q.fullEmail
+    const query = q?.fullEmail
       ? users.withIndex("by_email", (i) => i.eq("email", q.term))
-      : users.withIndex("by_token", (i) =>
-          i
-            .gte("tokenIdentifier", issuer + "|")
-            .lt("tokenIdentifier", issuer + "}"),
-        );
+      : testersOnly
+        ? users.withIndex("by_tester_token", (i) =>
+            i
+              .eq("tester", true)
+              .gte("tokenIdentifier", issuer + "|")
+              .lt("tokenIdentifier", issuer + "}"),
+          )
+        : users.withIndex("by_token", (i) =>
+            i
+              .gte("tokenIdentifier", issuer + "|")
+              .lt("tokenIdentifier", issuer + "}"),
+          );
     const batch = await query.paginate({ cursor, numItems: 12 });
-    const hits = await Promise.all(batch.page.map((u) => lookup(ctx, u, q)));
+    // Exact email uses by_email and can include multiple identities.
+    const candidates = testersOnly
+      ? batch.page.filter((u) => u.tester === true)
+      : batch.page;
+    const hits = await Promise.all(candidates.map((u) => lookup(ctx, u, q)));
     return {
       rows: hits.filter((row) => row !== null),
       next: batch.isDone ? null : batch.continueCursor,

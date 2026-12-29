@@ -19,6 +19,7 @@ import "../app.css";
 
 type Directory = FunctionReturnType<typeof internal.admin.directory> & {
   metricsAvailable?: boolean;
+  testerFilterAvailable?: boolean;
 };
 function currentProgram(
   directory: Directory | undefined,
@@ -448,7 +449,11 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
           data={data}
           startTab={tab}
           accounts={
-            <Accounts call={accountCall} missingLinks={dir.missingStaffLinks} />
+            <Accounts
+              call={accountCall}
+              missingLinks={dir.missingStaffLinks}
+              canListTesters={dir.testerFilterAvailable}
+            />
           }
           reports={
             dir.metricsAvailable

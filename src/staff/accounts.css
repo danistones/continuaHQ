@@ -20,13 +20,24 @@
   display: grid;
   gap: 12px;
 }
+.oa-account-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.oa-account-filters > label:first-child {
+  font-size: 14px;
+  font-weight: 550;
+}
 .oa-account-lookup form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 10px;
 }
-.oa-account-lookup button {
+.oa-account-lookup form > button {
   min-width: 122px;
 }
 .oa-account-result {

@@ -144,6 +144,7 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         return reply(200, {
           ...(await ctx.runQuery(internal.admin.directory, {})),
           metricsAvailable: true,
+          testerFilterAvailable: true,
         });
       case "metrics":
         return reply(200, await ctx.runAction(internal.metrics.overview, args));

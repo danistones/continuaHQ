@@ -457,6 +457,7 @@ export default defineSchema({
   }).index("by_student_kind", ["studentId", "kind"]),
   users: defineTable(userFields)
     .index("by_token", ["tokenIdentifier"])
+    .index("by_tester_token", ["tester", "tokenIdentifier"])
     .index("by_clerk", ["clerkUserId"])
     .index("by_email", ["email"]),
   institutions: defineTable({

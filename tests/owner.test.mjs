@@ -2712,6 +2712,131 @@ async function testerFixture(t) {
   };
 }
 
+test("Testers only lists local staff and students by identity and refreshes after grant and removal", async (t) => {
+  const { db, request, session, email, userId, create, change, programId } =
+    await testerFixture(t);
+  const op = "searchAccounts";
+  const args = { text: "", cursor: null, testersOnly: true };
+  const query = async (text = "") => {
+    const res = await request({ op, session, args: { ...args, text } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("cache-control"), "private, no-store");
+    return (await res.json()).rows;
+  };
+  assert.equal((await request({ op, args })).status, 401);
+  assert.equal(
+    (await request({ op, session, args: { ...args, testersOnly: false } }))
+      .status,
+    409,
+  );
+  assert.equal(
+    (await request({ op, session, args: { ...args, text: "a" } })).status,
+    409,
+  );
+  assert.equal(
+    (await (await request({ op: "directory", session })).json())
+      .testerFilterAvailable,
+    true,
+  );
+  assert.deepEqual(await query(), []);
+  const foreign = await create(
+    "user_ForeignTest",
+    "student",
+    "https://other.example",
+  );
+  await db.run((ctx) => ctx.db.patch(foreign, { tester: true }));
+  const staff = await create("user_TesterStaff", "staff");
+  await db.run((ctx) =>
+    ctx.db.insert("programMemberships", {
+      userId: staff,
+      role: "counselor",
+      programId,
+      displayName: "Test Counselor",
+      updatedAt: 1,
+    }),
+  );
+  await create("user_Ordinary");
+  assert.equal((await change(true, 0)).status, 200);
+  assert.equal((await change(true, 0, staff)).status, 200);
+  const expected = [userId, staff].sort();
+  for (const term of ["", "  ", email.toUpperCase(), "college.example"]) {
+    const results = await query(term);
+    assert.deepEqual(results.map((r) => r.userId).sort(), expected);
+    assert.ok(results.every((r) => r.tester));
+    assert.doesNotMatch(
+      JSON.stringify(results),
+      /tokenIdentifier|clerkUserId|user_Tester|approval/,
+    );
+  }
+  assert.deepEqual(
+    (await query("taylor")).map((r) => r.userId),
+    [userId],
+  );
+  assert.deepEqual(
+    (await query("counselor")).map((r) => r.userId),
+    [staff],
+  );
+  assert.equal((await change(false, 1)).status, 200);
+  assert.deepEqual(
+    (await query()).map((r) => r.userId),
+    [staff],
+  );
+  assert.deepEqual(await query("taylor"), []);
+  assert.equal((await change(false, 1, staff)).status, 200);
+  assert.deepEqual(await query(), []);
+  assert.equal(
+    (
+      await (
+        await request({ op, session, args: { text: email, cursor: null } })
+      ).json()
+    ).rows.length,
+    3,
+  );
+});
+
+test("the Tester list paginates over flagged identities even when email or profile details are missing", async (t) => {
+  const { db, request, session, create, email } = await testerFixture(t);
+  const ids = [];
+  for (let i = 0; i < 14; i++) {
+    const id = await create("user_Sample" + i);
+    await db.run((ctx) =>
+      ctx.db.patch(id, { tester: true, email: i === 0 ? undefined : email }),
+    );
+    ids.push(id);
+  }
+  for (const text of ["", email]) {
+    const found = [];
+    let cursor = null,
+      pages = 0;
+    do {
+      const res = await request({
+        op: "searchAccounts",
+        session,
+        args: { text, cursor, testersOnly: true },
+      });
+      assert.equal(res.status, 200);
+      const page = await res.json();
+      pages++;
+      assert.ok(page.rows.length <= 12);
+      found.push(...page.rows.map((r) => r.userId));
+      cursor = page.next;
+    } while (cursor);
+    assert.ok(pages > 1);
+    assert.deepEqual(found.sort(), ids.slice(text ? 1 : 0).sort());
+  }
+  await request({ op: "lock", session });
+  assert.equal(
+    (
+      await request({
+        op: "searchAccounts",
+        session,
+        args: { text: "", cursor: null, testersOnly: true },
+      })
+    ).status,
+    401,
+  );
+});
+
 test("Tester reset reuses a verified login and atomically removes only the selected profile's private data", async (t) => {
   const {
     db,

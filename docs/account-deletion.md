@@ -15,6 +15,8 @@ Local completion does not establish vendor erasure. Reducto upload deletion and 
 
 ## Testing with the same login
 
+Turn on **Testers only** in Accounts to list student and staff accounts marked Tester in this deployment. A search narrows that list. Clear the field to return to all testers, or turn the switch off to search all accounts again. **Refresh** reads the current list from Convex. The filter uses the Tester flag on each user, even when several accounts share an address.
+
 1. Use a dedicated synthetic identity. Under [Accounts](https://continua.sh/admin#accounts) search for the login, check the exact account reference, then choose **Grant Tester status**. Enter the admin code. Tester is a database setting on that account. It grants no admin, program or other student access. A staff Tester retains the existing staff role and cannot reset staff work.
 2. Student Testers can practice onboarding, check-in, uploads and drafts. Their regular student email sequence is suppressed. They are excluded from active student and conversion reporting, and from the prospect pool unless a signed application already exists. Reads made while marked Tester retain their actual costs separately. Prior activity is not reclassified. Production Testers cannot submit applications. Use a development cohort for signing and decisions.
 3. Choose **Reset test account**, check the counts, type the displayed account-specific phrase and re-enter the admin code. The server checks the current verified Clerk email, original identity, live admin session, approval, account status and linked records again before writing. Submit only for a known test profile. Signed applications, seat decisions, staff assignments, holds or ambiguous links prevent a reset.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { internal } from "../../convex/_generated/api";
-import { Badge, Button, Dialog, Icon, Input, timestamp } from "../ui";
+import { Badge, Button, Dialog, Icon, Input, Switch, timestamp } from "../ui";
 import { editOwnerCode, ownerCodeError } from "./ownerCode";
 import "./accounts.css";
 
@@ -296,7 +296,9 @@ export function AccountSummary({
               dateStyle: "medium",
             })}
           </span>
-          <span>Matched on {hit.matched.toLowerCase()}</span>
+          {hit.matched !== "Tester status" && (
+            <span>Matched on {hit.matched.toLowerCase()}</span>
+          )}
           {account && (
             <span>
               {account.profile
@@ -399,13 +401,34 @@ export function DeletionImpact({ documents }: { documents: number }) {
   );
 }
 
+function matchCount(
+  results: SearchPage,
+  testersOnly: boolean,
+  browse: boolean,
+) {
+  const count = results.rows.length;
+  if (browse && !count) return "No tester accounts";
+  const noun = testersOnly ? "tester" : "account";
+  if (!count) return "No matching " + noun + "s";
+  return (
+    count +
+    " " +
+    noun +
+    (count === 1 ? "" : "s") +
+    (results.next ? " so far" : "")
+  );
+}
+
 export function Accounts({
   call,
   missingLinks = 0,
+  canListTesters = false,
 }: {
   call: Call;
+  canListTesters?: boolean;
   missingLinks?: number;
 }) {
+  const [testersOnly, setTestersOnly] = useState(false);
   const [management, manage] = useState<TesterSelection>();
   const [saved, success] = useState("");
   const [showHistory, expand] = useState(false);
@@ -464,7 +487,7 @@ export function Accounts({
     },
     [],
   );
-  async function inspect(hit: Hit) {
+  async function inspect(hit: Hit, only = testersOnly) {
     if (!hit.email || hit.linkIssue) return;
     setBusy(true);
     setPreview(undefined);
@@ -478,6 +501,17 @@ export function Accounts({
         throw new Error(
           "This account changed. Search again to see the latest details.",
         );
+      if (only && !result.tester) {
+        setResults(
+          (current) =>
+            current && {
+              ...current,
+              rows: current.rows.filter((row) => row.userId !== hit.userId),
+            },
+        );
+        setError("Tester status was removed from this account.");
+        return;
+      }
       setPreview(result);
     } catch (e) {
       setError(errorText(e));
@@ -485,13 +519,27 @@ export function Accounts({
       setBusy(false);
     }
   }
-  async function search(text = query, selected?: Hit["userId"]) {
+  function clearResults() {
+    ++searchId.current;
+    setLooking(false);
+    setResults(undefined);
+    setPreview(undefined);
+    success("");
+    setError("");
+    setReceipt("");
+  }
+  const browse = testersOnly && canListTesters && !query.trim();
+  const canSearch = browse || query.trim().length >= 2;
+  async function search(
+    text = query,
+    selected?: Hit["userId"],
+    only = testersOnly,
+  ) {
     const run = ++searchId.current;
     setLooking(true);
     setPreview(undefined);
     setResults(undefined);
     setError("");
-    setReceipt("");
     try {
       let cursor: string | null = null;
       const rows = new Map<string, Hit>();
@@ -499,19 +547,23 @@ export function Accounts({
         const page: SearchPage = await call<SearchPage>("searchAccounts", {
           text: text.trim(),
           cursor,
+          ...(only && canListTesters && { testersOnly: true }),
         });
         if (run !== searchId.current) return;
-        for (const row of page.rows) rows.set(row.userId, row);
+        // Older deployments already return the authoritative flag on each hit.
+        for (const row of page.rows) {
+          if (!only || row.tester) rows.set(row.userId, row);
+        }
         cursor = page.next;
         setResults({ ...page, rows: [...rows.values()] });
       } while (cursor !== null);
       setLooking(false);
       const next = selected
         ? rows.get(selected)
-        : rows.size === 1
+        : rows.size === 1 && !!text.trim()
           ? [...rows.values()][0]
           : null;
-      if (next) await inspect(next);
+      if (next) await inspect(next, only);
     } catch (e) {
       if (run === searchId.current) setError(errorText(e));
     } finally {
@@ -551,7 +603,7 @@ export function Accounts({
       );
     }
     manage(undefined);
-    const term = action === "reset" ? "#" + hit.ref : query;
+    const term = action === "reset" && !browse ? "#" + hit.ref : query;
     setQuery(term);
     success(
       (action === "reset"
@@ -585,59 +637,75 @@ export function Accounts({
     <div className="oa-accounts">
       <section className="sw-panel" aria-label="Account lookup">
         <div className="oa-account-lookup">
+          <div className="oa-account-filters">
+            <label htmlFor="oa-query">Search accounts</label>
+            <Switch
+              label="Testers only"
+              checked={testersOnly}
+              disabled={busy}
+              onCheckedChange={(only) => {
+                clearResults();
+                setTestersOnly(only);
+                if (
+                  query.trim().length >= 2 ||
+                  (only && canListTesters && !query.trim())
+                )
+                  void search(query, undefined, only);
+              }}
+            />
+          </div>
           <form
             role="search"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!busy && !looking && query.trim()) {
+              if (!busy && !looking && canSearch) {
                 success("");
+                setReceipt("");
                 void search();
               }
             }}
           >
             <Input
-              label="Search accounts"
+              id="oa-query"
               leadingIcon="search"
-              placeholder="Name, email, phone or Continua ID"
+              placeholder="Name, email, phone or ID"
               className="min-w-0"
-              aria-describedby="oa-account-search-help"
+              aria-describedby={browse ? undefined : "oa-account-search-help"}
               autoCapitalize="none"
               spellCheck={false}
               autoComplete="off"
               type="search"
               maxLength={254}
               value={query}
-              required
+              required={!browse}
               disabled={busy}
               onChange={(e) => {
-                ++searchId.current;
-                setLooking(false);
-                success("");
-                setQuery(e.target.value);
-                setResults(undefined);
-                setPreview(undefined);
-                setError("");
-                setReceipt("");
+                const text = e.target.value;
+                clearResults();
+                setQuery(text);
+                if (!text.trim() && testersOnly && canListTesters)
+                  void search("");
               }}
             />
-            <Button
-              type="submit"
-              disabled={busy || looking || query.trim().length < 2}
-            >
-              {looking ? "Searching…" : "Search"}
+            <Button type="submit" disabled={busy || looking || !canSearch}>
+              {looking ? "Searching…" : browse ? "Refresh" : "Search"}
             </Button>
           </form>
-          <p id="oa-account-search-help" className="text-fu-muted text-[13px]">
-            Includes preferred and former names. You can also search by birth
-            date, address or ZIP code.
-          </p>
-          {results && (
-            <div role="status" className="flex items-center gap-2">
-              <b>
-                {results.rows.length}{" "}
-                {results.rows.length === 1 ? "account" : "accounts"}
-                {results.next ? " so far" : ""}
-              </b>
+          {!browse && (
+            <p
+              id="oa-account-search-help"
+              className="text-fu-muted text-[13px]"
+            >
+              {testersOnly
+                ? canListTesters
+                  ? "Clear the search to see all testers."
+                  : "Enter a search term to find tester accounts."
+                : "Includes preferred and former names, birth dates, addresses and ZIP codes."}
+            </p>
+          )}
+          {results && (!looking || !!results.rows.length) && (
+            <div role="status" className="flex flex-wrap items-center gap-2">
+              <b>{matchCount(results, testersOnly, browse)}</b>
               <Badge
                 tone={
                   results.environment === "Production" ? "warning" : "accent"
@@ -804,6 +872,7 @@ export function Accounts({
                 setResults(undefined);
                 setPreview(undefined);
                 reset();
+                if (testersOnly && canListTesters) await search("");
               } catch (e) {
                 setError(errorText(e));
                 setCode("");

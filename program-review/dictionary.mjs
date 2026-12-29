@@ -1276,6 +1276,7 @@ const indexNotes = {
   by_revision: "Locate releases using this revision.",
   by_invitee: "Check outstanding invitations by normalized recipient address.",
   by_token: "Resolve the current authenticated identity.",
+  by_tester_token: "List Tester accounts for the current Clerk issuer.",
   by_clerk: "Locate a synchronized Clerk account.",
   by_email:
     "Look up accounts by verified email. Email is not an ownership key.",
