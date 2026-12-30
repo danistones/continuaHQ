@@ -101,3 +101,19 @@ Exercise a matching source and receiving designation, a term before the catalog 
 ### School guide
 
 Open the program guide from the selected college or the saved profile in a separate tab. Use the same guide for both. Comparison opens the authenticated student view with confirmed records or sends the student to Documents. Cost and NCLEX results appear only in the summary.
+
+### Auton onboarding and document package
+
+Use a noninteractive score ring and two values. Honor reduced motion. Keep the points breakdown in the admissions report. Present the package as grouped rows with one source eye and a separate Edit action. Keep eligibility checks and unclaimed optional criteria out of this file inventory. Grade matched means the posted grade was identified. It leaves lab and transfer decisions with the college.
+
+Check keyboard navigation, the narrow-screen modal, zoom, the profile fallback and the three-task pager. A science selection should highlight the same row in the live viewer and in the report for its own program. Repeated courses without a unique match should show the page only. Test that replacing a file removes old matches, that deferring a course removes its highlight and that unselected transcript rows are unchanged. Test the ZIP originals byte for byte.
+
+### Local onboarding review
+
+Use the Auton shell, Geist, Ingot icons, college marks and the same meter used in Documents. Keep Review in the stepper. Use Review and finish as the card heading with task access on the right. Keep personal details, the program selection and preliminary points in three independently reviewable sections. An unavailable score is distinct from zero. Show only published application windows and never substitute another program’s scoring guide. Reopen only what changed. Keep keyboard focus on the next section and respect reduced motion. Celebrate only a saved onboarding completion. Applications are separate.
+
+### Student portal arrival
+
+Use the existing Auton controls, Continua wordmark and Ingot icons. After a confirmed save, let the three icons assemble, then resolve into a softly lit check. The four timed segments indicate the recap’s reading time. The saving state has no completion indicators. Short copy reflects the actual file count, program choices and open tasks. Keep the portal inert while it loads underneath. Open portal and Escape skip to the same destination. Restore focus to the portal when the welcome closes, or the review action when a save fails. Stagger portal sections once at entry, preserve their document order, and honor Reduce Motion.
+
+The signed-in account marker and the Accounts search, tester filter, status badge and confirmation dialogs share the onboarding palette in src/patterns/auton.css. The blue flask and visible Tester account label identify the session even when the user has reduced motion enabled. Reset still requires the account-specific confirmation and administrator code.

@@ -1,0 +1,28 @@
+The ring shows estimated points from files and a projected total. An asterisk
+means the projection assumes A grades in remaining sciences. College review
+is still required for external certificates and self-reported claims.
+
+In Document package, select a program. Use the eye icon to view a source
+or Edit to change the answer. Yellow highlights identify selected courses
+when the row can be located. Check unclear rows against the original.
+Download ZIP includes the admissions report and unchanged original files.
+Keep the archive private. Downloading does not submit your application.
+
+Review and finish
+Confirm your personal information, college and pathway choices, and preliminary
+points. Check Tasks for follow-up work. Use Change, Edit colleges, Edit pathways
+or Edit documents to update details and return. A new college needs a pathway.
+The same browser remembers confirmed sections for this account. A change to
+a section asks you to check it again. No profile fields are stored in the
+confirmation markers. Clearing site data resets the markers.
+
+Choose Compare points by criterion to inspect the available program rubrics.
+Finishing onboarding shares your record with the selected programs. Applications
+are a separate step. No application is filed by this action.
+
+Welcome to the student portal
+After Finish onboarding, the app waits for the saved profile and then shows a
+short recap of your profile, programs and remaining tasks. Choose Open portal
+or press Escape to go straight to the portal once the save succeeds. Reduce
+Motion shows a still confirmation. Returning students go straight to the
+portal. No reset or repeat submission is needed.

@@ -1,0 +1,606 @@
+/* One canvas stays in place as the saved profile, programs and tasks arrive. */
+html:has(.arrival) {
+  overflow: hidden;
+}
+.arrival {
+  --ease-in: cubic-bezier(0.18, 0.82, 0.22, 1);
+  --ease-pop: cubic-bezier(0.18, 0.93, 0.26, 1.09);
+  --card: clamp(98px, 25vw, 122px);
+  --blue: var(--fu-accent);
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: var(--fu-surface);
+  display: grid;
+  grid-template-rows: auto 1fr minmax(24px, 8dvh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  isolation: isolate;
+  outline: none;
+  text-align: center;
+  animation: arrival-in 0.3s ease-out both;
+}
+.arrival[data-leaving="true"] {
+  pointer-events: none;
+  animation: arrival-out 0.48s ease-in-out both;
+}
+.arrival-brand {
+  height: 60px;
+  padding-inline: clamp(14px, 4vw, 60px);
+  z-index: 1;
+}
+.arrival-brand .continua-mark * {
+  animation: none;
+}
+.arrival-scene {
+  display: grid;
+  justify-items: center;
+  align-self: center;
+  min-width: 0;
+  padding: 22px 20px;
+  transition:
+    transform 0.48s var(--ease-in),
+    opacity 0.32s ease;
+}
+[data-leaving="true"] .arrival-scene {
+  transform: translateY(-12px) scale(1.035);
+  opacity: 0;
+}
+.arrival-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--card);
+  height: var(--card);
+  margin: 40px 0 64px;
+  perspective: 850px;
+  isolation: isolate;
+}
+.arrival-light,
+.arrival-orbit,
+.arrival-orbit span {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.arrival-light:before,
+.arrival-light:after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: -165% -245%;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    color-mix(in srgb, var(--blue) 19%, transparent),
+    transparent 65%
+  );
+  transform-origin: center;
+}
+.arrival-light:before {
+  animation: arrival-halo 4.8s ease-in-out infinite alternate;
+}
+.arrival-light:after {
+  inset: -115%;
+  opacity: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse,
+    color-mix(in srgb, var(--blue) 42%, transparent),
+    transparent 68%
+  );
+}
+.arrival-orbit span {
+  inset: -32%;
+  border: 1px solid color-mix(in srgb, var(--blue) 13%, transparent);
+  border-radius: 50%;
+  mask-image: linear-gradient(to bottom, #000 20%, transparent 97%);
+  animation: arrival-ripple 0.9s var(--ease-in) backwards;
+}
+.arrival-orbit span:nth-child(2) {
+  inset: -60%;
+  opacity: 0.68;
+  animation-delay: 0.08s;
+}
+.arrival-orbit span:nth-child(3) {
+  inset: -92%;
+  opacity: 0.4;
+  animation-delay: 0.15s;
+}
+.arrival-page,
+.arrival-seal {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  border-radius: 27%;
+}
+.arrival-page {
+  transform: translate3d(49%, 14%, -85px) rotateZ(14deg) rotateY(-15deg)
+    scale(0.78);
+  opacity: 0;
+  transition:
+    transform 0.74s var(--ease-pop),
+    opacity 0.4s ease-out;
+}
+.arrival-tile {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  background: linear-gradient(152deg, #fff 25%, #fafdff 76%, #edf5ff);
+  border-radius: inherit;
+  border: 1px solid #fff;
+  box-shadow:
+    0 1px 2px #06417b12,
+    0 3px 4px #3b75a017,
+    0 16px 34px -12px #13457930,
+    0 0 0 1px #2267a50c,
+    inset 0 -3px 5px #18579b0a;
+}
+.arrival-tile svg {
+  width: 48%;
+  height: 48%;
+  filter: drop-shadow(0 3px 4px #1386ec20);
+}
+.arrival-count {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  position: absolute;
+  bottom: -3%;
+  right: -3%;
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: linear-gradient(
+    145deg,
+    #70bdff 0%,
+    var(--blue) 65%,
+    var(--fu-accent-text)
+  );
+  border: 3px solid var(--fu-surface);
+  box-shadow:
+    0 3px 7px #114b961a,
+    inset 0 1px 3px #fff7;
+  transform: scale(0);
+}
+.arrival-count svg {
+  width: 70%;
+  height: 70%;
+}
+.arrival-seal svg path {
+  stroke-width: 2.15;
+}
+.arrival-profile {
+  animation: arrival-first 0.75s var(--ease-pop) backwards;
+}
+:is([data-phase="saving"], [data-phase="profile"]) .arrival-profile,
+[data-phase="programs"] .arrival-programs,
+[data-phase="tasks"] .arrival-tasks {
+  opacity: 1;
+  transform: none;
+}
+[data-phase="tasks"] .arrival-count {
+  animation: arrival-badge 0.51s 0.48s var(--ease-in) both;
+}
+[data-phase="programs"] .arrival-profile {
+  transform: translate3d(-50%, 4%, -65px) rotate(-11deg);
+  opacity: 1;
+}
+[data-phase="programs"] .arrival-programs {
+  transform: translate3d(40%, 0, 0) rotate(6deg);
+}
+[data-phase="tasks"] .arrival-profile {
+  transform: translate3d(-79%, 7%, -80px) rotate(-13deg);
+  opacity: 1;
+}
+[data-phase="tasks"] .arrival-programs {
+  transform: translate3d(79%, 7%, -80px) rotate(13deg);
+  opacity: 1;
+}
+[data-phase="programs"] .arrival-profile .arrival-tile,
+[data-phase="tasks"] :is(.arrival-profile, .arrival-programs) .arrival-tile {
+  color: color-mix(in srgb, var(--blue) 60%, #b1c9de);
+}
+.arrival-tile {
+  transition: color 0.46s ease;
+}
+[data-phase="welcome"] .arrival-page {
+  transition:
+    transform 0.53s cubic-bezier(0.58, 0, 0.21, 1),
+    opacity 0.22s 0.26s ease-out;
+  transform: translateZ(-130px) scale(0.69);
+  opacity: 0;
+}
+.arrival-seal {
+  color: white;
+  background: linear-gradient(
+    142deg,
+    #80c7ff 1%,
+    var(--blue) 48%,
+    var(--fu-accent-text)
+  );
+  box-shadow:
+    inset 0 3px 6px #ffffff8f,
+    inset 0 -3px 8px #094d921c,
+    0 15px 36px -9px #217fd269;
+  animation: arrival-stamp 0.8s 0.26s var(--ease-in) both;
+}
+.arrival-seal:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+      118deg,
+      transparent 32%,
+      #fff7 50%,
+      transparent 68%
+    )
+    120% 0% / 500% 100%;
+  animation: arrival-sheen 1.15s 0.65s ease-out both;
+}
+.arrival-seal svg {
+  width: 59%;
+  height: 59%;
+}
+.arrival-seal svg path {
+  stroke-dasharray: 19;
+  animation: arrival-draw 0.69s 0.54s ease-out both;
+}
+[data-phase="welcome"] .arrival-light:after {
+  animation: arrival-flare 1.9s 0.3s ease-out both;
+}
+[data-phase="welcome"] .arrival-orbit span {
+  animation-name: arrival-wave;
+  animation-duration: 1.65s;
+  animation-delay: 0.32s;
+}
+[data-phase="welcome"] .arrival-orbit span:nth-child(2) {
+  animation-delay: 0.44s;
+}
+[data-phase="welcome"] .arrival-orbit span:nth-child(3) {
+  animation-delay: 0.57s;
+}
+.arrival-caption {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  min-height: 122px;
+  width: 100%;
+  min-width: 0;
+}
+.arrival-caption > div {
+  grid-area: 1/1;
+  max-width: min(100%, 490px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  transition:
+    opacity 0.21s ease,
+    visibility 0s 0.21s,
+    transform 0.26s ease;
+}
+.arrival-caption > div[aria-hidden="false"] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.37s 0.23s ease,
+    visibility 0s 0.18s,
+    transform 0.52s 0.19s var(--ease-in);
+}
+.arrival-caption > div[aria-hidden="false"]:first-child {
+  animation: arrival-copy 0.56s 0.14s var(--ease-in) backwards;
+}
+.arrival-caption > div[aria-hidden="true"]:has(~ [aria-hidden="false"]) {
+  transform: translateY(-7px);
+}
+[data-phase="saving"] .arrival-caption > div[aria-hidden="false"] {
+  animation-delay: 0.31s;
+}
+[data-phase="saving"] .arrival-profile {
+  animation-delay: 0.26s;
+}
+[data-phase="welcome"] .arrival-caption > div[aria-hidden="false"] {
+  transition-delay: 0.39s, 0.32s, 0.33s;
+}
+.student-setup.arrival h1 {
+  margin: 0;
+  color: var(--fu-ink);
+  font-size: clamp(27px, 4vw, 35px);
+  font-weight: 550;
+  line-height: 1.22;
+  letter-spacing: -0.045em;
+}
+.arrival-caption p {
+  margin: 12px auto 0;
+  color: var(--fu-muted);
+  font-size: clamp(15px, 2vw, 17px);
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  max-width: 38ch;
+  text-wrap: balance;
+}
+.arrival-track {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 4px;
+  width: 154px;
+  margin: 12px 0 22px;
+}
+.arrival-track span {
+  height: 100%;
+  flex: 1;
+  border-radius: 4px;
+  background: var(--fu-neutral-100);
+  overflow: hidden;
+}
+.arrival-track span:after {
+  display: block;
+  content: "";
+  height: 100%;
+  background: var(--blue);
+  border-radius: inherit;
+  transform: translateX(-101%);
+}
+.arrival-track span[data-progress="past"]:after {
+  transform: none;
+}
+.arrival-track span[data-progress="reading"]:after {
+  animation: arrival-progress var(--read) linear forwards;
+}
+.arrival-track span[data-progress="wait"]:after {
+  animation: arrival-pending 1.45s infinite ease-in-out;
+}
+.arrival-track span[data-progress="wait"]:nth-child(2):after {
+  animation-delay: 0.1s;
+}
+.arrival-track span[data-progress="wait"]:nth-child(3):after {
+  animation-delay: 0.2s;
+}
+.arrival-track span[data-progress="wait"]:nth-child(4):after {
+  animation-delay: 0.3s;
+}
+.arrival-action {
+  min-height: 42px;
+}
+.arrival-action button {
+  color: var(--fu-accent-text);
+  animation: arrival-copy 0.45s 0.35s var(--ease-in) both;
+}
+.arrival-action button svg {
+  transition: transform 0.18s;
+}
+.arrival-action button:hover svg {
+  transform: translateX(2px);
+}
+.student-portal:focus {
+  outline: none;
+}
+main[data-portal] .student-portal .panel {
+  border-radius: var(--fu-radius-lg);
+  border-color: var(--fu-line);
+  box-shadow: var(--fu-shadow-card);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Holding the page still behind the overlay lets imports and queries settle. */
+  main[data-portal][data-covered] .student-portal {
+    opacity: 0;
+  }
+  main[data-portal]:not([data-covered]) .student-portal > * {
+    animation: portal-rise 0.64s cubic-bezier(0.18, 0.76, 0.19, 1) 0.58s
+      backwards;
+  }
+  main[data-portal]:not([data-covered]) .student-portal > :nth-child(1) {
+    animation-delay: 0.08s;
+  }
+  main[data-portal]:not([data-covered]) .student-portal > :nth-child(2) {
+    animation-delay: 0.21s;
+  }
+  main[data-portal]:not([data-covered]) .student-portal > :nth-child(3) {
+    animation-delay: 0.34s;
+  }
+  main[data-portal]:not([data-covered]) .student-portal > :nth-child(4) {
+    animation-delay: 0.46s;
+  }
+  main[data-portal]:not([data-covered]) .student-portal > :nth-child(n + 6) {
+    animation-delay: 0.68s;
+  }
+  main[data-portal]:not([data-covered]) .student-portal > :focus-within {
+    animation: none;
+  }
+}
+@keyframes arrival-in {
+  from {
+    opacity: 0.86;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes arrival-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes arrival-first {
+  from {
+    transform: translateY(16px) rotate(-6deg) scale(0.78);
+    opacity: 0;
+  }
+}
+@keyframes arrival-halo {
+  from {
+    transform: scale(0.88);
+    opacity: 0.72;
+  }
+  to {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+@keyframes arrival-ripple {
+  from {
+    transform: scale(0.77);
+    opacity: 0;
+  }
+}
+@keyframes arrival-badge {
+  0% {
+    transform: scale(0);
+  }
+  65% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes arrival-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(0.62) rotate(-9deg);
+  }
+  32% {
+    opacity: 1;
+  }
+  60% {
+    transform: scale(1.055);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes arrival-draw {
+  from {
+    stroke-dashoffset: 19;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes arrival-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes arrival-pending {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: none;
+  }
+  50% {
+    opacity: 0.75;
+    transform: none;
+  }
+}
+@keyframes arrival-flare {
+  0% {
+    opacity: 0;
+    transform: scale(0.56);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0.33;
+  }
+}
+@keyframes arrival-wave {
+  from {
+    transform: scale(0.84);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(1.44);
+    opacity: 0;
+  }
+}
+@keyframes arrival-sheen {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -20% 0;
+  }
+}
+@keyframes arrival-copy {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes portal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(19px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-height: 630px) {
+  .arrival {
+    --card: 80px;
+    grid-template-rows: auto 1fr auto;
+  }
+  .arrival-scene {
+    padding-block: 8px;
+  }
+  .arrival-art {
+    margin: 12px 0 30px;
+  }
+  .arrival-caption {
+    min-height: 90px;
+  }
+  .arrival-track {
+    margin: 8px 0 14px;
+  }
+  .student-setup.arrival h1 {
+    font-size: 25px;
+  }
+  .arrival-caption p {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrival,
+  .arrival *,
+  .arrival *:before,
+  .arrival *:after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .arrival-track {
+    visibility: hidden;
+  }
+  .arrival-seal:after {
+    display: none;
+  }
+}

@@ -122,7 +122,7 @@ function TesterDialog({
       description={
         (production ? "Production" : "Development") + " · Account #" + hit.ref
       }
-      className="sw-modal oa-delete"
+      className="sw-modal oa-delete oa-tester"
       onOpenChange={(o) => {
         if (!o && !busy) close();
       }}
@@ -208,8 +208,8 @@ function TesterDialog({
           </>
         ) : hit.role === "staff" ? (
           <p>
-            This changes the Tester label only. Staff roles and program access
-            stay the same. Student resets require a student account.
+            Tester status changes the account label. Staff roles and program
+            access stay the same. Student resets require a student account.
           </p>
         ) : action === "grant" ? (
           <p>
@@ -271,12 +271,16 @@ export function AccountSummary({
       ? "Email sync pending."
       : account?.blocked;
   return (
-    <li className="oa-account-result">
+    <li className="oa-account-result" data-tester={tester || undefined}>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h2>{hit.name || hit.email || "Account #" + hit.ref}</h2>
           <Badge>{hit.role === "staff" ? "Staff" : "Student"}</Badge>
-          {tester && <Badge tone="accent">Tester</Badge>}
+          {tester && (
+            <Badge className="oa-tester-tag" tone="accent">
+              Tester
+            </Badge>
+          )}
           {hit.status !== "active" && (
             <Badge tone="warning">
               {hit.status === "suspended" ? "Suspended" : "Pending deletion"}
@@ -636,7 +640,10 @@ export function Accounts({
   return (
     <div className="oa-accounts">
       <section className="sw-panel" aria-label="Account lookup">
-        <div className="oa-account-lookup">
+        <div
+          className="oa-account-lookup"
+          data-testers={testersOnly || undefined}
+        >
           <div className="oa-account-filters">
             <label htmlFor="oa-query">Search accounts</label>
             <Switch

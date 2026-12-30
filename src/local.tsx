@@ -41,7 +41,7 @@ import { destination } from "./portalRoutes";
 import { StaffInvitation } from "./auth/StaffInvitation";
 import { StaffPortal } from "./StaffPortal";
 import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
-import { StudentPortal, StudentLoading } from "./onboarding/StudentPortal";
+import { StudentPortal, StudentLoading } from "./onboarding/flow/local.js";
 
 import { comparisonIntent, studentReturnPath } from "./guideRoutes";
 const CheckIn = lazy(() => import("./sessions/CheckIn"));

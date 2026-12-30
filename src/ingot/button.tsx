@@ -42,6 +42,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
+      data-fu-button={variant}
       className={cx(base, variants[variant], sizes[size], className)}
       {...rest}
     >

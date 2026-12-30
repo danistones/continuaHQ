@@ -7,6 +7,14 @@
 - Test on localhost against Convex development before releasing to main. The release includes guided document review and cross-document name checks. The guide and its catalog remain independent of private student data.
 - Schools of interest and schools attended are independent. College selection lists your name and progress. Completing setup shares a read-only record with staff of selected programs. The current notice includes program PDFs for admissions staff. Submitting an application is a separate step.
 
+## Auton onboarding release · December 30
+
+The production student route loads [the five-step flow](../src/onboarding/flow/local.js) through the shared Clerk and Convex providers. The [release notes](../scripts/document-package/README.md) describe how to verify the deployed code. The signed-in app uses its environment's own student records, uploads, guide revisions and cohort dates.
+
+Convex saves science picks by program, release, school, file key, upload time and row index. The client reads the current program guide and its versioned catalog. It derives highlights on demand from the selected original course row. A page and course are eligible for highlighting only while the source version matches. The PDF reading copy places the same marks over a rendered page. Uncertain locations retain the page reference. Source files are unchanged.
+
+The planning counter uses the published maximum and score bands. Partial science credit depends on program policy. The file total uses matched graded courses. After at least one posted science grade, the projection assumes A grades for the remaining courses using known or average converted units. External course certificates and unconfirmed claims count only toward a projection. Relevant course evidence is listed in the report. An overlapping or missing GPA range remains for college review. Verify LBCC’s 2.75 overlap and the gap between 3.00 and 3.30 before enabling official scoring.
+
 ## Student ownership
 
 The [student schema](../convex/schema.ts) remains version 3. The directory, source selections and file checks are additive. Match the client to the deployed functions. Older upload arguments and the previous Skip action are retired.
@@ -107,7 +115,13 @@ Transcript details put missing grades and incomplete courses above graded terms.
 
 The pilot recognizes specific LBCC and LACCD layouts, graded UCLA quarter courses, totals and awards, and dated ATI TEAS 7 reports. Other colleges can be recognized by their issuing header and labeled course, credit and grade columns. Tables with separate attempted and earned units use attempted units for the course and printed institutional GPA units for the cumulative average. Unrecognized layouts need review. Keep raw text out of the database. Uploads are limited to 40 pages and 5 MiB. The schedule step has been removed. Existing schedules remain in Other documents. Only explicit enrollment rows are retained. They never confer grades, GPA credit, points or proof of graduation. Use synthetic records during this pilot.
 
-On Review, each confirmation opens the next section. Students can reopen a confirmed section or change the underlying information. Confirmations last for this visit and reset after a reload or a change to the saved record. They are navigation state. The server still validates the draft, current step, revision and required evidence at completion.
+**Review and finish** combines colleges with pathways and replaces file inventory with preliminary program points. The review uses the Documents evaluator for each published program. Undocumented estimates and optional choices stay separate from awarded points. Students can inspect each applicable criterion, open a specific task or return to Documents. A saved document is never shared with a new program just because a score was displayed.
+
+Review edits return to Review. Personal changes use a validated draft while retaining the checkpoint. School, pathway and document changes enter the corresponding Convex checkpoint and follow the usual server checks. After a new college, students choose its pathway. Other intermediate steps run without rendering an editor unless a check fails. The completion animation waits for both a successful finish and the profile checkpoint. No application is submitted.
+
+The portal welcome summarizes saved profile data, selected programs and outstanding tasks over 8.5 seconds. It waits for the finish mutation and the home checkpoint. The portal mounts behind the welcome to start its own data subscriptions. Students can skip the recap after the save. The welcome creates no new tasks or applications and writes no additional records. An unsuccessful save keeps the review and its confirmations. Returning students see a short staggered portal entrance without replaying the completion sequence.
+
+Completion marks are navigation state. The browser stores only account-scoped digests for each confirmed section. Matching confirmations survive a reload or a visit to another section in that browser. A changed program, document, course, published scoring revision or estimate invalidates the relevant confirmation. The browser stores no copies of applicant details in these markers. Convex remains authoritative for the profile, document selections, completion, access and task gates.
 
 Review and Home show the document estimate alongside a projection that assumes selected items qualify. Both use the same grades, exam scores and documented hours. The projection uses distinct subjects and worksheet limits. Evidence coverage divides the document estimate by the projection, rounds to a whole percent and is omitted when the denominator is zero. This ratio describes point coverage only. It cannot establish the accuracy of extraction, eligibility or admission chances. The projection never changes the student record or the Comparison score.
 

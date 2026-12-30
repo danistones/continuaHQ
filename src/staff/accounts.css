@@ -237,3 +237,112 @@
     margin-left: 0;
   }
 }
+
+/* The tester marker uses the same color and icon as the signed-in portal. */
+.oa-accounts .sw-panel {
+  border-radius: var(--fu-radius-lg);
+  border: 1px solid var(--fu-line);
+  background: var(--fu-surface);
+  box-shadow: var(--fu-shadow-card);
+}
+.oa-accounts .oa-tester-tag {
+  gap: 5px;
+  font-weight: 500;
+  padding-inline: 8px 10px;
+  color: var(--fu-accent-text);
+  border-color: color-mix(in srgb, var(--fu-accent) 18%, white);
+  background: var(--fu-accent-soft);
+}
+.oa-tester-tag::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: url("/tester.svg") center / contain no-repeat;
+}
+.oa-account-filters label:has([role="switch"]) {
+  transition: color 180ms;
+}
+.oa-account-lookup[data-testers] label:has([role="switch"]) {
+  color: var(--fu-accent-text);
+}
+.oa-accounts [role="switch"][aria-checked="true"] {
+  background: var(--fu-accent);
+  box-shadow: var(--fu-shadow-button);
+}
+:is(.oa-accounts, .oa-tester) :is([data-fu-button], input) {
+  font: 400 14px/1.4 var(--fu-font);
+  border-radius: var(--fu-radius-sm);
+}
+:is(.oa-accounts, .oa-tester) [data-fu-button="primary"] {
+  background: var(--fu-accent);
+  box-shadow: var(--fu-shadow-button);
+  color: white;
+}
+:is(.oa-accounts, .oa-tester) [data-fu-button="secondary"] {
+  border-color: var(--fu-line);
+  box-shadow: var(--fu-shadow-card);
+}
+:is(.oa-accounts, .oa-tester) :is(input, button):focus-visible {
+  outline: 1px solid var(--fu-accent);
+  outline-offset: 0;
+  box-shadow: var(--fu-ring);
+}
+.sw-modal.oa-tester {
+  padding: 0;
+  border: 1px solid var(--fu-line);
+  border-radius: var(--fu-radius-lg);
+  box-shadow: var(--fu-shadow-overlay);
+  overflow-y: auto;
+  max-height: calc(100dvh - 28px);
+}
+.oa-tester > div {
+  padding: 18px 20px;
+  margin: 0;
+}
+.oa-tester > div:first-child {
+  border-bottom: 1px solid var(--fu-line);
+}
+.oa-tester > div:first-child button {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  width: 32px;
+  background: var(--fu-hover);
+  border-radius: 50%;
+}
+.oa-tester > div:last-child {
+  padding-block: 14px;
+  border-top: 1px solid var(--fu-line);
+  background: var(--fu-page);
+  flex-wrap: wrap;
+}
+.oa-tester h2 {
+  font: 500 18px/1.4 var(--fu-font);
+  letter-spacing: -0.025em;
+}
+.oa-tester form p {
+  overflow-wrap: anywhere;
+}
+.oa-tester .oa-account-impact {
+  padding: 14px;
+  border: 0;
+  gap: 12px;
+  border-radius: var(--fu-radius-md);
+  background: var(--fu-hover);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .oa-account-result {
+    animation: account-enter 0.23s ease-out both;
+  }
+  @keyframes account-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

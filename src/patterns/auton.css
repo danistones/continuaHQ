@@ -1,0 +1,107 @@
+/* Shared onboarding, tester and account management palette. */
+:where(.tester-banner, .oa-accounts, .oa-tester),
+:root:has(main[data-system="auton"]),
+main[data-system="auton"],
+main[data-system="auton"] .school-picker,
+.school-links-popup[data-system="auton"],
+body:has(main[data-system="auton"])
+  :is(.school-options, .address-results, .modal) {
+  --fu-font: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --fu-surface: #ffffff;
+  --fu-page: #fafafa;
+  --fu-label: #777777;
+  --fu-line: #e2e4e5;
+  --fu-accent: #328ff9;
+  --fu-nav-ink: #555555;
+  --fu-neutral-950: #222222;
+  --fu-neutral-100: #e7e9eb;
+  --fu-neutral-900: #333333;
+  --fu-neutral-950-2: #111111;
+  --fu-neutral-800: #444444;
+  --fu-neutral-600: #666666;
+  --fu-neutral-100-2: #eff1f2;
+  --fu-neutral-500: #888888;
+  --fu-neutral-50: #f5f5f5;
+  --fu-orange-500: #f14c43;
+  --fu-amber-900: #472c09;
+  --fu-neutral-50-2: #edfbf3;
+  --fu-emerald-900: #073b22;
+  --fu-neutral-200: #d7d9db;
+  --fu-neutral-50-3: #fffaeb;
+  --fu-blue-900: #0a2447;
+  --fu-neutral-100-3: #ebf6ff;
+  --fu-yellow-300: #ffce7d;
+  --fu-emerald-400: #5fd39a;
+  --fu-neutral-50-4: #fff5f5;
+  --fu-orange-900: #470909;
+  --fu-orange-400: #ff7d7d;
+  --fu-neutral-100-4: #ededed;
+  --fu-blue-400: #7db5ff;
+  --fu-emerald-500: #07bc6d;
+  --fu-indigo-950: #141b34;
+  --fu-emerald-500-2: #2db475;
+  --fu-neutral-400: #b9bcbf;
+  --fu-neutral-100-5: #f4f1fe;
+  --fu-violet-900: #24165e;
+  --fu-neutral-900-2: #333840;
+  --fu-cyan-300: #8fe8e0;
+  --fu-sky-100: #d6f5fa;
+  --fu-blue-400-2: #87b2fa;
+  --fu-teal-300: #4debc9;
+  --fu-cyan-200: #a6f2ed;
+  --fu-sky-200: #b8ebff;
+  --fu-blue-200: #c2e0ff;
+  --fu-black: #000000;
+  --fu-neutral-50-5: #f5f9ff;
+  --fu-violet-400: #a996f2;
+  --fu-neutral-950-3: #181717;
+  --fu-orange-500-2: #ea4335;
+  --fu-emerald-500-3: #1fa463;
+  --fu-fuchsia-900: #4a154b;
+  --fu-sky-400: #29b5e8;
+  --fu-neutral-300: #ced0d1;
+  --fu-amber-400: #ff9900;
+  --fu-blue-500: #4285f4;
+  --fu-indigo-600: #635bff;
+  --fu-ink: var(--fu-neutral-950-2);
+  --fu-body: var(--fu-neutral-950);
+  --fu-muted: var(--fu-neutral-600);
+  --fu-faint: var(--fu-neutral-500);
+  --fu-line-strong: var(--fu-neutral-100);
+  --fu-hover: var(--fu-neutral-50);
+  --fu-sunken: var(--fu-page);
+  --fu-raised: var(--fu-surface);
+  --fu-accent-ink: var(--fu-surface);
+  --fu-accent-soft: var(--fu-neutral-100-3);
+  --fu-selected: var(--fu-neutral-50-5);
+  --fu-accent-text: color-mix(
+    in srgb,
+    var(--fu-accent) 62%,
+    var(--fu-blue-900)
+  );
+  --fu-positive: var(--fu-emerald-500-2);
+  --fu-positive-soft: var(--fu-neutral-50-2);
+  --fu-positive-text: var(--fu-emerald-900);
+  --fu-warning: var(--fu-amber-400);
+  --fu-warning-soft: var(--fu-neutral-50-3);
+  --fu-warning-text: var(--fu-amber-900);
+  --fu-negative: var(--fu-orange-500);
+  --fu-negative-soft: var(--fu-neutral-50-4);
+  --fu-negative-text: color-mix(
+    in srgb,
+    var(--fu-orange-500) 55%,
+    var(--fu-orange-900)
+  );
+  --fu-radius-xs: 6px;
+  --fu-radius-sm: 10px;
+  --fu-radius-md: 12px;
+  --fu-radius-lg: 16px;
+  --fu-radius-xl: 20px;
+  --fu-shadow-card: 0 2px 4px rgb(0 0 0 / 2%);
+  --fu-shadow-overlay: 0 8px 32px rgb(0 0 0 / 8%), 0 2px 4px rgb(0 0 0 / 3%);
+  --fu-shadow-button: inset 0 4px 7px rgb(255 255 255 / 50%);
+  --fu-ring: 0 0 0 4px rgb(46 109 232 / 18%);
+  --fu-primary-grad: var(--fu-accent);
+  --fu-accent-grad: var(--fu-accent);
+  font-family: var(--fu-font);
+}

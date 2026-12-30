@@ -8,6 +8,38 @@
       name="description"
       content="Explore Continua, a nursing admissions platform for community colleges. Manage program requirements, review documents and keep applicants informed."
     />
+    <title>Continua | Nursing admissions for community colleges</title>
+    <!-- Match the onboarding workspace while its route bundle is loading. -->
+    <script>
+      if (
+        /^\/(student\/)?(onboarding\/|profile\/?$|interests\/?$|documents\/?$)/.test(
+          location.pathname,
+        )
+      ) {
+        document.documentElement.setAttribute("data-setup-start", "");
+        document.title = "Student setup | Continua";
+      }
+    </script>
+    <style>
+      html[data-setup-start]:has(#root:empty) {
+        background: #fafafa;
+        scrollbar-gutter: auto;
+      }
+      html[data-setup-start] #root:empty::before {
+        content: "";
+        position: fixed;
+        inset: 0 0 auto;
+        height: 61px;
+        box-sizing: border-box;
+        background: #fff;
+        border-bottom: 1px solid #e2e4e5;
+      }
+      @media (max-height: 530px) {
+        html[data-setup-start] #root:empty::before {
+          height: 45px;
+        }
+      }
+    </style>
     <link rel="icon" href="/access-mark.svg" />
     <meta
       property="og:title"
@@ -18,7 +50,6 @@
       content="See how program staff and students move through one nursing application in the interactive demo."
     />
     <meta property="og:type" content="website" />
-    <title>Continua | Nursing admissions for community colleges</title>
   </head>
   <body>
     <div id="root"></div>
