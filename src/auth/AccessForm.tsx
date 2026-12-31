@@ -63,6 +63,7 @@ type Props = {
   initial?: InitialState;
   preview?: "gallery" | "page";
   checkIn?: boolean;
+  staffRoster?: boolean;
 };
 
 export function AccessForm({
@@ -77,6 +78,7 @@ export function AccessForm({
   initial,
   preview,
   checkIn,
+  staffRoster,
 }: Props) {
   const [verifying, setVerifying] = useState(initial?.stage === "code");
   const [pending, setPending] = useState<Operation | undefined>(
@@ -202,7 +204,7 @@ export function AccessForm({
                 onClick={() => void run("resend")}
               />
             </div>
-          ) : checkIn ? null : (
+          ) : checkIn || staffRoster ? null : (
             <>
               {registering ? "Already have an account?" : "New student?"}{" "}
               {switchLink}
@@ -217,10 +219,12 @@ export function AccessForm({
               verifying
                 ? "Check your email"
                 : checkIn
-                  ? "Session form"
+                  ? "Record your attendance"
                   : registering
                     ? "Create your account"
-                    : "Welcome back"
+                    : staffRoster
+                      ? "Staff sign-in"
+                      : "Welcome back"
             }
           >
             {verifying ? (
@@ -231,7 +235,9 @@ export function AccessForm({
                 <b>{email}</b>.
               </>
             ) : checkIn ? (
-              "Use your application email. We’ll send a six-digit code to verify it before showing your details."
+              "Enter the email you’ll use to apply. We’ll send you a six-digit verification code."
+            ) : staffRoster ? (
+              "Use your college staff email to open the attendance roster."
             ) : registering ? (
               "Use your email to start your student profile."
             ) : (

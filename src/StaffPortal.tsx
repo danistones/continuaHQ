@@ -1,3 +1,5 @@
+import { attendanceCollege, attendancePath } from "./portalRoutes";
+import { canReadAttendance } from "../convex/sessionModel";
 import { reviewStatus } from "../convex/poolModel";
 import { ReceiptCodes } from "./record/RecordIdentity";
 import {
@@ -28,6 +30,7 @@ import { Analytics } from "./sessions/Analytics";
 import type { Period } from "../convex/sessionAnalytics";
 import { SessionOutcomes } from "./sessions/Conversion";
 import { Workspace } from "./staff/Workspace";
+const StaffAttendance = lazy(() => import("./sessions/StaffAttendance"));
 const Submission = lazy(() =>
   import("./applications/Applications").then((m) => ({ default: m.Receipt })),
 );
@@ -59,6 +62,40 @@ export function StaffPortal({ workspaces }: { workspaces: Program[] }) {
       </Button>
     </>
   );
+  const requested = attendanceCollege(location.pathname);
+  if (requested) {
+    const target = workspaces.find(
+      (p) => p.institutionCode === requested && canReadAttendance(p.role),
+    );
+    const header = (
+      <>
+        <a href="/staff">Staff portal</a>
+        {tools}
+      </>
+    );
+    if (!target)
+      return (
+        <section className="mx-auto max-w-md space-y-4 p-8">
+          <h1 className="text-xl font-semibold">Roster access unavailable</h1>
+          <p>Use an authorized program account for this college.</p>
+          <div className="flex items-center justify-between gap-4">
+            {header}
+          </div>
+        </section>
+      );
+    return (
+      <ProgramBoundary key={target.membershipId} tools={header}>
+        <Suspense fallback={<Skeleton />}>
+          <StaffAttendance
+            programId={target.programId}
+            school={target.institution}
+            code={target.institutionCode}
+            tools={header}
+          />
+        </Suspense>
+      </ProgramBoundary>
+    );
+  }
   if (!current)
     return (
       <main className="student-setup" aria-label="Choose a college">
@@ -102,7 +139,23 @@ export function StaffPortal({ workspaces }: { workspaces: Program[] }) {
         current={current}
         workspaces={workspaces}
         choose={choose}
-        tools={tools}
+        tools={
+          <>
+            {workspaces.some(
+              (w) =>
+                w.institutionId === current.institutionId &&
+                canReadAttendance(w.role),
+            ) && (
+              <a
+                href={attendancePath(current.institutionCode)}
+                className="text-sm font-medium text-fu-accent"
+              >
+                Attendance roster
+              </a>
+            )}
+            {tools}
+          </>
+        }
       />
     </ProgramBoundary>
   );

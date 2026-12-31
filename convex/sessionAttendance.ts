@@ -107,6 +107,7 @@ export async function recordManual(
         : {}),
     });
   }
+  const email = student.userId && (await ctx.db.get(student.userId))?.email;
   const id = await ctx.db.insert("programAttendance", {
     studentId: student._id,
     sessionId,
@@ -118,6 +119,18 @@ export async function recordManual(
     confirmation,
     checkedInAt,
     manual: true,
+    ...(program && email
+      ? {
+          submittedDetails: {
+            firstName,
+            lastName,
+            phone,
+            email,
+            pathway: program.name,
+            cohort: cohort?.settings.name,
+          },
+        }
+      : {}),
     ...(session?.details.date === attendedOn
       ? { sessionStartedAt: session.startsAt }
       : {}),

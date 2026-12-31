@@ -1,0 +1,507 @@
+/* One institution masthead for the projected QR, the student flow and the staff roster. */
+main:is(.ci-page, .cr-page) {
+  --ci-accent: #185188;
+  --ci-paper: #f1f6fa;
+  --ci-mast: #10233c;
+  font-family: Geist, ui-sans-serif, system-ui, sans-serif;
+  color: #191a1d;
+}
+main:is(.ci-page, .cr-page)[data-school="long-beach-city-college"] {
+  --ci-accent: #b31229;
+  --ci-paper: #f9f5ee;
+  --ci-mast: #000;
+}
+main:is(.ci-page, .cr-page),
+.ci-page .access-form {
+  --fu-accent: var(--ci-accent);
+  --fu-accent-text: var(--ci-accent);
+  --fu-primary-grad: var(--ci-accent);
+  --fu-accent-grad: var(--ci-accent);
+  --fu-accent-soft: color-mix(in srgb, var(--ci-accent) 6%, white);
+  --fu-selected: var(--fu-accent-soft);
+  --fu-tint-1: color-mix(in srgb, var(--ci-accent) 18%, white);
+  --fu-ink: #1a191b;
+  --fu-muted: #5e5c60;
+  --fu-body: #313136;
+  --fu-line: #e2e0dd;
+  --fu-line-strong: #aaa7a6;
+  --fu-hover: #f7f6f5;
+  --fu-shadow-button: inset 0 0 0 1px #0001, 0 2px 3px #0000000d;
+}
+.ci-bar,
+.cr-bar {
+  margin: 0;
+  color: white;
+  background: var(--ci-mast);
+  border-bottom: 4px solid var(--ci-accent);
+}
+.ci-bar,
+.cr-bar > div,
+.ci-lockup,
+.cr-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ci-bar {
+  padding: 12px clamp(22px, 4.5vw, 96px);
+}
+.ci-lockup {
+  justify-content: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.ci-lockup img,
+.ci-lockup strong {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  flex: none;
+}
+.ci-lockup strong {
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  border: 1px solid #fff6;
+}
+.ci-lockup span {
+  letter-spacing: -0.03em;
+  font:
+    normal clamp(21px, 2vw, 30px)/1.12 Georgia,
+    serif;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ci-bar .is-actions,
+.cr-tools .is-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ci-page .ci-bar a,
+.cr-tools a {
+  font-size: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.ci-page .ci-bar a:hover,
+.cr-tools a:hover {
+  text-decoration: underline;
+}
+.ci-bar button,
+.cr-tools button {
+  background: #ffffff12;
+  color: white;
+  border: 1px solid #ffffff66;
+  box-shadow: none;
+}
+.ci-bar button:enabled:hover,
+.cr-tools button:enabled:hover {
+  background: #ffffff2b;
+}
+:is(.ci-bar, .cr-bar) :focus-visible {
+  outline-color: white;
+}
+:is(.ci-bar, .cr-bar) .is-actions > span {
+  color: #eee;
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+main.ci-page.is-frame {
+  background: white;
+  min-height: 100svh;
+}
+main.ci-page.is-frame::after {
+  display: none;
+}
+.ci-page.is-frame .is-body {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+}
+.ci-event {
+  margin: 0;
+  gap: 0;
+  background: var(--ci-paper);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-right: 1px solid #1515150a;
+}
+.ci-campus {
+  width: 100%;
+  color: var(--ci-accent);
+  opacity: 0.7;
+  margin-bottom: -1px;
+}
+.ci-inner {
+  max-width: 840px;
+  width: 100%;
+  padding: clamp(32px, 6vh, 86px) clamp(34px, 5.8vw, 126px);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.ci-inner:has(+ .ci-campus) {
+  padding-bottom: clamp(10px, 2vh, 38px);
+}
+.ci-kind,
+.cr-heading > div:first-child > span {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ci-accent);
+}
+.ci-kind::before {
+  content: "";
+  width: 35px;
+  height: 2px;
+  background: currentColor;
+}
+.ci-inner h2 {
+  margin: 24px 0 36px;
+  font:
+    normal clamp(48px, 5.4vw, 92px)/1 Georgia,
+    "Times New Roman",
+    serif;
+  color: #181617;
+  letter-spacing: -0.052em;
+  text-wrap: balance;
+}
+.ci-details {
+  display: grid;
+  gap: 14px;
+  font-size: clamp(16px, 1.35vw, 22px);
+  line-height: 1.42;
+  letter-spacing: -0.02em;
+}
+.ci-details > div,
+.ci-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+}
+.ci-details svg {
+  flex: none;
+  margin-top: 0.09em;
+  color: var(--ci-accent);
+}
+.ci-state {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 500;
+  margin-top: 26px;
+  gap: 10px;
+  color: #565354;
+  align-items: center;
+}
+.ci-state::before {
+  content: "";
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-left: 7px;
+  background: currentColor;
+}
+.ci-state[data-open="true"] {
+  color: #14704b;
+}
+.ci-event small {
+  display: block;
+  margin: 12px 0 0 24px;
+  color: #864113;
+}
+.ci-page .is-task,
+.ci-page .is-symbol {
+  width: min(100%, 640px);
+  align-self: center;
+  justify-self: center;
+  padding: 40px clamp(32px, 5vw, 86px);
+  margin: 0;
+}
+.ci-page .is-symbol,
+.ci-page .is-task .form-surface {
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  --form-inset: 0px;
+  --form-gap: 24px;
+}
+.ci-page .is-symbol {
+  gap: 14px;
+  width: min(100%, 780px);
+  padding: 32px;
+}
+.ci-page .is-symbol h1,
+.ci-page .is-task .form-intro h1,
+.ci-page .is-task .access-form .form-intro h1 {
+  font-weight: 610;
+  font-size: clamp(26px, 2.3vw, 38px);
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.ci-page .is-symbol img {
+  width: min(100%, 52svh, max(290px, 100svh - 380px), 580px);
+  min-width: min(265px, 100%);
+  aspect-ratio: 1;
+  background: white;
+}
+.ci-page .is-symbol p {
+  font-size: 16px;
+  text-wrap: balance;
+  margin: 0;
+  max-width: 40ch;
+}
+.ci-page .is-symbol a {
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ci-page .is-symbol button {
+  min-height: 42px;
+  padding-inline: 24px;
+}
+.ci-page .is-task .is-sample {
+  background: #faf9f7;
+  color: #544f4c;
+  font-size: 13px;
+  line-height: 1.5;
+  border: 1px solid #ece8e1;
+  border-radius: 10px;
+  margin-top: 12px;
+}
+.ci-page .is-success > div {
+  background: var(--ci-paper);
+}
+.ci-page .is-success span {
+  color: var(--fu-muted);
+}
+.ci-page .is-task .form-action:disabled {
+  background: #777375;
+}
+.ci-foot {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px;
+  gap: 4px;
+  color: #656367;
+  border-top: 1px solid #ece9e5;
+  font-size: 12px;
+  line-height: 18px;
+}
+.ci-foot svg {
+  margin-left: 3px;
+}
+.ci-foot b {
+  color: #333135;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+@media screen and (max-width: 820px) {
+  .ci-page.is-frame .is-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .ci-bar {
+    padding: 9px 22px;
+  }
+  .ci-lockup {
+    gap: 10px;
+  }
+  .ci-lockup img,
+  .ci-lockup strong {
+    width: 48px;
+    height: 48px;
+  }
+  .ci-lockup span {
+    font-size: 22px;
+  }
+  .ci-inner,
+  .ci-inner:has(+ .ci-campus) {
+    padding: 28px max(24px, 6vw);
+    max-width: 640px;
+  }
+  .ci-inner h2 {
+    margin: 12px 0 20px;
+    font-size: clamp(32px, 6.3vw, 48px);
+    line-height: 1.07;
+  }
+  .ci-kind {
+    font-size: 11px;
+    gap: 10px;
+  }
+  .ci-kind::before {
+    width: 25px;
+  }
+  .ci-event {
+    border: none;
+    border-bottom: 1px solid #18141414;
+  }
+  .ci-details {
+    font-size: 15px;
+    gap: 7px;
+  }
+  .ci-details svg {
+    height: 18px;
+    width: 18px;
+  }
+  .ci-details > div {
+    gap: 10px;
+  }
+  .ci-state {
+    margin-top: 13px;
+    font-size: 13px;
+  }
+  .ci-state::before {
+    margin-left: 5px;
+  }
+  .ci-campus {
+    position: absolute;
+    bottom: -1px;
+    right: -11%;
+    width: 66%;
+    max-width: 425px;
+    opacity: 0.52;
+    z-index: -1;
+    mask-image: linear-gradient(90deg, transparent 12%, black 60%);
+  }
+  .ci-page .is-task,
+  .ci-page .is-symbol {
+    padding: 36px max(24px, 6vw);
+  }
+  .ci-page .is-symbol img {
+    width: min(90%, 350px, 43svh);
+  }
+  .ci-page .is-symbol {
+    gap: 8px;
+  }
+}
+@media screen and (max-width: 590px) {
+  .ci-bar,
+  .cr-bar > div {
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 4px;
+  }
+  .ci-bar {
+    padding: 8px 18px;
+  }
+  .ci-lockup img,
+  .ci-lockup strong {
+    width: 40px;
+    height: 40px;
+  }
+  .ci-lockup span {
+    font-size: 20px;
+  }
+  .ci-bar .is-actions,
+  .cr-tools .is-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ci-bar .is-actions a,
+  .ci-bar button,
+  .cr-tools button,
+  .cr-tools a {
+    font-size: 13px;
+  }
+  .ci-bar button,
+  .cr-tools button {
+    height: 32px;
+  }
+  .ci-inner,
+  .ci-inner:has(+ .ci-campus) {
+    padding: 23px 22px 20px;
+  }
+  .ci-inner h2 {
+    font-size: clamp(29px, 8vw, 42px);
+    margin: 10px 0 16px;
+  }
+  .ci-details {
+    font-size: 14px;
+  }
+  .ci-campus {
+    opacity: 0.45;
+    width: 78%;
+    right: -15%;
+    mask-image: linear-gradient(90deg, transparent 42%, black 76%);
+  }
+  .ci-page .is-task,
+  .ci-page .is-symbol {
+    padding: 28px 22px;
+  }
+  .ci-page .is-symbol h1,
+  .ci-page .is-task .access-form .form-intro h1 {
+    font-size: 24px;
+  }
+  .ci-page .is-symbol p {
+    font-size: 14px;
+  }
+  .ci-page .is-task input {
+    font-size: 16px;
+  }
+}
+@media print {
+  main.ci-page.is-frame {
+    min-height: 0;
+  }
+  .ci-page .ci-bar {
+    background: white;
+    color: black;
+    padding: 0 0 8px;
+  }
+  .ci-page .ci-bar > *:not(.ci-lockup),
+  .ci-page .is-symbol :is(a, button),
+  .ci-page .ci-campus,
+  .ci-page .ci-foot {
+    display: none;
+  }
+  .ci-page.is-poster .is-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .ci-page .ci-inner,
+  .ci-page .ci-inner:has(+ .ci-campus),
+  .ci-page .is-symbol {
+    padding: 14px 0;
+  }
+  .ci-page .ci-inner h2 {
+    font-size: 32px;
+    margin: 8px 0;
+  }
+  .ci-page .ci-details {
+    gap: 6px;
+    font-size: 14px;
+  }
+  .ci-page .ci-state {
+    margin-top: 10px;
+  }
+  .ci-page .is-symbol img {
+    width: min(90mm, 44vh);
+    min-width: 0;
+  }
+  .ci-page .is-symbol h1 {
+    font-size: 24px;
+  }
+}

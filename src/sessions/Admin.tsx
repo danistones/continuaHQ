@@ -32,6 +32,11 @@ import {
   FlyerCard,
   flyerLink,
 } from "./Tools";
+import { attendancePath, portals } from "../portalRoutes";
+import {
+  downloadAttendance,
+  type Roster as AttendanceExport,
+} from "./workbook";
 import { AdminAnalytics } from "./Analytics";
 import type { Period, AttendanceReport } from "../../convex/sessionAnalytics";
 import { clock, displayLink, sessionDate, useClock, useToken } from "./shared";
@@ -48,6 +53,9 @@ export type ManualInput = {
   phone: string;
 };
 export type SessionActions = {
+  schoolCode?: string;
+  exportRoster: (sessionId: string) => Promise<AttendanceExport>;
+  previewRoster?: () => void;
   analytics: (days: Period) => Promise<AttendanceReport>;
   list: () => Promise<Row[]>;
   save: (args: {
@@ -369,6 +377,38 @@ export default function Admin({
       wait(false);
     }
   }
+  async function exportExcel(row: Row) {
+    if (busy) return;
+    wait(true);
+    fail("");
+    try {
+      const data = await actions.exportRoster(row.id);
+      await downloadAttendance(data);
+      notify(
+        "Excel roster downloaded · " +
+          data.people.length +
+          " " +
+          (data.people.length === 1 ? "participant" : "participants"),
+      );
+    } catch (e) {
+      fail(errorText(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function copyCollege() {
+    if (!actions.schoolCode) return;
+    const url =
+      (import.meta.env.DEV ? location.origin : portals.staff) +
+      attendancePath(actions.schoolCode);
+    try {
+      await navigator.clipboard.writeText(url);
+      showLink("");
+      notify("College roster link copied. Staff sign-in required.");
+    } catch {
+      showLink(url);
+    }
+  }
   async function copy(token: string) {
     const url = displayLink(token);
     try {
@@ -406,7 +446,7 @@ export default function Admin({
       )}
       {manual && (
         <Input
-          label="School display link"
+          label="School link"
           value={manual}
           readOnly
           onFocus={(e) => e.target.select()}
@@ -461,6 +501,17 @@ export default function Admin({
                   disabled: !rows,
                   icon: "plus",
                   onSelect: () => add(true),
+                },
+                {
+                  label: actions.previewRoster
+                    ? "College roster"
+                    : "Copy college roster link",
+                  icon: "Users",
+                  disabled: !actions.schoolCode,
+                  onSelect: () =>
+                    actions.previewRoster
+                      ? actions.previewRoster()
+                      : void copyCollege(),
                 },
                 {
                   label: "Verify code",
@@ -679,6 +730,12 @@ export default function Admin({
                             </Button>
                           }
                           items={[
+                            {
+                              label: "Download Excel",
+                              icon: "download",
+                              disabled: busy,
+                              onSelect: () => void exportExcel(row),
+                            },
                             {
                               label: "Print",
                               onSelect: () => print(row),

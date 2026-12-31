@@ -803,6 +803,13 @@ const catalog = {
     {
       studentId: owner,
       manual: "True for attendance entered by an admin.",
+      submittedDetails: "Contact details, pathway and optional cohort saved at attendance. Removed with the attendance record.",
+      "submittedDetails.firstName": "Legal first name at attendance.",
+      "submittedDetails.lastName": "Legal last name at attendance.",
+      "submittedDetails.email": "Verified email at attendance.",
+      "submittedDetails.phone": "Phone at attendance.",
+      "submittedDetails.pathway": "Selected pathway at attendance.",
+      "submittedDetails.cohort": "Cohort at attendance, if selected.",
       programId: "One pathway credited for this session submission.",
       attendedOn: "Local date of the information session.",
       sessionId: "Source event for a QR submission.",

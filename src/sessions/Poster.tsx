@@ -31,6 +31,7 @@ export function Poster({
   );
   return (
     <Frame
+      session={session}
       poster
       tools={
         tools ?? (
@@ -62,11 +63,7 @@ export function Poster({
       <Overview session={session} now={now} />
       <section className="is-symbol">
         <h1>
-          {closed
-            ? "View your attendance code"
-            : onCheckIn
-              ? "Sample QR page"
-              : "Scan to submit your info"}
+          {closed ? "View your attendance code" : "Scan to record attendance"}
         </h1>
         <img
           src={src}
@@ -78,8 +75,8 @@ export function Poster({
           {closed
             ? "Submissions are closed. Scan to retrieve your saved code."
             : onCheckIn
-              ? "This sample QR contains text only. Use the button below to try the student form."
-              : "At the end of the session, submit your details once to record attendance."}
+              ? "Preview only. Use the button below to try the student form."
+              : "Open your camera, scan the code and submit your details."}
         </p>
         {onCheckIn ? (
           <Button onClick={onCheckIn}>Try student form</Button>

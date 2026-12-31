@@ -115,6 +115,7 @@ async function scope(ctx: QueryCtx, m: Doc<"programMemberships">) {
   return {
     institutionId: institution._id,
     institution: institution.name,
+    institutionCode: institution.code,
     programId: program._id,
     program: program.name,
     department: departmentFor(program),

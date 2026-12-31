@@ -31,6 +31,8 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
       : env.CONVEX_CLOUD_URL === development &&
         (origin === "http://localhost:3000" ||
           origin === "http://127.0.0.1:3000" ||
+          origin === "http://localhost:3026" ||
+          origin === "http://127.0.0.1:3026" ||
           origin === "http://localhost:3016" ||
           origin === "http://127.0.0.1:3016");
   if (!origin || !allowed) return new Response(null, { status: 403 });
@@ -172,6 +174,11 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         );
       case "infoSessions":
         return reply(200, await ctx.runQuery(internal.infoSessions.list, args));
+      case "sessionExport":
+        return reply(
+          200,
+          await ctx.runQuery(internal.collegeAttendance.adminRoster, args),
+        );
       case "sessionRoster":
         return reply(
           200,

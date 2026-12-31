@@ -1,4 +1,4 @@
-import { portals } from "./portalRoutes.ts";
+import { attendancePath, portals } from "./portalRoutes.ts";
 
 // Carry only a known program identifier across Clerk and portal origins.
 export const pilotSlug = "lbcc/adn";
@@ -31,6 +31,9 @@ export function recordDestination(
 
 // An allowlisted view survives the email challenge. No caller-supplied URLs.
 export function studentReturnPath(search: string) {
+  const roster = new URLSearchParams(search).get("attendance");
+  if (roster && /^[a-z0-9][a-z0-9-]{0,62}$/.test(roster))
+    return attendancePath(roster);
   if (new URLSearchParams(search).get("view") === "points")
     return "/student/points";
   return new URLSearchParams(search).get("view") === "record"

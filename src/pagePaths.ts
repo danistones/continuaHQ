@@ -1,3 +1,4 @@
+import { attendanceCollege } from "./portalRoutes.ts";
 const step =
   "(personal-information|personal|colleges|schools|pathways|documents|review)";
 const studentRoute = new RegExp(
@@ -7,6 +8,7 @@ export function isPage(pathname: string, studentHost = false, dev = false) {
   const path = pathname.replace(/\/$/, "");
   if (
     !path ||
+    !!attendanceCollege(path) ||
     /^\/(admin|info-session|check-in|staff|student|sign-up|sign-in|principles|demo|index\.html)$/.test(
       path,
     )

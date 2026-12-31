@@ -4,7 +4,9 @@ import {
   type Progress,
   type Visit,
 } from "../../convex/sessionAnalytics";
-import { useState } from "react";
+import { CollegeRoster, ParticipantList } from "./CollegeRoster";
+import type { Roster } from "./workbook";
+import { useEffect, useState } from "react";
 import { ConvexError } from "convex/values";
 import {
   sessionWindow,
@@ -30,7 +32,12 @@ import type { Row, SessionActions } from "./Admin";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Board } from "../staff/model";
 
-type Person = Awaited<ReturnType<SessionActions["roster"]>>[number];
+type Person = Awaited<ReturnType<SessionActions["roster"]>>[number] & {
+  pathway?: string;
+  cohort?: string;
+  firstName?: string;
+  lastName?: string;
+};
 type Sample = Row & {
   path: string;
   receipts: Record<string, Receipt>;
@@ -80,11 +87,18 @@ function samples(): Sample[] {
     visitors: number[] = [],
     name?: string,
   ): Sample => {
-    const startsAt = Math.floor(now / hour) * hour + days * 24 * hour,
+    const anchor = Math.floor(now / hour) * hour + days * 24 * hour;
+    const startsAt =
+        token === "alternate"
+          ? formDeadline(anchor) - 5 * hour
+          : token === "past"
+            ? formDeadline(anchor) - 10 * hour
+            : anchor,
       endsAt = Math.min(startsAt + 2 * hour, formDeadline(startsAt) - 60_000);
     const fmt = (x: number) =>
       new Date(x).toLocaleString("sv-SE", { timeZone: "America/Los_Angeles" });
     return {
+      schoolCode: "long-beach-city-college",
       id: ("example-" + days) as Row["id"],
       revision: 1,
       startsAt,
@@ -100,7 +114,7 @@ function samples(): Sample[] {
       },
       token,
       count: visitors.length,
-      openedAt: undefined,
+      openedAt: days === 0 ? startsAt : undefined,
       paths: [],
       people: visitors.map((index, i) => {
         const name = people[index];
@@ -123,6 +137,10 @@ function samples(): Sample[] {
     row(0, "In person", "sample", 1),
     row(7, "Online", null, 0),
     row(-9, "In person", "past", 2, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+    {
+      ...row(-9, "Online", "alternate", 7, [], "ADN · Evening Q&A"),
+      id: "example-alternate" as Row["id"],
+    },
     row(
       -18,
       "Online",
@@ -163,9 +181,24 @@ export function useSessionPreview(
   department: string,
 ) {
   const root = paths[0] ?? board;
+  const schoolCode = school.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const [rows, save] = useState(samples);
-  const [id, open] = useState<string>();
-  const [stage, step] = useState("display");
+  const initial = location.hash;
+  const [id, open] = useState<string | undefined>(() =>
+    ["#poster", "#student"].includes(initial) ? "example-0" : undefined,
+  );
+  const [stage, step] = useState(initial === "#student" ? "email" : "display");
+  const [college, showCollege] = useState(initial === "#attendance");
+  useEffect(() => {
+    const navigate = () => {
+      const hash = window.location.hash;
+      open(["#poster", "#student"].includes(hash) ? "example-0" : undefined);
+      showCollege(hash === "#attendance");
+      step(hash === "#student" ? "email" : "display");
+    };
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
   const [email, type] = useState("maya@example.test");
   const current = rows.find((r) => r.id === id);
   const options = paths.map((p) => ({ id: p.programId, name: p.name }));
@@ -234,7 +267,40 @@ export function useSessionPreview(
     }
     return { visits, profiles };
   };
+  const rosterFor = (row: Sample): Roster => ({
+    session: {
+      id: row.id,
+      school,
+      schoolCode,
+      program: mainProgramName(department),
+      name: sessionName(row.details.name, department),
+      mode: row.details.mode,
+      date: row.details.date,
+      place: row.details.place,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+    },
+    people: row.people
+      .map((p, i) => ({
+        firstName: p.firstName ?? p.name.split(" ")[0],
+        lastName: p.lastName ?? p.name.split(" ").slice(1).join(" "),
+        email: p.email,
+        phone: p.phone,
+        pathway: p.pathway ?? root.name,
+        cohort: p.cohort ?? (i % 4 === 0 ? "Spring 2028" : "Fall 2027"),
+        at: p.at,
+        source: p.source,
+        snapshot: true,
+      }))
+      .sort((a, b) => a.lastName.localeCompare(b.lastName)),
+  });
   const actions: SessionActions = {
+    schoolCode,
+    exportRoster: async (id) => rosterFor(rows.find((row) => row.id === id)!),
+    previewRoster: () => {
+      showCollege(true);
+      window.scrollTo(0, 0);
+    },
     list: async () =>
       rows
         .filter((r) => r.path === root.programId)
@@ -262,6 +328,7 @@ export function useSessionPreview(
           ...rows,
           {
             ...times,
+            schoolCode,
             openedAt: undefined,
             paths: options,
             people: [],
@@ -375,6 +442,8 @@ export function useSessionPreview(
         ref: "",
         email: args.email,
         phone: existing?.phone ?? args.phone,
+        pathway: options.find((p) => p.id === args.interestProgramId)?.name,
+        cohort: "",
         source: "Manual",
         code: displayCode(crypto.randomUUID().replaceAll("-", "").slice(0, 12)),
         at: Date.now(),
@@ -415,10 +484,12 @@ export function useSessionPreview(
   };
   const close = () => {
     open(undefined);
+    showCollege(false);
+    if (["#poster", "#student", "#attendance"].includes(location.hash))
+      window.history.replaceState(null, "", "#info-sessions");
     step("display");
     window.scrollTo(0, 0);
   };
-  if (!current) return { actions, reset, screen: null };
   const tools = (
     <div className="is-actions">
       <Badge tone="accent">Offline preview</Badge>
@@ -427,6 +498,32 @@ export function useSessionPreview(
       </Button>
     </div>
   );
+  if (college) {
+    const rosters = rows
+      .filter((row) => row.token && row.path === root.programId)
+      .map(rosterFor);
+    return {
+      actions,
+      reset,
+      screen: (
+        <CollegeRoster
+          school={school}
+          code={schoolCode}
+          tools={tools}
+          initialDate={rosters.find((r) => r.people.length)?.session.date}
+          meetings={rosters.map((r) => r.session)}
+          content={(meeting) => (
+            <ParticipantList
+              meeting={meeting}
+              data={rosters.find((r) => r.session.id === meeting.id)}
+              load={actions.exportRoster}
+            />
+          )}
+        />
+      ),
+    };
+  }
+  if (!current) return { actions, reset, screen: null };
   const {
     startsAt,
     endsAt,
@@ -434,6 +531,7 @@ export function useSessionPreview(
     details: { mode, place },
   } = current;
   const session: Session = {
+    schoolCode,
     school,
     program: mainProgramName(department),
     name: sessionName(current.details.name, department),
@@ -454,7 +552,10 @@ export function useSessionPreview(
           session={session}
           href={"Continua offline preview " + current.id}
           tools={tools}
-          onCheckIn={() => step("email")}
+          onCheckIn={() => {
+            step("email");
+            window.scrollTo(0, 0);
+          }}
         />
       ),
     };
@@ -492,7 +593,7 @@ export function useSessionPreview(
     >
       {stage === "email" ? (
         <div className="grid gap-3">
-          <div className="is-sample">
+          <div className="is-sample" style={{ order: 2 }}>
             <b>Try the student flow</b>
             <p>
               Use maya@example.test for a saved profile or new@example.test for
@@ -571,6 +672,16 @@ export function useSessionPreview(
                       count: r.count + 1,
                       people: [
                         {
+                          firstName: data.firstName,
+                          lastName: data.lastName,
+                          pathway: profile.options.find(
+                            (p) => p.id === data.interestProgramId,
+                          )?.name,
+                          cohort:
+                            profile.options
+                              .flatMap((p) => p.cohorts)
+                              .find((c) => c.id === data.interestCohortId)
+                              ?.name ?? "",
                           name: data.firstName + " " + data.lastName,
                           email: key,
                           ref: "",

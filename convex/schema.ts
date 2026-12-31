@@ -327,6 +327,17 @@ export default defineSchema({
   // Older program check-ins predate session receipts. A draft cannot create either kind.
   programAttendance: defineTable({
     manual: v.optional(v.boolean()),
+    // Capture the actual submission. Do not rewrite attendance on a later profile edit.
+    submittedDetails: v.optional(
+      v.object({
+        firstName: v.string(),
+        lastName: v.string(),
+        email: v.string(),
+        phone: v.string(),
+        pathway: v.string(),
+        cohort: v.optional(v.string()),
+      }),
+    ),
     sessionStartedAt: v.optional(v.number()),
     studentId: v.id("students"),
     programId: v.id("programs"),

@@ -36,7 +36,7 @@ export function StudentFrame({
   const now = useClock(session.openedAt);
   const state = sessionState(session, now);
   return (
-    <Frame tools={tools}>
+    <Frame tools={tools} session={session}>
       <Overview session={session} now={now} receipt={receipt} />
       <div className="is-task">
         {state !== "Closed" || receipt ? (
@@ -213,10 +213,9 @@ export function DetailsForm({
           </a>
         )}
         <p>
-          Submitting records your attendance for {program.name}. Program staff
-          can see your name, Continua ID, session date, code and cohort of
-          interest. Continua admins can see your contact details on the
-          attendance list.{" "}
+          By submitting, you share your name, email, phone, pathway and cohort
+          with {session.school}. Authorized staff and Continua admins can
+          download the attendance list.{" "}
           {data.completed
             ? "Your saved program choices will stay the same."
             : "Your contact details will be saved to your student profile."}

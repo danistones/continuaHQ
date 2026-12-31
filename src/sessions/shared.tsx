@@ -8,7 +8,9 @@ import {
   formDeadline,
 } from "../../convex/sessionModel";
 import { BrandMark } from "../BrandMark";
-import { Badge, Icon, Button } from "../ui";
+import { CollegeIdentity } from "./CollegeIdentity";
+import { Campus } from "./Campus";
+import { Icon, Button } from "../ui";
 import "./sessions.css";
 
 export type Session = NonNullable<
@@ -74,21 +76,39 @@ export function Frame({
   children,
   tools,
   poster = false,
+  session,
 }: {
   children: ReactNode;
   tools?: ReactNode;
   poster?: boolean;
+  session?: Session;
 }) {
+  if (!session)
+    return (
+      <main className="is-frame">
+        <div className="is-bar">
+          <span>
+            <BrandMark size={30} />
+            Continua
+          </span>
+        </div>
+        <div className="is-body">{children}</div>
+      </main>
+    );
   return (
-    <main className={"is-frame" + (poster ? " is-poster" : "")}>
-      <div className="is-bar">
-        <span>
-          <BrandMark size={30} />
-          Continua
-        </span>
+    <main
+      className={"ci-page is-frame" + (poster ? " is-poster" : "")}
+      data-school={session.schoolCode}
+    >
+      <header className="ci-bar">
+        <CollegeIdentity school={session.school} code={session.schoolCode} />
         {tools}
-      </div>
+      </header>
       <div className="is-body">{children}</div>
+      <footer className="ci-foot">
+        Powered by <BrandMark size={16} />
+        <b>Continua</b>
+      </footer>
     </main>
   );
 }
@@ -103,64 +123,59 @@ export function Overview({
 }) {
   const state = sessionState(session, now);
   return (
-    <header className="is-details">
-      {!receipt && (
-        <Badge
-          tone={
-            state === "Open"
-              ? "positive"
-              : state === "Scheduled"
-                ? "accent"
-                : "neutral"
-          }
-        >
-          {state === "Open"
-            ? "Form open"
-            : state === "Scheduled"
-              ? "Submissions scheduled"
-              : "Form closed"}
-        </Badge>
-      )}
-      <p>{session.school} · Information session</p>
-      <h2>{session.name || session.program}</h2>
-      <div>
-        <Icon name="CalendarCheckBulk" size={19} />
-        {sessionDate(
-          receipt?.attendedOn
-            ? Date.parse(receipt.attendedOn + "T12:00:00Z")
-            : session.startsAt,
+    <header className="ci-event">
+      <div className="ci-inner">
+        <p className="ci-kind">Information session</p>
+        <h2>{session.name || session.program}</h2>
+        <div className="ci-details">
+          <div>
+            <Icon name="CalendarCheckBulk" size={22} />
+            <span>
+              {sessionDate(
+                receipt?.attendedOn
+                  ? Date.parse(receipt.attendedOn + "T12:00:00Z")
+                  : session.startsAt,
+              )}
+            </span>
+          </div>
+          {!receipt && (
+            <div>
+              <Icon name="ClockBulk" size={22} />
+              <span>
+                {clock(session.startsAt)} – {clock(session.endsAt)} PT
+              </span>
+            </div>
+          )}
+          <div>
+            <Icon name="MapPinBulk" size={22} />
+            <span>
+              {receipt
+                ? (receipt.mode ?? session.mode)
+                : [session.mode, session.place].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+        </div>
+        {!receipt && (
+          <div className="ci-state" data-open={state === "Open"} role="status">
+            {state === "Closed"
+              ? "Submissions closed"
+              : state === "Open"
+                ? "Open until 11:59 PM PT"
+                : submissionOpens(session) >= formDeadline(session.endsAt)
+                  ? "Your presenter will open the form"
+                  : "Opens at " +
+                    clock(submissionOpens(session)) +
+                    " PT or when your presenter opens it"}
+          </div>
+        )}
+        {!receipt && session.excluded && (
+          <small>
+            This program requires in-person attendance. Your online visit will
+            still be recorded.
+          </small>
         )}
       </div>
-      {!receipt && (
-        <div>
-          <Icon name="ClockBulk" size={19} />
-          {clock(session.startsAt)} – {clock(session.endsAt)} PT
-        </div>
-      )}
-      <div>
-        <Icon name="MapPinBulk" size={19} />
-        {receipt
-          ? (receipt.mode ?? session.mode)
-          : session.mode + " · " + session.place}
-      </div>
-      {!receipt && state !== "Closed" && (
-        <div>
-          <Icon name="ClockBulk" size={19} />
-          {state === "Scheduled"
-            ? submissionOpens(session) >= formDeadline(session.endsAt)
-              ? "The presenter can open submissions until 11:59 PM PT"
-              : "Submissions open at " +
-                clock(submissionOpens(session)) +
-                " PT or earlier with presenter approval"
-            : "Submit by " + clock(formDeadline(session.endsAt) - 1) + " PT"}
-        </div>
-      )}
-      {!receipt && session.excluded && (
-        <small>
-          The current program requires in-person attendance. This online
-          attendance will still be saved.
-        </small>
-      )}
+      {session.schoolCode === "long-beach-city-college" && <Campus />}
     </header>
   );
 }

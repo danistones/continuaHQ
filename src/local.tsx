@@ -35,10 +35,11 @@ import { Badge, Button, Retry } from "./ui";
 import { SessionPending } from "./auth/SessionPending";
 import "./app.css";
 import { AccessForm } from "./auth/AccessForm";
+import { FormSurface, FormIntro } from "./patterns/Form";
 import { AccessFrame } from "./auth/AccessFrame";
 import { clerkEmail } from "./auth/clerkEmail";
 import type { Intent } from "./auth/emailCode";
-import { destination } from "./portalRoutes";
+import { attendanceCollege, destination } from "./portalRoutes";
 import { StaffInvitation } from "./auth/StaffInvitation";
 import { StaffPortal } from "./StaffPortal";
 import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
@@ -306,6 +307,34 @@ function PortalContent({
         </section>
       );
     }
+    const college = attendanceCollege(location.pathname);
+    if (page === "staff" && college && identity.kind === "student") {
+      return (
+        <AccessFrame intent="sign-in">
+          <FormSurface>
+            <FormIntro title="Staff sign-in required">
+              You’re signed in as a student. Use a staff account assigned to
+              this college to view attendance.
+            </FormIntro>
+            <Button
+              onClick={() =>
+                void signOut({
+                  redirectUrl: signInPath + "?attendance=" + college,
+                })
+              }
+            >
+              Switch to a staff account
+            </Button>
+            <a
+              className="text-center text-sm font-medium underline"
+              href={authOrigin + "/student"}
+            >
+              Return to student portal
+            </a>
+          </FormSurface>
+        </AccessFrame>
+      );
+    }
     const target = destination(
       identity.kind,
       page,
@@ -358,6 +387,9 @@ function Routes({ page }: { page: string }) {
           <CheckIn signedIn={false} />
         </Suspense>
       );
+    const college = attendanceCollege(location.pathname);
+    if (page === "staff" && college)
+      return <Redirect to={signInPath + "?attendance=" + college} />;
     if (page === "student" || page === "staff")
       return (
         <Redirect
@@ -429,6 +461,10 @@ function Access({ intent }: { intent: Intent }) {
       {!isLoaded && !slow && <SessionPending />}
       <AccessForm
         key={intent}
+        staffRoster={
+          intent === "sign-in" &&
+          !!attendanceCollege(studentReturnPath(location.search))
+        }
         intent={intent}
         client={service}
         ready={isLoaded}

@@ -138,3 +138,13 @@ export function sessionState(d: Window, now: number) {
       ? "Scheduled"
       : "Open";
 }
+
+// Only roles responsible for program administration may receive contact lists.
+export function canReadAttendance(role: string) {
+  return [
+    "program_administrator",
+    "program_director",
+    "program_co_director",
+    "program_coordinator",
+  ].includes(role);
+}

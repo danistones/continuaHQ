@@ -84,6 +84,7 @@ export const list = internalQuery({
   handler: async (ctx, { programId }) => {
     const host = await activeProgram(ctx, programId);
     const paths = await programPaths(ctx, host);
+    const school = await ctx.db.get(host.institutionId);
     const rows = await ctx.db
       .query("infoSessions")
       .withIndex("by_program_time", (q) => q.eq("programId", programId))
@@ -92,6 +93,7 @@ export const list = internalQuery({
     return Promise.all(
       rows.map(async (row) => ({
         id: row._id,
+        schoolCode: school!.code,
         openedAt: row.openedAt,
         paths: paths
           .filter((p) => (row.pathwayIds ?? [row.programId]).includes(p._id))
@@ -332,6 +334,7 @@ export const show = query({
       mode,
       place,
       school: school.name,
+      schoolCode: school.code,
       program: mainProgramName(departmentFor(program)),
       name: sessionName(row.details.name, departmentFor(program)),
       openedAt: row.openedAt,
@@ -560,8 +563,23 @@ export const record = internalMutation({
           : {}),
       });
     }
+    const account = await ctx.db.get(s.userId);
+    if (
+      !account?.email ||
+      account.role !== "student" ||
+      account.status !== "active"
+    )
+      throw new ConvexError("Verify your email to submit your information.");
     await ctx.db.insert("programAttendance", {
       studentId: s._id,
+      submittedDetails: {
+        firstName,
+        lastName,
+        phone,
+        email: account.email,
+        pathway: interest.name,
+        cohort: cohort?.name,
+      },
       programId: interestProgramId,
       attendedOn: row.details.date,
       checkedInAt: now,

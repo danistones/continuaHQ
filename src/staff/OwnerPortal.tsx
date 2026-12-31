@@ -58,6 +58,7 @@ async function request<T>(
     | Task
     | "infoSessions"
     | "sessionRoster"
+    | "sessionExport"
     | "sessionAnalytics"
     | "sessionConversion"
     | "confirmAttendance"
@@ -87,6 +88,7 @@ async function request<T>(
       op === "metrics" ||
       op === "infoSessions" ||
       op === "sessionRoster" ||
+      op === "sessionExport" ||
       op === "sessionAnalytics" ||
       op === "sessionConversion" ||
       op === "findSessionCode" ||
@@ -361,6 +363,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
     op:
       | "infoSessions"
       | "sessionRoster"
+      | "sessionExport"
       | "findSessionCode"
       | "sessionAnalytics"
       | "sessionConversion"
@@ -490,6 +493,12 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
               }),
           }}
           sessions={{
+            schoolCode: program?.schoolCode,
+            exportRoster: (sessionId) =>
+              sessionRead("sessionExport", {
+                programId: sessionProgramId,
+                sessionId,
+              }),
             list: () =>
               sessionRead("infoSessions", { programId: sessionProgramId }),
             save: (args) =>
