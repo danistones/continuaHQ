@@ -1,0 +1,376 @@
+/* Admin and staff use the same workspace. Scope the Auton treatment to admin,
+   including Base UI's dialogs, which mount outside the workspace. */
+.sw-shell[data-system="auton"] {
+  --admin-pad: clamp(18px, 2.6vw, 38px);
+  grid-template-columns: 218px minmax(0, 1fr);
+  background: var(--fu-page);
+  font-family: var(--fu-font);
+  color: var(--fu-body);
+  & .sw-side {
+    padding: 0 14px 20px;
+    gap: 26px;
+  }
+  & .sw-brand {
+    height: 62px;
+    flex-shrink: 0;
+    padding: 0 7px;
+    font-size: 20px;
+    color: var(--fu-ink);
+  }
+  & .sw-brand > span {
+    font-size: 11px;
+    padding-inline: 8px;
+    height: 21px;
+    font-weight: 500;
+    background: var(--fu-hover);
+    border-color: var(--fu-line);
+    color: var(--fu-muted);
+  }
+  & .sw-side nav {
+    gap: 26px;
+  }
+  & .sw-side nav p {
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fu-muted);
+    padding-bottom: 6px;
+  }
+  & .sw-side nav button {
+    font-size: 14px;
+    height: 38px;
+    line-height: 1.2;
+    font-weight: 450;
+    border-radius: var(--fu-radius-sm);
+    color: var(--fu-nav-ink);
+  }
+  & .sw-side nav button svg {
+    width: 18px;
+    height: 18px;
+  }
+  & .sw-side nav button[aria-current] {
+    font-weight: 550;
+    background: var(--fu-accent-soft);
+    color: var(--fu-accent-text);
+  }
+  & .sw-side nav button[aria-current] svg {
+    color: var(--fu-accent);
+  }
+  & .sw-foot {
+    padding-inline: 7px;
+    gap: 18px;
+  }
+  & .sw-foot a {
+    font-size: 13px;
+    font-weight: 430;
+  }
+  & .sw-foot > div {
+    position: relative;
+    padding-left: 42px;
+    padding-top: 16px;
+  }
+  & .sw-person .sw-initials {
+    position: absolute;
+    left: 0;
+    top: 19px;
+  }
+  & .sw-foot p {
+    margin: 0;
+  }
+  & .sw-initials {
+    background: var(--fu-hover);
+    box-shadow: inset 0 0 0 1px var(--fu-line);
+    color: var(--fu-body);
+    font-weight: 500;
+  }
+  & .sw-top {
+    min-height: 62px;
+    gap: 10px;
+    padding: 12px var(--admin-pad);
+  }
+  & .sw-top h1 {
+    font-size: 21px;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    margin-right: auto;
+    line-height: 1.3;
+    color: var(--fu-ink);
+  }
+  & .sw-top a {
+    font-size: 13px;
+    color: var(--fu-accent-text);
+    margin-inline: 4px;
+  }
+  & .sw-page {
+    padding: 26px var(--admin-pad) 50px;
+    max-width: 1350px;
+    gap: 18px;
+  }
+  & .sw-panel {
+    box-shadow: var(--fu-shadow-card);
+    border-radius: var(--fu-radius-lg);
+  }
+  & h2,
+  & .sw-head h2,
+  & .pc-windows .pc-title h2 {
+    font-size: 16px;
+    font-weight: 520;
+    line-height: 1.4;
+    letter-spacing: -0.022em;
+    color: var(--fu-ink);
+  }
+  & .sw-head {
+    gap: 9px;
+  }
+  & .sw-head button,
+  & .sw-top button,
+  & .pc-title button {
+    min-height: 34px;
+    font-size: 13px;
+  }
+  & button[role="combobox"] {
+    border-color: var(--fu-line);
+    font-weight: 450;
+    box-shadow: var(--fu-shadow-card);
+  }
+  & .admin-mobile-nav {
+    display: none;
+  }
+  & .sw-side nav button:focus-visible,
+  & .sw-top a:focus-visible {
+    outline: 2px solid var(--fu-accent);
+    outline-offset: 1px;
+  }
+  & [data-slot="request-table"] {
+    --fu-muted: inherit;
+    --fu-ink: inherit;
+    --fu-line: inherit;
+    --fu-accent: inherit;
+    --fu-selected: var(--fu-page);
+    --fu-page: inherit;
+    --fu-neutral-100: var(--fu-line);
+  }
+  & [data-slot="request-table"] th {
+    color: var(--fu-muted);
+    font-weight: 500;
+  }
+  & [data-slot="request-table"] thead tr {
+    height: 38px;
+  }
+  & [data-slot="request-table"] tbody tr:is(:hover, :focus-within) {
+    background: var(--fu-selected);
+  }
+  & .rq-status {
+    gap: 6px;
+    padding-inline: 9px;
+    height: 23px;
+  }
+  & .rq-status svg {
+    display: none;
+  }
+  & .rq-status::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  & .rq-status[data-tone="green"] {
+    background: var(--fu-positive-soft);
+    color: var(--fu-positive-text);
+  }
+  & .rq-status[data-tone="green"]::before {
+    background: var(--fu-positive);
+  }
+  & .oa-scope {
+    gap: 10px;
+  }
+  & .oa-scope > div > span {
+    letter-spacing: 0;
+  }
+  & .oa-scope button {
+    height: 38px;
+  }
+  & .oa-directory strong {
+    font-size: 14px;
+    font-weight: 520;
+    color: var(--fu-ink);
+  }
+  & .oa-directory :is(td, th) {
+    padding-inline: 13px;
+  }
+  & .oa-directory .ap-controls {
+    gap: 9px;
+  }
+  & .oa-directory .ap-controls button {
+    font-size: 13px;
+  }
+  & .oa-directory .ap-controls label {
+    margin-right: auto;
+  }
+  & .oa-account-filters label:first-child {
+    font-size: 16px;
+    font-weight: 520;
+    letter-spacing: -0.022em;
+  }
+  & .pc-metrics dt {
+    font-size: 13px;
+    color: var(--fu-muted);
+  }
+  & .pc-metrics dd {
+    font-weight: 500;
+  }
+  & .pc-windows .pc-title h2 {
+    font-size: 17px;
+  }
+  & .pc-windows > .pc-intake {
+    padding-block: 18px;
+  }
+  & .pc-windows .pc-metrics {
+    margin-top: 14px;
+  }
+  & .admin-activity .sw-log {
+    border: 0;
+    border-top: 1px solid var(--fu-line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  & .sw-log h3 {
+    font-weight: 500;
+  }
+  & .sw-log li > svg {
+    width: 32px;
+    height: 32px;
+    padding: 7px;
+    background: var(--fu-selected);
+    border-radius: 50%;
+  }
+}
+body:has(.sw-shell[data-system="auton"]) .sw-modal {
+  border-radius: var(--fu-radius-lg);
+  box-shadow: var(--fu-shadow-overlay);
+  & h2 {
+    font-size: 18px;
+    line-height: 1.3;
+    letter-spacing: -0.025em;
+    font-weight: 500;
+  }
+  & button[aria-label="Close"] {
+    background: var(--fu-hover);
+    border-radius: 50%;
+    padding: 7px;
+  }
+  & button[aria-label="Close"]:hover {
+    background: var(--fu-line);
+  }
+  &:is(.oa-access, .oa-invite) > div:nth-child(3) {
+    background: var(--fu-page);
+  }
+}
+@media (max-width: 1030px) {
+  .sw-shell[data-system="auton"] {
+    & .sw-side {
+      display: flex;
+      align-items: center;
+      flex-direction: row;
+      flex-wrap: wrap;
+      padding: 0 var(--admin-pad) 12px;
+      gap: 0 18px;
+    }
+    & .sw-side nav {
+      display: none;
+    }
+    & .sw-brand {
+      padding: 0;
+    }
+    & .sw-foot {
+      margin-left: auto;
+    }
+    & .sw-foot > div {
+      display: none;
+    }
+    & .admin-mobile-nav {
+      display: inline-flex;
+      min-width: 152px;
+      justify-content: space-between;
+    }
+    & .sw-top {
+      min-height: 54px;
+    }
+    & .sw-page {
+      padding-top: 18px;
+    }
+  }
+}
+@media (max-width: 720px) {
+  .sw-shell[data-system="auton"] {
+    --admin-pad: 14px;
+    & .sw-side {
+      padding-bottom: 0;
+      gap: 8px;
+      justify-content: space-between;
+    }
+    & .sw-brand {
+      font-size: 18px;
+      height: 56px;
+    }
+    & .sw-foot {
+      display: none;
+    }
+    & .sw-top {
+      gap: 8px;
+      padding-block: 9px;
+    }
+    & .sw-top h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    & .sw-top a {
+      font-size: 12px;
+      margin: 0;
+    }
+    & .sw-top > span {
+      padding-inline: 7px;
+      font-size: 11px;
+    }
+    & .sw-top button {
+      font-size: 12px;
+      padding-inline: 9px;
+    }
+    & .sw-page {
+      padding-top: 14px;
+      gap: 14px;
+    }
+    & .sw-panel {
+      border-radius: var(--fu-radius-md);
+    }
+    & .oa-scope {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    & .oa-scope > div:first-child {
+      grid-column: 1/-1;
+    }
+    & .oa-scope button {
+      min-width: 0;
+      width: 100%;
+      font-size: 13px;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sw-shell[data-system="auton"]
+    .sw-page
+    > :is(.sw-panel, .ov-stack, .oa-accounts) {
+    animation: admin-arrive 0.22s ease-out;
+  }
+  @keyframes admin-arrive {
+    from {
+      opacity: 0.55;
+      transform: translateY(3px);
+    }
+  }
+}

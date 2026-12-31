@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { attention, affectedReads } from "../src/staff/attention.ts";
 import * as admin from "../convex/admin.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -1456,6 +1457,7 @@ test("only the owner sees aggregated onboarding and pseudonymous process costs, 
   assert.deepEqual(empty.usage.rate, { unit: "page", usd: 0.01 });
   assert.equal(empty.usage.provisional, true);
   assert.equal(empty.usage.total.runs, 0);
+  assert.deepEqual(attention(empty), []);
   await db.run(async (ctx) => {
     for (let i = 0; i < 106; i++) {
       const userId = await ctx.db.insert("users", {
@@ -1518,6 +1520,32 @@ test("only the owner sees aggregated onboarding and pseudonymous process costs, 
   assert.equal(total.runs, 5);
   assert.equal(total.failed, 1);
   assert.equal(total.usd, 3.25);
+  assert.deepEqual(attention(report), [
+    { kind: "failed", count: 1, outOf: 5 },
+    { kind: "colleges", count: 48, outOf: 96 },
+    { kind: "documents", count: 48, outOf: 96 },
+    { kind: "cleanupIssues", count: 3, outOf: 5 },
+  ]);
+  assert.deepEqual(affectedReads(report.usage, "failed"), [
+    {
+      process: "syllabus",
+      count: 1,
+      attempts: 1,
+      unlinked: 0,
+      codes: [{ student: "sampleB", count: 1, attempts: 1 }],
+    },
+  ]);
+  await db.run(async (ctx) => {
+    const rows = await ctx.db.query("students").collect();
+    for (const row of rows.filter((s) => s.currentStep === "schools"))
+      await ctx.db.patch(row._id, { completedAt: Date.now() });
+  });
+  const updated = await (await overview(7)).json();
+  assert.deepEqual(
+    attention(updated).map((item) => item.kind),
+    ["failed", "documents", "cleanupIssues"],
+  );
+  assert.equal(attention(updated)[1].outOf, 48);
   assert.equal(total.priced, 4);
   assert.equal(processes.find((r) => r.process === "school").students, 2);
   assert.equal(

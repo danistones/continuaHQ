@@ -427,9 +427,11 @@ export function Accounts({
   call,
   missingLinks = 0,
   canListTesters = false,
+  readOnly = false,
 }: {
   call: Call;
   canListTesters?: boolean;
+  readOnly?: boolean;
   missingLinks?: number;
 }) {
   const [testersOnly, setTestersOnly] = useState(false);
@@ -721,6 +723,11 @@ export function Accounts({
                 {results.environment}
               </Badge>
               {busy && !open && <span>Loading details…</span>}
+              {readOnly && preview && (
+                <span className="text-xs text-fu-muted">
+                  Account changes are disabled in the preview.
+                </span>
+              )}
             </div>
           )}
           {error && !open && (
@@ -741,7 +748,11 @@ export function Accounts({
                 hit={hit}
                 account={preview?.userId === hit.userId ? preview : undefined}
                 inspect={() => void inspect(hit)}
-                disabled={busy || looking}
+                disabled={
+                  busy ||
+                  looking ||
+                  (readOnly && preview?.userId === hit.userId)
+                }
                 manage={(action) => manage({ hit, action })}
                 review={() => setOpen(true)}
               />

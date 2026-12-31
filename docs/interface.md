@@ -117,3 +117,11 @@ Use the Auton shell, Geist, Ingot icons, college marks and the same meter used i
 Use the existing Auton controls, Continua wordmark and Ingot icons. After a confirmed save, let the three icons assemble, then resolve into a softly lit check. The four timed segments indicate the recap’s reading time. The saving state has no completion indicators. Short copy reflects the actual file count, program choices and open tasks. Keep the portal inert while it loads underneath. Open portal and Escape skip to the same destination. Restore focus to the portal when the welcome closes, or the review action when a save fails. Stagger portal sections once at entry, preserve their document order, and honor Reduce Motion.
 
 The signed-in account marker and the Accounts search, tester filter, status badge and confirmation dialogs share the onboarding palette in src/patterns/auton.css. The blue flask and visible Tester account label identify the session even when the user has reduced motion enabled. Reset still requires the account-specific confirmation and administrator code.
+
+### Administration
+
+Use the shared Auton palette for the admin workspace, its loading state and dialogs. Keep the staff workspace independent. Display the current admin section once. At tablet and phone widths the section picker replaces the sidebar and follows the same URL and unsaved-change checks.
+
+Count unfinished students at their current step. The document success rate uses measured attempts only. Show a dash when the rate is unknown. The cost breakdown keeps historical reads and the existing pricing controls.
+
+The offline admin preview uses fictional accounts. Search, tester filtering and record counts are available without a login. Changes to these accounts are disabled. Keep the original-layout comparison out of authenticated builds.

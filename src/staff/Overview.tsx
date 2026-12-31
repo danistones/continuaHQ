@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { internal } from "../../convex/_generated/api";
@@ -8,7 +8,6 @@ import {
   Dialog,
   Icon,
   Input,
-  PillMeter,
   SearchField,
   SegmentedControl,
   Select,
@@ -18,6 +17,8 @@ import {
 import { RequestTable } from "../ingot/spendix/RequestTable";
 import type { Board } from "./model";
 import type { DirectoryProps } from "./StaffDirectory";
+import { names, stages } from "./attention";
+import { OverviewAlerts } from "./OverviewAlerts";
 import "./overview.css";
 
 export type Report = FunctionReturnType<typeof internal.metrics.overview>;
@@ -26,19 +27,6 @@ type Rate = Usage["rate"];
 export type Reports = {
   load: (days: number) => Promise<Report>;
   save: (rate: Rate) => Promise<unknown>;
-};
-const names = {
-  school: "College transcripts",
-  teas: "TEAS reports",
-  supplemental: "Supporting documents",
-  syllabus: "Course syllabi",
-};
-const stages = {
-  "personal-information": "Personal information",
-  colleges: "Colleges",
-  pathways: "Pathways",
-  documents: "Documents",
-  review: "Review",
 };
 const usd = (n: number, unit = false) =>
   n.toLocaleString("en-US", {
@@ -75,8 +63,8 @@ function Stat({
   return (
     <div>
       <span>
-        <Icon name={icon} size={17} />
         {label}
+        <Icon name={icon} size={18} />
       </span>
       <b>{value}</b>
       <small>{detail}</small>
@@ -201,11 +189,28 @@ function RateForm({
   );
 }
 
-function Costs({ usage, edit }: { usage: Usage; edit: () => void }) {
-  const [view, change] = useState("By process");
+function Costs({
+  usage,
+  edit,
+  initialStudent,
+}: {
+  usage: Usage;
+  edit: () => void;
+  initialStudent: string;
+}) {
+  const [view, change] = useState(initialStudent ? "By student" : "By process");
   const [filter, choose] = useState("all");
   const [page, move] = useState(0);
-  const [student, find] = useState("");
+  const [student, find] = useState(initialStudent);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!initialStudent) return;
+    const frame = requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialStudent]);
   const detail = view === "By student";
   const { rate, total } = usage;
   const rows = (detail ? usage.breakdown : usage.processes)
@@ -233,7 +238,9 @@ function Costs({ usage, edit }: { usage: Usage; edit: () => void }) {
     <section className="sw-panel ov-cost">
       <div className="sw-head">
         <div>
-          <h2>Agent costs</h2>
+          <h2 tabIndex={-1} ref={heading}>
+            Agent costs
+          </h2>
           <p>
             Reducto R-1 · {usd(rate.usd, true)} per {rate.unit}
             {usage.provisional && " · Provisional rate"}
@@ -250,6 +257,7 @@ function Costs({ usage, edit }: { usage: Usage; edit: () => void }) {
       </div>
       <div className="ov-controls">
         <SegmentedControl
+          defaultValue={view}
           options={["By process", "By student"]}
           onChange={(v) => {
             change(v);
@@ -284,6 +292,19 @@ function Costs({ usage, edit }: { usage: Usage; edit: () => void }) {
               move(0);
             }}
           />
+        )}
+        {detail && (filter !== "all" || student) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              find("");
+              choose("all");
+              move(0);
+            }}
+          >
+            Clear filters
+          </Button>
         )}
       </div>
       {rows.length ? (
@@ -434,9 +455,13 @@ export function Details({
   report: Report;
   edit: () => void;
 }) {
+  const [lookup, inspect] = useState({ code: "", revision: 0 });
   const { students: s, usage: u, days } = report;
   const r = u.total;
   const pending = s.total - s.completed;
+  const successful = r.measured - r.failed;
+  const partialCost = r.priced > 0 && r.priced < r.runs;
+  const successRate = percent(successful, r.measured);
   return (
     <div className="ov-stack">
       <div className="ap-stats ov-tiles">
@@ -447,7 +472,7 @@ export function Details({
           detail={
             days
               ? amount(s.joined) + " new in " + days + " days"
-              : "Across all programs"
+              : amount(pending) + " still onboarding"
           }
         />
         <Stat
@@ -468,12 +493,14 @@ export function Details({
         />
         <Stat
           icon="wallet"
-          label="Estimated spend"
-          value={estimate(r)}
+          label={partialCost ? "Partial spend estimate" : "Estimated spend"}
+          value={partialCost ? usd(r.usd) : estimate(r)}
           detail={
-            r.priced
-              ? estimate(r, u.students) + " per student with reads"
-              : "No priced reads"
+            partialCost
+              ? amount(r.priced) + " of " + amount(r.runs) + " reads priced"
+              : r.priced
+                ? estimate(r, u.students) + " per student with reads"
+                : "No priced reads"
           }
         />
       </div>
@@ -483,24 +510,35 @@ export function Details({
           reads · {estimate(u.testing)} estimated spend
         </p>
       )}
+      <OverviewAlerts
+        report={report}
+        inspect={(code) =>
+          inspect((prev) => ({ code, revision: prev.revision + 1 }))
+        }
+      />
       <div className="ov-pair">
         <section className="sw-panel ov-group">
           <div className="sw-head">
             <h2>Onboarding progress</h2>
             <Badge>{pending} in progress</Badge>
           </div>
-          <p>Current step for unfinished profiles</p>
+          <p>Students at each unfinished step</p>
           <div className="ov-steps">
             {s.steps.map((item) => (
               <div key={item.step}>
                 <span>{stages[item.step]}</span>
-                <PillMeter
-                  label={stages[item.step]}
-                  value={item.count}
-                  max={pending || 1}
-                  pills={28}
-                  color="#1079cf"
-                />
+                <div
+                  className="ov-track"
+                  role="meter"
+                  aria-label={stages[item.step]}
+                  aria-valuenow={item.count}
+                  aria-valuemin={0}
+                  aria-valuemax={pending || 1}
+                >
+                  <i
+                    style={{ width: (100 * item.count) / (pending || 1) + "%" }}
+                  />
+                </div>
                 <b>{amount(item.count)}</b>
               </div>
             ))}
@@ -516,42 +554,71 @@ export function Details({
         </section>
         <section className="sw-panel ov-group">
           <div className="sw-head">
-            <h2>Reader performance</h2>
-            <Badge tone="accent">{days ? days + " days" : "All time"}</Badge>
+            <h2>Document processing</h2>
+            <Badge>{days ? days + " days" : "All time"}</Badge>
           </div>
           <p>
-            {amount(r.measured)} live attempts · {amount(r.historical)}{" "}
-            recovered reads
+            {amount(r.measured)} live attempts
+            {r.historical > 0 &&
+              " · " + amount(r.historical) + " historical reads excluded"}
           </p>
-          <div className="ov-list">
-            <div>
-              Students with reads<b>{amount(u.students)}</b>
+          <div className="ov-reader">
+            <div className="ov-ring">
+              <svg
+                width="120"
+                height="120"
+                viewBox="0 0 120 120"
+                aria-hidden="true"
+              >
+                <circle cx="60" cy="60" r="54" />
+                {!!r.measured && successful > 0 && (
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="54"
+                    pathLength="100"
+                    strokeDasharray={(100 * successful) / r.measured + " 100"}
+                    transform="rotate(-90 60 60)"
+                  />
+                )}
+              </svg>
+              <b>{successRate}</b>
+              <span>Success rate</span>
             </div>
-            <div>
-              Read success rate
-              <b>{percent(r.measured - r.failed, r.measured)}</b>
-            </div>
-            <div>
-              Failed reads<b>{r.measured ? amount(r.failed) : "—"}</b>
-            </div>
-            <div>
-              Average read time
-              <b>{averageTime(r)}</b>
-            </div>
-            <div>
-              Provider deletions unconfirmed
-              <Badge tone={r.cleanupIssues ? "warning" : "neutral"}>
-                {r.measured ? amount(r.cleanupIssues) : "—"}
-              </Badge>
+            <div className="ov-list">
+              <div>
+                Students with reads<b>{amount(u.students)}</b>
+              </div>
+              <div>
+                Successful reads<b>{r.measured ? amount(successful) : "—"}</b>
+              </div>
+              <div>
+                Failed reads<b>{r.measured ? amount(r.failed) : "—"}</b>
+              </div>
+              <div>
+                Average time<b>{averageTime(r)}</b>
+              </div>
             </div>
           </div>
           <p className="ov-bottom">
-            Performance uses live attempts only. Earlier reads include only
-            files retained when tracking began.
+            {partialCost && u.students
+              ? usd(r.usd / u.students) +
+                " per student with reads, based on priced attempts."
+              : r.runs
+                ? amount(r.priced) +
+                  " of " +
+                  amount(r.runs) +
+                  " reads included in estimated spend."
+                : "No reads recorded in this period."}
           </p>
         </section>
       </div>
-      <Costs usage={u} edit={edit} />
+      <Costs
+        key={lookup.revision}
+        initialStudent={lookup.code}
+        usage={u}
+        edit={edit}
+      />
     </div>
   );
 }
@@ -565,7 +632,8 @@ export function Overview({
   board: Board;
   directory: DirectoryProps;
 }) {
-  const [days, select] = useState(0);
+  const [days, select] = useState(7);
+  const [busy, wait] = useState(false);
   const [refresh, retry] = useState(0);
   const [report, show] = useState<Report>();
   const [error, fail] = useState("");
@@ -574,23 +642,46 @@ export function Overview({
   useEffect(() => {
     if (!load) return;
     let active = true;
-    fail("");
-    show(undefined);
-    load(days).then(
-      (data) => {
-        if (active) show(data);
-      },
-      (e) => {
+    let running = false;
+    let due = 0;
+    let timer: number;
+    async function update() {
+      if (!active || !load || running || document.hidden) return;
+      running = true;
+      wait(true);
+      try {
+        const data = await load(days);
+        if (active) {
+          show(data);
+          fail("");
+        }
+      } catch (e) {
         if (active)
           fail(
             e instanceof ConvexError
               ? String(e.data)
               : "Couldn’t load student and reader metrics.",
           );
-      },
-    );
+      } finally {
+        running = false;
+        if (active) {
+          wait(false);
+          due = Date.now() + 120_000;
+          schedule();
+        }
+      }
+    }
+    function schedule() {
+      window.clearTimeout(timer);
+      if (!document.hidden && !running)
+        timer = window.setTimeout(update, Math.max(0, due - Date.now()));
+    }
+    document.addEventListener("visibilitychange", schedule);
+    schedule();
     return () => {
       active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
     };
   }, [load, days, refresh]);
   // Older deployments treat unknown operations as failed owner confirmations.
@@ -635,6 +726,7 @@ export function Overview({
   return (
     <>
       <div className="ov-toolbar">
+        <h2>All programs</h2>
         <Select
           ariaLabel="Reporting period"
           options={[0, 7, 30, 90].map((n) => ({
@@ -642,7 +734,13 @@ export function Overview({
             label: n ? "Last " + n + " days" : "All time",
           }))}
           value={String(days)}
-          onValueChange={(value) => select(Number(value))}
+          onValueChange={(value) => {
+            if (Number(value) !== days) {
+              fail("");
+              show(undefined);
+              select(Number(value));
+            }
+          }}
         />
         {report && (
           <small>
@@ -656,19 +754,22 @@ export function Overview({
         <Button
           size="sm"
           variant="secondary"
+          className="ov-refresh"
+          disabled={busy}
           onClick={() => retry((n) => n + 1)}
           leading={<Icon name="Refresh" size={15} />}
         >
-          {error ? "Retry" : "Refresh"}
+          {busy ? "Updating…" : error ? "Retry" : "Refresh"}
         </Button>
       </div>
-      {error ? (
+      {error && (
         <p className="sw-panel ov-note" role="alert">
-          {error}
+          {error} {report && "Showing the last successful update."}
         </p>
-      ) : report && report.days === days ? (
+      )}
+      {report && report.days === days ? (
         <Details report={report} edit={() => edit(true)} />
-      ) : (
+      ) : error ? null : (
         <OverviewLoading />
       )}
       {editing && report && (

@@ -30,6 +30,7 @@ import { Cohorts } from "./Cohorts";
 import { Rules } from "./Rules";
 import "./workspace.css";
 import "./pool.css";
+import "./admin.css";
 const InfoSessions = lazy(() => import("../sessions/Admin"));
 function Events({ data }: { data: Board }) {
   return (
@@ -107,16 +108,8 @@ const ownerTabs: typeof tabs = [
   ...tabs.slice(3),
 ];
 const subtitles: Record<string, string> = {
-  Overview: "Student onboarding and document processing across all programs.",
-  Accounts: "Find students and staff across all colleges and programs.",
-  Staff: "Invite staff and manage their program access.",
   "Applicant pool":
     "Everyone who selected this college, from first interest to enrollment.",
-  "Program rules":
-    "Publish eligibility and scoring rules for students and future cohorts.",
-  Cohorts: "Set application dates, capacity and seat confirmation deadlines.",
-  "Info sessions":
-    "Schedule a session, share its QR code with the college and track attendance.",
   "Session outcomes":
     "Track unique attendees and their progress through enrollment for this pathway.",
   Activity: "The latest 60 staff changes in this program.",
@@ -142,6 +135,9 @@ function Side({
   tab: string;
   go: (tab: string) => void;
 }) {
+  const items = navigation ?? (owner ? ownerTabs : tabs);
+  const workspace = (item: (typeof items)[number]) =>
+    ["Overview", "Staff", "Accounts"].includes(item.label);
   return (
     <aside className="sw-side">
       <div className="sw-brand">
@@ -149,15 +145,32 @@ function Side({
         Continua<Badge tone="accent">{owner ? "Admin" : "Staff"}</Badge>
       </div>
       <SidebarNav
-        groups={[
-          {
-            group: owner ? "Administration" : "Admissions",
-            items: navigation ?? (owner ? ownerTabs : tabs),
-          },
-        ]}
+        groups={
+          owner
+            ? [
+                {
+                  group: "Workspace",
+                  items: items.filter(workspace),
+                },
+                {
+                  group: "Programs",
+                  items: items.filter((item) => !workspace(item)),
+                },
+              ]
+            : [{ group: "Admissions", items }]
+        }
         current={tab}
         onNavigate={go}
       />
+      {owner && (
+        <Select
+          className="admin-mobile-nav"
+          ariaLabel="Admin section"
+          value={tab}
+          onValueChange={go}
+          options={items.map(({ label }) => ({ value: label, label }))}
+        />
+      )}
       <div className="sw-foot">
         <a href={preview ? "#principles" : "/principles"}>
           <Icon name="BookBulk" size={19} />
@@ -191,22 +204,16 @@ export function OwnerLoading({
   error: string;
 }) {
   return (
-    <div className="sw-shell">
+    <div className="sw-shell" data-system="auton">
       <div inert>
         <Side owner name="Continua admin" tab={tab} go={() => {}} />
       </div>
       <div className="sw-body">
         <div className="sw-top">
-          <span className="sw-crumb">
-            Administration <span aria-hidden="true">/</span> <b>{tab}</b>
-          </span>
+          <h1>{tab}</h1>
           {tools}
         </div>
         <main className="sw-page">
-          <div className="sw-title">
-            <h1>{tab}</h1>
-            <p>{subtitles[tab]}</p>
-          </div>
           {error ? (
             <p role="alert" className="sw-panel ov-note">
               {error}
@@ -324,6 +331,7 @@ export function Workspace({
   useEffect(() => {
     if (!rememberTab) return;
     const sync = () => {
+      if (preview && location.hash === "#principles") return;
       const next = adminTab(location.hash);
       if (next !== tab && !allowNavigation()) {
         history.replaceState(null, "", adminHash(tab));
@@ -345,7 +353,7 @@ export function Workspace({
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
-  }, [tab, dirty, rememberTab]);
+  }, [tab, dirty, rememberTab, preview]);
   const focused = rows.find((r) => encodeURIComponent(r.id) === selected);
   const go = (next: string) => {
     if (next !== tab && !allowNavigation()) return;
@@ -380,7 +388,7 @@ export function Workspace({
   );
   const header = selected ? "Applicant review" : tab;
   return (
-    <div className="sw-shell">
+    <div className="sw-shell" data-system={directory ? "auton" : undefined}>
       <Side
         navigation={navigation}
         owner={!!directory}
@@ -393,13 +401,14 @@ export function Workspace({
       <div className="sw-body">
         <div className="sw-top">
           {collegePicker}
-          <span className="sw-crumb">
-            {!collegePicker &&
-              (["Staff", "Overview", "Accounts"].includes(tab)
-                ? "Administration"
-                : school)}{" "}
-            <span aria-hidden="true">/</span> <b>{header}</b>
-          </span>
+          {directory ? (
+            <h1>{header}</h1>
+          ) : (
+            <span className="sw-crumb">
+              {!collegePicker && school} <span aria-hidden="true">/</span>{" "}
+              <b>{header}</b>
+            </span>
+          )}
           {preview && <Badge tone="accent">Synthetic preview</Badge>}
           {tools}
         </div>
@@ -471,25 +480,27 @@ export function Workspace({
             </>
           ) : (
             <>
-              <div className="ap-title">
-                <div className="sw-title">
-                  <h1>{tab}</h1>
-                  <p>
-                    {!directory && tab === "Program rules"
-                      ? me?.role === "program_director"
-                        ? "Review and publish admission requirements and scoring rules."
-                        : "View the current admission requirements and scoring rules."
-                      : !directory && tab === "Cohorts"
-                        ? "View application dates, capacity and confirmation deadlines."
-                        : subtitles[tab]}
-                    {preview &&
-                      tab === "Program rules" &&
-                      (data.programId === "adn"
-                        ? " Based on Continua’s saved LBCC Generic ADN guide."
-                        : " Illustrative rules only.")}
-                  </p>
+              {!directory && (
+                <div className="ap-title">
+                  <div className="sw-title">
+                    <h1>{tab}</h1>
+                    <p>
+                      {tab === "Program rules"
+                        ? me?.role === "program_director"
+                          ? "Review and publish admission requirements and scoring rules."
+                          : "View the current admission requirements and scoring rules."
+                        : tab === "Cohorts"
+                          ? "View application dates, capacity and confirmation deadlines."
+                          : subtitles[tab]}
+                      {preview &&
+                        tab === "Program rules" &&
+                        (data.programId === "adn"
+                          ? " Based on Continua’s saved LBCC Generic ADN guide."
+                          : " Illustrative rules only.")}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
               {!pool &&
                 tab !== "Staff" &&
                 tab !== "Overview" &&
@@ -629,7 +640,21 @@ export function Workspace({
               <p>Session management is unavailable in this preview.</p>
             ))}
           {tab === "Session outcomes" && outcomeReport}
-          {tab === "Activity" && <Events data={data} />}
+          {tab === "Activity" &&
+            (directory ? (
+              <section className="sw-panel admin-activity">
+                <header className="sw-head">
+                  <h2>Recent changes</h2>
+                  <span className="sw-muted">
+                    {data.events.length}{" "}
+                    {data.events.length === 1 ? "event" : "events"}
+                  </span>
+                </header>
+                <Events data={data} />
+              </section>
+            ) : (
+              <Events data={data} />
+            ))}
         </main>
       </div>
     </div>

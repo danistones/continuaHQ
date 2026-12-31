@@ -1,5 +1,7 @@
-/* Shared onboarding, tester and account management palette. */
+/* Shared onboarding, tester and administration palette. */
 :where(.tester-banner, .oa-accounts, .oa-tester),
+body:has(.sw-shell[data-system="auton"], .admin-signin),
+body:has(.sw-shell[data-system="auton"]) .sw-modal,
 :root:has(main[data-system="auton"]),
 main[data-system="auton"],
 main[data-system="auton"] .school-picker,

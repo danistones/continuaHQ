@@ -180,10 +180,51 @@ test("all staff roles get the same Spendix applicant table and program controls"
     assert.equal(identity([latest, ...earlier], studentView), single);
   }
   const loading = mod.exports.loading();
-  assert.match(loading, /sw-shell/);
+  assert.match(loading, /sw-shell" data-system="auton"/);
   assert.match(loading, /aria-busy="true"/);
   assert.doesNotMatch(loading, /Loading dashboard…/);
-  assert.match(mod.exports.metrics([]), /No reads recorded/);
+  const emptyMetrics = mod.exports.metrics([]);
+  assert.match(emptyMetrics, /No reads recorded/);
+  assert.doesNotMatch(emptyMetrics, /NaN|Infinity|stroke-dasharray=/);
+  assert.doesNotMatch(emptyMetrics, /Needs attention/);
+  const problems = mod.exports.metrics([
+    {
+      process: "teas",
+      student: "synthetic",
+      failed: true,
+      cleanupFailed: true,
+    },
+  ]);
+  for (const text of [
+    "Needs attention",
+    "Review failures",
+    "Check cleanup",
+    "Initial cleanup issues",
+    "1 of 1 attempt",
+  ])
+    assert.ok(problems.includes(text), text);
+  assert.doesNotMatch(problems, /Review step|Missing deletion receipts/);
+  const partial = mod.exports.metrics([
+    {
+      process: "school",
+      student: "synthetic",
+      failed: true,
+      cleanupFailed: false,
+    },
+    {
+      process: "school",
+      student: "synthetic",
+      pages: 2,
+      failed: false,
+      cleanupFailed: false,
+    },
+  ]);
+  assert.match(partial, /Partial spend estimate/);
+  assert.match(partial, /1 of 2 reads priced/);
+  assert.match(
+    partial,
+    /\$0.02 per student with reads, based on priced attempts/,
+  );
   const analytics = mod.exports.metrics([
     {
       student: "synthetic",
@@ -201,6 +242,9 @@ test("all staff roles get the same Spendix applicant table and program controls"
     "By student",
     "College transcripts",
     "Agent costs",
+    "100%",
+    "Successful reads",
+    "Success rate",
   ])
     assert.ok(analytics.includes(value), value);
   const d = seed(0);
@@ -213,6 +257,7 @@ test("all staff roles get the same Spendix applicant table and program controls"
   );
   for (const m of d.members) {
     const html = screen({ ...d, me: m.id }, sampleRows, programs);
+    assert.doesNotMatch(html, /sw-shell" data-system="auton"|Admin section/);
     for (const phrase of [
       "Applicant pool",
       "Program rules",
@@ -283,6 +328,9 @@ test("all staff roles get the same Spendix applicant table and program controls"
   assert.match(paused, /Restore access/);
   assert.doesNotMatch(paused, /Pause access/);
   const owner = mod.exports.admin(d, entries);
+  assert.match(owner, /sw-shell" data-system="auton"/);
+  assert.match(owner, /aria-label="Admin section"/);
+  assert.equal(owner.match(/<h1\b/g)?.length, 1);
   for (const label of [
     "Staff member",
     "Program co-director",
@@ -355,4 +403,23 @@ test("all staff roles get the same Spendix applicant table and program controls"
   const page = principles();
   assert.match(page, /60–80% reduction/);
   assert.doesNotMatch(page, /15 minutes/);
+});
+
+test("offline admin account lookup includes tester accounts but cannot change records", async () => {
+  const { previewAccounts } = await import("../src/staff/previewAccounts.ts");
+  const lookup = previewAccounts([]);
+  const all = await lookup("searchAccounts", {});
+  const testers = await lookup("searchAccounts", { testersOnly: true });
+  assert.ok(all.rows.length > testers.rows.length);
+  assert.ok(testers.rows.length > 0 && testers.rows.every((row) => row.tester));
+  const lookupByName = await lookup("searchAccounts", {
+    text: testers.rows[0].name,
+  });
+  assert.equal(lookupByName.rows.length, 1);
+  assert.equal(lookupByName.environment, "Preview");
+  for (const action of ["resetTestAccount", "setTester", "confirmDeletion"])
+    await assert.rejects(
+      lookup(action, { userId: testers.rows[0].userId }),
+      /disabled/,
+    );
 });

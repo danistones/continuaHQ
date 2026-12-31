@@ -1,3 +1,6 @@
+import { Accounts } from "./Accounts";
+import { adminTab, adminHash } from "./adminRoute";
+import { previewAccounts } from "./previewAccounts";
 import { useSessionPreview } from "../sessions/preview";
 import {
   covers,
@@ -32,10 +35,25 @@ const programs = [
   { value: "dental", label: "Dental Hygiene" },
   { value: "demo-adn", label: "Generic ADN" },
 ].map((p) => ({ ...p, ...scopeOf(p.value) }));
-const storage = "continua.owner.preview.v3";
+const storage = "continua.owner.preview.auton.v1";
 function fresh() {
   return programs.map((p, i): Board => {
-    if (i < 2) return seed(i);
+    if (i < 2) {
+      const board = seed(i);
+      board.events = [
+        "Updated the Fall 2027 application window",
+        "Published scoring rules",
+        "Updated staff access",
+        "Created the Spring 2027 cohort",
+      ].map((action, j) => ({
+        id: ("sample-event-" + j) as Board["events"][number]["id"],
+        action,
+        actor: "owner",
+        member: j === 2 ? board.members[0].id : null,
+        at: Date.now() - [2, 18, 37, 98][j] * 3600000,
+      }));
+      return board;
+    }
     return {
       ...seed(1),
       name: p.label,
@@ -111,9 +129,12 @@ function sampleReports(): Reports {
   };
 }
 function Preview() {
+  const [currentTab, rememberPreview] = useState<string>(() =>
+    adminTab(location.hash),
+  );
   const [review, updateReview] = useState<ExampleReview>();
   const profile = useMemo(() => exampleProfile(false, review), [review]);
-  const [reports] = useState(sampleReports);
+  const [reports, resetReports] = useState(sampleReports);
   const [rows, setRows] = useState<Applicant[]>(() => {
     try {
       return (
@@ -169,6 +190,7 @@ function Preview() {
     ),
     programs[program].department,
   );
+  const accountCall = useMemo(() => previewAccounts(entries), [entries]);
   if (principles) return <Principles preview />;
   if (info.screen) return info.screen;
   const person = entries.find(
@@ -252,7 +274,15 @@ function Preview() {
           ? undefined
           : document.body.dataset.sessions
             ? "Info sessions"
-            : "Overview"
+            : adminTab(location.hash)
+      }
+      rememberTab={
+        person || document.body.dataset.sessions ? undefined : rememberPreview
+      }
+      accounts={
+        person ? undefined : (
+          <Accounts key={version} call={accountCall} canListTesters readOnly />
+        )
       }
       sessions={person ? undefined : info.actions}
       reports={person ? undefined : reports}
@@ -362,12 +392,27 @@ function Preview() {
       }}
       tools={
         <>
+          {!person && import.meta.env.VITE_ADMIN_COMPARE && (
+            <a
+              className="text-sm font-medium hover:underline"
+              href={
+                (import.meta.env.VITE_ADMIN_COMPARE === "before"
+                  ? "./index.html"
+                  : "./before.html") + adminHash(currentTab)
+              }
+            >
+              {import.meta.env.VITE_ADMIN_COMPARE === "before"
+                ? "View redesign"
+                : "View original"}
+            </a>
+          )}
           {person && (
             <Button
               variant="secondary"
               size="sm"
               onClick={() => {
                 history.replaceState(null, "", "#staff");
+                rememberPreview("Staff");
                 view(undefined);
               }}
             >
@@ -378,9 +423,11 @@ function Preview() {
             size="sm"
             variant="secondary"
             onClick={() => {
-              history.replaceState(null, "", "#staff");
+              history.replaceState(null, "", "#overview");
+              rememberPreview("Overview");
               const reset = fresh();
               info.reset();
+              resetReports(sampleReports());
               setBoards(reset);
               setEntries(initialEntries(reset));
               setRows(sampleRows);

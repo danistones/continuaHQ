@@ -543,7 +543,7 @@ function OwnerPortal() {
       intent="sign-in"
       notice={localStudent ? <span>Development</span> : undefined}
     >
-      <div className="access-form">
+      <div className="access-form admin-signin">
         <FormSurface footer="The dashboard locks after an hour of inactivity or when you refresh the page.">
           <FormIntro title="Admin dashboard">
             Enter your 16-character admin code. We’ll add the dashes as you

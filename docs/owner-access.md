@@ -2,7 +2,13 @@
 
 ## Overview
 
-The first screen after admin sign-in reports active student profiles across all programs. The default is All time. Choose the last 7, 30 or 90 days for a shorter window. The total profile count, percentage complete and distribution of unfinished students by current step are snapshots. New profiles, completions and reader attempts use the selected period. Choose Refresh to query again. Active test student accounts count if present in that deployment. Spend includes all recorded attempts even after an account is disabled.
+The Overview opens on the last seven days. Choose 30 days, 90 days or All time for a longer window. New profiles, completions, reader attempts and costs follow the period. Active profiles, percentage complete and unfinished steps are current snapshots across all programs. The dashboard rechecks the authenticated report every two minutes while visible. Refresh checks immediately. If an update fails, a warning identifies the previous results.
+
+**Needs attention** shows failed attempts and initial provider cleanup issues separately. A cleanup flag records the first attempt. The count can include issues resolved by later retries. Check current provider tasks and receipts before following up. Open either to inspect counts by process, then expand a process for pseudonymous student codes. Select a code to see that student’s costs across all processes in the period. Attempts without a code remain in the total. Later success does not erase an earlier failure. Copy summary includes totals and the reporting window without student codes. The dashboard cannot retry a file or verify deletion from aggregate events.
+
+An onboarding step appears when at least five profiles and at least 40% of all unfinished profiles are there. Review step explains what to check. The data cannot distinguish long waits from recent arrivals. Alerts are derived from each fresh report, with no additional student records or writes.
+
+Active tester profiles are excluded. Reader events marked as tests are reported separately. Previous events keep their original classification when an account is reset, disabled or redesignated.
 
 **Agent costs** reports Reducto R-1 reads for college transcripts, TEAS, supporting documents and syllabi. Each provider attempt counts once, including replacements and provider failures. A reused name check adds no read. Local input validation, eligibility and scoring do not call a paid reader. A successful read can still fail a later document check. An unconfirmed deletion needs provider follow-up. It does not establish whether a file remains.
 
