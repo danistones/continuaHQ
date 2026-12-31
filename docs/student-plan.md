@@ -15,6 +15,8 @@ Convex saves science picks by program, release, school, file key, upload time an
 
 The planning counter uses the published maximum and score bands. Partial science credit depends on program policy. The file total uses matched graded courses. After at least one posted science grade, the projection assumes A grades for the remaining courses using known or average converted units. External course certificates and unconfirmed claims count only toward a projection. Relevant course evidence is listed in the report. An overlapping or missing GPA range remains for college review. Verify LBCC’s 2.75 overlap and the gap between 3.00 and 3.30 before enabling official scoring.
 
+The sign-in page and both portal hosts share one loading screen through verification, role routing and the first data queries. The authenticated destination and tester banner appear together. The completion animation still belongs to the transition from review to the student portal.
+
 ## Student ownership
 
 The [student schema](../convex/schema.ts) remains version 3. The directory, source selections and file checks are additive. Match the client to the deployed functions. Older upload arguments and the previous Skip action are retired.

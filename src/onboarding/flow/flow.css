@@ -6350,24 +6350,6 @@ html:has(.student-setup, .auth-frame) {
   width: min(100%, 25rem);
   min-height: 25rem;
 }
-.auth-wait {
-  width: 100%;
-  padding: 2rem;
-  animation: show-auth-progress 0.16s 0.16s backwards;
-}
-@keyframes show-auth-progress {
-  0% {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .auth-wait {
-    animation: none;
-  }
-}
 .intake-factor {
   border-top: 1px solid var(--fu-line);
 }
@@ -8429,43 +8411,6 @@ main[data-system="auton"] .setup-header {
 @media (max-height: 530px) {
   main[data-system="auton"] .setup-header {
     height: 45px;
-  }
-}
-.setup-loading .setup-placeholder-body {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  padding: var(--pad);
-}
-.setup-loading .setup-placeholder {
-  height: 20px;
-  width: 120px;
-  border-radius: 6px;
-  background: var(--fu-hover);
-}
-.setup-loading .preview-toggle {
-  height: 36px;
-}
-.setup-loading .setup-footer {
-  min-height: 69px;
-}
-.setup-loading .skeleton :is(i, span) {
-  background: var(--fu-neutral-50);
-}
-main.setup-loading
-  :is(
-    .setup-title h1,
-    .setup-progress li > span:first-child,
-    .continua-mark *
-  ) {
-  animation: none;
-}
-main.setup-loading .setup-progress li:after {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .setup-loading .skeleton :is(i, span) {
-    animation: none;
   }
 }
 main[data-system="auton"]

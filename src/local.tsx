@@ -31,7 +31,8 @@ import {
   useQuery,
 } from "convex/react";
 import { api } from "../convex/_generated/api";
-import { Badge, Button, Retry, Skeleton } from "./ui";
+import { Badge, Button, Retry } from "./ui";
+import { SessionPending } from "./auth/SessionPending";
 import "./app.css";
 import { AccessForm } from "./auth/AccessForm";
 import { AccessFrame } from "./auth/AccessFrame";
@@ -41,7 +42,7 @@ import { destination } from "./portalRoutes";
 import { StaffInvitation } from "./auth/StaffInvitation";
 import { StaffPortal } from "./StaffPortal";
 import { authOrigin, portal, liveStudent, localStudent } from "./authTarget";
-import { StudentPortal, StudentLoading } from "./onboarding/flow/local.js";
+import { StudentPortal } from "./onboarding/flow/local.js";
 
 import { comparisonIntent, studentReturnPath } from "./guideRoutes";
 const CheckIn = lazy(() => import("./sessions/CheckIn"));
@@ -134,33 +135,19 @@ class Boundary extends Component<{ children: ReactNode }> {
   }
 }
 
-function Waiting() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), 15000);
-    return () => clearTimeout(timer);
-  }, []);
-  if (slow) return <Failure />;
-  return currentPage() === "student" ? (
-    <StudentLoading />
-  ) : (
-    <div className="auth-wait">
-      <Skeleton rows={2} />
-    </div>
-  );
-}
-
 function Redirect({ to }: { to: string }) {
   useEffect(() => {
     replaceRoute(to);
   }, [to]);
-  return <Waiting />;
+  return <SessionPending />;
 }
 
 function Student({ page }: { page: string }) {
   const access = useQuery(api.users.access);
   const { signOut } = useClerk();
-  const student = useQuery(api.students.me, access === "ready" ? {} : "skip");
+  // PortalContent has already checked the student role. Both queries enforce
+  // ownership server-side. Start them together but wait for sync before entry.
+  const student = useQuery(api.students.me);
   const ensure = useMutation(api.students.ensure);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -196,17 +183,17 @@ function Student({ page }: { page: string }) {
       </section>
     );
   if (failed) return <Failure />;
-  if (!student) return <Waiting />;
+  if (access !== "ready" || !student) return <SessionPending />;
 
   if (page === "check-in")
     return (
-      <Suspense fallback={<Waiting />}>
+      <Suspense fallback={<SessionPending />}>
         <CheckIn signedIn />
       </Suspense>
     );
   if (page === "student")
     return intentQuery() ? (
-      <Suspense fallback={<StudentLoading />}>
+      <Suspense fallback={<SessionPending />}>
         <CompareRoute />
       </Suspense>
     ) : (
@@ -299,7 +286,7 @@ function PortalContent({
     };
   }, [kind, activate]);
   if (!identity || (identity.kind === "unlinked" && activation === "waiting"))
-    return <Waiting />;
+    return <SessionPending />;
   if (identity.kind === "unlinked" && activation === "failed")
     return <Failure />;
   if (identity.kind === "staff" || identity.kind === "student") {
@@ -363,11 +350,11 @@ function PortalContent({
 function Routes({ page }: { page: string }) {
   const { isLoaded, isSignedIn, sessionId } = useAuth();
   const { isAuthenticated, isLoading } = useConvexAuth();
-  if (!isLoaded) return <Waiting />;
+  if (!isLoaded) return <SessionPending />;
   if (!isSignedIn) {
     if (page === "check-in")
       return (
-        <Suspense fallback={<Waiting />}>
+        <Suspense fallback={<SessionPending />}>
           <CheckIn signedIn={false} />
         </Suspense>
       );
@@ -400,7 +387,7 @@ function Routes({ page }: { page: string }) {
     );
   }
   const content = isLoading ? (
-    <Waiting />
+    <SessionPending />
   ) : isAuthenticated ? (
     <PortalRoute page={page} />
   ) : (
@@ -439,6 +426,7 @@ function Access({ intent }: { intent: Intent }) {
       intent={intent}
       notice={localStudent && <span>Development · Use fictional data</span>}
     >
+      {!isLoaded && !slow && <SessionPending />}
       <AccessForm
         key={intent}
         intent={intent}
@@ -492,7 +480,7 @@ function Pages() {
         </ConvexProviderWithAuth>
       </ClerkLoaded>
       <ClerkLoading>
-        <Waiting />
+        <SessionPending />
       </ClerkLoading>
     </>
   );

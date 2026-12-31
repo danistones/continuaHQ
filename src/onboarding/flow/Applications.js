@@ -681,9 +681,8 @@ const le = (i, s) =>
       timeStyle: "short",
     }),
   Q = (i) => O(i.opens) + " – " + O(i.closes);
-function ps({ profile: i, open: s, greeting: p }) {
-  const a = H(T.applications.list, {}),
-    [m, o] = k.useState(null),
+function ps({ profile: i, open: s, greeting: p, applications: a }) {
+  const [m, o] = k.useState(null),
     [r, x] = k.useState({}),
     [l, f] = k.useState(!1),
     [v, N] = k.useState(""),

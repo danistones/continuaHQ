@@ -1,3 +1,4 @@
+import { SessionPending } from "../../auth/SessionPending";
 import { r as x, j as s } from "./BrandMark.js";
 import { C as us, R as ms } from "./Workspace.js";
 import { a as F } from "./paginated_query_client.js";
@@ -258,7 +259,7 @@ function V() {
 }
 function be(e) {
   const r = B(F.records.mine, {});
-  return r ? s.jsx(ts, { data: r, access: e }) : s.jsx(V, {});
+  return r ? s.jsx(ts, { data: r, access: e }) : s.jsx(SessionPending, {});
 }
 function Se({ programId: e }) {
   const [r, o] = x.useState(),

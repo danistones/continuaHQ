@@ -22,6 +22,7 @@ import { ApplicantReview } from "./staff/ApplicantReview";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import { Button, Select, Skeleton, Panel } from "./ui";
+import { SessionPending } from "./auth/SessionPending";
 import { authOrigin } from "./authTarget";
 import { Analytics } from "./sessions/Analytics";
 import type { Period } from "../convex/sessionAnalytics";
@@ -209,12 +210,7 @@ function ProgramBoard({
     board.members.find((m) => m.id === membershipId)?.role !== role ||
     status === "LoadingFirstPage"
   )
-    return (
-      <div role="status" className="p-8">
-        Loading applicant pool…
-        <Skeleton />
-      </div>
-    );
+    return <SessionPending />;
   const colleges = workspaces.filter(
     (w, i) =>
       i === workspaces.findIndex((p) => p.institutionId === w.institutionId),

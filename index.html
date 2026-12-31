@@ -9,34 +9,105 @@
       content="Explore Continua, a nursing admissions platform for community colleges. Manage program requirements, review documents and keep applicants informed."
     />
     <title>Continua | Nursing admissions for community colleges</title>
-    <!-- Match the onboarding workspace while its route bundle is loading. -->
+    <!-- Paint the same mark on both origins, before the route bundle or fonts. -->
     <script>
       if (
-        /^\/(student\/)?(onboarding\/|profile\/?$|interests\/?$|documents\/?$)/.test(
-          location.pathname,
-        )
+        /^(student|staff)\.continua\.sh$/.test(location.hostname) ||
+        /^\/(student|staff|sign-in|sign-up)(\/|$)/.test(location.pathname)
       ) {
-        document.documentElement.setAttribute("data-setup-start", "");
-        document.title = "Student setup | Continua";
+        const page = document.documentElement;
+        page.setAttribute("data-session-entry", "");
+        // Both documents share a wall clock, even during a slow navigation.
+        page.style.setProperty("--session-phase", -(Date.now() % 1800) + "ms");
+        document.title = "Continua";
       }
     </script>
     <style>
-      html[data-setup-start]:has(#root:empty) {
+      #session-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        display: grid;
+        place-items: center;
+        background: #fafafa;
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          opacity 180ms ease,
+          visibility 0s 180ms;
+      }
+      html[data-session-entry] #root:empty + #session-loader,
+      #root:has([data-session-pending]) + #session-loader {
+        visibility: visible;
+        pointer-events: auto;
+        opacity: 1;
+        transition: none;
+        --session-retry: session-retry;
+      }
+      #root:has([data-session-pending]) {
+        visibility: hidden;
+      }
+      html[data-session-entry]:has(#root:empty),
+      html:has(#root [data-session-pending]) {
         background: #fafafa;
         scrollbar-gutter: auto;
+        overflow: hidden;
       }
-      html[data-setup-start] #root:empty::before {
-        content: "";
-        position: fixed;
-        inset: 0 0 auto;
-        height: 61px;
-        box-sizing: border-box;
-        background: #fff;
-        border-bottom: 1px solid #e2e4e5;
+      #session-loader svg {
+        display: block;
+        width: 48px;
+        height: 48px;
+        overflow: visible;
       }
-      @media (max-height: 530px) {
-        html[data-setup-start] #root:empty::before {
-          height: 45px;
+      #session-loader a {
+        position: absolute;
+        top: calc(50% + 54px);
+        padding: 12px;
+        font:
+          500 14px/20px system-ui,
+          sans-serif;
+        color: #1b64ac;
+        text-decoration: underline;
+        visibility: hidden;
+        animation: var(--session-retry, none) 0s 15s forwards;
+      }
+      @keyframes session-retry {
+        to {
+          visibility: visible;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html[data-session-entry] #session-loader svg,
+        html[data-session-entry] #session-loader circle {
+          animation: session-glow 1800ms var(--session-phase) ease-in-out
+            infinite;
+        }
+        html[data-session-entry] #session-loader circle {
+          animation-name: session-dot;
+        }
+      }
+      @keyframes session-glow {
+        0%,
+        100% {
+          filter: drop-shadow(0 2px 4px #328ff91a);
+        }
+        50% {
+          filter: drop-shadow(0 3px 12px #328ff95c);
+        }
+      }
+      @keyframes session-dot {
+        0%,
+        100% {
+          transform: translateX(0);
+        }
+        50% {
+          transform: translateX(-9px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #session-loader {
+          transition: none;
         }
       }
     </style>
@@ -53,6 +124,29 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="session-loader">
+      <div role="status" aria-label="Opening Continua">
+        <svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="session-blue" x2=".8" y2="1">
+              <stop stop-color="#4eb0ff" />
+              <stop offset="1" stop-color="#0976d1" />
+            </linearGradient>
+          </defs>
+          <g
+            fill="none"
+            stroke="url(#session-blue)"
+            stroke-width="5"
+            stroke-linecap="round"
+          >
+            <path d="M32 8.45A16.5 16.5 0 1 0 32 31.55" />
+            <path d="M27.2 13.8A9.45 9.45 0 1 0 27.2 26.2" />
+          </g>
+          <circle cx="32.5" cy="20" r="3.3" fill="#1b8ce8" />
+        </svg>
+      </div>
+      <a href="">Taking longer than usual? Reload</a>
+    </div>
     <script type="module" src="/src/entry.ts"></script>
   </body>
 </html>

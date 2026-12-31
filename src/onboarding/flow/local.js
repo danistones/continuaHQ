@@ -1,4 +1,5 @@
 import { g as _i, S as Pi, D as Ls } from "./pool.js";
+import { SessionPending } from "../../auth/SessionPending";
 import { createReview } from "./science-package.js";
 import {
   components,
@@ -5991,6 +5992,8 @@ function cd({ onClick: e }) {
 }
 function dd({ profile: e, open: s, welcome: t }) {
   const r = e.draft,
+    // Start the first dashboard queries while its code loads.
+    applications = Ue(te.applications.list, {}),
     i = Ue(te.records.sharing, {}),
     [o, a] = u.useState(false),
     l = i?.some((y) => y.needsNotice),
@@ -6006,12 +6009,14 @@ function dd({ profile: e, open: s, welcome: t }) {
       });
   return n.jsxs("div", {
     className: "setup-summary student-portal",
+    "data-resume": !t || undefined,
     tabIndex: -1,
     "aria-label": "Student portal",
     children: [
       n.jsx(u.Suspense, {
-        fallback: n.jsx(We, { rows: 3 }),
+        fallback: t ? n.jsx(We, { rows: 3 }) : n.jsx(SessionPending, {}),
         children: n.jsx(sd, {
+          applications,
           profile: e,
           open: s,
           greeting: n.jsxs(n.Fragment, {
@@ -6115,6 +6120,9 @@ function dd({ profile: e, open: s, welcome: t }) {
         }),
       }),
       n.jsx(Br, { profile: e, track: (y) => s("points", y) }),
+      !t &&
+        (applications === undefined || i === undefined) &&
+        n.jsx(SessionPending, {}),
     ],
   });
 }
@@ -6804,82 +6812,6 @@ function Ht({ status: e, disabled: s, exit: t }) {
     ],
   });
 }
-function StudentLoading() {
-  const e = location.pathname.slice(Ae.length).replace(/\/$/, ""),
-    s = Qe.find(
-      (r) =>
-        e === "/onboarding/" + r ||
-        (r === "personal-information" && e === "/onboarding/personal") ||
-        (r === "colleges" && e === "/onboarding/schools"),
-    ),
-    t = e === "/profile" || e === "/interests" || e === "/documents";
-  if (s || t || !e) {
-    const r = t ? e === "/profile" || e === "/documents" : s !== "review";
-    return n.jsxs("main", {
-      "aria-label": "Loading student account",
-      "aria-busy": "true",
-      className: "student-setup setup-loading",
-      "data-system": "auton",
-      children: [
-        n.jsx(Ht, { disabled: true, exit: () => {} }),
-        n.jsxs("div", {
-          className:
-            (t ? "setup-edit" : "setup-workspace") +
-            " setup-bounded" +
-            (r ? " setup-split" : ""),
-          "data-preview": "false",
-          "aria-hidden": "true",
-          children: [
-            !t && n.jsx(Yr, { items: Jr, current: s ? Qe.indexOf(s) : -1 }),
-            n.jsxs(Fe, {
-              children: [
-                n.jsxs("div", {
-                  className: "setup-title",
-                  children: [
-                    s
-                      ? n.jsx("h1", { children: In(s) })
-                      : n.jsx("span", { className: "setup-placeholder" }),
-                    r && n.jsx("span", { className: "preview-toggle" }),
-                  ],
-                }),
-                n.jsx("div", {
-                  className: "setup-placeholder-body",
-                  children: n.jsx(We, { rows: 4 }),
-                }),
-                n.jsx("div", {
-                  className: "setup-footer",
-                  children: n.jsx("span", { className: "setup-placeholder" }),
-                }),
-              ],
-            }),
-            r &&
-              n.jsxs("section", {
-                className: "setup-preview",
-                children: [
-                  n.jsx("div", {
-                    className: "preview-top",
-                    children: n.jsx("h2", { children: "Profile preview" }),
-                  }),
-                  n.jsx(We, { rows: 2 }),
-                ],
-              }),
-          ],
-        }),
-      ],
-    });
-  }
-  return n.jsxs("main", {
-    "aria-label": "Loading student account",
-    className: "student-setup",
-    children: [
-      n.jsx(Ht, { disabled: true, exit: () => {} }),
-      n.jsx("div", {
-        className: "setup-summary",
-        children: n.jsx(We, { rows: 3 }),
-      }),
-    ],
-  });
-}
 function StudentPortal() {
   const e = Ue(te.onboarding.get, { version: 2 }),
     s = Ue(te.guides.get, Pn(e) ? { slug: zs } : "skip"),
@@ -6931,7 +6863,7 @@ function StudentPortal() {
       d((p) => p + 1));
   }
   return !i || !k
-    ? n.jsx(StudentLoading, {})
+    ? n.jsx(SessionPending, {})
     : n.jsx(StudentShell, {
         route,
         profile: i,
@@ -6957,11 +6889,7 @@ function StudentPortal() {
                     }),
                   k === "points"
                     ? n.jsx(u.Suspense, {
-                        fallback: n.jsx("p", {
-                          className: "setup-summary",
-                          role: "status",
-                          children: "Loading program points\u2026",
-                        }),
+                        fallback: n.jsx(SessionPending, {}),
                         children: n.jsx(id, {
                           initialPlan: history.state?.program,
                           initialCriterion: history.state?.criterion,
@@ -6972,11 +6900,7 @@ function StudentPortal() {
                       })
                     : k === "record"
                       ? n.jsx(u.Suspense, {
-                          fallback: n.jsx("p", {
-                            className: "setup-summary",
-                            role: "status",
-                            children: "Loading student record\u2026",
-                          }),
+                          fallback: n.jsx(SessionPending, {}),
                           children: n.jsx(od, {
                             home: () => x("home"),
                             initialFile: m,
@@ -7016,4 +6940,4 @@ function StudentPortal() {
               ),
       });
 }
-export { StudentPortal, StudentLoading, qn as d, bn as e, No as f, et as u };
+export { StudentPortal, qn as d, bn as e, No as f, et as u };

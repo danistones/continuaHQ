@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { portal } from "../authTarget";
 import { recordDestination } from "../guideRoutes";
-import { StudentLoading } from "./StudentPortal";
+import { SessionPending } from "../auth/SessionPending";
 import { generic } from "../../convex/intake";
 import { confirmedRecords } from "./confirmed";
 import { Button } from "../ui";
@@ -54,9 +54,9 @@ export default function CompareRoute() {
         </Button>
       </main>
     );
-  if (!confirmed || !hasRecord) return <StudentLoading />;
+  if (!confirmed || !hasRecord) return <SessionPending />;
   return (
-    <Suspense fallback={<StudentLoading />}>
+    <Suspense fallback={<SessionPending />}>
       <Comparison
         {...confirmed}
         cohort={profile.programRules.find((r) => r.id === generic)?.cohort}
