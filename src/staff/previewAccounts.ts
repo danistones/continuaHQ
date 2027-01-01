@@ -51,6 +51,13 @@ export function previewAccounts(staff: AccessRow[]) {
     if (op === "recentDeletions")
       return [
         {
+          receipt: "sample02",
+          created: Date.now() - 60000,
+          state: "closed",
+          clerkGone: true,
+          provider: "review",
+        },
+        {
           receipt: "sample01",
           created: Date.now() - 3600000,
           state: "closed",

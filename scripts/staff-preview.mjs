@@ -4,6 +4,7 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 
+const visual = process.argv.includes("--visual-check");
 const staff = process.argv.includes("--staff");
 const sessions = process.argv.includes("--sessions");
 const bundle = await build({
@@ -17,7 +18,7 @@ const bundle = await build({
   build: {
     target: "es2022",
     lib: {
-      entry: "src/staff/preview.tsx",
+      entry: visual ? "tests/accounts-visual.jsx" : "src/staff/preview.tsx",
       formats: ["iife"],
       name: "ContinuaStaff",
     },
@@ -47,9 +48,11 @@ let html =
   js.replace(/<\/script/gi, "<\\/script") +
   "</script></body></html>";
 await mkdir(".staff-preview", { recursive: true });
-const filename = sessions
-  ? ".staff-preview/Continua-Info-Sessions.html"
-  : ".staff-preview/Continua-Staff.html";
+const filename = visual
+  ? ".staff-preview/accounts-visual.html"
+  : sessions
+    ? ".staff-preview/Continua-Info-Sessions.html"
+    : ".staff-preview/Continua-Staff.html";
 if (staff && !sessions) {
   html = html
     .replace("<body>", '<body data-staff="true">')

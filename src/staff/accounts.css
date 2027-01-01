@@ -53,8 +53,7 @@
 .oa-account-result .oa-review-deletion {
   color: var(--fu-negative-text);
 }
-.oa-account-meta,
-.oa-provider-status {
+.oa-account-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 3px 16px;
@@ -65,9 +64,6 @@
   margin-top: 5px;
   color: var(--fu-muted);
   font-size: 13px;
-}
-.oa-provider-status > span:first-child {
-  min-width: 112px;
 }
 .oa-account-counts {
   grid-column: 1 / -1;
@@ -112,9 +108,18 @@
 }
 .oa-receipt {
   display: grid;
-  grid-template-columns: 150px 170px 1fr;
+  grid-template-columns: 130px 168px minmax(0, 1fr);
   gap: 8px 16px;
   align-items: baseline;
+}
+.oa-cleanup-details summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--fu-accent-text);
+}
+.oa-cleanup-details p {
+  margin-top: 4px;
+  max-width: 65ch;
 }
 .oa-accounts .sw-panel > .oa-history-note {
   background: var(--fu-sunken);
@@ -228,6 +233,9 @@
 .oa-request-head,
 .oa-request-head > div {
   flex-wrap: wrap;
+}
+.oa-request-head > div {
+  justify-content: flex-end;
 }
 @container (max-width: 540px) {
   .oa-account-actions button {

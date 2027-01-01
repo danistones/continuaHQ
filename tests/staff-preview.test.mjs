@@ -74,8 +74,9 @@ test("all staff roles get the same Spendix applicant table and program controls"
  export const invitation=(programs,row)=>render(<InvitationDetails program={programs[0]} pathways={programs.map(p=>p.name)} name={row.name} email={row.email} role={row.role}/>);
  import {AssignmentDetails} from "./src/staff/ProgramAccess";
  export const assignment=(programs,row)=>render(<AssignmentDetails programs={programs} row={row} edit={()=>{}}/>);
- import {AccountSummary, DeletionImpact} from "./src/staff/Accounts";
+ import {Receipt, AccountSummary, DeletionImpact} from "./src/staff/Accounts";
  export const account=data=>render(<AccountSummary hit={{...data,ref:"DEMO0001",matched:"Email",status:"active"}} account={data} review={()=>{}}/>);
+ export const receipt=row=>render(<Receipt row={row}/>);
  export const impact=count=>render(<DeletionImpact documents={count}/>);
  import {Workspace,OwnerLoading} from "./src/staff/Workspace";
  import {Details} from "./src/staff/Overview";
@@ -113,6 +114,37 @@ test("all staff roles get the same Spendix applicant table and program controls"
     require,
   );
   const { screen, principles, identity, banner } = mod.exports;
+  const closed = {
+    receipt: "sample01",
+    created: 1000,
+    state: "closed",
+    clerkGone: true,
+    provider: "review",
+    retained: true,
+    deliveredMail: true,
+  };
+  const receipt = mod.exports.receipt;
+  const reviewed = receipt(closed);
+  assert.match(reviewed, /Account deleted/);
+  assert.match(reviewed, /Reducto hasn’t confirmed/);
+  assert.match(reviewed, /Institutional records retained/);
+  assert.match(reviewed, /Previously sent email/);
+  assert.doesNotMatch(reviewed, /deployment operator|Deletion paused/);
+  assert.doesNotMatch(receipt({ ...closed, provider: "clear" }), /Reducto/);
+  assert.match(
+    receipt({ ...closed, provider: "pending" }),
+    /cleanup is in progress/,
+  );
+  for (const change of [
+    { state: "pending" },
+    { state: "review", issue: "hold" },
+    { clerkGone: false },
+  ])
+    assert.doesNotMatch(receipt({ ...closed, ...change }), /Account deleted/);
+  assert.match(
+    receipt({ ...closed, state: "review", issue: "hold" }),
+    /preservation hold/,
+  );
   assert.equal(banner(false), "");
   assert.match(banner(true), /role="status">Tester account</);
   const account = {

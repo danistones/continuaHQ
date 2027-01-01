@@ -20,11 +20,14 @@ export type Operation =
   | "recentDeletions";
 type Call = <T>(op: Operation, args?: unknown, code?: string) => Promise<T>;
 const reasons = {
-  hold: "Preservation hold",
-  identity: "Check identity",
-  provider: "Check Clerk",
-  stalled: "Cleanup stalled",
-  inconsistent: "Check linked records",
+  hold: "A preservation hold prevents cleanup. Review the hold before resuming.",
+  identity: "Verify the linked account and Clerk identity before resuming.",
+  provider:
+    "Clerk hasn’t confirmed login removal. Check the Clerk deletion request.",
+  stalled:
+    "Cleanup stopped after repeated attempts. Check the failed cleanup step in Convex.",
+  inconsistent:
+    "Check the links between the account and its records in Convex.",
 };
 const errorText = (e: unknown) =>
   e instanceof ConvexError
@@ -32,15 +35,25 @@ const errorText = (e: unknown) =>
     : e instanceof Error && e.constructor !== TypeError
       ? e.message
       : "Connection interrupted. Check recent requests before trying again.";
-function Receipt({ row }: { row: History[number] }) {
-  const provider =
-    row.provider === "review"
-      ? "Provider review needed"
-      : row.provider === "pending"
-        ? "Provider cleanup pending"
-        : row.provider === "checking"
-          ? "Checking provider tasks"
-          : "No open provider tasks";
+type Deletion = History[number];
+
+function accountDeleted(row: Deletion) {
+  return row.state === "closed" && row.clerkGone;
+}
+
+function needsFollowUp(row: Deletion) {
+  return !accountDeleted(row) || row.provider !== "clear";
+}
+
+export function deletionStatus(row: Deletion) {
+  if (accountDeleted(row)) return "Account deleted";
+  if (row.state === "review") return "Deletion paused";
+  if (!row.clerkGone) return "Awaiting Clerk";
+  return "Removing private data";
+}
+
+export function Receipt({ row }: { row: Deletion }) {
+  const deleted = accountDeleted(row);
   return (
     <li className="oa-receipt">
       <div>
@@ -50,29 +63,40 @@ function Receipt({ row }: { row: History[number] }) {
       <Badge
         className="justify-self-start"
         tone={
-          row.state === "closed"
-            ? "positive"
-            : row.state === "pending"
-              ? "accent"
-              : "warning"
+          deleted ? "positive" : row.state === "pending" ? "accent" : "warning"
         }
       >
-        {row.state === "closed"
-          ? "Local cleanup complete"
-          : row.state === "pending"
-            ? "In progress"
-            : "Review needed"}
+        {deletionStatus(row)}
       </Badge>
       <div className="grid gap-1 text-fu-muted">
-        <div className="oa-provider-status">
-          <span>{row.clerkGone ? "Clerk confirmed" : "Awaiting Clerk"}</span>
-          <span>{provider}</span>
-        </div>
-        {(row.issue || row.provider === "review") && (
-          <p className="text-fu-negative-text">
-            {row.issue ? reasons[row.issue] + ". " : ""}Give the request number
-            to a deployment operator for review.
+        <p className="text-fu-body">
+          {deleted
+            ? "Clerk removed the login. Continua cleared private account data."
+            : row.clerkGone
+              ? "Clerk removed the login. Private data cleanup is incomplete."
+              : "Access is blocked. Login removal is unconfirmed."}
+        </p>
+        {!deleted && row.issue && (
+          <p className="text-fu-negative-text">{reasons[row.issue]}</p>
+        )}
+        {row.provider === "review" && (
+          <p className="text-fu-warning-text">
+            Reducto hasn’t confirmed deletion of all uploads or processing jobs.
+            {deleted && " Only document cleanup needs review."}
           </p>
+        )}
+        {row.provider === "review" && (
+          <details className="oa-cleanup-details">
+            <summary>How to check document cleanup</summary>
+            <p>
+              In Convex, find the deletion request ending in #{row.receipt}.
+              Check its linked Reducto tasks before retrying any cleanup. Don’t
+              resubmit the account deletion.
+            </p>
+          </details>
+        )}
+        {row.provider === "pending" && (
+          <p>Reducto document cleanup is in progress.</p>
         )}
         {row.retained && <p>Institutional records retained.</p>}
         {row.legacyReader && (
@@ -266,11 +290,14 @@ export function AccountSummary({
   const protectedRecords =
     account &&
     (account.packets > 0 || account.submitted > 0 || account.assignments > 0);
-  const blocked = hit.linkIssue
-    ? "Check the linked student profiles."
-    : !hit.email
-      ? "Email sync pending."
-      : account?.blocked;
+  const blocked =
+    hit.status === "pending_deletion"
+      ? "Access is blocked. See Deletion history for the latest status."
+      : hit.linkIssue
+        ? "Check the linked student profiles."
+        : !hit.email
+          ? "Email sync pending."
+          : account?.blocked;
   return (
     <li className="oa-account-result" data-tester={tester || undefined}>
       <div className="min-w-0">
@@ -471,6 +498,9 @@ export function Accounts({
       ++generation.current;
     };
   }, [refresh]);
+  const tracked = receipt
+    ? history?.find((r) => r.receipt === receipt)
+    : undefined;
   const active = history?.some(
     (r) => r.state === "pending" || r.provider === "pending",
   );
@@ -495,7 +525,8 @@ export function Accounts({
     [],
   );
   async function inspect(hit: Hit, only = testersOnly) {
-    if (!hit.email || hit.linkIssue) return;
+    if (!hit.email || hit.linkIssue || hit.status === "pending_deletion")
+      return;
     setBusy(true);
     setPreview(undefined);
     setError("");
@@ -537,6 +568,79 @@ export function Accounts({
   }
   const browse = testersOnly && canListTesters && !query.trim();
   const canSearch = browse || query.trim().length >= 2;
+  const readMatches = useCallback(
+    async (
+      text: string,
+      only: boolean,
+      current: () => boolean,
+      onPage?: (page: SearchPage) => void,
+    ) => {
+      let last: SearchPage;
+      let cursor: string | null = null;
+      const rows = new Map<string, Hit>();
+      do {
+        const page: SearchPage = await call<SearchPage>("searchAccounts", {
+          text: text.trim(),
+          cursor,
+          ...(only && canListTesters && { testersOnly: true }),
+        });
+        if (!current()) return;
+        // Older deployments already return the authoritative flag on each hit.
+        for (const row of page.rows) {
+          if (!only || row.tester) rows.set(row.userId, row);
+        }
+        cursor = page.next;
+        last = { ...page, rows: [...rows.values()] };
+        onPage?.(last);
+      } while (cursor !== null);
+      return last;
+    },
+    [call, canListTesters],
+  );
+
+  // A receipt has no account link after closure. Re-read pending matches
+  // from the same search instead of matching on names, emails or short IDs.
+  const pendingHits = results?.rows.some(
+    (hit) => hit.status === "pending_deletion",
+  );
+  useEffect(() => {
+    if (!history || !pendingHits || looking || busy || open || management)
+      return;
+    const run = searchId.current;
+    let cancelled = false;
+    const current = () => !cancelled && run === searchId.current;
+    void readMatches(query, testersOnly, current)
+      .then((page) => {
+        if (!page || !current()) return;
+        setResults(page);
+        setPreview((shown) =>
+          shown && page.rows.some((r) => r.userId === shown.userId)
+            ? shown
+            : undefined,
+        );
+      })
+      .catch(() => {
+        if (current()) {
+          setResults(undefined);
+          setPreview(undefined);
+          setError("Couldn’t refresh the account list. Search again.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    history,
+    pendingHits,
+    looking,
+    busy,
+    open,
+    management,
+    query,
+    testersOnly,
+    readMatches,
+  ]);
+
   async function search(
     text = query,
     selected?: Hit["userId"],
@@ -548,27 +652,19 @@ export function Accounts({
     setResults(undefined);
     setError("");
     try {
-      let cursor: string | null = null;
-      const rows = new Map<string, Hit>();
-      do {
-        const page: SearchPage = await call<SearchPage>("searchAccounts", {
-          text: text.trim(),
-          cursor,
-          ...(only && canListTesters && { testersOnly: true }),
-        });
-        if (run !== searchId.current) return;
-        // Older deployments already return the authoritative flag on each hit.
-        for (const row of page.rows) {
-          if (!only || row.tester) rows.set(row.userId, row);
-        }
-        cursor = page.next;
-        setResults({ ...page, rows: [...rows.values()] });
-      } while (cursor !== null);
+      const page = await readMatches(
+        text,
+        only,
+        () => run === searchId.current,
+        setResults,
+      );
+      if (!page || run !== searchId.current) return;
+      const rows = page.rows;
       setLooking(false);
       const next = selected
-        ? rows.get(selected)
-        : rows.size === 1 && !!text.trim()
-          ? [...rows.values()][0]
+        ? rows.find((row) => row.userId === selected)
+        : rows.length === 1 && !!text.trim()
+          ? rows[0]
           : null;
       if (next) await inspect(next, only);
     } catch (e) {
@@ -624,10 +720,9 @@ export function Accounts({
     );
     await search(term, hit.userId);
   }
-  const pending =
-    history?.filter(
-      (row) => row.state !== "closed" || row.provider !== "clear",
-    ) ?? [];
+  const pending = history?.filter(needsFollowUp) ?? [];
+  const openAccounts = pending.filter((r) => !accountDeleted(r)).length;
+  const documentTasks = pending.length - openAccounts;
   const visible = showHistory ? history : pending;
   const phrase =
     "DELETE " +
@@ -738,7 +833,10 @@ export function Accounts({
           )}
           {saved && <p role="status">{saved}</p>}
           {receipt && (
-            <p role="status">Access blocked. Track request #{receipt} below.</p>
+            <p role="status">
+              {tracked ? deletionStatus(tracked) : "Deletion requested"} · #
+              {receipt}
+            </p>
           )}
         </div>
         {!!results?.rows.length && (
@@ -781,8 +879,16 @@ export function Accounts({
       <section className="sw-panel" aria-labelledby="oa-requests-heading">
         <div className="oa-request-head">
           <h2 id="oa-requests-heading">Deletion history</h2>
-          {pending.length > 0 && (
-            <Badge tone="warning">{pending.length} unresolved</Badge>
+          {openAccounts > 0 && (
+            <Badge tone="warning">
+              {openAccounts}{" "}
+              {openAccounts === 1 ? "account pending" : "accounts pending"}
+            </Badge>
+          )}
+          {documentTasks > 0 && (
+            <Badge tone="warning">
+              {documentTasks} awaiting Reducto confirmation
+            </Badge>
           )}
           <div className="ml-auto flex gap-2">
             {!!history?.length && history.length > pending.length && (
@@ -823,7 +929,13 @@ export function Accounts({
             ))}
           </ul>
         ) : (
-          history?.length === 0 && <p>No recent requests.</p>
+          history && (
+            <p>
+              {history.length
+                ? "All recent requests are complete."
+                : "No recent requests."}
+            </p>
+          )
         )}
         {showHistory && !!history?.length && (
           <p className="oa-history-note">

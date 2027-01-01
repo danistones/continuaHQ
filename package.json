@@ -17,6 +17,7 @@
     "build": "vite build",
     "check": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:visual": "node scripts/staff-preview.mjs --visual-check && node scripts/check-accounts.mjs",
     "reader": "node --env-file-if-exists=.env.reducto.local --experimental-strip-types scripts/check-records.mjs"
   },
   "dependencies": {
