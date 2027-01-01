@@ -15,28 +15,19 @@ import { reading } from "./readings.ts";
 import { classify } from "./classify.ts";
 import { checkIssuer } from "./documentIdentity.ts";
 import { maxBytes } from "./setup.ts";
+import { checkPdfReader, pageCount } from "./pdfEnvelope.ts";
 
-// Only inspect the PDF envelope locally. Do not extract text or fall back to
-// a second reader. Keep the original buffer intact for the vendor and storage.
-async function pageCount(bytes: ArrayBuffer) {
-  const { getDocument, VerbosityLevel } =
-    await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const task = getDocument({
-    data: new Uint8Array(bytes.slice(0)),
-    useWorkerFetch: false,
-    disableFontFace: true,
-    useWasm: false,
-    verbosity: VerbosityLevel.ERRORS,
-    stopAtErrors: true,
-  });
-  try {
-    const { numPages } = await task.promise;
-    if (!numPages || numPages > 40) throw Error();
-    return numPages;
-  } finally {
-    await task.destroy();
-  }
-}
+export const pdfHealth = internalAction({
+  args: {},
+  returns: v.object({
+    pdfJs: v.boolean(),
+    onePage: v.boolean(),
+    atLimit: v.boolean(),
+    overLimit: v.boolean(),
+    invalid: v.boolean(),
+  }),
+  handler: async () => checkPdfReader(),
+});
 
 type Meter = {
   pages?: number;
@@ -147,11 +138,8 @@ export const inspect = internalAction({
   ) => {
     if (bytes.byteLength > maxBytes)
       throw new ConvexError("Choose a PDF up to 5 MB.");
-    const count = await pageCount(bytes).catch(() => {
-      throw new ConvexError(
-        "Couldn’t open this PDF. Use an unlocked PDF with up to 40 pages.",
-      );
-    });
+    const count = await pageCount(bytes);
+    if (typeof count === "string") throw new ConvexError(count);
     const started = Date.now();
     const meter: Meter = { failed: true, cleanupFailed: false };
     const { pages, chunks } = await read(
