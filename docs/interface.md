@@ -129,9 +129,9 @@ The offline admin preview uses fictional accounts. Search, tester filtering and 
 
 ### Accounts visual checks
 
-Run `npm run test:visual` with Chrome or Chromium installed. Set `CHROME_BIN` if it is outside the standard installation locations. The offline build renders the Accounts workspace at 320, 390, 768 and 1440 pixels. It checks focus styling, icon spacing, button alignment, overflow and the transition from a pending tester to a completed deletion with a separate Reducto warning. The browser uses a temporary profile and synthetic accounts only. To inspect the same checks interactively, run `node scripts/staff-preview.mjs --visual-check` and open `.staff-preview/accounts-visual.html`.
+Run `npm run test:visual` with Chrome or Chromium installed. Set `CHROME_BIN` if it is outside the standard installation locations. The offline build renders the Accounts workspace at 320, 390, 768, 1100 and 1440 pixels. It checks focus styling, icon spacing, button alignment, overflow and the transition from a pending tester to a completed deletion with a separate Reducto warning. The browser uses a temporary profile and synthetic accounts only. To inspect the same checks interactively, run `node scripts/staff-preview.mjs --visual-check` and open `.staff-preview/accounts-visual.html`.
 
-The same offline check follows a closed account into **Provider cleanup**, verifies its receipt filter and expanded task details, and tests the search focus indicator, narrow layouts and missing references. Provider task counts come from the full queue independently of account deletion history. Keep task references and receipt filters out of URLs.
+The same offline check follows a closed account into **Provider cleanup**, verifies its receipt filter and expanded task details, and tests the search focus indicator, narrow layouts and missing references. Task names, requests, badges, results and timestamps share a first line on desktop. Align task IDs and account status on the second line. Provider task counts come from the full queue independently of account deletion history. Keep task references and receipt filters out of URLs.
 
 ### Loading and access
 

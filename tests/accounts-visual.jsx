@@ -215,6 +215,47 @@ async function check(width) {
       queueSearch.value === "",
     "Queue reset failed",
   );
+  // Short and two-line cells must share the same first line. Check both
+  // linked and unlinked tasks, including the narrowest desktop layout.
+  const header = find(".pcq-head");
+  const center = (el) => rect(el).top + rect(el).height / 2;
+  const aligned = (a, b) => Math.abs(a - b) <= 1;
+  for (const row of doc.querySelectorAll(".pcq summary")) {
+    const title = row.querySelector(".pcq-identity strong");
+    const badge = row.querySelector(".pcq-state > span");
+    const firstLine = rect(title).top + parseFloat(style(title).lineHeight) / 2;
+    assert(aligned(firstLine, center(badge)), "Task and status are misaligned");
+    if (!rect(header).width) continue;
+    const request = row.querySelector(".pcq-request > :first-child");
+    const result = row.querySelector(".pcq-reason");
+    const created = row.querySelector(".pcq-created");
+    [title, request, badge, result, created].forEach((cell, i) => {
+      const label = header.children[i];
+      assert(
+        aligned(rect(cell).left, rect(label).left),
+        label.textContent + " column shifted",
+      );
+      const middle =
+        cell === badge
+          ? center(cell)
+          : rect(cell).top + parseFloat(style(cell).lineHeight) / 2;
+      assert(
+        aligned(firstLine, middle),
+        label.textContent + " baseline shifted",
+      );
+    });
+    assert(
+      aligned(firstLine, center(row.querySelector(".pcq-expand svg"))),
+      "Expansion icon shifted",
+    );
+    const taskId = row.querySelector(".pcq-identity small");
+    const accountStatus = row.querySelector(".pcq-request small");
+    if (request !== accountStatus)
+      assert(
+        aligned(center(taskId), center(accountStatus)),
+        "Secondary details shifted",
+      );
+  }
   find(".pcq-footer button:last-child").click();
   await until(
     () => doc.querySelectorAll(".pcq summary").length === 5,
@@ -242,7 +283,7 @@ async function check(width) {
 async function run() {
   const result = document.createElement("p");
   document.body.prepend(result);
-  for (const width of [1440, 768, 390, 320]) {
+  for (const width of [1440, 1100, 768, 390, 320]) {
     try {
       await check(width);
     } catch (error) {
@@ -251,7 +292,7 @@ async function run() {
       return;
     }
   }
-  result.textContent = "Passed at 1440, 768, 390 and 320px";
+  result.textContent = "Passed at 1440, 1100, 768, 390 and 320px";
   result.id = "accounts-passed";
 }
 void run();

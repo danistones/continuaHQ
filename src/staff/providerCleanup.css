@@ -41,6 +41,9 @@
 .pcq-tools > * {
   min-width: 0;
 }
+.pcq .pcq-tools button[role="combobox"] {
+  height: 2.5rem;
+}
 .pcq .pcq-tools input:is(:focus, :focus-visible) {
   border: 0;
   outline: none;
@@ -89,13 +92,19 @@
 }
 .pcq-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 120px 1.38fr 138px 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px minmax(
+      0,
+      1.38fr
+    ) 138px 18px;
   gap: 14px;
-  align-items: center;
-  padding: 14px var(--inset);
+  align-items: start;
+  padding: 12px var(--inset);
   border-top: 1px solid var(--fu-line);
 }
 .pcq summary {
+  /* Match the badge height on the first line, independently of secondary IDs. */
+  --primary-line: 1.5rem;
+  line-height: var(--primary-line);
   list-style: none;
   cursor: pointer;
 }
@@ -105,13 +114,28 @@
 .pcq-identity,
 .pcq-request {
   display: grid;
-  gap: 2px;
+  min-width: 0;
+}
+.pcq-row small {
+  margin-top: 0;
+  line-height: 18px;
+}
+.pcq-identity strong,
+.pcq-request > :first-child {
+  font-size: inherit;
+  line-height: inherit;
 }
 .pcq-identity strong {
   color: var(--fu-ink);
   font-weight: 520;
 }
+.pcq-state {
+  display: flex;
+}
 .pcq-expand {
+  display: grid;
+  place-items: center;
+  height: var(--primary-line);
   color: var(--fu-muted);
 }
 .pcq [open] .pcq-expand {
@@ -164,8 +188,8 @@
   }
   .pcq summary {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 18px;
-    grid-template-areas: "identity request state expand" "reason reason created expand";
-    gap: 8px 12px;
+    grid-template-areas: "identity request state expand" "reason reason created .";
+    gap: 4px 12px;
   }
   .pcq-identity {
     grid-area: identity;
@@ -217,7 +241,7 @@
   .pcq summary {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "identity state" "reason reason" "request request" "created expand";
-    gap: 6px;
+    gap: 4px 8px;
   }
   .pcq-identity,
   .pcq-request {
@@ -225,6 +249,7 @@
   }
   .pcq-request {
     font-size: 12px;
+    line-height: 18px;
     display: flex;
     gap: 3px 8px;
     flex-wrap: wrap;
