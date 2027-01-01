@@ -478,14 +478,14 @@ export function Roster({
         <p>No attendance recorded yet.</p>
       ) : (
         <div className="is-table-wrap">
-          <table>
+          <table aria-label="Session attendance">
             <thead>
               <tr>
-                <th>Student</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Confirmation</th>
-                <th>Recorded</th>
+                <th scope="col">Student</th>
+                <th scope="col">Email</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Confirmation</th>
+                <th scope="col">Recorded</th>
               </tr>
             </thead>
             <tbody>
@@ -497,12 +497,12 @@ export function Roster({
                       <small>{p.ref || p.source}</small>
                     )}
                   </td>
-                  <td>{p.email}</td>
-                  <td>{p.phone || "—"}</td>
-                  <td>
+                  <td data-label="Email">{p.email}</td>
+                  <td data-label="Phone">{p.phone || "—"}</td>
+                  <td data-label="Confirmation">
                     <code>{p.code}</code>
                   </td>
-                  <td>
+                  <td data-label="Recorded">
                     {row.details.date !==
                     new Date(p.at).toLocaleDateString("sv-SE", {
                       timeZone: "America/Los_Angeles",

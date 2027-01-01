@@ -118,7 +118,9 @@
 .sa-table tbody td {
   display: table-cell;
   text-align: left;
-  vertical-align: middle;
+  vertical-align: top;
+  line-height: 22px;
+  overflow-wrap: anywhere;
   padding: 10px 16px;
   width: auto;
   white-space: normal;
@@ -137,7 +139,6 @@
 }
 .sa-table th:first-child {
   width: 32%;
-  overflow-wrap: anywhere;
 }
 .sa-table span,
 .sa-table small,
@@ -232,7 +233,7 @@
 }
 @media (max-width: 480px) {
   .sa-table th:first-child {
-    width: 31%;
+    width: 29%;
   }
   .sa-table th,
   .sa-table tbody td {

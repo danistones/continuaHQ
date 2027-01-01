@@ -302,7 +302,7 @@ function Costs({
               <thead>
                 <tr>
                   {detail && <th>Student code</th>}
-                  <th>Process</th>
+                  <th data-label="Process">Process</th>
                   {!detail && <th>Students</th>}
                   <th>Reads</th>
                   <th>Failed</th>

@@ -109,7 +109,7 @@
     font-variant-numeric: tabular-nums;
   }
   .ov-cost [data-slot] :is(td, th):first-child,
-  .ov-cost [data-slot] td[data-label="Process"] {
+  .ov-cost [data-slot] [data-label="Process"] {
     text-align: left;
   }
 }
@@ -135,6 +135,8 @@
     position: static;
   }
   .ov-cost [data-slot] tbody tr {
+    height: auto;
+    align-items: start;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ov-toolbar button:last-child {
@@ -152,7 +154,7 @@
 }
 .ov-cost .ov-code {
   color: var(--fu-accent-text);
-  padding-inline: 3px;
+  padding-inline: 0;
 }
 .ov-cost .ov-selection {
   margin: 0;
@@ -434,7 +436,6 @@
 .ov-alert button[data-fu-button] {
   color: var(--fu-accent-text);
   font-size: 13px;
-  margin-right: -7px;
 }
 .ov-checks {
   display: grid;
@@ -480,6 +481,7 @@
 @media (min-width: 791px) {
   .ov-alert button[data-fu-button] {
     width: 118px;
+    padding-right: 5px;
     justify-content: flex-end;
   }
   .ov-alert > div {

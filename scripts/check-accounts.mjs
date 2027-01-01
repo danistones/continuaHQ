@@ -26,7 +26,7 @@ try {
       "--disable-background-networking",
       "--disable-sync",
       "--user-data-dir=" + profile,
-      "--virtual-time-budget=12000",
+      "--virtual-time-budget=35000",
       "--dump-dom",
       page.href,
     ],
@@ -39,7 +39,7 @@ try {
     );
   // Never dump bundled scripts or browser logs into CI.
   const result = stdout.match(/<p id="accounts-(passed|failed)">([^<]+)<\/p>/);
-  if (!result) throw Error("Accounts visual checks did not finish.");
+  if (!result) throw Error("Admin visual checks did not finish.");
   if (result[1] === "failed") throw Error(result[2]);
   console.log(result[2]);
 } finally {

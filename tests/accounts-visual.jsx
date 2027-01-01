@@ -5,26 +5,34 @@ import { Workspace } from "../src/staff/Workspace";
 import { ProviderCleanup } from "../src/staff/ProviderCleanup";
 import { Accounts } from "../src/staff/Accounts";
 import { previewAccounts } from "../src/staff/previewAccounts";
+import { checkAdminTables, checkAccountRows } from "./admin-tables";
 import { seed } from "../src/staff/fixture";
 
 function assert(value, label) {
   if (!value) throw Error(label);
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
-async function until(test, label) {
-  for (let i = 0; i < 80; i++) {
+async function until(test, label, limit = 80) {
+  for (let i = 0; i < limit; i++) {
     if (test()) return;
     await tick();
   }
   throw Error(label);
 }
 
-async function check(width) {
-  // A real viewport per case exercises both media and container queries.
+// Run the app in each viewport's own document so portalled dialogs, fonts
+// and responsive hooks all use the same width as the tables.
+const widths = [
+  1440, 1200, 1100, 1031, 1030, 900, 821, 791, 790, 768, 720, 540, 480, 390,
+  320,
+];
+const bundle = document.currentScript.textContent;
+async function checkFrame(width) {
   const frame = document.createElement("iframe");
   frame.width = width;
   frame.height = 1200;
-  frame.title = "Accounts at " + width + "px";
+  frame.title = "Admin at " + width + "px";
+  frame.dataset.adminCheck = "true";
   document.body.append(frame);
   const doc = frame.contentDocument;
   for (const style of document.querySelectorAll("style"))
@@ -33,6 +41,17 @@ async function check(width) {
   noMotion.textContent =
     "*,*::before,*::after {transition:none!important;animation:none!important}";
   doc.head.append(noMotion);
+  const script = doc.createElement("script");
+  script.textContent = bundle;
+  doc.body.append(script);
+  const status = doc.documentElement.dataset;
+  await until(() => status.done, "Admin checks timed out", 280);
+  frame.remove();
+  if (status.error) throw Error(status.error);
+}
+
+async function check(width) {
+  const doc = document;
   const find = (selector) => doc.querySelector(selector);
   const host = doc.createElement("div");
   doc.body.append(host);
@@ -59,6 +78,8 @@ async function check(width) {
           provider: closed ? "review" : "checking",
         },
       ];
+    if (op === "previewDeletion")
+      return { ...(await sample(op, args)), email: args.email };
     if (op !== "searchAccounts") throw Error("Unexpected account operation");
     const page = await sample(op, args);
     // Both testers share an address. Only the deleted ID may disappear.
@@ -81,7 +102,8 @@ async function check(width) {
       recoveredAt: recovered ? at : undefined,
     },
   });
-  createRoot(host).render(
+  const root = createRoot(host);
+  root.render(
     <Workspace
       startTab="Accounts"
       pdfHealth={pdfHealth}
@@ -152,6 +174,20 @@ async function check(width) {
       !find('.pdf-detail li[data-failed="true"]'),
     "Recovery lost details or retained active failures",
   );
+  const metrics = [...doc.querySelectorAll(".pdf-incident dl > div")];
+  assert(metrics.length === 3, "Missing PDF incident metrics");
+  for (const metric of metrics) {
+    const [heading, value] = metric.children;
+    assert(
+      Math.abs(rect(heading).left - rect(value).left) <= 1,
+      "PDF metric inset",
+    );
+    if (rect(metric).top === rect(metrics[0]).top)
+      assert(
+        Math.abs(rect(value).top - rect(metrics[0].lastElementChild).top) <= 1,
+        "PDF metric alignment",
+      );
+  }
   find(".pdf-toggle").click();
   await tick();
   const before = rect(field);
@@ -183,7 +219,7 @@ async function check(width) {
     "Search icon overlaps text or border",
   );
   assert(
-    width < 540
+    rect(find(".oa-accounts")).width <= 540
       ? action.top >= box.bottom + 4
       : action.left >= box.right + 4 && Math.abs(action.top - box.top) < 1,
     "Search button alignment or spacing",
@@ -220,6 +256,7 @@ async function check(width) {
       "Overflow in " + item.className,
     );
   }
+  await checkAccountRows(until);
   find(".oa-open-cleanup").click();
   await until(() => find(".pcq summary"), "Missing provider cleanup queue");
   const queueSearch = find("#pcq-query");
@@ -324,21 +361,36 @@ async function check(width) {
     !find(".pcq summary") && find(".pcq-metrics strong").textContent === "0",
     "Empty queue miscount",
   );
+  await checkAdminTables(root, until);
+  root.unmount();
 }
 
 async function run() {
   const result = document.createElement("p");
   document.body.prepend(result);
-  for (const width of [1440, 1100, 768, 390, 320]) {
+  const errors = [];
+  for (const width of widths) {
     try {
-      await check(width);
+      await checkFrame(width);
     } catch (error) {
-      result.textContent = width + "px: " + error.message;
-      result.id = "accounts-failed";
-      return;
+      errors.push(width + "px: " + error.message);
     }
   }
-  result.textContent = "Passed at 1440, 1100, 768, 390 and 320px";
+  if (errors.length) {
+    result.textContent = errors.join(" | ");
+    result.id = "accounts-failed";
+    return;
+  }
+  result.textContent = "Admin passed at " + widths.join(", ") + "px";
   result.id = "accounts-passed";
 }
-void run();
+if (window.frameElement?.dataset.adminCheck) {
+  const status = document.documentElement.dataset;
+  check(window.innerWidth)
+    .catch((error) => {
+      status.error = error.message || String(error);
+    })
+    .finally(() => {
+      status.done = "true";
+    });
+} else void run();

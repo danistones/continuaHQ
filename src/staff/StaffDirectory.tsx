@@ -855,15 +855,15 @@ export function StaffDirectory(d: DirectoryProps) {
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Program">
                       <strong>{p?.department ?? "Inactive program"}</strong>
                       <small>{p?.school}</small>
                       {p && showPathways(p, paths) && (
                         <small>{paths.join(" · ")}</small>
                       )}
                     </td>
-                    <td>{roles[row.role]}</td>
-                    <td>
+                    <td data-label="Role">{roles[row.role]}</td>
+                    <td data-label="Access">
                       <RequestStatus tone={tones[row.state]}>
                         {stateLabels[row.state]}
                       </RequestStatus>
@@ -874,7 +874,7 @@ export function StaffDirectory(d: DirectoryProps) {
                         <small>Expires {day(row.expiresAt!)}</small>
                       )}
                     </td>
-                    <td>{day(row.updatedAt)}</td>
+                    <td data-label="Last update">{day(row.updatedAt)}</td>
                     <td>
                       <div className="oa-actions">
                         {row.state === "pending" && d.preview && (

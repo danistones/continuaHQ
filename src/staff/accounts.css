@@ -43,7 +43,7 @@
 .oa-account-result {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: 16px;
   border-top: 1px solid var(--fu-line);
 }
@@ -110,7 +110,11 @@
   display: grid;
   grid-template-columns: 130px 168px minmax(0, 1fr);
   gap: 8px 16px;
-  align-items: baseline;
+  align-items: start;
+}
+.oa-receipt > div:first-child b,
+.oa-receipt > div:last-child p:first-child {
+  line-height: 24px;
 }
 .oa-open-cleanup {
   justify-self: start;

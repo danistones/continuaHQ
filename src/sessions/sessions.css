@@ -254,8 +254,19 @@ header.is-details h2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 76px 358px;
   gap: 14px;
-  align-items: center;
+  align-items: start;
   border-top: 1px solid var(--fu-line);
+}
+.is-row-meta > div {
+  align-items: start;
+  row-gap: 4px;
+}
+.is-row-meta > div > :is(.is-expander, b) {
+  padding-block: 4px;
+  line-height: 24px;
+}
+.is-row-meta > div > :not(.is-expander, b) {
+  margin-top: 4px;
 }
 .is-row-meta {
   /* Reserve the chevron gutter even on an empty or draft session. */
@@ -502,6 +513,7 @@ header.is-details h2 {
 }
 .is-expander svg {
   position: absolute;
+  top: 7px;
   right: calc(100% + 6px);
   color: var(--fu-muted);
 }
@@ -528,6 +540,7 @@ header.is-details h2 {
   margin-bottom: 12px;
 }
 .is-table-wrap {
+  container-type: inline-size;
   max-height: 360px;
   overflow: auto;
   border: 1px solid var(--fu-line);
@@ -536,15 +549,24 @@ header.is-details h2 {
 }
 .is-roster table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 13px;
   line-height: 1.5;
 }
 .is-roster th,
 .is-roster td {
-  padding: 11px 14px;
+  padding: 11px 12px;
   text-align: left;
-  white-space: nowrap;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  line-height: 22px;
+}
+.is-roster th:nth-child(2) {
+  width: 26%;
+}
+.is-roster th:nth-child(4) {
+  width: 16%;
 }
 .is-roster th {
   position: sticky;
@@ -766,7 +788,7 @@ html:has(.is-admin) {
   width: 208px;
 }
 @media (max-width: 510px) {
-  .is-admin .sw-head {
+  .sw-shell[data-system="auton"] .is-admin .sw-head {
     gap: 4px;
     flex-wrap: nowrap;
     padding: 12px 10px;
@@ -782,8 +804,8 @@ html:has(.is-admin) {
     width: 28px;
     padding-inline: 0;
   }
-  .is-admin .sw-head .ml-auto button {
-    padding-inline: 8px;
+  .sw-shell .is-admin .sw-head .ml-auto button {
+    padding-inline: 7px;
     font-size: 12px;
   }
   .is-row {
@@ -802,8 +824,11 @@ html:has(.is-admin) {
     flex-shrink: 1;
     line-height: 1.15;
   }
-  .is-admin .sw-head {
+  .sw-shell[data-system="auton"] .is-admin .sw-head {
     flex-wrap: wrap;
+  }
+  .is-admin .is-views {
+    width: 144px;
   }
 }
 
@@ -826,6 +851,7 @@ html:has(.is-admin) {
   width: min(850px, calc(100vw - 28px));
 }
 .is-log {
+  container-type: inline-size;
   color: var(--fu-body);
   font-size: 14px;
 }
@@ -838,7 +864,8 @@ html:has(.is-admin) {
   padding: 13px 12px;
   border-bottom: 1px solid var(--fu-line);
   text-align: left;
-  vertical-align: middle;
+  vertical-align: top;
+  line-height: 22px;
 }
 .is-log th {
   background: var(--fu-hover);
@@ -884,6 +911,7 @@ html:has(.is-admin) {
 }
 .is-log-status {
   display: inline-flex;
+  vertical-align: top;
   align-items: center;
   gap: 6px;
   font-size: 13px;
@@ -899,32 +927,56 @@ html:has(.is-admin) {
 .is-log-status[data-started="true"]::before {
   background: #13885e;
 }
-@media (max-width: 720px) {
-  .is-log thead {
-    display: none;
-  }
-  .is-log table tbody tr {
+/* Keep attendance and export details readable inside the panel or dialog. */
+@container (max-width: 720px) {
+  :is(.is-roster, .is-log) table {
     display: block;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--fu-line);
+    & thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+    & tbody,
+    & tbody tr {
+      display: block;
+      width: 100%;
+    }
+    & tbody tr {
+      padding-block: 10px;
+    }
+    & tbody tr + tr {
+      border-top: 1px solid var(--fu-line);
+    }
+    & tbody tr td {
+      display: block;
+      width: 100%;
+      max-width: none;
+      padding: 3px 0;
+      border: none;
+    }
+    & tbody td[data-label] {
+      padding-left: min(104px, 40%);
+      position: relative;
+      text-align: right;
+    }
+    & tbody td[data-label]::before {
+      display: block;
+      content: attr(data-label);
+      position: absolute;
+      left: 0;
+      width: 38%;
+      text-align: left;
+      color: var(--fu-muted);
+      font-size: 12px;
+    }
   }
-  /* Override the legacy mobile table rules that hide columns by position. */
-  .is-log tbody td[data-label] {
-    display: block;
-    margin: 0;
-    width: 100%;
-    max-width: none;
-    padding: 4px 0 4px 102px;
-    position: relative;
-    border: none;
-    text-align: right;
+  .is-roster table tbody tr {
+    padding-inline: 12px;
   }
-  .is-log td::before {
-    content: attr(data-label);
-    position: absolute;
-    left: 0;
-    top: 5px;
-    color: var(--fu-muted);
-    font-size: 12px;
+  .is-log time,
+  .is-log-status {
+    white-space: normal;
   }
 }

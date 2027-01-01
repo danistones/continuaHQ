@@ -129,11 +129,13 @@ Count unfinished students at their current step. The document success rate uses 
 The offline admin preview uses fictional accounts. Search, tester filtering and record counts are available without a login. Changes to these accounts are disabled. Keep the original-layout comparison out of authenticated builds.
 
 
-### Accounts visual checks
+### Admin visual checks
 
-Run `npm run test:visual` with Chrome or Chromium installed. Set `CHROME_BIN` if it is outside the standard installation locations. The offline build renders the Accounts workspace at 320, 390, 768, 1100 and 1440 pixels. It checks focus styling, icon spacing, button alignment, overflow and the transition from a pending tester to a completed deletion with a separate Reducto warning. The browser uses a temporary profile and synthetic accounts only. To inspect the same checks interactively, run `node scripts/staff-preview.mjs --visual-check` and open `.staff-preview/accounts-visual.html`.
+Run `npm run test:visual` with Chrome or Chromium installed. Set `CHROME_BIN` if it is outside the standard installation locations. The offline build renders the admin workspace at 15 widths from 320 to 1440 pixels, including both sides of the sidebar and table breakpoints. It checks focus styling, icon spacing, button alignment, overflow and the transition from a pending tester to a completed deletion with a separate Reducto warning. The browser uses a temporary profile and synthetic accounts only. To inspect the same checks interactively, run `node scripts/staff-preview.mjs --visual-check` and open `.staff-preview/accounts-visual.html`.
 
 The same offline check follows a closed account into **Provider cleanup**, verifies its receipt filter and expanded task details, and tests the search focus indicator, narrow layouts and missing references. Task names, requests, badges, results and timestamps share a first line on desktop. Align task IDs and account status on the second line. Provider task counts come from the full queue independently of account deletion history. Keep task references and receipt filters out of URLs.
+
+Check every new admin table in `tests/admin-tables.jsx`. On desktop, match headings to cells and align first lines even when a name, email or timestamp wraps. On small screens, keep the column labels with their values and give actions space outside the data fields. The checks cover both agent cost views, alert details, PDF incident metrics, the staff directory, linked account records, deletion history, program rules, cohorts, activity, session schedules, attendance, both analytics tables, the college roster and both export history dialogs.
 
 ### Loading and access
 

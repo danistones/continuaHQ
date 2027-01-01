@@ -195,9 +195,6 @@
     font-weight: 520;
     color: var(--fu-ink);
   }
-  & .oa-directory :is(td, th) {
-    padding-inline: 13px;
-  }
   & .oa-directory .ap-controls {
     gap: 9px;
   }
@@ -233,6 +230,21 @@
     border-top: 1px solid var(--fu-line);
     border-radius: 0;
     box-shadow: none;
+  }
+  & .admin-activity .sw-log li {
+    align-items: start;
+  }
+  & .admin-activity .sw-log :is(h3, time) {
+    line-height: 24px;
+    margin-top: 0;
+  }
+  & .admin-activity .sw-log svg {
+    margin-top: -4px;
+  }
+  @media (max-width: 720px) {
+    & .admin-activity .sw-log time {
+      padding-left: 40px;
+    }
   }
   & .sw-log h3 {
     font-weight: 500;
