@@ -803,6 +803,12 @@ const catalog = {
     {
       institutionId: "College that controls this kit.",
       photo: "Public session background in file storage.",
+      photos:
+        "Saved photo choices for this college. Only the selected image appears in public sessions.",
+      "photos[].file": "Background image in storage.",
+      "photos[].name": "Admin label.",
+      "photos[].focusX": "Saved horizontal crop percentage.",
+      "photos[].focusY": "Saved vertical crop percentage.",
       logo: "Optional public college logo in file storage.",
       color: "College accent in hexadecimal format.",
       headline: "Optional message on the public page and flyer.",

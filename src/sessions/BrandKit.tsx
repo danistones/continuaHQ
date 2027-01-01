@@ -180,12 +180,14 @@ function Preview({
 
 function Upload({
   kind,
+  compact,
   src,
   code,
   pick,
   remove,
 }: {
   kind: "photo" | "logo";
+  compact?: boolean;
   src: string | null;
   code: string;
   pick: (file: File) => void;
@@ -226,7 +228,28 @@ function Upload({
           if (f) pick(f);
         }}
       />
-      {photo && !src ? (
+      {compact ? (
+        <div className="bk-upload-actions">
+          <Button
+            size="sm"
+            variant="secondary"
+            type="button"
+            leading={<Icon name="FileUpload" size={15} />}
+            onClick={() => input.current?.click()}
+          >
+            Upload photo
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            type="button"
+            disabled={!src}
+            onClick={remove}
+          >
+            No photo
+          </Button>
+        </div>
+      ) : photo && !src ? (
         <button
           className="bk-drop"
           type="button"
@@ -290,10 +313,17 @@ export default function BrandKit({
   const [message, notify] = useState("");
   const [attempt, retry] = useState(0);
   const [hex, type] = useState("");
+  const [removeChoice, markRemoved] = useState<number>();
+  const [name, setName] = useState("");
+  const resetPhoto = () => {
+    markRemoved(undefined);
+    setName("");
+  };
   const dirty =
     !!draft &&
     !!saved &&
-    (hex.toLowerCase() !== saved.color.toLowerCase() ||
+    (removeChoice !== undefined ||
+      hex.toLowerCase() !== saved.color.toLowerCase() ||
       (Object.keys(draft) as (keyof Kit)[]).some((k) => draft[k] !== saved[k]));
   useEffect(() => {
     dirtyChanged(dirty || !!busy);
@@ -305,6 +335,7 @@ export default function BrandKit({
       .read()
       .then((value) => {
         if (live) {
+          resetPhoto();
           setSaved(value);
           setDraft(value);
           type(value.color);
@@ -359,6 +390,7 @@ export default function BrandKit({
     notify("");
     try {
       const data = await prepareImage(file, logo);
+      if (!logo) setName("");
       change(logo ? { logo: data } : { photo: data, focusX: 50, focusY: 50 });
     } catch (e) {
       fail(e instanceof Error ? e.message : "Choose another image.");
@@ -366,7 +398,32 @@ export default function BrandKit({
       wait("");
     }
   };
+  // A rolling release may still have a one-photo kit. Its normal upload
+  // path remains available until the server supports saved choices.
+  const choices = saved.photos ?? [];
+  const selected = draft.photo
+    ? choices.findIndex((p) => p.url === draft.photo)
+    : -1;
+  const adding = !!draft.photo && selected < 0 && !!saved.photos;
   const valid = /^#[a-f0-9]{6}$/i.test(hex);
+  const choose = (i: number) => {
+    const { url, focusX, focusY } = choices[i];
+    if (selected === i || !url) return;
+    change({ photo: url, focusX, focusY });
+    setName("");
+  };
+  const deleteChoice = (i: number) => {
+    markRemoved(i);
+    if (selected === i) {
+      change({
+        photo: saved.photo,
+        focusX: saved.focusX,
+        focusY: saved.focusY,
+      });
+    }
+    fail("");
+    notify("");
+  };
   const save = async () => {
     if (!dirty || busy || !valid) return;
     wait("Saving…");
@@ -380,9 +437,16 @@ export default function BrandKit({
         headline: headline.trim(),
         focusX,
         focusY,
-        ...(photo === saved.photo ? {} : { photo }),
+        ...(photo === saved.photo
+          ? {}
+          : selected >= 0
+            ? { choice: selected }
+            : { photo }),
+        ...(adding && name.trim() ? { photoName: name.trim() } : {}),
+        ...(removeChoice === undefined ? {} : { removeChoice }),
         ...(logo === saved.logo ? {} : { logo }),
       });
+      resetPhoto();
       setSaved(next);
       setDraft(next);
       type(next.color);
@@ -423,8 +487,89 @@ export default function BrandKit({
         </header>
         <fieldset disabled={!!busy}>
           <div className="bk-group">
-            <h3>Background photo</h3>
+            <h3 id="bk-photos">Background photo</h3>
+            {choices.length > 0 && (
+              <div
+                className="bk-choices"
+                role="group"
+                aria-labelledby="bk-photos"
+              >
+                {choices.map((p, i) =>
+                  removeChoice === i ? null : (
+                    <div className="bk-choice" key={p.url ?? i}>
+                      <button
+                        className="bk-pick"
+                        type="button"
+                        disabled={!p.url}
+                        aria-pressed={selected === i}
+                        onClick={() => choose(i)}
+                        title={p.name}
+                      >
+                        <span className="bk-picture">
+                          {p.url && (
+                            <img
+                              alt=""
+                              src={p.url}
+                              loading="lazy"
+                              style={{
+                                objectPosition:
+                                  p.focusX + "% " + p.focusY + "%",
+                              }}
+                            />
+                          )}
+                          {selected === i && (
+                            <span className="bk-tick">
+                              <Icon name="check" size={14} strokeWidth={2.5} />
+                            </span>
+                          )}
+                        </span>
+                        <span className="bk-caption">{p.name}</span>
+                      </button>
+                      {p.url !== saved.photo && removeChoice === undefined && (
+                        <button
+                          type="button"
+                          className="bk-delete"
+                          title={"Delete " + p.name}
+                          aria-label={"Delete " + p.name}
+                          onClick={() => deleteChoice(i)}
+                        >
+                          <Icon name="Trash" size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ),
+                )}
+              </div>
+            )}
+            {removeChoice !== undefined && (
+              <div className="bk-undo">
+                <p role="status">
+                  Publishing will delete “{choices[removeChoice].name}”.
+                </p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  type="button"
+                  onClick={() => markRemoved(undefined)}
+                >
+                  Undo
+                </Button>
+              </div>
+            )}
+            {adding && (
+              <div className="bk-new">
+                <img src={draft.photo!} alt="New background preview" />
+                <Input
+                  label="Photo name"
+                  maxLength={48}
+                  placeholder={"Photo " + (choices.length + 1)}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+            )}
             <Upload
+              compact={!!choices.length || adding}
               kind="photo"
               src={draft.photo}
               code={code}
@@ -518,6 +663,7 @@ export default function BrandKit({
               variant="ghost"
               disabled={!!busy}
               onClick={() => {
+                resetPhoto();
                 const base = defaults(code);
                 setDraft({
                   ...base,
@@ -537,6 +683,7 @@ export default function BrandKit({
                 variant="secondary"
                 disabled={!!busy}
                 onClick={() => {
+                  resetPhoto();
                   setDraft(saved);
                   type(saved.color);
                   fail("");

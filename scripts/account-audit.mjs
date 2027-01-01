@@ -115,7 +115,11 @@ export async function auditPage(ctx, { table, fields, salt, cursor, asOf }) {
     const files = [
       ...new Set(
         (table === "collegeBrands"
-          ? [row.photo, row.logo]
+          ? [
+              row.photo,
+              row.logo,
+              ...(row.photos ?? []).map((photo) => photo.file),
+            ]
           : [row.file?.storageId, row.storageId]
         ).filter(Boolean),
       ),

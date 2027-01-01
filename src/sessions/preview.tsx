@@ -344,9 +344,31 @@ export function useSessionPreview(
         const old = sample();
         if (old.revision !== change.revision)
           throw new ConvexError("Reload the latest version before saving.");
+        const { choice, removeChoice, photoName, ...patch } = change;
+        const photos = old.photos.map((p) => ({ ...p }));
+        const photo =
+          choice !== undefined
+            ? photos[choice].url
+            : patch.photo === undefined
+              ? old.photo
+              : patch.photo;
+        if (removeChoice !== undefined) photos.splice(removeChoice, 1);
+        if (photo) {
+          const selected = photos.find((p) => p.url === photo);
+          const crop = { focusX: patch.focusX, focusY: patch.focusY };
+          if (selected) Object.assign(selected, crop);
+          else
+            photos.push({
+              url: photo,
+              name: photoName || "Photo " + (photos.length + 1),
+              ...crop,
+            });
+        }
         const next = {
           ...old,
-          ...change,
+          ...patch,
+          photo,
+          photos,
           revision: old.revision + 1,
           updatedAt: Date.now(),
         };

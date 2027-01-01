@@ -1092,7 +1092,8 @@ test("college brand kit protects public files, scopes changes and live sessions 
   assert.equal(saved.revision, 1);
   assert.match(saved.photo, /https:/);
   assert.match(saved.logo, /https:/);
-  const { revision, updatedAt, ...appearance } = saved;
+  const { revision, updatedAt, photos, ...appearance } = saved;
+  assert.equal(photos[0].url, saved.photo);
   assert.deepEqual(await a(), appearance);
   assert.equal(await b(), null);
   assert.equal((await save({ ...base, photo })).status, 409);
@@ -1101,9 +1102,110 @@ test("college brand kit protects public files, scopes changes and live sessions 
   assert.equal((await a()).photo, saved.photo);
   assert.equal((await a()).headline, "Revised");
   assert.ok((await save({ ...base, revision: 2, photo: null, logo: null })).ok);
+  assert.equal(await inventory(), count + 1);
+  assert.equal((await read()).photos.length, 1);
+  assert.ok((await save({ ...base, revision: 3, removeChoice: 0 })).ok);
   assert.equal(await inventory(), count);
   assert.equal((await a()).photo, null);
   assert.equal(await b(), null);
+});
+test("brand photos switch by college and revision, retain individual crops and keep alternatives private", async (t) => {
+  const {
+    db,
+    fields: { programId },
+  } = await gate(t);
+  const { institutionId } = await db.run((ctx) => ctx.db.get(programId));
+  const other = await db.mutation(internal.portals.addInstitution, {
+    code: "other-school",
+    name: "Other School",
+  });
+  const token = "c".repeat(32);
+  const sessionId = await db.mutation(internal.infoSessions.save, {
+    programId,
+    revision: 0,
+    details: {
+      date: "2027-04-22",
+      start: "15:30",
+      end: "17:00",
+      mode: "In person",
+      place: "Main",
+      link: "",
+    },
+  });
+  await db.mutation(internal.infoSessions.change, {
+    programId,
+    sessionId,
+    revision: 1,
+    command: "activate",
+    token,
+  });
+  const show = () => db.query(api.collegeBrands.forSession, { token });
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const first = createCanvas(300, 200).toDataURL("image/jpeg");
+  const second = createCanvas(301, 200).toDataURL("image/jpeg");
+  const read = () => db.query(internal.collegeBrands.read, { institutionId });
+  const save = (revision, fields) =>
+    db.action(internal.collegeBrands.save, {
+      institutionId,
+      revision,
+      color: "#da291c",
+      headline: "",
+      focusX: 20,
+      focusY: 50,
+      ...fields,
+    });
+  const count = () =>
+    db.run(
+      async (ctx) => (await ctx.db.system.query("_storage").collect()).length,
+    );
+  const before = await count();
+  const one = await save(0, { photo: first });
+  // Simulate a previously published kit from before photo choices existed.
+  await db.run(async (ctx) =>
+    ctx.db.patch((await ctx.db.query("collegeBrands").unique())._id, {
+      photos: undefined,
+    }),
+  );
+  assert.equal((await read()).photos[0].url, one.photo);
+  const both = await save(1, {
+    choice: 0,
+    photo: second,
+    photoName: "Campus portrait",
+    uploadName: "Clinical training",
+  });
+  assert.equal(both.photo, one.photo);
+  assert.deepEqual(
+    both.photos.map((p) => p.name),
+    ["Campus portrait", "Clinical training"],
+  );
+  assert.equal((await show()).photo, one.photo);
+  assert.equal("photos" in (await show()), false);
+  assert.equal(await count(), before + 2);
+  for (const patch of [
+    { choice: -1 },
+    { choice: 2 },
+    { choice: 0.5 },
+    { choice: 0, removeChoice: 0 },
+    { choice: 1, photo: null },
+    { choice: 0, photoName: "   " },
+  ]) {
+    await assert.rejects(save(2, patch));
+  }
+  await assert.rejects(save(0, { choice: 0, institutionId: other }));
+  assert.equal(await save(1, { choice: 1 }), null);
+  const next = await save(2, { choice: 1, focusX: 68, focusY: 44 });
+  assert.equal((await show()).photo, both.photos[1].url);
+  assert.equal(next.photos[0].focusX, 20);
+  assert.equal(next.photos[1].focusX, 68);
+  const again = await save(3, { choice: 0 });
+  assert.equal(again.photo, one.photo);
+  assert.equal(again.photos[1].focusY, 44);
+  assert.equal(await count(), before + 2);
+  const clean = await save(4, { removeChoice: 1 });
+  assert.equal(clean.photos.length, 1);
+  assert.equal(clean.photo, one.photo);
+  assert.equal(await count(), before + 1);
+  assert.equal((await read()).revision, 5);
 });
 test("the existing owner endpoints support work email checks during a rolling release", async (t) => {
   const { request, code, fields, send, accept, mock } = await gate(t);

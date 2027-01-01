@@ -1,6 +1,6 @@
 import { Base64, ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalAction,
   internalMutation,
@@ -10,7 +10,13 @@ import {
 } from "./_generated/server.js";
 
 const institutionId = v.id("institutions");
+// Only indexes in this college's revision can be selected. Uploading with
+// a choice adds an alternate while keeping that existing image on display.
 const settings = {
+  choice: v.optional(v.number()),
+  photoName: v.optional(v.string()),
+  uploadName: v.optional(v.string()),
+  removeChoice: v.optional(v.number()),
   institutionId,
   revision: v.number(),
   color: v.string(),
@@ -24,10 +30,28 @@ const current = (ctx: QueryCtx, id: Id<"institutions">) =>
     .withIndex("by_institution", (q) => q.eq("institutionId", id))
     .unique();
 
-async function published(ctx: QueryCtx, id: Id<"institutions">) {
+function photosOf(kit: Doc<"collegeBrands"> | null) {
+  if (!kit) return [];
+  if (kit.photos) return kit.photos.map((entry) => ({ ...entry }));
+  return kit.photo
+    ? [
+        {
+          file: kit.photo,
+          name: "Photo 1",
+          focusX: kit.focusX,
+          focusY: kit.focusY,
+        },
+      ]
+    : [];
+}
+
+async function published(
+  ctx: QueryCtx,
+  id: Id<"institutions">,
+  kit: Doc<"collegeBrands"> | null,
+) {
   const school = await ctx.db.get(id);
   if (!school?.active) throw new ConvexError("College unavailable.");
-  const kit = await current(ctx, id);
   return {
     revision: kit?.revision ?? 0,
     updatedAt: kit?.updatedAt ?? 0,
@@ -41,9 +65,20 @@ async function published(ctx: QueryCtx, id: Id<"institutions">) {
     logo: kit?.logo ? await ctx.storage.getUrl(kit.logo) : null,
   };
 }
+// Resolve inactive pictures only for the admin editor.
+async function editor(ctx: QueryCtx, id: Id<"institutions">) {
+  const kit = await current(ctx, id);
+  const photos = await Promise.all(
+    photosOf(kit).map(async ({ file, ...crop }) => ({
+      ...crop,
+      url: await ctx.storage.getUrl(file),
+    })),
+  );
+  return { ...(await published(ctx, id, kit)), photos };
+}
 export const read = internalQuery({
   args: { institutionId },
-  handler: (ctx, args) => published(ctx, args.institutionId),
+  handler: (ctx, args) => editor(ctx, args.institutionId),
 });
 
 // Only an activated session may resolve its host's public assets. There is
@@ -59,7 +94,11 @@ export const forSession = query({
     const program = session && (await ctx.db.get(session.programId));
     if (!program?.active || !(await ctx.db.get(program.institutionId))?.active)
       return null;
-    const kit = await published(ctx, program.institutionId);
+    const kit = await published(
+      ctx,
+      program.institutionId,
+      await current(ctx, program.institutionId),
+    );
     if (!kit.revision) return null;
     const { color, headline, focusX, focusY, photo, logo } = kit;
     return { color, headline, focusX, focusY, photo, logo };
@@ -82,6 +121,52 @@ export const commit = internalMutation({
       throw new ConvexError("College unavailable.");
     const old = await current(ctx, id);
     if ((old?.revision ?? 0) !== revision) return null;
+    const { choice, removeChoice } = args;
+    const photos = photosOf(old);
+    const valid = (i: number) =>
+      Number.isInteger(i) && i >= 0 && i < photos.length;
+    if (
+      (choice !== undefined && (!valid(choice) || args.photo === null)) ||
+      (removeChoice !== undefined && !valid(removeChoice))
+    )
+      throw new ConvexError("Choose a saved photo from this college.");
+    const title = (name: string) => {
+      const value = name.trim().replace(/\s+/g, " ");
+      if (!value || value.length > 48)
+        throw new ConvexError("Use a photo name of 1 to 48 characters.");
+      return value;
+    };
+    const photo =
+      choice !== undefined
+        ? photos[choice].file
+        : args.photo === undefined
+          ? old?.photo
+          : (args.photo ?? undefined);
+    if (removeChoice !== undefined) {
+      if (photos[removeChoice].file === photo)
+        throw new ConvexError(
+          "Choose a different background before deleting this photo.",
+        );
+      photos.splice(removeChoice, 1);
+    }
+    if (args.photo) {
+      if (photos.length >= 24)
+        throw new ConvexError(
+          "Remove a saved photo to make space for a new one.",
+        );
+      photos.push({
+        file: args.photo,
+        name: title(args.uploadName ?? "Photo " + (photos.length + 1)),
+        focusX: 50,
+        focusY: 50,
+      });
+    }
+    const selected = photos.find((entry) => entry.file === photo);
+    if (selected) {
+      selected.focusX = focusX;
+      selected.focusY = focusY;
+      if (args.photoName !== undefined) selected.name = title(args.photoName);
+    }
     const next = {
       institutionId: id,
       color,
@@ -90,21 +175,27 @@ export const commit = internalMutation({
       focusY,
       revision: revision + 1,
       updatedAt: Date.now(),
-      photo: args.photo === undefined ? old?.photo : (args.photo ?? undefined),
+      photo,
+      photos,
       logo: args.logo === undefined ? old?.logo : (args.logo ?? undefined),
     };
     if (old) await ctx.db.patch(old._id, next);
     else await ctx.db.insert("collegeBrands", next);
-    for (const file of [old?.photo, old?.logo]) {
+    for (const file of new Set([
+      old?.photo,
+      old?.logo,
+      ...(old?.photos ?? []).map((p) => p.file),
+    ])) {
       if (
         file &&
         file !== next.photo &&
+        !next.photos.some((p) => p.file === file) &&
         file !== next.logo &&
         (await ctx.db.system.get("_storage", file))
       )
         await ctx.storage.delete(file);
     }
-    return published(ctx, id);
+    return editor(ctx, id);
   },
 });
 
@@ -115,6 +206,7 @@ export const discard = internalMutation({
     for (const file of files)
       if (
         file !== linked?.photo &&
+        !linked?.photos?.some((p) => p.file === file) &&
         file !== linked?.logo &&
         (await ctx.db.system.get("_storage", file))
       )
@@ -183,7 +275,7 @@ export const save = internalAction({
   handler: async (
     ctx,
     { photo, logo, ...opts },
-  ): Promise<Awaited<ReturnType<typeof published>> | null> => {
+  ): Promise<Awaited<ReturnType<typeof editor>> | null> => {
     const files: Id<"_storage">[] = [];
     const store = async (value: string | null | undefined, isLogo: boolean) => {
       if (value == null) return value;

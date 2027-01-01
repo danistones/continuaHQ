@@ -176,6 +176,16 @@ export default defineSchema({
   collegeBrands: defineTable({
     institutionId: v.id("institutions"),
     photo: v.optional(v.id("_storage")),
+    photos: v.optional(
+      v.array(
+        v.object({
+          file: v.id("_storage"),
+          name: v.string(),
+          focusX: v.number(),
+          focusY: v.number(),
+        }),
+      ),
+    ),
     logo: v.optional(v.id("_storage")),
     color: v.string(),
     headline: v.string(),

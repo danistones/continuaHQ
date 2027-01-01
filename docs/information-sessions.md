@@ -6,9 +6,11 @@ The feature branch connects the admin dashboard, the school’s QR page, Clerk a
 
 Open **Admin → Brand kit** (`/admin#brand-kit`) and select the college. Drop in a JPG, PNG or WebP up to 20 MB. Choose a landscape image with room to crop. Use artwork cleared for public display. Adjust the horizontal and vertical position and optionally change the college logo, accent color and short headline. The preview shows a sample flyer, QR page and student form. Use **Desktop** and **Phone** to check how the same image crops on each screen.
 
-**Publish kit** updates the college’s existing and future session pages and newly generated flyers. QR links stay the same. Download a fresh PDF to replace printed or saved copies. **Discard** reverts unsaved edits. **Reset** prepares the college defaults for review before publishing. Keep the original files because publishing a replacement releases the old image.
+**Publish kit** updates the college’s existing and future session pages and newly generated flyers. QR links stay the same. Download a fresh PDF to replace printed or saved copies. **Discard** reverts unsaved edits. **Reset** prepares the college defaults for review before publishing.
 
 The browser resizes and re-encodes images before upload. Convex stores the optimized artwork and one current kit per college. Only an authenticated admin can publish. If someone else has published since the editor was opened, reload the current version before editing again. The public pages subscribe to the host college’s display settings using the existing session token.
+
+In **Background photo**, select a thumbnail to preview a saved image and its crop. **Upload photo** lets you add a new image with an optional name. **Publish kit** saves the selection for all of the college’s sessions. Each college can store up to 24 photos. **No photo** hides the background and keeps the saved choices. To delete a photo, publish a different background first, then choose the trash icon on the unused image and publish. **Undo** cancels a pending deletion. Only the selected background is included in public session data. Previously downloaded PDFs need to be regenerated.
 
 Use `/sessions-preview.html#brand-kit` to experiment locally. **Apply to preview** changes only the current tab's sample sessions. Reloading clears those changes.
 

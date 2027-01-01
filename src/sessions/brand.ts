@@ -1,8 +1,11 @@
 import type { FunctionReturnType } from "convex/server";
 import type { internal } from "../../convex/_generated/api";
 export type Kit = FunctionReturnType<typeof internal.collegeBrands.read>;
-export type Appearance = Omit<Kit, "revision" | "updatedAt">;
-export type Change = Omit<Kit, "updatedAt" | "photo" | "logo"> & {
+export type Appearance = Omit<Kit, "revision" | "updatedAt" | "photos">;
+export type Change = Omit<Kit, "updatedAt" | "photo" | "logo" | "photos"> & {
+  choice?: number;
+  removeChoice?: number;
+  photoName?: string;
   photo?: string | null;
   logo?: string | null;
 };
@@ -12,6 +15,7 @@ export type KitService = {
 };
 export const defaults = (code: string): Kit => ({
   revision: 0,
+  photos: [],
   updatedAt: 0,
   photo: null,
   logo: null,

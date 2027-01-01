@@ -81,6 +81,115 @@
   outline: 2px solid var(--fu-accent);
   background: var(--fu-accent-soft);
 }
+.bk-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  max-height: 346px;
+  padding: 3px;
+  margin: -3px;
+  overflow: auto;
+}
+.bk-choice {
+  position: relative;
+  min-width: 0;
+}
+.bk-editor .bk-pick {
+  display: block;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--fu-ink);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.bk-pick .bk-picture {
+  display: block;
+  position: relative;
+  border-radius: 9px;
+  background: var(--fu-hover);
+  aspect-ratio: 1.6;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--fu-line);
+}
+.bk-pick img,
+.bk-new img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bk-pick:hover .bk-picture {
+  box-shadow: 0 0 0 1px var(--fu-accent);
+}
+.bk-pick[aria-pressed="true"] .bk-picture {
+  box-shadow: 0 0 0 2px var(--fu-accent);
+}
+.bk-caption {
+  display: block;
+  margin-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bk-pick[aria-pressed="true"] .bk-caption {
+  color: var(--fu-accent-text);
+  font-weight: 600;
+}
+.bk-tick,
+.bk-editor .bk-delete {
+  display: grid;
+  position: absolute;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  top: 6px;
+  padding: 0;
+  box-shadow: 0 1px 4px #0002;
+}
+.bk-tick {
+  left: 6px;
+  color: white;
+  background: var(--fu-accent);
+  border: 1.5px solid white;
+}
+.bk-editor .bk-delete {
+  right: 6px;
+  color: var(--fu-ink);
+  background: white;
+  border: 0;
+}
+.bk-editor .bk-delete:hover {
+  color: var(--fu-negative-text);
+}
+@media (hover: hover) {
+  .bk-choice:not(:hover):not(:focus-within) .bk-delete {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.bk-editor .bk-choice button:focus-visible {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.bk-undo,
+.bk-new {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.bk-new img {
+  flex: none;
+  width: 72px;
+  height: 60px;
+  border-radius: 8px;
+}
 .bk-editor .bk-upload {
   display: flex;
   align-items: center;

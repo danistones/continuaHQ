@@ -919,6 +919,16 @@ test("the audit handles more than one page and accounts for all storage paths", 
       photo: await ctx.storage.store(
         new Blob(["photo"], { type: "image/jpeg" }),
       ),
+      photos: [
+        {
+          file: await ctx.storage.store(
+            new Blob(["other"], { type: "image/jpeg" }),
+          ),
+          name: "Alternate",
+          focusX: 55,
+          focusY: 50,
+        },
+      ],
     });
     for (let i = 0; i < 170; i++)
       await ctx.db.insert("collegeInterests", {
@@ -931,7 +941,7 @@ test("the audit handles more than one page and accounts for all storage paths", 
   const result = await scan();
   assert.equal(result.totals.collegeInterests, 170);
   assert.equal(result.totals.collegeBrands, 1);
-  assert.equal(result.inventory.objects, 2);
+  assert.equal(result.inventory.objects, 3);
   assert.equal(result.inventory.unreferenced, 0);
   assert.equal(result.inventory.detachedOnly, 0);
   assert.equal(result.inventory.missingFiles, 0);
@@ -954,6 +964,7 @@ test("the audit handles more than one page and accounts for all storage paths", 
     "applicationFiles.storageId",
     "collegeBrands.logo",
     "collegeBrands.photo",
+    "collegeBrands.photos[].file",
     "courseSyllabi.storageId",
     "supplementalDocuments.file.storageId",
     "teasTranscripts.file.storageId",
