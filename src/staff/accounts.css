@@ -283,7 +283,8 @@
   border-color: var(--fu-line);
   box-shadow: var(--fu-shadow-card);
 }
-:is(.oa-accounts, .oa-tester) :is(input, button):focus-visible {
+/* Input already draws focus around the entire field, including its icon. */
+:is(.oa-accounts, .oa-tester) button:focus-visible {
   outline: 1px solid var(--fu-accent);
   outline-offset: 0;
   box-shadow: var(--fu-ring);
