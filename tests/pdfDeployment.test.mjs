@@ -93,7 +93,7 @@ test("retry only the probe for transient errors and bound an unresponsive action
   assert.equal(calls, 2);
   await assert.rejects(
     verifyPdfHealth(() => new Promise(() => {}), { timeout: 5, pause }),
-    /pdfHealth/,
+    /pdfMonitor/,
   );
 });
 

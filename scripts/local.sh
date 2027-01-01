@@ -58,7 +58,7 @@ curl --noproxy 127.0.0.1 -fsS "$url/version" >/dev/null
   CONVEX_SELF_HOSTED_ADMIN_KEY=$("$backend" keygen admin-key "${instance[@]}")
   export CONVEX_SELF_HOSTED_ADMIN_KEY
   convex env set CLERK_JWT_ISSUER_DOMAIN "$issuer"
-  convex dev --once --typecheck disable --run documentReader:pdfHealth
+  convex dev --once --typecheck disable --run pdfMonitor:run
 )
 echo "Student sign-in    http://localhost:3000/sign-in"
 echo "Student sign-up    http://localhost:3000/sign-up"

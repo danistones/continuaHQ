@@ -171,6 +171,7 @@ test("accounts are retired and files are separated by purpose", () => {
     "infoSessions",
     "institutions",
     "ownerAccess",
+    "pdfUploadStatus",
     "pendingAttendance",
     "programAttendance",
     "programChecks",

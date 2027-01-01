@@ -1,3 +1,4 @@
+import type { PdfSnapshot } from "../../convex/pdfStatus";
 import { ProviderCleanup } from "./ProviderCleanup";
 import { adminTab } from "./adminRoute";
 import { editOwnerCode, ownerCodeError } from "./ownerCode";
@@ -70,6 +71,7 @@ async function request<T>(
     | "confirmAttendance"
     | "findSessionCode"
     | "checkInvite"
+    | "pdfUploadHealth"
     | "metrics"
     | "extend"
     | "open"
@@ -96,6 +98,7 @@ async function request<T>(
         op === "checkInvite" ||
         op === "searchAccounts" ||
         op === "providerCleanup" ||
+        op === "pdfUploadHealth" ||
         op === "metrics" ||
         op === "infoSessions" ||
         op === "sessionRoster" ||
@@ -229,7 +232,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
     [error, fail] = useState("");
   const accountCall = useCallback(
     async <T,>(
-      op: Operation | "checkInvite" | "directory",
+      op: Operation | "checkInvite" | "directory" | "pdfUploadHealth",
       args?: unknown,
       code?: string,
     ) => {
@@ -241,6 +244,10 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
       }
     },
     [session, lock],
+  );
+  const loadPdfStatus = useCallback(
+    () => accountCall<PdfSnapshot>("pdfUploadHealth"),
+    [accountCall],
   );
   const checkInvite = useCallback(
     async (email: string) => {
@@ -470,6 +477,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
         <Workspace
           data={data}
           startTab={tab}
+          pdfHealth={loadPdfStatus}
           providerCleanup={(receipt) => (
             <ProviderCleanup call={accountCall} receipt={receipt} />
           )}

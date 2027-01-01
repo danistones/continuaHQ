@@ -122,6 +122,8 @@ The signed-in account marker and the Accounts search, tester filter, status badg
 
 Use the shared Auton palette for the admin and staff workspaces, their loading states, attendance roster and dialogs. Keep the college branding on the public QR poster and check-in. Display each section title once. At tablet and phone widths the section picker replaces the sidebar and follows the same URL and unsaved-change checks.
 
+Show PDF upload health at the top of Overview. Active failures, stale checks, refresh errors and recent recoveries also appear on other admin tabs. Expand the row for individual checks and incident times. Refresh the visible workspace every 30 seconds and on reconnect or return. Mark results overdue after 11 minutes. Show Recovered for one hour after the first passing check, then keep the most recent incident available under Healthy.
+
 Count unfinished students at their current step. The document success rate uses measured attempts only. Show a dash when the rate is unknown. The cost breakdown keeps historical reads and the existing pricing controls.
 
 The offline admin preview uses fictional accounts. Search, tester filtering and record counts are available without a login. Changes to these accounts are disabled. Keep the original-layout comparison out of authenticated builds.

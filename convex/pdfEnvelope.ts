@@ -1,7 +1,6 @@
 "use node";
 
 import { PDFDocument } from "pdf-lib";
-import { assertPdfHealth } from "./pdfHealth.ts";
 
 const limit = 40;
 const invalid =
@@ -100,8 +99,6 @@ export async function checkPdfReader() {
       (await pageCount(one, unavailableWorker)) === 1 &&
       (await pageCount(over, unavailableWorker)) === tooLong,
   };
-  // Scheduled actions must fail visibly in Convex, even when a fallback
-  // masked a PDF.js outage during the ordinary page-count checks.
-  assertPdfHealth(results);
+  // The monitor records these flags before it fails the scheduled job.
   return results;
 }

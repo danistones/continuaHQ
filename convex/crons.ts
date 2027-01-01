@@ -30,7 +30,7 @@ crons.interval(
 crons.interval(
   "Check PDF uploads",
   { minutes: 5 },
-  internal.documentReader.pdfHealth,
+  internal.pdfMonitor.run,
   {},
 );
 export default crons;

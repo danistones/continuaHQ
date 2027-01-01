@@ -8,12 +8,16 @@ Run `node scripts/document-package/check-release.mjs` from a signed-in Convex CL
 
 ### PDF upload health
 
-The release runner verifies the target, performs a dry run and checks for concurrent changes before publishing. For each hosted release, review the module transforms in [release.mjs](../backend/release.mjs) against the active runtime and preserve the `checkedPush` call. This release changes only the reader and cron schedule. Its source checks prevent replaying the patch over a different version.
+The release runner verifies the target, performs a dry run and checks for concurrent changes before publishing. For each hosted release, review the module transforms in [release.mjs](../backend/release.mjs) against the active runtime and preserve the `checkedPush` call. This release updates the synthetic reader check, redirects the cron job, adds the internal monitor and one status table, and adds an authenticated admin operation. Its source checks prevent replaying the patch over a different version.
 
 - Use `npm run backend:release -- dev` for a dry run. Add `--publish` to deploy the reviewed changes and check the new runtime. Check development before using the corresponding `prod` command.
 - Use `npm run backend:release -- prod --verify` or replace `prod` with `dev` to run just the internal check with a signed-in Convex CLI session.
 - `npm run backend` checks each successful development rebuild. `npm run local` checks the isolated backend on startup. Keep the older local source tree isolated from hosted data.
-- Direct deployments outside the runner bypass its immediate check. The **Check PDF uploads** job runs every five minutes in each deployment, including between releases. Inspect its run history under **Convex → Schedules → Cron Jobs** and filter logs by `documentReader:pdfHealth`.
+- Direct deployments outside the runner bypass its immediate check. The **Check PDF uploads** job runs every five minutes in each deployment, including between releases. Inspect its run history under **Convex → Schedules → Cron Jobs** and filter logs by `pdfMonitor:run`.
+
+In **/admin → Overview**, expand **PDF uploads** to see the checks and most recent incident. The monitor records failed check names and timestamps before reporting an error. One environment-local `pdfUploadStatus` row tracks the current result and last incident, without student data, filenames or raw exceptions. Only an active admin session can read the dashboard operation. A single reader failure shows Degraded. Check failed means the monitor could not run, and Failing means a validation check failed. After 11 minutes without a new result the status becomes Overdue. A dashboard refresh error displays Unavailable and retries automatically.
+
+The first passing check ends the incident. Recovered remains visible across admin tabs for one hour unless another failure or delay intervenes. Results refresh every 30 seconds while visible and on reconnect or return. Recovery confirms that synthetic validation passed. It does not retry student uploads or resolve individual document tasks.
 
 The action creates synthetic documents in memory. It checks PDF.js, 1 and 40 accepted pages, 41 rejected pages, invalid input and the fallback during a worker outage. It does not test provider availability, authorization or storage. A broken primary reader fails the check even when the fallback works.
 

@@ -32,6 +32,10 @@ import { Principles } from "../Principles";
 import type { Board } from "./model";
 import { seed, programs as nursing, sampleRows, demoCommands } from "./fixture";
 
+async function previewHealth() {
+  const asOf = Date.now();
+  return { asOf, checkedAt: asOf - 120000, lastPassedAt: asOf - 120000 };
+}
 const programs = [
   ...nursing,
   { value: "dental", label: "Dental Hygiene" },
@@ -285,6 +289,7 @@ function Preview() {
       rememberTab={
         person || document.body.dataset.sessions ? undefined : rememberPreview
       }
+      pdfHealth={person ? undefined : previewHealth}
       providerCleanup={
         person
           ? undefined

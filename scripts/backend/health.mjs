@@ -1,9 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { assertPdfHealth } from "../../convex/pdfHealth.ts";
 
-export const action = "documentReader:pdfHealth";
+export const action = "pdfMonitor:run";
 
-// Retry the read-only probe on transport errors. A negative result is final.
+// Retry a failed call, including a thrown monitor error. Never retry a returned negative result.
 // Never log raw client exceptions or a deployment credential.
 export async function verifyPdfHealth(
   run,
@@ -21,7 +21,7 @@ export async function verifyPdfHealth(
     } catch {
       if (attempt === 2) {
         throw new Error(
-          "The PDF upload check failed. Inspect documentReader:pdfHealth in Convex logs.",
+          "The PDF upload check failed. Inspect pdfMonitor:run in Convex logs.",
         );
       }
       await pause(1000 * 2 ** attempt);

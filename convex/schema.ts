@@ -1,3 +1,4 @@
+import { pdfStatusFields } from "./pdfStatus.ts";
 import { providerIssue } from "./providerIssue.ts";
 import { photoPositions } from "./photoPositions.ts";
 import { details } from "./sessionModel.ts";
@@ -162,6 +163,7 @@ export default defineSchema({
     source: v.number(),
     cursor: v.union(v.string(), v.null()),
   }),
+  pdfUploadStatus: defineTable(pdfStatusFields),
   readerUsage: defineTable({
     ...readerFields,
     at: v.number(),

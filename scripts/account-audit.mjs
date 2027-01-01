@@ -56,6 +56,7 @@ export const independent = [
   "readerImport",
   "readerPricing",
   "ownerAccess",
+  "pdfUploadStatus",
   "collegeDirectory",
   "programGuides",
   "guideCatalogs",

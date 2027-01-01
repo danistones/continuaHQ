@@ -522,6 +522,21 @@ const catalog = {
       cleanupFailed: "Deletion of the upload was not confirmed by the provider.",
     },
   ],
+  pdfUploadStatus: [
+    "PDF upload health",
+    "One synthetic validation result per environment with the latest incident. No student or file references.",
+    {
+      startedAt: "Probe start time used to discard older results.",
+      checkedAt: "Time when the latest result was recorded.",
+      lastPassedAt: "Time when all checks most recently passed.",
+      incident: "Current or most recently resolved incident.",
+      "incident.since": "Time of the first failed check in this incident.",
+      "incident.lastFailedAt": "Time of the most recent failed check.",
+      "incident.count": "Number of consecutive failed checks.",
+      "incident.failed": "Checks that failed on the most recent unsuccessful run.",
+      "incident.recoveredAt": "First passing check after the failure.",
+    },
+  ],
   ownerAccess: [
     "Admin access",
     "One time-limited dashboard session and its verification attempt history.",

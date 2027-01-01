@@ -139,6 +139,8 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
             sessionHash,
           }),
         );
+      case "pdfUploadHealth":
+        return reply(200, await ctx.runQuery(internal.pdfMonitor.status, {}));
       case "providerCleanup":
         return reply(
           200,

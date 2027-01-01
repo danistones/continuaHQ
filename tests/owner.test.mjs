@@ -60,6 +60,7 @@ async function setup(t) {
       "ownerGate",
       "accountDeletion",
       "providerTasks",
+      "pdfMonitor",
       "accountSearch",
       "testAccounts",
       "metrics",
@@ -3690,4 +3691,47 @@ test("Tester reset refuses stale reviews, holds, changed Clerk identity and subm
   });
   assert.equal((await reset(await review())).status, 409);
   assert.equal((await get(studentId)).firstName, "Taylor");
+});
+
+test("PDF health is session-only and shows the first passing check after an incident", async (t) => {
+  const { db, request, code } = await gate(t);
+  const op = "pdfUploadHealth";
+  assert.equal((await request({ op })).status, 401);
+  const { session } = await (await request({ op: "open", code })).json();
+  async function status() {
+    const response = await request({ op, session });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    return response.json();
+  }
+  assert.deepEqual(Object.keys(await status()), ["asOf"]);
+  const record = (startedAt, failed = []) =>
+    db.mutation(internal.pdfMonitor.record, { startedAt, failed });
+  await record(1);
+  const pass = await status();
+  assert.equal(pass.checkedAt, pass.lastPassedAt);
+  await record(2, ["pdfJs"]);
+  const first = await status();
+  await record(3, ["pdfJs", "fallback"]);
+  await record(2);
+  const latest = await status();
+  assert.equal(latest.incident.since, first.incident.since);
+  assert.equal(latest.lastPassedAt, pass.lastPassedAt);
+  assert.equal(latest.incident.count, 2);
+  assert.deepEqual(latest.incident.failed, ["pdfJs", "fallback"]);
+  assert.equal(latest.incident.recoveredAt, undefined);
+  await record(4);
+  const recovered = await status();
+  assert.equal(recovered.incident.recoveredAt, recovered.checkedAt);
+  await record(5);
+  assert.deepEqual((await status()).incident, recovered.incident);
+  await record(6, ["onePage"]);
+  assert.equal((await status()).incident.count, 1);
+  await assert.rejects(record(7, ["private error"]));
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("pdfUploadStatus").collect())).length,
+    1,
+  );
+  await request({ op: "lock", session });
+  assert.equal((await request({ op, session })).status, 401);
 });

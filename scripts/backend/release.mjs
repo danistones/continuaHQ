@@ -8,11 +8,7 @@ import { join } from "node:path";
 import { brotliCompressSync } from "node:zlib";
 import { ConvexHttpClient } from "convex/browser";
 import { action, checkedPush, verifyPdfHealth } from "./health.mjs";
-import {
-  patchCrons,
-  patchReader,
-} from "../document-package/build-reader-patch.mjs";
-
+import { patchMonitor, verifySchema } from "./pdf-monitor-patch.mjs";
 const targets = { dev: "abundant-crocodile-963", prod: "kindred-shark-107" };
 const [stage, mode = "--dry-run", ...extra] = process.argv.slice(2);
 assert(
@@ -105,16 +101,7 @@ async function deploy() {
   const modules = await config();
   const before = digest(modules);
   const mod = (path) => modules.find((m) => m.path === path);
-  // Change only this plan for the next release. Each transform checks its
-  // reviewed input digest and rejects unexpected or already-patched source.
-  for (const [path, patch] of [
-    ["documentReader.js", patchReader],
-    ["crons.js", patchCrons],
-  ]) {
-    const target = mod(path);
-    assert(target && !target.sourceMap);
-    target.source = await patch(target.source);
-  }
+  await patchMonitor(modules, stage);
   const nodeDependencies = ["pdfjs-dist", "@napi-rs/canvas"].map((name) => ({
     name,
     version: json("node_modules/" + name + "/package.json").version,
@@ -170,7 +157,8 @@ async function deploy() {
           {
             startPush,
             dryRun,
-            message: "Monitor PDF upload health after Convex deployments",
+            message:
+              "Record PDF check failures and automatic recoveries for admin",
           },
           true,
         ),
@@ -180,19 +168,26 @@ async function deploy() {
       assert(
         component === "" &&
           change.diffType.type === "modify" &&
-          !change.schemaDiff &&
           !change.udfConfigDiff,
       );
+      if (change.schemaDiff)
+        verifySchema(
+          change.schemaDiff.previous_schema,
+          change.schemaDiff.next_schema,
+        );
       assert(
-        [
-          ...Object.values(change.indexDiff),
-          ...Object.values(change.moduleDiff),
-        ].every((entries) => entries.length === 0),
+        Object.values(change.indexDiff).every(
+          (entries) => entries.length === 0,
+        ),
+      );
+      assert(
+        !change.moduleDiff.removed.length &&
+          change.moduleDiff.added.every((name) => name === "pdfMonitor.js"),
       );
       assert(
         !change.cronDiff.deleted.length &&
-          !change.cronDiff.updated.length &&
-          change.cronDiff.added.every((name) => name === "Check PDF uploads"),
+          !change.cronDiff.added.length &&
+          change.cronDiff.updated.every((name) => name === "Check PDF uploads"),
       );
     }
     if (dryRun) console.log("Dry run complete.");

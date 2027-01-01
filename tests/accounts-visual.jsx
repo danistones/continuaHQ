@@ -67,9 +67,24 @@ async function check(width) {
     else page.rows[0].status = "pending_deletion";
     return page;
   }
+  let recovered = false;
+  const at = Date.now();
+  const pdfHealth = async () => ({
+    asOf: at,
+    checkedAt: at,
+    lastPassedAt: recovered ? at : at - 900000,
+    incident: {
+      since: at - 600000,
+      lastFailedAt: at - 300000,
+      count: 2,
+      failed: ["pdfJs"],
+      recoveredAt: recovered ? at : undefined,
+    },
+  });
   createRoot(host).render(
     <Workspace
       startTab="Accounts"
+      pdfHealth={pdfHealth}
       preview
       data={{ ...seed(0), me: "owner" }}
       directory={{
@@ -108,6 +123,37 @@ async function check(width) {
   const button = find('form[role="search"] button');
   const style = (el) => doc.defaultView.getComputedStyle(el);
   const rect = (el) => el.getBoundingClientRect();
+  await until(() => find('[data-health="Degraded"]'), "Missing PDF warning");
+  find(".pdf-toggle").click();
+  await until(
+    () => find('.pdf-toggle[aria-expanded="true"]'),
+    "PDF checks did not expand",
+  );
+  assert(
+    doc.querySelectorAll('.pdf-detail li[data-failed="true"]').length === 1,
+    "Incorrect failed check count",
+  );
+  for (const el of doc.querySelectorAll(
+    ".pdf-health,.pdf-toggle,.pdf-detail,.pdf-detail li,.pdf-incident,.pdf-content",
+  )) {
+    assert(
+      el.scrollWidth <= el.clientWidth + 1 && rect(el).right <= width + 1,
+      "PDF status overflow",
+    );
+  }
+  recovered = true;
+  window.dispatchEvent(new Event("online"));
+  await until(
+    () => find('[data-health="Recovered"]'),
+    "Recovery did not refresh",
+  );
+  assert(
+    find('.pdf-toggle[aria-expanded="true"]') &&
+      !find('.pdf-detail li[data-failed="true"]'),
+    "Recovery lost details or retained active failures",
+  );
+  find(".pdf-toggle").click();
+  await tick();
   const before = rect(field);
   const idle = style(field).borderColor;
   input.focus();

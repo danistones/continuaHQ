@@ -1,3 +1,4 @@
+import { PdfUploadHealth, type LoadPdfStatus } from "./PdfUploadHealth";
 import { GridPending } from "../auth/SessionPending";
 import { adminTab, adminHash } from "./adminRoute";
 import { ApplicantActionTarget } from "./ApplicantActionTarget";
@@ -101,6 +102,7 @@ type Props = {
   directory?: DirectoryProps;
   accounts?:
     ReactNode | ((openCleanup: (receipt: string) => void) => ReactNode);
+  pdfHealth?: LoadPdfStatus;
   providerCleanup?: (receipt: string) => ReactNode;
   ownerName?: string;
   reports?: Reports;
@@ -256,6 +258,7 @@ export function Workspace({
   directory,
   accounts,
   providerCleanup,
+  pdfHealth,
   ownerName,
   reports,
   sessions,
@@ -451,6 +454,9 @@ export function Workspace({
           {tools}
         </div>
         <main className="sw-page">
+          {directory && pdfHealth && (
+            <PdfUploadHealth load={pdfHealth} overview={tab === "Overview"} />
+          )}
           {selected && !focused && loading ? (
             <GridPending label="Loading applicant" />
           ) : selected ? (
