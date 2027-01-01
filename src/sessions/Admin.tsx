@@ -1,4 +1,5 @@
 import { GridPending } from "../auth/SessionPending";
+import type { KitService } from "./brand";
 import { useEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { internal } from "../../convex/_generated/api";
@@ -35,8 +36,10 @@ import {
 import { attendancePath, portals } from "../portalRoutes";
 import {
   downloadAttendance,
-  type Roster as AttendanceExport,
+  type IssuedRoster as AttendanceExport,
+  type ConfirmExport,
 } from "./workbook";
+import { ExportHistory } from "./ExportHistory";
 import { AdminAnalytics } from "./Analytics";
 import type { Period, AttendanceReport } from "../../convex/sessionAnalytics";
 import { clock, displayLink, sessionDate, useClock, useToken } from "./shared";
@@ -54,7 +57,15 @@ export type ManualInput = {
 };
 export type SessionActions = {
   schoolCode?: string;
+  kit: KitService;
   exportRoster: (sessionId: string) => Promise<AttendanceExport>;
+  confirmExport: ConfirmExport;
+  exportHistory: (
+    sessionId: string | undefined,
+    cursor: string | null,
+  ) => Promise<
+    FunctionReturnType<typeof internal.collegeAttendance.exportHistory>
+  >;
   previewRoster?: () => void;
   analytics: (days: Period) => Promise<AttendanceReport>;
   list: () => Promise<Row[]>;
@@ -257,7 +268,9 @@ function Editor({
             <Badge tone="accent">Live</Badge>
           </div>
           <FlyerCard
+            kit={actions.kit}
             flyer={{
+              schoolCode: actions.schoolCode,
               details: form,
               school,
               program: name,
@@ -295,10 +308,12 @@ export default function Admin({
   notify: (message: string) => void;
 }) {
   const [rows, setRows] = useState<Row[]>();
-  const analytics = useToken() === "info-sessions/analytics";
+  const route = useToken();
+  const analytics = route === "info-sessions/analytics";
   const [editor, edit] = useState<Row | "new">();
   const [verify, inspect] = useState(false);
   const [printing, print] = useState<Row>();
+  const [audit, showAudit] = useState<Row | "all">();
   const [adding, add] = useState(false);
   const [expandedId, expand] = useState<string>();
   const [error, fail] = useState("");
@@ -308,6 +323,13 @@ export default function Admin({
   const now = useClock(
     Math.max(0, ...(rows ?? []).map((r) => r.openedAt ?? 0)),
   );
+  const shown = useRef("");
+  useEffect(() => {
+    if (!actions.preview || !rows || route === shown.current) return;
+    shown.current = route;
+    showAudit(route === "exports" ? "all" : undefined);
+    print(route === "flyers" ? rows.find((r) => r.token) : undefined);
+  }, [route, rows, actions.preview]);
   const list = useRef(actions.list);
   list.current = actions.list;
   useEffect(() => {
@@ -363,7 +385,7 @@ export default function Admin({
         command === "activate"
           ? actions.preview
             ? "Sample QR page ready. Open the page to try the student form."
-            : "QR page ready. Open the page to present, print or download the code."
+            : "QR page ready. Use the session menu to print flyers."
           : command === "open" || command === "reopen"
             ? command === "reopen" &&
               formDeadline(Date.now()) !== formDeadline(row.endsAt)
@@ -383,9 +405,16 @@ export default function Admin({
     fail("");
     try {
       const data = await actions.exportRoster(row.id);
-      await downloadAttendance(data);
+      if (data.session.id !== row.id || data.session.date !== row.details.date)
+        throw new ConvexError("Session changed. Refresh and try again.");
+      if (!(await downloadAttendance(data, actions.confirmExport))) {
+        fail(
+          "Download started. The export history could not confirm the start.",
+        );
+        return;
+      }
       notify(
-        "Excel roster downloaded · " +
+        "Excel download started · " +
           data.people.length +
           " " +
           (data.people.length === 1 ? "participant" : "participants"),
@@ -512,6 +541,11 @@ export default function Admin({
                     actions.previewRoster
                       ? actions.previewRoster()
                       : void copyCollege(),
+                },
+                {
+                  label: "Export history",
+                  icon: "ClockBulk",
+                  onSelect: () => showAudit("all"),
                 },
                 {
                   label: "Verify code",
@@ -737,6 +771,11 @@ export default function Admin({
                               onSelect: () => void exportExcel(row),
                             },
                             {
+                              label: "Export history",
+                              icon: "ClockBulk",
+                              onSelect: () => showAudit(row),
+                            },
+                            {
                               label: "Print",
                               onSelect: () => print(row),
                             },
@@ -793,10 +832,19 @@ export default function Admin({
         />
       )}
       {verify && <Verify actions={actions} close={() => inspect(false)} />}
+      {audit && (
+        <ExportHistory
+          row={audit === "all" ? undefined : audit}
+          load={actions.exportHistory}
+          close={() => showAudit(undefined)}
+        />
+      )}
       {printing && (
         <PrintFlyers
+          kit={actions.kit}
           close={() => print(undefined)}
           flyer={{
+            schoolCode: actions.schoolCode,
             details: printing.details,
             program: name,
             school,

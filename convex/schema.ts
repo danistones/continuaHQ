@@ -173,6 +173,30 @@ export default defineSchema({
     .index("by_time", ["at"])
     .index("by_reader", ["student"]),
   readerPricing: defineTable(readerRate),
+  collegeBrands: defineTable({
+    institutionId: v.id("institutions"),
+    photo: v.optional(v.id("_storage")),
+    logo: v.optional(v.id("_storage")),
+    color: v.string(),
+    headline: v.string(),
+    focusX: v.number(),
+    focusY: v.number(),
+    revision: v.number(),
+    updatedAt: v.number(),
+  }).index("by_institution", ["institutionId"]),
+  // Roster release metadata only. Resolve staff identity from the original membership.
+  sessionExports: defineTable({
+    programId: v.id("programs"),
+    sessionId: v.id("infoSessions"),
+    actor: v.union(v.literal("admin"), v.id("programMemberships")),
+    staffEmail: v.optional(v.string()),
+    title: v.string(),
+    startsAt: v.number(),
+    participants: v.number(),
+    startedAt: v.optional(v.number()),
+  })
+    .index("by_session", ["sessionId"])
+    .index("by_program", ["programId"]),
   ownerAccess: defineTable({
     hardStop: v.optional(v.number()),
     sessionHash: v.string(),

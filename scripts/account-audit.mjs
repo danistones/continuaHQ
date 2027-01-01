@@ -36,6 +36,8 @@ export const relationships = {
   infoSessions: ["programId", "testCohortId", "pathwayIds"],
   staffInvitations: ["member", "programId", "institutionId", "pathwayIds"],
   programMemberships: ["programId", "userId", "groupProgramId"],
+  collegeBrands: ["institutionId"],
+  sessionExports: ["programId", "sessionId", "actor"],
   staffEvents: ["actor", "member", "programId"],
   programChecks: ["owner", "programId"],
   programs: ["institutionId"],
@@ -79,7 +81,12 @@ export async function auditPage(ctx, { table, fields, salt, cursor, asOf }) {
     const refs = [];
     for (const key of fields) {
       for (const value of [row[key]].flat()) {
-        if (value && value !== "owner") refs.push([key, await tag(value)]);
+        if (
+          value &&
+          value !== "owner" &&
+          !(table === "sessionExports" && key === "actor" && value === "admin")
+        )
+          refs.push([key, await tag(value)]);
       }
     }
     const flags = [];
@@ -106,9 +113,15 @@ export async function auditPage(ctx, { table, fields, salt, cursor, asOf }) {
     if (table === "attendanceChallenges" && row.createdAt + 600000 < asOf)
       flags.push("expired");
     const files = [
-      ...new Set([row.file?.storageId, row.storageId].filter(Boolean)),
+      ...new Set(
+        (table === "collegeBrands"
+          ? [row.photo, row.logo]
+          : [row.file?.storageId, row.storageId]
+        ).filter(Boolean),
+      ),
     ];
-    if (files.length > 1) flags.push("conflictingFileIds");
+    if (files.length > 1 && table !== "collegeBrands")
+      flags.push("conflictingFileIds");
     rows.push({
       id: await tag(row._id),
       refs,
@@ -172,6 +185,7 @@ export function summarize(pages) {
       // A submitted file always requires review, even when its links are broken.
       const student = parent(row, "studentId");
       if (
+        table === "collegeBrands" ||
         table === "applicationFiles" ||
         parent(student, "userId") ||
         student?.flags.includes("retained")

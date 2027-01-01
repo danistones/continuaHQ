@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { FunctionReturnType, FunctionArgs } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import {
@@ -7,15 +7,15 @@ import {
   submissionOpens,
   formDeadline,
 } from "../../convex/sessionModel";
+import { readable, type Appearance } from "./brand";
 import { BrandMark } from "../BrandMark";
 import { CollegeIdentity } from "./CollegeIdentity";
-import { Campus } from "./Campus";
 import { Icon, Button } from "../ui";
 import "./sessions.css";
 
 export type Session = NonNullable<
   FunctionReturnType<typeof api.infoSessions.show>
->;
+> & { brand?: Appearance | null };
 export type StudentForm = Extract<
   FunctionReturnType<typeof api.infoSessions.mine>,
   { kind: "form" }
@@ -99,9 +99,22 @@ export function Frame({
     <main
       className={"ci-page is-frame" + (poster ? " is-poster" : "")}
       data-school={session.schoolCode}
+      data-photo={session.brand?.photo ? "true" : undefined}
+      style={
+        session.brand
+          ? ({
+              "--ci-red": session.brand.color,
+              "--ci-accent": readable(session.brand.color),
+            } as CSSProperties)
+          : undefined
+      }
     >
       <header className="ci-bar">
-        <CollegeIdentity school={session.school} code={session.schoolCode} />
+        <CollegeIdentity
+          school={session.school}
+          code={session.schoolCode}
+          logo={session.brand?.logo}
+        />
         {tools}
       </header>
       <div className="is-body">{children}</div>
@@ -124,9 +137,22 @@ export function Overview({
   const state = sessionState(session, now);
   return (
     <header className="ci-event">
+      {session.brand?.photo && (
+        <img
+          className="ci-photo"
+          src={session.brand.photo}
+          alt=""
+          style={{
+            objectPosition:
+              session.brand.focusX + "% " + session.brand.focusY + "%",
+          }}
+        />
+      )}
       <div className="ci-inner">
-        <p className="ci-kind">Information session</p>
         <h2>{session.name || session.program}</h2>
+        {session.brand?.headline && (
+          <p className="ci-headline">{session.brand.headline}</p>
+        )}
         <div className="ci-details">
           <div>
             <Icon name="CalendarCheckBulk" size={22} />
@@ -175,7 +201,6 @@ export function Overview({
           </small>
         )}
       </div>
-      {session.schoolCode === "long-beach-city-college" && <Campus />}
     </header>
   );
 }

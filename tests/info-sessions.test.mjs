@@ -174,6 +174,7 @@ test("verified new students receive a single linked draft and receipt without au
       "users.ts",
       "students.ts",
       "infoSessions.ts",
+      "collegeAttendance.ts",
       "staff.ts",
       "records.ts",
       "applicantReview.ts",
@@ -321,6 +322,131 @@ test("verified new students receive a single linked draft and receipt without au
     clerkUserId: "user_Officer",
     programId,
     role: "program_director",
+  });
+  // A date or QR link alone must never grant access to student details.
+  const scope = { programId, sessionId };
+  const attendance = () => officer.query(api.collegeAttendance.roster, scope);
+  await assert.rejects(db.query(api.collegeAttendance.roster, scope));
+  await assert.rejects(
+    student.query(api.collegeAttendance.sessions, { programId }),
+  );
+  await assert.rejects(
+    officer.query(api.collegeAttendance.sessions, { programId: otherProgram }),
+  );
+  await assert.rejects(
+    db.query(internal.collegeAttendance.adminRoster, {
+      ...scope,
+      programId: otherProgram,
+    }),
+  );
+  const [event] = await officer.query(api.collegeAttendance.sessions, {
+    programId,
+  });
+  assert.equal(event.date, draft.date);
+  assert.equal(event.schoolCode, lbccId);
+  assert.equal("token" in event, false);
+  const membership = await db.run((ctx) =>
+    ctx.db.query("programMemberships").unique(),
+  );
+  for (const patch of [
+    { paused: true },
+    { paused: false, role: "counselor" },
+  ]) {
+    await db.run((ctx) => ctx.db.patch(membership._id, patch));
+    await assert.rejects(attendance());
+    await assert.rejects(
+      officer.mutation(api.collegeAttendance.staffExport, scope),
+    );
+    await assert.rejects(
+      officer.query(api.collegeAttendance.sessions, { programId }),
+    );
+  }
+  await db.run((ctx) =>
+    ctx.db.patch(membership._id, { paused: false, role: membership.role }),
+  );
+  const exported = await attendance();
+  assert.deepEqual(
+    exported,
+    await db.query(internal.collegeAttendance.adminRoster, scope),
+  );
+  const exportLog = (args = scope) =>
+    db.query(internal.collegeAttendance.exportHistory, {
+      ...args,
+      cursor: null,
+    });
+  assert.equal((await exportLog()).entries.length, 0);
+  await assert.rejects(
+    student.mutation(api.collegeAttendance.staffExport, scope),
+  );
+  await assert.rejects(
+    officer.mutation(api.collegeAttendance.staffExport, {
+      ...scope,
+      participants: 501,
+    }),
+  );
+  await assert.rejects(
+    officer.mutation(api.collegeAttendance.staffExport, {
+      ...scope,
+      programId: otherProgram,
+    }),
+  );
+  await assert.rejects(exportLog({ ...scope, programId: otherProgram }));
+  const sheet = await officer.mutation(
+    api.collegeAttendance.staffExport,
+    scope,
+  );
+  assert.deepEqual(sheet.people, exported.people);
+  const entry = (await exportLog()).entries[0];
+  assert.equal(entry.actor, "officer@example.test");
+  assert.equal(entry.participants, sheet.people.length);
+  assert.equal(entry.startedAt, undefined);
+  assert.equal(entry.title, event.name);
+  const ack = { ...scope, exportId: sheet.exportId };
+  await assert.rejects(
+    db.mutation(internal.collegeAttendance.adminStarted, ack),
+  );
+  await assert.rejects(
+    student.mutation(api.collegeAttendance.staffStarted, ack),
+  );
+  await db.run((ctx) => ctx.db.patch(membership._id, { paused: true }));
+  await assert.rejects(
+    officer.mutation(api.collegeAttendance.staffStarted, ack),
+  );
+  await db.run((ctx) => ctx.db.patch(membership._id, { paused: false }));
+  await officer.mutation(api.collegeAttendance.staffStarted, ack);
+  const firstAck = (await exportLog()).entries[0];
+  assert.ok(firstAck.startedAt);
+  await officer.mutation(api.collegeAttendance.staffStarted, ack);
+  assert.deepEqual((await exportLog({ programId })).entries, [firstAck]);
+  assert.equal(
+    (await exportLog({ programId: otherProgram })).entries.length,
+    0,
+  );
+  assert.ok(!JSON.stringify(firstAck).includes(claims.email));
+  assert.equal(exported.people.length, 1);
+  assert.deepEqual(exported.people[0], {
+    firstName: "Maya",
+    lastName: "Example",
+    email: claims.email,
+    phone: "(310) 555-0100",
+    pathway: "Generic ADN",
+    cohort: "",
+    source: "QR",
+    at: receipt.at,
+    snapshot: true,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(exported),
+    /confirmation|studentId|token|userId|clerkUserId/,
+  );
+  await db.run(async (ctx) => {
+    const person = await ctx.db.query("students").unique();
+    await ctx.db.patch(person._id, { lastName: "Updated" });
+  });
+  assert.equal((await attendance()).people[0].lastName, "Example");
+  await db.run(async (ctx) => {
+    const person = await ctx.db.query("students").unique();
+    await ctx.db.patch(person._id, { lastName: "Example" });
   });
   const pool = async () =>
     (

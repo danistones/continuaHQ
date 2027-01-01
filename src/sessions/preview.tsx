@@ -4,9 +4,10 @@ import {
   type Progress,
   type Visit,
 } from "../../convex/sessionAnalytics";
+import { defaults, type Kit } from "./brand";
 import { CollegeRoster, ParticipantList } from "./CollegeRoster";
 import type { Roster } from "./workbook";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConvexError } from "convex/values";
 import {
   sessionWindow,
@@ -183,6 +184,9 @@ export function useSessionPreview(
   const root = paths[0] ?? board;
   const schoolCode = school.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const [rows, save] = useState(samples);
+  const kits = useRef<Record<string, Kit>>({});
+  const sample = () => kits.current[schoolCode] ?? defaults(schoolCode);
+
   const initial = location.hash;
   const [id, open] = useState<string | undefined>(() =>
     ["#poster", "#student"].includes(initial) ? "example-0" : undefined,
@@ -294,9 +298,79 @@ export function useSessionPreview(
       }))
       .sort((a, b) => a.lastName.localeCompare(b.lastName)),
   });
+  type Entry = Awaited<
+    ReturnType<SessionActions["exportHistory"]>
+  >["entries"][number];
+  const audit = useRef<(Entry & { sessionId: string })[]>([]);
+  const examples = rows
+    .filter((r) => r.token && r.path === root.programId && r.people.length > 0)
+    .slice(0, 3)
+    .map((r, i) => {
+      const roster = rosterFor(r);
+      const time = r.endsAt + 300000;
+      return {
+        sessionId: r.id,
+        id: ("demo-" + r.id) as Entry["id"],
+        title: roster.session.name,
+        startsAt: r.startsAt,
+        participants: roster.people.length,
+        actor: i === 1 ? "Continua admin" : "Nora Vale",
+        email: i === 1 ? undefined : "nora@college.example",
+        requestedAt: time,
+        startedAt: time + 400,
+      };
+    });
+  const issue = async (id: string, staff: boolean) => {
+    const roster = rosterFor(rows.find((r) => r.id === id)!);
+    const exportId = crypto.randomUUID() as Entry["id"];
+    audit.current.unshift({
+      id: exportId,
+      sessionId: id,
+      actor: staff ? "Nora Vale" : "Continua admin",
+      email: staff ? "nora@college.example" : undefined,
+      title: roster.session.name,
+      startsAt: roster.session.startsAt,
+      participants: roster.people.length,
+      requestedAt: Date.now(),
+      startedAt: undefined,
+    });
+    return { ...roster, exportId };
+  };
   const actions: SessionActions = {
     schoolCode,
-    exportRoster: async (id) => rosterFor(rows.find((row) => row.id === id)!),
+    kit: {
+      read: async () => sample(),
+      save: async (change) => {
+        const old = sample();
+        if (old.revision !== change.revision)
+          throw new ConvexError("Reload the latest version before saving.");
+        const next = {
+          ...old,
+          ...change,
+          revision: old.revision + 1,
+          updatedAt: Date.now(),
+        };
+        kits.current[schoolCode] = next;
+        return next;
+      },
+    },
+    exportRoster: (id) => issue(id, false),
+    confirmExport: async (sessionId, id) => {
+      const row = audit.current.find(
+        (e) => e.id === id && e.sessionId === sessionId,
+      );
+      if (row) row.startedAt = Date.now();
+    },
+    exportHistory: async (sessionId, cursor) => {
+      const start = Number(cursor ?? 0);
+      const all = [...audit.current, ...examples].filter(
+        (e) => !sessionId || sessionId === e.sessionId,
+      );
+      return {
+        entries: all.slice(start, start + 25),
+        cursor: start + 25 < all.length ? String(start + 25) : null,
+      };
+    },
     previewRoster: () => {
       showCollege(true);
       window.scrollTo(0, 0);
@@ -480,6 +554,8 @@ export function useSessionPreview(
   const reset = () => {
     open(undefined);
     save(samples());
+    audit.current = [];
+    kits.current = {};
     type("maya@example.test");
   };
   const close = () => {
@@ -516,7 +592,8 @@ export function useSessionPreview(
             <ParticipantList
               meeting={meeting}
               data={rosters.find((r) => r.session.id === meeting.id)}
-              load={actions.exportRoster}
+              load={(id) => issue(id, true)}
+              confirmExport={actions.confirmExport}
             />
           )}
         />
@@ -531,6 +608,7 @@ export function useSessionPreview(
     details: { mode, place },
   } = current;
   const session: Session = {
+    brand: sample(),
     schoolCode,
     school,
     program: mainProgramName(department),

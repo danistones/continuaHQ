@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCanvas } from "@napi-rs/canvas";
+import { readFileSync } from "node:fs";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { drawFlyer, paper, flyerPdf } from "../src/sessions/flyers.ts";
+import { defaults, readable } from "../src/sessions/brand.ts";
 import { qrMatrix } from "../src/sessions/qr.ts";
 
 test("A4 handouts preserve the exact QR modules and print only the requested halves", async () => {
   const href = "https://continua.sh/check-in#" + "a".repeat(32);
   const sample = {
-    school: "Sample College",
+    school: "Long Beach City College",
+    schoolCode: "long-beach-city-college",
     program: "Associate’s of Nursing",
     details: {
       mode: "Online",
@@ -22,11 +25,53 @@ test("A4 handouts preserve the exact QR modules and print only the requested hal
   };
   const canvas = createCanvas(paper.width, paper.height);
   const c = canvas.getContext("2d");
-  drawFlyer(c, sample);
-  const jpeg = canvas.toBuffer("image/jpeg", 98);
+  const mark = await loadImage(
+    readFileSync(
+      new URL(
+        "../public/college-marks/long-beach-city-college.png",
+        import.meta.url,
+      ),
+    ),
+  );
+  drawFlyer(c, sample, mark);
+  assert.deepEqual([...c.getImageData(110, 74, 1, 1).data], [218, 41, 28, 255]);
+  assert.ok(c.getImageData(106, 123, 1, 1).data[0] < 128);
+  const plain = canvas.toBuffer("image/jpeg", 98);
+  const photo = createCanvas(360, 120);
+  const image = photo.getContext("2d");
+  image.fillStyle = "#ff0000";
+  image.fillRect(0, 0, 180, 120);
+  image.fillStyle = "#0000ff";
+  image.fillRect(180, 0, 180, 120);
+  for (const focusX of [0, 100]) {
+    const brand = {
+      ...defaults(sample.schoolCode),
+      color: "#0a5270",
+      focusX,
+      headline: "Nursing at LBCC",
+    };
+    drawFlyer(c, { ...sample, brand }, mark, photo);
+    assert.deepEqual(
+      [...c.getImageData(110, 74, 1, 1).data],
+      [10, 82, 112, 255],
+    );
+    const [red, , blue] = c.getImageData(500, 285, 1, 1).data;
+    assert.ok(focusX ? blue > 220 && red < 20 : red > 220 && blue < 20);
+    assert.deepEqual(
+      [...c.getImageData(1005, 285, 1, 1).data],
+      [255, 255, 255, 255],
+    );
+  }
+  const branded = canvas.toBuffer("image/jpeg", 98);
   for (const count of [0, -1, 2.25, 1001, NaN])
-    assert.throws(() => flyerPdf(jpeg, count));
-  for (const count of [1, 2, 3, 10]) {
+    assert.throws(() => flyerPdf(plain, count));
+  for (const [count, jpeg] of [
+    [1, plain],
+    [2, branded],
+    [3, plain],
+    [3, branded],
+    [10, branded],
+  ]) {
     const data = flyerPdf(jpeg, count);
     assert.equal(
       Buffer.from(data).includes(Buffer.from(sample.details.link)),
@@ -71,5 +116,25 @@ test("A4 handouts preserve the exact QR modules and print only the requested hal
     } finally {
       await task.destroy();
     }
+  }
+});
+
+test("college defaults and button contrast work with custom colors", () => {
+  assert.equal(defaults("long-beach-city-college").color, "#da291c");
+  assert.equal(defaults("other").photo, null);
+  assert.equal(readable("#002244"), "#002244");
+  for (const color of ["#ffffff", "#ffff00", "#00ff00", "#da291c"]) {
+    const channels = readable(color)
+      .slice(1)
+      .match(/../g)
+      .map((c) => parseInt(c, 16) / 255);
+    const luminance = channels.reduce(
+      (sum, n, i) =>
+        sum +
+        [0.2126, 0.7152, 0.0722][i] *
+          (n < 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4),
+      0,
+    );
+    assert.ok(1.05 / (luminance + 0.05) >= 4.5);
   }
 });

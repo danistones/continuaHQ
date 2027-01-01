@@ -9,7 +9,15 @@ import {
   displayPhone,
 } from "../../convex/setup";
 import { checkInLink, clock, sessionDate } from "./shared";
-import { drawFlyer, flyerPdf, paper, wallTime, type Flyer } from "./flyers";
+import {
+  drawFlyer,
+  flyerArt,
+  flyerPdf,
+  paper,
+  wallTime,
+  type Flyer,
+} from "./flyers";
+import type { KitService } from "./brand";
 import { Conversion } from "./Conversion";
 import type { Row, SessionActions, ManualInput, Challenge } from "./Admin";
 
@@ -30,35 +38,104 @@ export function flyerLink(token: string | null, sample: boolean) {
     : undefined;
 }
 
-export function FlyerCard({ flyer }: { flyer: Flyer }) {
+export function FlyerCard({ flyer, kit }: { flyer: Flyer; kit?: KitService }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [error, fail] = useState(false);
+  // Keep only this preview's current artwork decoded while the admin types or crops.
+  const art = useRef<{
+    school: string;
+    logo?: string | null;
+    photo?: string | null;
+    pending: ReturnType<typeof flyerArt>;
+  } | null>(null);
+  const reader = useRef(kit);
+  reader.current = kit;
+  const [brand, update] = useState<Flyer["brand"]>();
+  const [retry, bump] = useState(0);
   useEffect(() => {
-    let active = true;
-    const draw = () => {
-      const c = canvas.current?.getContext("2d");
-      if (active && c) drawFlyer(c, flyer);
+    if (!reader.current) return;
+    let live = true;
+    reader.current
+      .read()
+      .then((result) => {
+        if (live) update(result);
+      })
+      .catch(() => {
+        if (live) fail(true);
+      });
+    return () => {
+      live = false;
     };
-    draw();
-    void document.fonts?.ready.then(draw);
+  }, [retry, flyer.schoolCode]);
+  useEffect(() => {
+    if (kit && !brand) return;
+    let active = true;
+    const current = brand ? { ...flyer, brand } : flyer;
+    const school = current.schoolCode || current.school;
+    const { logo, photo } = current.brand ?? {};
+    if (
+      !art.current ||
+      art.current.school !== school ||
+      art.current.logo !== logo ||
+      art.current.photo !== photo
+    ) {
+      art.current = { school, logo, photo, pending: flyerArt(current) };
+    }
+    void art.current.pending
+      .then(({ mark, photo }) => {
+        const c = canvas.current?.getContext("2d");
+        if (active && c) {
+          drawFlyer(c, current, mark, photo);
+          fail(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          art.current = null;
+          fail(true);
+        }
+      });
     return () => {
       active = false;
     };
-  }, [flyer]);
+  }, [flyer, brand, kit, retry]);
   return (
-    <canvas
-      className="is-flyer"
-      ref={canvas}
-      width={paper.width}
-      height={paper.height}
-      aria-label={
-        "Flyer preview for " + sessionName(flyer.details.name, flyer.program)
-      }
-      role="img"
-    />
+    <>
+      {error && (
+        <p role="alert">
+          Couldn’t load the college artwork.{" "}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              fail(false);
+              bump((n) => n + 1);
+            }}
+          >
+            Retry
+          </Button>
+        </p>
+      )}
+      <canvas
+        hidden={error}
+        className="is-flyer"
+        ref={canvas}
+        width={paper.width}
+        height={paper.height}
+        aria-label={
+          "Flyer preview for " + sessionName(flyer.details.name, flyer.program)
+        }
+        role="img"
+      />
+    </>
   );
 }
 
-export function PrintFlyers({ flyer, close }: Close & { flyer: Flyer }) {
+export function PrintFlyers({
+  flyer,
+  close,
+  kit,
+}: Close & { flyer: Flyer; kit: KitService }) {
   const [qty, setQty] = useState("2"),
     [pending, wait] = useState(false),
     [error, fail] = useState("");
@@ -70,11 +147,12 @@ export function PrintFlyers({ flyer, close }: Close & { flyer: Flyer }) {
     wait(true);
     fail("");
     try {
-      await document.fonts.ready;
+      const latest = { ...flyer, brand: await kit.read() };
+      const { mark, photo } = await flyerArt(latest);
       const canvas = document.createElement("canvas");
       canvas.width = paper.width;
       canvas.height = paper.height;
-      drawFlyer(canvas.getContext("2d")!, flyer);
+      drawFlyer(canvas.getContext("2d")!, latest, mark, photo);
       const jpeg = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(
           (b) => (b ? resolve(b) : reject(Error())),
@@ -89,7 +167,14 @@ export function PrintFlyers({ flyer, close }: Close & { flyer: Flyer }) {
       const a = document.createElement("a");
       a.href = url;
       a.download =
-        "Continua-" + flyer.details.date + "-" + count + "-flyers.pdf";
+        (flyer.schoolCode === "long-beach-city-college"
+          ? "LBCC"
+          : flyer.schoolCode || "Continua") +
+        "-" +
+        flyer.details.date +
+        "-" +
+        count +
+        "-flyers.pdf";
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -105,7 +190,13 @@ export function PrintFlyers({ flyer, close }: Close & { flyer: Flyer }) {
       open
       className="sw-modal is-dialog is-print"
       title="Print flyers"
-      description="Two half-page flyers per A4 sheet. Cut along the dotted line."
+      description={
+        flyer.sample
+          ? "Two flyers per A4 sheet. This preview uses a sample QR code."
+          : local
+            ? "Two flyers per A4 sheet. This local QR works only on this computer."
+            : "Two flyers per A4 sheet. Cut along the dotted line."
+      }
       onOpenChange={(o) => {
         if (!o) close();
       }}
@@ -121,7 +212,7 @@ export function PrintFlyers({ flyer, close }: Close & { flyer: Flyer }) {
       }
     >
       <div className="is-fields">
-        <FlyerCard flyer={flyer} />
+        <FlyerCard flyer={flyer} kit={kit} />
         <Input
           label="Number of flyers"
           type="number"
@@ -139,14 +230,6 @@ export function PrintFlyers({ flyer, close }: Close & { flyer: Flyer }) {
               : "Enter 1 to 1,000 flyers."
           }
         />
-        {flyer.sample ? (
-          <p>Sample only. This QR contains sample text.</p>
-        ) : local ? (
-          <p>
-            Local preview only. The QR opens on this computer. Print the live
-            version for students after publication.
-          </p>
-        ) : null}
         {error && <p role="alert">{error}</p>}
       </div>
     </Dialog>

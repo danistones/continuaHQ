@@ -26,7 +26,10 @@ function Verification() {
   );
 }
 function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
-  const session = useQuery(api.infoSessions.show, { token });
+  const info = useQuery(api.infoSessions.show, { token });
+  const brand = useQuery(api.collegeBrands.forSession, { token });
+  const session =
+    info && brand === undefined ? undefined : info && { ...info, brand };
   const data = useQuery(
     api.infoSessions.mine,
     signedIn && session ? { token } : "skip",

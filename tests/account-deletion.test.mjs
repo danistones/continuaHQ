@@ -902,6 +902,24 @@ test("the audit handles more than one page and accounts for all storage paths", 
   const { db, scan, create } = setup(t);
   const { studentId } = await create();
   await db.run(async (ctx) => {
+    const institutionId = await ctx.db.insert("institutions", {
+      code: "brand-audit",
+      name: "Example College",
+      active: true,
+    });
+    await ctx.db.insert("collegeBrands", {
+      institutionId,
+      revision: 1,
+      updatedAt: clock,
+      color: "#223344",
+      headline: "",
+      focusX: 50,
+      focusY: 50,
+      logo: await ctx.storage.store(new Blob(["logo"], { type: "image/png" })),
+      photo: await ctx.storage.store(
+        new Blob(["photo"], { type: "image/jpeg" }),
+      ),
+    });
     for (let i = 0; i < 170; i++)
       await ctx.db.insert("collegeInterests", {
         studentId,
@@ -912,6 +930,12 @@ test("the audit handles more than one page and accounts for all storage paths", 
   t.mock.timers.tick(500);
   const result = await scan();
   assert.equal(result.totals.collegeInterests, 170);
+  assert.equal(result.totals.collegeBrands, 1);
+  assert.equal(result.inventory.objects, 2);
+  assert.equal(result.inventory.unreferenced, 0);
+  assert.equal(result.inventory.detachedOnly, 0);
+  assert.equal(result.inventory.missingFiles, 0);
+  assert.equal(result.issues["collegeBrands.conflictingFileIds"], undefined);
   const paths = [];
   function walk(validator, path) {
     if (validator.type === "id" && validator.tableName === "_storage")
@@ -928,6 +952,8 @@ test("the audit handles more than one page and accounts for all storage paths", 
   assert.deepEqual(paths.sort(), [
     "applicationFiles.file.storageId",
     "applicationFiles.storageId",
+    "collegeBrands.logo",
+    "collegeBrands.photo",
     "courseSyllabi.storageId",
     "supplementalDocuments.file.storageId",
     "teasTranscripts.file.storageId",

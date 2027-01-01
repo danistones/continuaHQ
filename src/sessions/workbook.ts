@@ -3,6 +3,13 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 
 export type Roster = FunctionReturnType<typeof api.collegeAttendance.roster>;
+export type IssuedRoster = FunctionReturnType<
+  typeof api.collegeAttendance.staffExport
+>;
+export type ConfirmExport = (
+  sessionId: Meeting["id"],
+  exportId: IssuedRoster["exportId"],
+) => Promise<unknown>;
 export type Meeting = Roster["session"];
 export type Participant = Roster["people"][number];
 const mime =
@@ -153,8 +160,13 @@ export async function attendanceWorkbook(data: Roster) {
   );
   return new Blob([file], { type: mime });
 }
-export async function downloadAttendance(data: Roster, signal?: AbortSignal) {
+export async function downloadAttendance(
+  data: IssuedRoster,
+  confirm: ConfirmExport,
+  signal?: AbortSignal,
+) {
   signal?.throwIfAborted();
+  if (!data.exportId) throw Error("Missing export receipt");
   const { session: s } = data;
   const a = document.createElement("a");
   const title = s.name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60);
@@ -176,5 +188,12 @@ export async function downloadAttendance(data: Roster, signal?: AbortSignal) {
   } finally {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  // A network failure after the click must never launch a second download.
+  try {
+    await confirm(s.id, data.exportId);
+    return true;
+  } catch {
+    return false;
   }
 }

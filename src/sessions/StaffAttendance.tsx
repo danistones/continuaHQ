@@ -1,5 +1,10 @@
 import { useAuth } from "@clerk/react";
-import { useConvex, useConvexConnectionState, useQuery } from "convex/react";
+import {
+  useConvex,
+  useConvexConnectionState,
+  useMutation,
+  useQuery,
+} from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { CollegeRoster, ParticipantList } from "./CollegeRoster";
@@ -18,6 +23,7 @@ function LiveList({
 }) {
   const client = useConvex();
   const { getToken } = useAuth();
+  const started = useMutation(api.collegeAttendance.staffStarted);
   const data = useQuery(api.collegeAttendance.roster, {
     programId,
     sessionId: meeting.id,
@@ -27,6 +33,9 @@ function LiveList({
       meeting={meeting}
       data={data}
       load={() => freshRoster(client.url, getToken, programId, meeting)}
+      confirmExport={(sessionId, exportId) =>
+        started({ programId, sessionId, exportId })
+      }
     />
   );
 }

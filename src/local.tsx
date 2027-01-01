@@ -502,7 +502,7 @@ function Pages() {
   );
   useEffect(() => {
     const title = {
-      "check-in": "Information session",
+      "check-in": "Attendance",
       "sign-in": "Sign in",
       "sign-up": "Sign up",
       student: "Student",

@@ -1,13 +1,6 @@
 import { useMemo, type ReactNode } from "react";
-import { Button, Icon } from "../ui";
-import {
-  Frame,
-  Overview,
-  useClock,
-  clock,
-  sessionDate,
-  type Session,
-} from "./shared";
+import { Button } from "../ui";
+import { Frame, Overview, useClock, type Session } from "./shared";
 import { sessionState } from "../../convex/sessionModel";
 import { qrSvg } from "./qr";
 
@@ -30,36 +23,7 @@ export function Poster({
     [href],
   );
   return (
-    <Frame
-      session={session}
-      poster
-      tools={
-        tools ?? (
-          <div className="is-actions">
-            <a
-              href={src}
-              download={
-                [
-                  "Continua",
-                  session.school,
-                  session.name || session.program,
-                  sessionDate(session.startsAt),
-                  clock(session.startsAt),
-                ]
-                  .join("-")
-                  .replace(/[^a-zA-Z0-9]+/g, "-") + ".svg"
-              }
-            >
-              <Icon name="download" size={17} />
-              Save QR
-            </a>
-            <Button variant="secondary" onClick={() => window.print()}>
-              Print
-            </Button>
-          </div>
-        )
-      }
-    >
+    <Frame session={session} poster tools={tools}>
       <Overview session={session} now={now} />
       <section className="is-symbol">
         <h1>
@@ -71,13 +35,11 @@ export function Poster({
             "QR code for " + (session.name || session.program) + " session form"
           }
         />
-        <p>
-          {closed
-            ? "Submissions are closed. Scan to retrieve your saved code."
-            : onCheckIn
-              ? "Preview only. Use the button below to try the student form."
-              : "Open your camera, scan the code and submit your details."}
-        </p>
+        {closed ? (
+          <p>Submissions are closed. Scan to retrieve your saved code.</p>
+        ) : onCheckIn ? (
+          <p>Preview only. The QR code contains sample text.</p>
+        ) : null}
         {onCheckIn ? (
           <Button onClick={onCheckIn}>Try student form</Button>
         ) : (

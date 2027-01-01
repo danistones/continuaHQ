@@ -60,6 +60,10 @@ async function request<T>(
     | "infoSessions"
     | "sessionRoster"
     | "sessionExport"
+    | "sessionExportStarted"
+    | "brandKit"
+    | "saveBrandKit"
+    | "sessionExportHistory"
     | "sessionAnalytics"
     | "sessionConversion"
     | "confirmAttendance"
@@ -75,30 +79,37 @@ async function request<T>(
   args?: unknown,
   code?: string,
 ): Promise<T> {
-  const r = await fetch(endpoint, {
-    method: "POST",
-    credentials: "omit",
-    cache: "no-store",
-    referrerPolicy: "no-referrer",
-    headers: { "Content-Type": "application/json" },
-    redirect: "error",
-    signal:
-      op === "extend" ||
-      op === "checkInvite" ||
-      op === "searchAccounts" ||
-      op === "metrics" ||
-      op === "infoSessions" ||
-      op === "sessionRoster" ||
-      op === "sessionExport" ||
-      op === "sessionAnalytics" ||
-      op === "sessionConversion" ||
-      op === "findSessionCode" ||
-      op === "directory" ||
-      op === "board"
-        ? AbortSignal.timeout(20000)
-        : undefined,
-    body: JSON.stringify({ op, session, args, code }),
-  });
+  const r = await fetch(
+    op === "saveBrandKit" ? endpoint + "?brand=1" : endpoint,
+    {
+      method: "POST",
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      headers: { "Content-Type": "application/json" },
+      redirect: "error",
+      signal:
+        op === "brandKit" ||
+        op === "saveBrandKit" ||
+        op === "extend" ||
+        op === "checkInvite" ||
+        op === "searchAccounts" ||
+        op === "metrics" ||
+        op === "infoSessions" ||
+        op === "sessionRoster" ||
+        op === "sessionExport" ||
+        op === "sessionExportStarted" ||
+        op === "sessionExportHistory" ||
+        op === "sessionAnalytics" ||
+        op === "sessionConversion" ||
+        op === "findSessionCode" ||
+        op === "directory" ||
+        op === "board"
+          ? AbortSignal.timeout(20000)
+          : undefined,
+      body: JSON.stringify({ op, session, args, code }),
+    },
+  );
   // Older owner routes return exactly 400/null for an unknown operation.
   // A failed session or outage must never fall back to a cached directory.
   if (op === "checkInvite" && r.status === 400 && (await r.json()) === null)
@@ -365,6 +376,10 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
       | "infoSessions"
       | "sessionRoster"
       | "sessionExport"
+      | "sessionExportStarted"
+      | "brandKit"
+      | "saveBrandKit"
+      | "sessionExportHistory"
       | "findSessionCode"
       | "sessionAnalytics"
       | "sessionConversion"
@@ -496,10 +511,33 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
           }}
           sessions={{
             schoolCode: program?.schoolCode,
+            kit: {
+              read: () =>
+                sessionRead("brandKit", {
+                  institutionId: program.institutionId,
+                }),
+              save: (change) =>
+                sessionRead("saveBrandKit", {
+                  ...change,
+                  institutionId: program.institutionId,
+                }),
+            },
             exportRoster: (sessionId) =>
               sessionRead("sessionExport", {
                 programId: sessionProgramId,
                 sessionId,
+              }),
+            confirmExport: (sessionId, exportId) =>
+              sessionRead("sessionExportStarted", {
+                programId: sessionProgramId,
+                sessionId,
+                exportId,
+              }),
+            exportHistory: (sessionId, cursor) =>
+              sessionRead("sessionExportHistory", {
+                programId: sessionProgramId,
+                sessionId,
+                cursor,
               }),
             list: () =>
               sessionRead("infoSessions", { programId: sessionProgramId }),

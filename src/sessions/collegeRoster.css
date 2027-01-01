@@ -336,8 +336,9 @@ main.cr-page {
     border: none;
     width: 100%;
   }
-  .cr-scroll tbody tr td {
+  .cr-scroll tbody tr td[data-label] {
     display: grid;
+    margin: 0;
     align-items: start;
     grid-template-columns: 86px minmax(0, 1fr);
     justify-items: start;

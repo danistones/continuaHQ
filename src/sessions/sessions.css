@@ -423,7 +423,8 @@ header.is-details h2 {
   width: min(990px, calc(100vw - 32px));
 }
 .is-dialog.is-print {
-  width: min(580px, calc(100vw - 32px));
+  /* Leave room for the quantity and download controls on short screens. */
+  width: min(clamp(460px, calc(141.4dvh - 428px), 650px), calc(100vw - 32px));
 }
 .is-dialog {
   max-height: calc(100dvh - 32px);
@@ -437,8 +438,8 @@ header.is-details h2 {
 }
 .is-preview-card {
   border-radius: 16px;
-  border: 1px solid #dbe8f2;
-  background: linear-gradient(152deg, #f7fbff, #eef4f9);
+  border: 1px solid var(--fu-line);
+  background: var(--fu-page);
   padding: 20px;
   min-width: 0;
   color: var(--fu-ink);
@@ -465,7 +466,7 @@ header.is-details h2 {
   margin-top: 8px;
 }
 .is-preview-card p:last-child {
-  color: #1a5d90;
+  color: var(--fu-body);
 }
 .is-flyer {
   display: block;
@@ -803,5 +804,127 @@ html:has(.is-admin) {
   }
   .is-admin .sw-head {
     flex-wrap: wrap;
+  }
+}
+
+/* Keep both radio controls inside the track, even in the taller Auton header. */
+.sw-shell .is-admin .sw-head .is-views {
+  height: 34px;
+  padding: 2px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.sw-shell .is-admin .sw-head .is-views > button[role="radio"] {
+  min-height: 0;
+  height: 100%;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  padding-block: 0;
+}
+.is-dialog.is-history {
+  width: min(850px, calc(100vw - 28px));
+}
+.is-log {
+  color: var(--fu-body);
+  font-size: 14px;
+}
+.is-log table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.is-log th,
+.is-log td {
+  padding: 13px 12px;
+  border-bottom: 1px solid var(--fu-line);
+  text-align: left;
+  vertical-align: middle;
+}
+.is-log th {
+  background: var(--fu-hover);
+  font-size: 12px;
+  font-weight: 520;
+  color: var(--fu-muted);
+}
+.is-log strong {
+  font-weight: 550;
+  color: var(--fu-ink);
+}
+.is-log td {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.is-log td:first-child {
+  max-width: 215px;
+}
+.is-log time {
+  white-space: nowrap;
+}
+.is-log td:nth-last-child(2),
+.is-log th:nth-last-child(2) {
+  text-align: right;
+}
+.is-log small,
+.is-log p {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fu-muted);
+  margin-top: 3px;
+}
+.is-log p {
+  margin-top: 14px;
+}
+.is-log .is-none {
+  padding: 42px 12px;
+  text-align: center;
+  background: var(--fu-hover);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.is-log-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.is-log-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b57d18;
+}
+.is-log-status[data-started="true"]::before {
+  background: #13885e;
+}
+@media (max-width: 720px) {
+  .is-log thead {
+    display: none;
+  }
+  .is-log table tbody tr {
+    display: block;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--fu-line);
+  }
+  /* Override the legacy mobile table rules that hide columns by position. */
+  .is-log tbody td[data-label] {
+    display: block;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    padding: 4px 0 4px 102px;
+    position: relative;
+    border: none;
+    text-align: right;
+  }
+  .is-log td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    top: 5px;
+    color: var(--fu-muted);
+    font-size: 12px;
   }
 }

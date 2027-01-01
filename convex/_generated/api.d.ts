@@ -21,6 +21,7 @@ import type * as classify from "../classify.js";
 import type * as clerkSync from "../clerkSync.js";
 import type * as cohorts from "../cohorts.js";
 import type * as collegeAttendance from "../collegeAttendance.js";
+import type * as collegeBrands from "../collegeBrands.js";
 import type * as collegeDirectory from "../collegeDirectory.js";
 import type * as crons from "../crons.js";
 import type * as documentIdentity from "../documentIdentity.js";
@@ -88,6 +89,7 @@ declare const fullApi: ApiFromModules<{
   clerkSync: typeof clerkSync;
   cohorts: typeof cohorts;
   collegeAttendance: typeof collegeAttendance;
+  collegeBrands: typeof collegeBrands;
   collegeDirectory: typeof collegeDirectory;
   crons: typeof crons;
   documentIdentity: typeof documentIdentity;

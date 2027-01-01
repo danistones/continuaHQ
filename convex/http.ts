@@ -51,9 +51,10 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
   if (!configured()) return reply(503);
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
     return reply(415);
-  if (Number(request.headers.get("content-length")) > 300000) return reply(413);
+  const limit = new URL(request.url).search === "?brand=1" ? 1450000 : 300000;
+  if (Number(request.headers.get("content-length")) > limit) return reply(413);
   const raw = await request.text();
-  if (raw.length > 300000) return reply(413);
+  if (raw.length > limit) return reply(413);
   let input;
   try {
     input = JSON.parse(raw);
@@ -62,6 +63,7 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
   }
   if (!input || typeof input.op !== "string") return reply(400);
   const { op, args = {}, code, session } = input;
+  if (raw.length > 300000 && op !== "saveBrandKit") return reply(413);
   if (!args || typeof args !== "object" || Array.isArray(args))
     return reply(400);
   // Every operation after sign-in validates the same revocable session.
@@ -174,10 +176,34 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
         );
       case "infoSessions":
         return reply(200, await ctx.runQuery(internal.infoSessions.list, args));
+      case "brandKit":
+        return reply(
+          200,
+          await ctx.runQuery(internal.collegeBrands.read, args),
+        );
+      case "saveBrandKit": {
+        const kit = await ctx.runAction(internal.collegeBrands.save, args);
+        return kit
+          ? reply(200, kit)
+          : reply(409, {
+              message:
+                "This kit changed. Reload the latest version before saving.",
+            });
+      }
       case "sessionExport":
         return reply(
           200,
-          await ctx.runQuery(internal.collegeAttendance.adminRoster, args),
+          await ctx.runMutation(internal.collegeAttendance.adminExport, args),
+        );
+      case "sessionExportStarted":
+        return reply(
+          200,
+          await ctx.runMutation(internal.collegeAttendance.adminStarted, args),
+        );
+      case "sessionExportHistory":
+        return reply(
+          200,
+          await ctx.runQuery(internal.collegeAttendance.exportHistory, args),
         );
       case "sessionRoster":
         return reply(

@@ -41,6 +41,7 @@ import "./workspace.css";
 import "./pool.css";
 import "./admin.css";
 import "./staff.css";
+const BrandKit = lazy(() => import("../sessions/BrandKit"));
 const InfoSessions = lazy(() => import("../sessions/Admin"));
 function Events({ data }: { data: Board }) {
   return (
@@ -114,6 +115,7 @@ const ownerTabs: typeof tabs = [
   { label: "Overview", icon: "ChartLineBulk" },
   { label: "Staff", icon: "Users" },
   { label: "Accounts", icon: "ShieldBulk" },
+  { label: "Brand kit", icon: "image" },
   ...tabs.slice(1, 3),
   { label: "Info sessions", icon: "UserCheckBulk" },
   ...tabs.slice(3),
@@ -141,7 +143,7 @@ function Side({
 }) {
   const items = navigation ?? (owner ? ownerTabs : tabs);
   const workspace = (item: (typeof items)[number]) =>
-    ["Overview", "Staff", "Accounts"].includes(item.label);
+    ["Overview", "Staff", "Accounts", "Brand kit"].includes(item.label);
   return (
     <aside className="sw-side">
       <div className="sw-brand">
@@ -260,7 +262,11 @@ export function Workspace({
     ? ownerName || "Continua admin"
     : me?.name || "Staff member";
   const navigation: typeof tabs = directory
-    ? ownerTabs.filter(({ label }) => label !== "Accounts" || !!accounts)
+    ? ownerTabs.filter(
+        ({ label }) =>
+          (label !== "Accounts" || !!accounts) &&
+          (label !== "Brand kit" || !!sessions),
+      )
     : outcomeReport
       ? [
           ...tabs.slice(0, 3),
@@ -295,7 +301,9 @@ export function Workspace({
     if (!dirty) return true;
     if (
       !window.confirm(
-        "Leave this program and discard your unsaved rule changes?",
+        tab === "Brand kit"
+          ? "Discard your unsaved brand changes?"
+          : "Leave this program and discard your unsaved rule changes?",
       )
     )
       return false;
@@ -373,6 +381,16 @@ export function Workspace({
     if (rememberTab && next !== tab) {
       location.hash = adminHash(next);
       rememberTab(next);
+      window.scrollTo(0, 0);
+    } else if (
+      preview &&
+      directory &&
+      document.body.dataset.sessions &&
+      next !== tab
+    ) {
+      // The gallery unmounts the workspace when presenting a QR page.
+      // Restore the correct section when the presenter returns.
+      history.replaceState(null, "", adminHash(next));
       window.scrollTo(0, 0);
     }
   };
@@ -514,28 +532,30 @@ export function Workspace({
                         />
                       </div>
                     )}
-                    <div>
-                      <span>Program</span>
-                      <Select
-                        ariaLabel="Program"
-                        value={current.department ?? current.label}
-                        options={departments.map((p) => ({
-                          value: p.department ?? p.label,
-                          label:
-                            tab === "Info sessions"
-                              ? mainProgramName(p.department ?? p.label)
-                              : (p.department ?? p.label),
-                        }))}
-                        onValueChange={(dept) =>
-                          changePath(
-                            departments.find(
-                              (p) => (p.department ?? p.label) === dept,
-                            )?.value ?? "",
-                          )
-                        }
-                      />
-                    </div>
-                    {tab !== "Info sessions" && (
+                    {tab !== "Brand kit" && (
+                      <div>
+                        <span>Program</span>
+                        <Select
+                          ariaLabel="Program"
+                          value={current.department ?? current.label}
+                          options={departments.map((p) => ({
+                            value: p.department ?? p.label,
+                            label:
+                              tab === "Info sessions"
+                                ? mainProgramName(p.department ?? p.label)
+                                : (p.department ?? p.label),
+                          }))}
+                          onValueChange={(dept) =>
+                            changePath(
+                              departments.find(
+                                (p) => (p.department ?? p.label) === dept,
+                              )?.value ?? "",
+                            )
+                          }
+                        />
+                      </div>
+                    )}
+                    {tab !== "Brand kit" && tab !== "Info sessions" && (
                       <div>
                         <span>Pathway</span>
                         <Select
@@ -630,6 +650,19 @@ export function Workspace({
               preview={preview}
               notify={notify}
             />
+          )}
+          {tab === "Brand kit" && directory && sessions && (
+            <Suspense fallback={<GridPending label="Loading brand kit" />}>
+              <BrandKit
+                key={current?.institutionId ?? school}
+                school={current?.school ?? school}
+                program={mainProgramName(current?.department ?? data.name)}
+                code={sessions.schoolCode ?? ""}
+                kit={sessions.kit}
+                preview={!!sessions.preview}
+                dirtyChanged={setDirty}
+              />
+            </Suspense>
           )}
           {tab === "Info sessions" &&
             directory &&

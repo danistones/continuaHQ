@@ -277,7 +277,7 @@ function Preview() {
       startTab={
         person
           ? undefined
-          : document.body.dataset.sessions
+          : document.body.dataset.sessions && location.hash !== "#brand-kit"
             ? "Info sessions"
             : adminTab(location.hash)
       }

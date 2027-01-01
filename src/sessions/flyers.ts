@@ -1,8 +1,11 @@
+import type { Appearance } from "./brand";
 import { qrMatrix } from "./qr.ts";
 import { sessionName, type Details } from "../../convex/sessionModel.ts";
 
 export type Flyer = {
   school: string;
+  schoolCode?: string;
+  brand?: Appearance;
   program: string;
   details: Details;
   href?: string;
@@ -14,74 +17,196 @@ export function wallTime(value: string) {
   const hour = Number(value.slice(0, 2));
   return (hour % 12 || 12) + value.slice(2) + (hour < 12 ? " AM" : " PM");
 }
+const lbcc = "long-beach-city-college";
+const marks = new Map<string, Promise<HTMLImageElement | undefined>>();
+export function flyerMark({ schoolCode, school }: Flyer) {
+  const code = schoolCode || (school === "Long Beach City College" ? lbcc : "");
+  if (!/^[a-z0-9-]+$/.test(code)) return Promise.resolve(undefined);
+  const known = marks.get(code);
+  if (known) return known;
+  const task = new Promise<HTMLImageElement | undefined>((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => {
+      marks.delete(code);
+      resolve(undefined);
+    };
+    image.src =
+      code === lbcc
+        ? "/college-marks/long-beach-city-college.png"
+        : "/college-marks/" + code + ".png";
+  });
+  marks.set(code, task);
+  return task;
+}
+
+type Picture = CanvasImageSource & { width: number; height: number };
+function picture(url: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    if (url.startsWith("https:")) img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(Error("Unable to load the college artwork."));
+    img.src = url;
+  });
+}
+export async function flyerArt(flyer: Flyer) {
+  const [mark, photo] = await Promise.all([
+    flyer.brand?.logo ? picture(flyer.brand.logo) : flyerMark(flyer),
+    flyer.brand?.photo ? picture(flyer.brand.photo) : undefined,
+    document.fonts.ready,
+  ]);
+  return { mark, photo };
+}
+// Layout in printer pixels, with the QR and its full white border kept separate
+// from every text region. Fit long custom names before drawing any lines.
 export function drawFlyer(
   c: CanvasRenderingContext2D,
-  { school, program, details: d, href, sample }: Flyer,
+  { school, schoolCode, program, details: d, href, sample, brand }: Flyer,
+  mark?: Picture,
+  photo?: Picture,
 ) {
-  const ink = "#12283d",
-    blue = "#126caf",
-    muted = "#405c71";
+  const accent =
+    brand?.color ??
+    (schoolCode === lbcc || school === "Long Beach City College"
+      ? "#da291c"
+      : "#185188");
+  const ink = "#101010";
+  const sans = '"Helvetica Neue", Arial, sans-serif';
   const label = (
-    text: string,
+    value: string,
     x: number,
     y: number,
     size: number,
     weight: number,
-    color: string,
     width: number,
-    lines = 1,
+    color = ink,
+    font = sans,
   ) => {
+    c.font = weight + " " + size + "px " + font;
     c.fillStyle = color;
-    c.font = weight + " " + size + "px Geist, Arial, sans-serif";
-    let line = "",
-      offset = 0;
-    for (const word of text.split(/\s+/)) {
-      const next = line ? line + " " + word : word;
-      if (line && c.measureText(next).width > width && offset < lines - 1) {
-        c.fillText(line, x, y + offset * size * 1.15, width);
-        line = word;
-        offset++;
-      } else line = next;
-    }
-    c.fillText(line, x, y + offset * size * 1.15, width);
+    c.fillText(value, x, y, width);
   };
-  c.fillStyle = "white";
-  c.fillRect(0, 0, paper.width, paper.height);
-  c.fillStyle = "#eef6fc";
-  c.fillRect(66, 65, 1548, 1058);
-  c.fillStyle = "#fff";
-  c.fillRect(70, 70, 1540, 1048);
-  c.fillStyle = "#1479bd";
-  c.fillRect(68, 64, 1544, 14);
-  c.lineWidth = 11;
-  c.strokeStyle = "#1888d5";
-  c.lineCap = "round";
-  for (const r of [19, 33]) {
-    c.beginPath();
-    c.arc(160, 169, r, 0.7, 5.6);
-    c.stroke();
-  }
-  c.fillStyle = "#166399";
-  c.beginPath();
-  c.arc(165, 169, 6, 0, Math.PI * 2);
-  c.fill();
-  label("Continua", 218, 186, 49, 700, ink, 460);
-  c.textAlign = "right";
-  label(
-    sample ? "SAMPLE   /   INFORMATION SESSION" : "INFORMATION SESSION",
-    1542,
-    182,
-    33,
-    600,
-    blue,
-    730,
-  );
+  const block = (
+    value: string,
+    top: number,
+    width: number,
+    size: number,
+    weight: number,
+    height: number,
+    limit: number,
+    color: string,
+    x = 98,
+  ) => {
+    let lines: string[] = [];
+    for (; size >= 28; size -= 2) {
+      c.font = weight + " " + size + "px " + sans;
+      lines = [];
+      let line = "";
+      for (const word of value.trim().split(/\s+/)) {
+        const next = line ? line + " " + word : word;
+        if (line && c.measureText(next).width > width) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      lines.push(line);
+      if (
+        lines.length <= limit &&
+        lines.length * size * 1.08 <= height &&
+        lines.every((l) => c.measureText(l).width <= width)
+      )
+        break;
+    }
+    if (lines.length > limit)
+      lines.splice(limit - 1, lines.length, lines.slice(limit - 1).join(" "));
+    lines.forEach((line, i) =>
+      label(
+        line,
+        x,
+        top + size * (0.87 + i * 1.08),
+        size,
+        weight,
+        width,
+        color,
+      ),
+    );
+    return top + size * 1.08 * lines.length;
+  };
+  c.save();
   c.textAlign = "left";
-  c.fillStyle = "#dbe6ef";
-  c.fillRect(128, 244, 1422, 3);
-  label(school, 130, 342, 46, 600, blue, 854, 2);
+  c.fillStyle = "#fff";
+  c.fillRect(0, 0, paper.width, paper.height);
+  c.fillStyle = accent;
+  c.fillRect(100, 68, 1480, 15);
+  let left = 100;
+  if (mark) {
+    const scale = Math.min(112 / mark.height, 240 / mark.width);
+    const w = mark.width * scale,
+      h = mark.height * scale;
+    c.drawImage(mark, 100, 173 - h / 2, w, h);
+    left += w + 36;
+  }
+  label(
+    school,
+    left,
+    194,
+    64,
+    400,
+    (sample ? 1280 : 1570) - left,
+    ink,
+    'Georgia, "Times New Roman", serif',
+  );
+  if (sample) {
+    c.textAlign = "right";
+    label("PREVIEW", 1578, 187, 29, 700, 230, "#676767");
+    c.textAlign = "left";
+  }
+  c.fillStyle = "#ccc";
+  c.fillRect(100, 266, 1480, 2);
   const title = sessionName(d.name, program);
-  label(title, 126, 506, title.length > 40 ? 60 : 76, 700, ink, 875, 2);
+  if (photo) {
+    // Crop the same focal area as object-position on the session pages.
+    const width = 920,
+      height = 745,
+      x = 72,
+      y = 266;
+    const scale = Math.max(width / photo.width, height / photo.height);
+    const sw = width / scale,
+      sh = height / scale;
+    c.drawImage(
+      photo,
+      ((photo.width - sw) * (brand?.focusX ?? 50)) / 100,
+      ((photo.height - sh) * (brand?.focusY ?? 50)) / 100,
+      sw,
+      sh,
+      x,
+      y,
+      width,
+      height,
+    );
+    const shade = c.createLinearGradient(0, y, 0, y + height);
+    shade.addColorStop(0, "rgba(6,12,24,0.02)");
+    shade.addColorStop(0.29, "rgba(6,12,24,0.17)");
+    shade.addColorStop(0.58, "rgba(6,12,24,0.77)");
+    shade.addColorStop(1, "rgba(6,12,24,0.96)");
+    c.fillStyle = shade;
+    c.fillRect(x, y, width, height);
+    // Balance the default nursing title clear of the portrait.
+    block(
+      title,
+      585,
+      title === "Associate’s of Nursing" ? 598 : 820,
+      88,
+      700,
+      192,
+      4,
+      "#ffffff",
+      120,
+    );
+  } else {
+    block(title, 333, 815, 126, 700, 282, 4, ink);
+  }
   const date = d.date ? new Date(d.date + "T12:00:00Z") : null;
   const day =
     date && Number.isFinite(date.getTime())
@@ -93,84 +218,96 @@ export function drawFlyer(
           timeZone: "UTC",
         })
       : "Session date";
-  label(day, 130, 708, 44, 600, ink, 875);
   const range = [wallTime(d.start), wallTime(d.end)]
     .filter(Boolean)
     .join(" – ");
+  const x = photo ? 122 : 100;
+  const info = photo ? "#fff" : "#272727";
+  const wide = photo ? 820 : 875;
+  label(
+    day,
+    x,
+    photo ? 832 : 768,
+    photo ? 42 : 48,
+    650,
+    wide,
+    photo ? "#fff" : ink,
+  );
   label(
     range ? range + " PT" : "Start and end time",
-    130,
-    780,
-    40,
-    500,
-    muted,
-    875,
+    x,
+    photo ? 883 : 839,
+    photo ? 38 : 44,
+    400,
+    wide,
+    info,
   );
-  label(
+  block(
     d.mode +
-      "   ·   " +
+      " · " +
       (d.place.trim() ||
         (d.mode === "Online" ? "Meeting platform" : "Building and room")),
-    130,
-    859,
-    39,
-    500,
-    muted,
-    875,
+    photo ? 900 : 873,
+    photo ? 820 : 895,
+    photo ? 35 : 43,
+    400,
+    photo ? 86 : 109,
     2,
+    info,
+    x,
   );
-  c.fillStyle = "#f2f8fd";
-  c.fillRect(1040, 302, 510, 622);
-  c.fillStyle = "#fff";
-  c.fillRect(1064, 329, 462, 462);
+
   if (href) {
     const grid = qrMatrix(href);
     const scale = Math.floor(462 / (grid.length + 8));
-    const left = 1295 - Math.floor((grid.length * scale) / 2),
-      top = 560 - Math.floor((grid.length * scale) / 2);
-    c.fillStyle = "#0f2234";
+    const left = 1295 - Math.floor((grid.length * scale) / 2);
+    const top = 560 - Math.floor((grid.length * scale) / 2);
+    c.fillStyle = "#090909";
     grid.forEach((row, y) =>
       row.forEach((dark, x) => {
         if (dark) c.fillRect(left + x * scale, top + y * scale, scale, scale);
       }),
     );
   } else {
-    c.fillStyle = "#dcebf7";
-    for (const [x, y] of [
-      [1130, 396],
-      [1340, 396],
-      [1130, 606],
-    ]) {
-      c.fillRect(x, y, 120, 120);
-      c.clearRect(x + 22, y + 22, 76, 76);
-      c.fillRect(x + 39, y + 39, 42, 42);
-    }
-    c.fillRect(1340, 606, 48, 120);
-    c.fillRect(1406, 606, 54, 54);
-    c.fillRect(1406, 680, 54, 46);
+    c.strokeStyle = "#b2b2b2";
+    c.lineWidth = 3;
+    c.setLineDash([14, 10]);
+    c.strokeRect(1105, 370, 380, 380);
+    c.setLineDash([]);
+    c.textAlign = "center";
+    label("QR", 1295, 599, 120, 700, 310, "#d2d2d2");
   }
   c.textAlign = "center";
   label(
-    !href ? "QR after activation" : sample ? "Sample QR" : "Scan for the form",
+    !href
+      ? "QR after activation"
+      : sample
+        ? "Sample QR code"
+        : "Scan to record attendance",
     1295,
-    868,
-    39,
+    849,
+    40,
     700,
-    blue,
-    440,
+    548,
   );
+  if (href)
+    label(
+      sample ? "Preview only" : "Use your phone’s camera",
+      1295,
+      910,
+      34,
+      400,
+      535,
+      "#525252",
+    );
+  c.fillStyle = "#ccc";
+  c.fillRect(100, 1010, 1480, 2);
   c.textAlign = "left";
-  c.fillStyle = "#dbe6ef";
-  c.fillRect(130, 976, 1420, 3);
-  label(
-    "Submit your information at the end of the session. Save your confirmation code.",
-    130,
-    1058,
-    34,
-    500,
-    muted,
-    1412,
-  );
+  if (brand?.headline)
+    label(brand.headline, 100, 1090, 35, 600, 1070, "#282828");
+  c.textAlign = "right";
+  label("Powered by Continua", 1580, 1090, 31, 500, 322, "#525252");
+  c.restore();
 }
 
 // Embed one rendered image for the entire document. Each A4 page places

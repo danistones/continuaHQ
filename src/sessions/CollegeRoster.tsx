@@ -3,12 +3,28 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, Icon, DropdownMenu, EmptyState } from "../ui";
 import { clock, sessionDate } from "./shared";
 import { BrandMark } from "../BrandMark";
-import { downloadAttendance, type Roster, type Meeting } from "./workbook";
+import {
+  downloadAttendance,
+  type Roster,
+  type Meeting,
+  type IssuedRoster,
+  type ConfirmExport,
+} from "./workbook";
 import "./collegeRoster.css";
 
-type GetRoster = (id: Meeting["id"]) => Promise<Roster>;
-type Display = { data?: Roster; meeting: Meeting; load: GetRoster };
-export function ParticipantList({ data, meeting, load }: Display) {
+type GetRoster = (id: Meeting["id"]) => Promise<IssuedRoster>;
+type Display = {
+  data?: Roster;
+  meeting: Meeting;
+  load: GetRoster;
+  confirmExport: ConfirmExport;
+};
+export function ParticipantList({
+  data,
+  meeting,
+  load,
+  confirmExport,
+}: Display) {
   const [search, filter] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, fail] = useState("");
@@ -52,7 +68,11 @@ export function ParticipantList({ data, meeting, load }: Display) {
         fresh.session.date !== meeting.date
       )
         throw Error("Session changed");
-      await downloadAttendance(fresh, request.signal);
+      if (!(await downloadAttendance(fresh, confirmExport, request.signal))) {
+        fail(
+          "Download started. The export history could not confirm the start.",
+        );
+      }
     } catch {
       if (request.signal.aborted) return;
       fail(

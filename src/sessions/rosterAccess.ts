@@ -19,7 +19,7 @@ export async function freshRoster(
   const auth = await getToken({ template: "convex", skipCache: true });
   if (!auth) throw Error("Staff sign-in required");
   const client = new ConvexHttpClient(url, { auth, logger: false });
-  const roster = await client.query(api.collegeAttendance.roster, {
+  const roster = await client.mutation(api.collegeAttendance.staffExport, {
     programId,
     sessionId: meeting.id,
   });

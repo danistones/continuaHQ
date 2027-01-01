@@ -5,6 +5,7 @@ const routes = [
   ["Program rules", "#program-rules"],
   ["Cohorts", "#cohorts"],
   ["Info sessions", "#info-sessions"],
+  ["Brand kit", "#brand-kit"],
   ["Activity", "#activity"],
 ] as const;
 

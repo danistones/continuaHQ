@@ -52,6 +52,8 @@ async function setup(t) {
     [
       "users",
       "infoSessions",
+      "collegeAttendance",
+      "collegeBrands",
       "sessionVerification",
       "admin",
       "http",
@@ -966,6 +968,143 @@ async function gate(t) {
   return { ...setupData, code, configure, request };
 }
 
+test("college brand kit protects public files, scopes changes and live sessions by college, and releases replaced assets", async (t) => {
+  const {
+    db,
+    request,
+    code,
+    fields: { programId },
+  } = await gate(t);
+  const { institutionId } = await db.run((ctx) => ctx.db.get(programId));
+  const other = await db.mutation(internal.portals.addInstitution, {
+    code: "another-college",
+    name: "Another College",
+  });
+  const second = await db.mutation(internal.portals.addProgram, {
+    institutionId: other,
+    code: "nursing",
+    name: "Nursing",
+  });
+  const create = async (programId, token) => {
+    const sessionId = await db.mutation(internal.infoSessions.save, {
+      programId,
+      revision: 0,
+      details: {
+        date: "2027-04-21",
+        start: "15:30",
+        end: "17:30",
+        mode: "In person",
+        place: "Room 1",
+        link: "",
+      },
+    });
+    await db.mutation(internal.infoSessions.change, {
+      programId,
+      sessionId,
+      revision: 1,
+      command: "activate",
+      token,
+    });
+    return () => db.query(api.collegeBrands.forSession, { token });
+  };
+  const a = await create(programId, "a".repeat(32)),
+    b = await create(second, "b".repeat(32));
+  assert.equal(await a(), null);
+  assert.equal(
+    await db.query(api.collegeBrands.forSession, { token: "invalid" }),
+    null,
+  );
+  const { session } = await (await request({ op: "open", code })).json();
+  const read = async () =>
+    (
+      await request({ session, op: "brandKit", args: { institutionId } })
+    ).json();
+  const save = (args) =>
+    db.fetch("/admin?brand=1", {
+      method: "POST",
+      headers: {
+        Origin: "http://localhost:3026",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ session, op: "saveBrandKit", args }),
+    });
+  const base = {
+    institutionId,
+    revision: 0,
+    focusX: 70,
+    focusY: 30,
+    headline: "Future nurses",
+    color: "#bb2211",
+  };
+  for (const op of ["brandKit", "saveBrandKit"])
+    assert.equal((await request({ op, args: base })).status, 401);
+  const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+  const original = await loadImage("public/clinical-path.webp");
+  const art = createCanvas(original.width, original.height);
+  art.getContext("2d").drawImage(original, 0, 0);
+  const photo = art.toDataURL("image/jpeg", 0.9),
+    logo = createCanvas(120, 120).toDataURL("image/png");
+  assert.ok(photo.length > 300000 && photo.length <= 1100000);
+  // Only the authenticated image upload route gets the larger body limit.
+  assert.equal(
+    (await request({ session, op: "saveBrandKit", args: { ...base, photo } }))
+      .status,
+    413,
+  );
+  assert.equal(
+    (
+      await db.fetch("/admin?brand=1", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:3026",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          session,
+          op: "brandKit",
+          args: { ...base, photo },
+        }),
+      })
+    ).status,
+    413,
+  );
+  const inventory = () =>
+    db.run(
+      async (ctx) => (await ctx.db.system.query("_storage").collect()).length,
+    );
+  const count = await inventory();
+  for (const change of [
+    { color: "url(x)" },
+    { focusY: 101 },
+    { photo: "data:image/svg+xml;base64,AAAA" },
+    { photo: "data:image/jpeg;base64,AAAA" },
+    { photo: "https://example.com/logo" },
+    { logo: photo },
+    { photo, logo: "file-id" },
+    { headline: "A".repeat(73) },
+  ])
+    assert.ok(!(await save({ ...base, ...change })).ok);
+  assert.equal(await inventory(), count);
+  assert.equal((await read()).revision, 0);
+  const response = await save({ ...base, photo, logo });
+  assert.equal(response.status, 200, await response.text());
+  const saved = await read();
+  assert.equal(saved.revision, 1);
+  assert.match(saved.photo, /https:/);
+  assert.match(saved.logo, /https:/);
+  const { revision, updatedAt, ...appearance } = saved;
+  assert.deepEqual(await a(), appearance);
+  assert.equal(await b(), null);
+  assert.equal((await save({ ...base, photo })).status, 409);
+  assert.equal(await inventory(), count + 2);
+  assert.ok((await save({ ...base, revision: 1, headline: "Revised" })).ok);
+  assert.equal((await a()).photo, saved.photo);
+  assert.equal((await a()).headline, "Revised");
+  assert.ok((await save({ ...base, revision: 2, photo: null, logo: null })).ok);
+  assert.equal(await inventory(), count);
+  assert.equal((await a()).photo, null);
+  assert.equal(await b(), null);
+});
 test("the existing owner endpoints support work email checks during a rolling release", async (t) => {
   const { request, code, fields, send, accept, mock } = await gate(t);
   const { session } = await (await request({ op: "open", code })).json();
@@ -1982,6 +2121,43 @@ test("owner opens and reopens, verifies email before creating a student, searche
     ).status,
     409,
   );
+  assert.equal(
+    (await request({ op: "sessionExport", args: roster })).status,
+    401,
+  );
+  const workbook = await (await send("sessionExport", roster)).json();
+  const historyArgs = { ...roster, cursor: null };
+  assert.equal(
+    (await request({ op: "sessionExportHistory", args: historyArgs })).status,
+    401,
+  );
+  const history = async () =>
+    (await (await send("sessionExportHistory", historyArgs)).json()).entries;
+  const pendingExport = await history();
+  assert.equal(pendingExport.length, 1);
+  assert.equal(pendingExport[0].actor, "Continua admin");
+  assert.equal(pendingExport[0].participants, 1);
+  assert.equal(pendingExport[0].startedAt, undefined);
+  assert.ok(!JSON.stringify(pendingExport).includes(workbook.people[0].email));
+  assert.equal(
+    (
+      await send("sessionExportStarted", {
+        ...roster,
+        exportId: workbook.exportId,
+      })
+    ).status,
+    200,
+  );
+  assert.ok((await history())[0].startedAt);
+  assert.equal(workbook.people.length, 1);
+  assert.equal(workbook.people[0].source, "Manual");
+  assert.equal(workbook.people[0].snapshot, true);
+  assert.equal(workbook.people[0].email, input.email.trim().toLowerCase());
+  assert.equal(workbook.people[0].phone, "(310) 555-0132");
+  assert.doesNotMatch(
+    JSON.stringify(workbook),
+    /confirmation|studentId|token|clerkUserId/,
+  );
   const read = async () => (await send("sessionRoster", roster)).json();
   assert.equal((await read()).length, 1);
   const search = {
@@ -2136,10 +2312,27 @@ test("owner opens and reopens, verifies email before creating a student, searche
       programId: pathwayIds.find((id) => id !== programId),
     }),
   );
+  const secondScope = { programId, sessionId: second };
+  const empty = await (await send("sessionExport", secondScope)).json();
+  assert.equal(empty.people.length, 0);
   const next = await (
     await add({ ...input, sessionId: second, revision: 2 })
   ).json();
   assert.notEqual(next.person.code, saved.person.code);
+  const later = await (await send("sessionExport", secondScope)).json();
+  assert.equal(later.people.length, 1);
+  const snapshots = await (
+    await send("sessionExportHistory", { ...secondScope, cursor: null })
+  ).json();
+  assert.deepEqual(
+    snapshots.entries.map((item) => [item.id, item.participants]),
+    [
+      [later.exportId, 1],
+      [empty.exportId, 0],
+    ],
+  );
+  assert.equal((await history()).length, 1);
+  assert.equal((await history())[0].id, workbook.exportId);
   assert.equal((await find()).others[0].title, "Thursday ADN");
   const signup = {
     clerkUserId: "user_ManualClaim",
@@ -2193,6 +2386,50 @@ test("owner opens and reopens, verifies email before creating a student, searche
       false,
     );
   });
+});
+test("admin export history pages through a program without skipping older entries", async (t) => {
+  const {
+    db,
+    fields: { programId },
+  } = await setup(t);
+  const sessionId = await db.mutation(internal.infoSessions.save, {
+    programId,
+    revision: 0,
+    details: {
+      date: "2027-02-08",
+      start: "17:00",
+      end: "19:00",
+      mode: "In person",
+      place: "Room 20",
+      link: "",
+    },
+  });
+  const scope = { programId, sessionId };
+  await db.mutation(internal.infoSessions.change, {
+    ...scope,
+    command: "activate",
+    token: "9".repeat(32),
+    revision: 1,
+  });
+  const ids = [];
+  for (let i = 0; i < 27; i++) {
+    const { exportId } = await db.mutation(
+      internal.collegeAttendance.adminExport,
+      scope,
+    );
+    ids.unshift(exportId);
+  }
+  const page = (cursor) =>
+    db.query(internal.collegeAttendance.exportHistory, { programId, cursor });
+  const recent = await page(null);
+  assert.equal(recent.entries.length, 25);
+  assert.ok(recent.cursor);
+  const older = await page(recent.cursor);
+  assert.equal(older.cursor, null);
+  assert.deepEqual(
+    [...recent.entries, ...older.entries].map((row) => row.id),
+    ids,
+  );
 });
 test("the owner session extends on activity, never on polling, and stops after eight hours", async (t) => {
   let now = Date.now();
@@ -2641,6 +2878,7 @@ test("every admin tab round-trips, including session analytics and old bookmarks
     "Program rules",
     "Cohorts",
     "Info sessions",
+    "Brand kit",
     "Activity",
   ]) {
     assert.equal(adminTab(adminHash(tab)), tab);

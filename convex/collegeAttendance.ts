@@ -2,6 +2,9 @@ import { ConvexError, v } from "convex/values";
 import {
   query,
   internalQuery,
+  internalMutation,
+  mutation,
+  type MutationCtx,
   env,
   type QueryCtx,
 } from "./_generated/server.js";
@@ -19,6 +22,7 @@ import {
   sessionName,
 } from "./sessionModel.ts";
 import { programFor } from "./programRelease.ts";
+import { identity } from "./users.ts";
 import { lbccId } from "./intake.ts";
 
 const programId = v.id("programs");
@@ -62,7 +66,7 @@ async function scope(ctx: QueryCtx, id: Id<"programs">) {
       .map((m) => m.programId),
   );
   if (!allowed.has(id)) throw denied();
-  return { college, programs, allowed };
+  return { college, programs, allowed, member };
 }
 function describe(college: College, host: Host, session: Event) {
   return {
@@ -165,14 +169,21 @@ async function read(
       ),
   };
 }
+async function staffRead(
+  ctx: QueryCtx,
+  id: Id<"programs">,
+  sessionId: Id<"infoSessions">,
+) {
+  const { college, programs, allowed, member } = await scope(ctx, id);
+  const event = await ctx.db.get(sessionId);
+  if (!event) throw denied();
+  const data = await read(ctx, college, programs, allowed, event);
+  return { data, actor: member._id, host: event.programId };
+}
 export const roster = query({
   args: { programId, sessionId },
-  handler: async (ctx, { programId, sessionId }) => {
-    const { college, programs, allowed } = await scope(ctx, programId);
-    const event = await ctx.db.get(sessionId);
-    if (!event) throw denied();
-    return read(ctx, college, programs, allowed, event);
-  },
+  handler: async (ctx, { programId, sessionId }) =>
+    (await staffRead(ctx, programId, sessionId)).data,
 });
 
 async function adminRead(
@@ -214,6 +225,19 @@ export const verifyDevelopment = internalQuery({
       .query("infoSessions")
       .withIndex("by_program_time", (q) => q.eq("programId", host._id))
       .collect();
+    const latest = await ctx.db
+      .query("sessionExports")
+      .withIndex("by_program", (q) => q.eq("programId", host._id))
+      .order("desc")
+      .first();
+    if (latest) {
+      const row = await ctx.db
+        .query("sessionExports")
+        .withIndex("by_session", (q) => q.eq("sessionId", latest.sessionId))
+        .order("desc")
+        .first();
+      if (!row || row._id !== latest._id) throw denied();
+    }
     let sessions = 0,
       participants = 0,
       qr = 0,
@@ -231,5 +255,124 @@ export const verifyDevelopment = internalQuery({
       }
     }
     return { sessions, participants, qr, manual, legacy };
+  },
+});
+
+// Create the event and the exact authorized payload in the same transaction.
+// Neither roster views nor a refresh of the staff page issue a workbook.
+async function issue(
+  ctx: MutationCtx,
+  host: Id<"programs">,
+  actor: Doc<"sessionExports">["actor"],
+  data: Awaited<ReturnType<typeof read>>,
+) {
+  const exportId = await ctx.db.insert("sessionExports", {
+    programId: host,
+    sessionId: data.session.id,
+    actor,
+    staffEmail: actor === "admin" ? undefined : (await identity(ctx)).email,
+    title: data.session.name,
+    startsAt: data.session.startsAt,
+    participants: data.people.length,
+  });
+  return { ...data, exportId };
+}
+
+export const staffExport = mutation({
+  args: { programId, sessionId },
+  handler: async (ctx, { programId, sessionId }) => {
+    const { data, actor, host } = await staffRead(ctx, programId, sessionId);
+    return issue(ctx, host, actor, data);
+  },
+});
+export const adminExport = internalMutation({
+  args: { programId, sessionId },
+  handler: async (ctx, { programId, sessionId }) =>
+    issue(ctx, programId, "admin", await adminRead(ctx, programId, sessionId)),
+});
+
+// The browser can report handing a file to its download manager, never a disk save.
+const ack = { programId, sessionId, exportId: v.id("sessionExports") };
+async function started(
+  ctx: MutationCtx,
+  host: Id<"programs">,
+  session: Id<"infoSessions">,
+  actor: Doc<"sessionExports">["actor"],
+  id: Id<"sessionExports">,
+) {
+  const event = await ctx.db.get(id);
+  if (
+    !event ||
+    event.actor !== actor ||
+    event.programId !== host ||
+    event.sessionId !== session
+  )
+    throw denied();
+  if (event.startedAt !== undefined) return;
+  const now = Date.now();
+  if (now - event._creationTime > 15 * 60_000) throw denied();
+  await ctx.db.patch(id, { startedAt: now });
+}
+export const staffStarted = mutation({
+  args: ack,
+  handler: async (ctx, { programId, sessionId, exportId }) => {
+    const { member, programs, allowed } = await scope(ctx, programId);
+    const session = await ctx.db.get(sessionId);
+    if (
+      !session?.token ||
+      !programs.has(session.programId) ||
+      !credited(session).some((id) => allowed.has(id))
+    )
+      throw denied();
+    await started(ctx, session.programId, sessionId, member._id, exportId);
+  },
+});
+export const adminStarted = internalMutation({
+  args: ack,
+  handler: async (ctx, { programId, sessionId, exportId }) => {
+    await activeProgram(ctx, programId);
+    await started(ctx, programId, sessionId, "admin", exportId);
+  },
+});
+
+// The admin dashboard is the only reader of the audit log.
+export const exportHistory = internalQuery({
+  args: {
+    programId,
+    sessionId: v.optional(sessionId),
+    cursor: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, { programId, sessionId, cursor }) => {
+    await activeProgram(ctx, programId);
+    if (sessionId && (await ctx.db.get(sessionId))?.programId !== programId)
+      throw denied();
+    const query = ctx.db.query("sessionExports");
+    const scope = sessionId
+      ? query.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+      : query.withIndex("by_program", (q) => q.eq("programId", programId));
+    const result = await scope.order("desc").paginate({ numItems: 25, cursor });
+    const entries = await Promise.all(
+      result.page.map(async (row) => {
+        if (row.programId !== programId) throw denied();
+        const member =
+          row.actor === "admin" ? null : await ctx.db.get(row.actor);
+        const email = row.staffEmail;
+        const name =
+          row.actor === "admin"
+            ? "Continua admin"
+            : member?.displayName?.trim() || email || "Former staff member";
+        return {
+          id: row._id,
+          actor: name,
+          email: name === email ? undefined : email,
+          title: row.title,
+          startsAt: row.startsAt,
+          participants: row.participants,
+          requestedAt: row._creationTime,
+          startedAt: row.startedAt,
+        };
+      }),
+    );
+    return { entries, cursor: result.isDone ? null : result.continueCursor };
   },
 });
