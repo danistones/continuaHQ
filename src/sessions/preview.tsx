@@ -344,18 +344,47 @@ export function useSessionPreview(
         const old = sample();
         if (old.revision !== change.revision)
           throw new ConvexError("Reload the latest version before saving.");
-        const { choice, removeChoice, photoName, ...patch } = change;
+        const {
+          choice,
+          removeChoice,
+          photoName,
+          positionEdits,
+          libraryOnly,
+          uploadName,
+          ...patch
+        } = change;
         const photos = old.photos.map((p) => ({ ...p }));
-        const photo =
-          choice !== undefined
+        for (const { choice, positions } of positionEdits ?? []) {
+          photos[choice] = {
+            ...photos[choice],
+            positions,
+            focusX: positions.flyer.x,
+            focusY: positions.flyer.y,
+          };
+        }
+        const photo = libraryOnly
+          ? old.photo
+          : choice !== undefined
             ? photos[choice].url
             : patch.photo === undefined
               ? old.photo
               : patch.photo;
         if (removeChoice !== undefined) photos.splice(removeChoice, 1);
-        if (photo) {
+        if (libraryOnly && patch.photo && patch.positions) {
+          photos.push({
+            url: patch.photo,
+            name: uploadName || "Photo " + (photos.length + 1),
+            positions: patch.positions,
+            focusX: patch.positions.flyer.x,
+            focusY: patch.positions.flyer.y,
+          });
+        } else if (photo) {
           const selected = photos.find((p) => p.url === photo);
-          const crop = { focusX: patch.focusX, focusY: patch.focusY };
+          const crop = {
+            focusX: patch.focusX,
+            focusY: patch.focusY,
+            positions: patch.positions,
+          };
           if (selected) Object.assign(selected, crop);
           else
             photos.push({
@@ -366,7 +395,7 @@ export function useSessionPreview(
         }
         const next = {
           ...old,
-          ...patch,
+          ...(!libraryOnly && { ...patch, positions: patch.positions }),
           photo,
           photos,
           revision: old.revision + 1,

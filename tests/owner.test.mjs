@@ -1207,6 +1207,198 @@ test("brand photos switch by college and revision, retain individual crops and k
   assert.equal(await count(), before + 1);
   assert.equal((await read()).revision, 5);
 });
+test("admin can save a photo without publishing and delete the live or last photo safely", async (t) => {
+  const {
+    db,
+    fields: { programId },
+    code,
+    request,
+  } = await gate(t);
+  const { institutionId } = await db.run((ctx) => ctx.db.get(programId));
+  const { session } = await (await request({ op: "open", code })).json();
+  const read = () => db.query(internal.collegeBrands.read, { institutionId });
+  const save = async (revision, patch) =>
+    db.fetch("/admin?brand=1", {
+      method: "POST",
+      headers: {
+        Origin: "http://localhost:3026",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        session,
+        op: "saveBrandKit",
+        args: {
+          institutionId,
+          revision,
+          color: "#da291c",
+          headline: "",
+          focusX: 20,
+          focusY: 50,
+          ...patch,
+        },
+      }),
+    });
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const photo = createCanvas(310, 200).toDataURL("image/jpeg");
+  const positions = {
+    flyer: { x: 77, y: 30, zoom: 114 },
+    qr: { x: 3, y: 80, zoom: 109 },
+    form: { x: 65, y: 51, zoom: 145 },
+  };
+  const inventory = () =>
+    db.run(
+      async (ctx) => (await ctx.db.system.query("_storage").collect()).length,
+    );
+  const before = await inventory();
+  const add = { libraryOnly: true, photo, positions, uploadName: "Campus" };
+  assert.equal((await save(0, add)).status, 200);
+  const first = await read();
+  assert.equal(first.photo, null);
+  assert.deepEqual(first.photos[0].positions, positions);
+  assert.equal(first.photos[0].name, "Campus");
+  assert.equal(
+    (await save(1, { choice: 0, positions, headline: "Nursing" })).status,
+    200,
+  );
+  const live = await read();
+  assert.equal(live.photo, first.photos[0].url);
+  assert.equal(
+    (
+      await save(2, {
+        ...add,
+        uploadName: "Clinical",
+        color: "#000000",
+        headline: "Draft",
+        positions: { ...positions, qr: { x: 6, y: 10, zoom: 135 } },
+      })
+    ).status,
+    200,
+  );
+  const two = await read();
+  for (const key of [
+    "photo",
+    "color",
+    "headline",
+    "focusX",
+    "focusY",
+    "positions",
+  ])
+    assert.deepEqual(two[key], live[key]);
+  assert.equal(two.photos.length, 2);
+  assert.equal((await save(2, { photo: null, removeChoice: 0 })).status, 409);
+  assert.ok(!(await save(3, { ...add, removeChoice: 0 })).ok);
+  assert.ok(!(await save(3, { removeChoice: 0 })).ok);
+  assert.equal(await inventory(), before + 2);
+  assert.equal((await save(3, { removeChoice: 0, photo: null })).status, 200);
+  const removed = await read();
+  assert.equal(removed.photo, null);
+  assert.equal(removed.photos[0].name, "Clinical");
+  assert.equal(await inventory(), before + 1);
+  assert.equal((await save(4, { removeChoice: 0 })).status, 200);
+  assert.equal((await read()).photos.length, 0);
+  assert.equal(await inventory(), before);
+});
+
+test("brand kit saves three framings per photo atomically and publishes only the active set", async (t) => {
+  const {
+    db,
+    fields: { programId },
+  } = await gate(t);
+  const { institutionId } = await db.run((ctx) => ctx.db.get(programId));
+  const token = "d".repeat(32);
+  const sessionId = await db.mutation(internal.infoSessions.save, {
+    programId,
+    revision: 0,
+    details: {
+      date: "2027-04-22",
+      start: "15:30",
+      end: "17:00",
+      mode: "In person",
+      place: "Main",
+      link: "",
+    },
+  });
+  await db.mutation(internal.infoSessions.change, {
+    programId,
+    sessionId,
+    revision: 1,
+    command: "activate",
+    token,
+  });
+  const read = () => db.query(internal.collegeBrands.read, { institutionId });
+  const show = () => db.query(api.collegeBrands.forSession, { token });
+  const save = (revision, patch) =>
+    db.action(internal.collegeBrands.save, {
+      institutionId,
+      revision,
+      color: "#da291c",
+      headline: "",
+      focusX: 20,
+      focusY: 50,
+      ...patch,
+    });
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const jpeg = (width) => createCanvas(width, 200).toDataURL("image/jpeg");
+  const campus = {
+    flyer: { x: 23, y: 25, zoom: 116 },
+    qr: { x: 82, y: 37, zoom: 150 },
+    form: { x: 0, y: 100, zoom: 200 },
+  };
+  const clinical = {
+    flyer: { x: 59, y: 35, zoom: 100 },
+    qr: { x: 44, y: 99, zoom: 136 },
+    form: { x: 89, y: 75, zoom: 104 },
+  };
+  const one = await save(0, { photo: jpeg(300), positions: campus });
+  assert.deepEqual((await show()).positions, campus);
+  assert.equal(one.focusX, 23);
+  const revised = { ...campus, qr: { ...campus.qr, x: 7 } };
+  const both = await save(1, {
+    photo: jpeg(301),
+    positions: clinical,
+    positionEdits: [{ choice: 0, positions: revised }],
+  });
+  assert.deepEqual(
+    (await read()).photos.map((p) => p.positions),
+    [revised, clinical],
+  );
+  assert.deepEqual((await show()).positions, clinical);
+  assert.equal((await show()).photo, both.photo);
+  assert.equal("photos" in (await show()), false);
+  assert.equal(await save(1, { choice: 0, positions: campus }), null);
+  const edit = { choice: 0, positions: campus };
+  for (const patch of [
+    { positions: { ...clinical, form: { ...clinical.form, x: -1 } } },
+    { positions: { ...clinical, qr: { ...clinical.qr, y: 1.5 } } },
+    { positions: { ...clinical, flyer: { ...clinical.flyer, zoom: 99 } } },
+    { positions: { ...clinical, qr: { ...clinical.qr, zoom: 201 } } },
+    { positions: { flyer: campus.flyer } },
+    { positionEdits: [edit, edit] },
+    { positionEdits: [{ ...edit, choice: 2 }] },
+    { positionEdits: [{ ...edit, choice: 1 }] },
+    { positionEdits: [edit], removeChoice: 0 },
+    { positions: clinical, photo: null },
+  ])
+    await assert.rejects(save(2, patch));
+  assert.deepEqual(await read(), both);
+  await save(2, { choice: 0, positions: revised });
+  assert.deepEqual((await show()).positions, revised);
+  // Older clients can change the legacy focus without erasing the new settings.
+  await save(3, { focusX: 12, focusY: 34 });
+  assert.deepEqual((await show()).positions, {
+    ...revised,
+    flyer: { ...revised.flyer, x: 12, y: 34 },
+  });
+  await save(4, { photo: null });
+  assert.equal((await show()).positions, undefined);
+  await save(5, { choice: 1, positions: clinical, removeChoice: 0 });
+  assert.deepEqual(
+    (await read()).photos.map((p) => p.positions),
+    [clinical],
+  );
+  assert.deepEqual((await show()).positions, clinical);
+});
+
 test("the existing owner endpoints support work email checks during a rolling release", async (t) => {
   const { request, code, fields, send, accept, mock } = await gate(t);
   const { session } = await (await request({ op: "open", code })).json();

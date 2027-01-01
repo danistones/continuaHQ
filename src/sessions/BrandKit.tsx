@@ -9,6 +9,10 @@ import { Poster } from "./Poster";
 import { FlyerCard } from "./Tools";
 import {
   defaults,
+  positionsOf,
+  reindexPositions,
+  type Position,
+  type Positions,
   prepareImage,
   type Kit,
   type KitService,
@@ -84,6 +88,8 @@ function Viewport({
 }
 
 function Preview({
+  mode,
+  select,
   code,
   school,
   program,
@@ -93,8 +99,9 @@ function Preview({
   school: string;
   program: string;
   draft: Kit;
+  mode: string;
+  select: (mode: string) => void;
 }) {
-  const [mode, select] = useState("Flyer");
   const [size, resize] = useState("Desktop");
   const start = Date.parse("2027-01-28T02:00:00Z");
   const session: Session = {
@@ -117,6 +124,7 @@ function Preview({
         <h2>Live preview</h2>
         <SegmentedControl
           options={["Flyer", "QR page", "Student form"]}
+          defaultValue={mode}
           onChange={select}
         />
       </header>
@@ -246,7 +254,7 @@ function Upload({
             disabled={!src}
             onClick={remove}
           >
-            No photo
+            No background
           </Button>
         </div>
       ) : photo && !src ? (
@@ -310,21 +318,40 @@ export default function BrandKit({
   const [draft, setDraft] = useState<Kit>();
   const [busy, wait] = useState("");
   const [error, fail] = useState("");
-  const [message, notify] = useState("");
+  const [mode, select] = useState("Flyer");
+  const layout =
+    mode === "Flyer" ? "flyer" : mode === "QR page" ? "qr" : "form";
+  // Gallery indices are scoped to the revision being edited. -1 is a new upload.
+  const [edits, setEdits] = useState<Record<number, Positions>>({});
   const [attempt, retry] = useState(0);
   const [hex, type] = useState("");
-  const [removeChoice, markRemoved] = useState<number>();
+  const [deleting, askDelete] = useState<number>();
+  const [pending, setPending] = useState<string>();
+  const [notice, inform] = useState("");
+  const [galleryError, report] = useState("");
   const [name, setName] = useState("");
+  const gallery = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = gallery.current;
+    if (el && pending) el.scrollTop = el.scrollHeight;
+  }, [pending]);
   const resetPhoto = () => {
-    markRemoved(undefined);
+    setEdits({});
+    askDelete(undefined);
+    setPending(undefined);
+    report("");
+    inform("");
     setName("");
   };
   const dirty =
     !!draft &&
     !!saved &&
-    (removeChoice !== undefined ||
+    (Object.keys(edits).length > 0 ||
+      !!pending ||
       hex.toLowerCase() !== saved.color.toLowerCase() ||
-      (Object.keys(draft) as (keyof Kit)[]).some((k) => draft[k] !== saved[k]));
+      (Object.keys(draft) as (keyof Kit)[]).some(
+        (k) => k !== "positions" && draft[k] !== saved[k],
+      ));
   useEffect(() => {
     dirtyChanged(dirty || !!busy);
     return () => dirtyChanged(false);
@@ -340,7 +367,6 @@ export default function BrandKit({
           setDraft(value);
           type(value.color);
           fail("");
-          notify("");
         }
       })
       .catch(() => {
@@ -380,80 +406,181 @@ export default function BrandKit({
       <GridPending label="Loading brand kit" />
     );
   const change = (patch: Partial<Appearance>) => {
+    inform("");
     setDraft((d) => (d ? { ...d, ...patch } : d));
     fail("");
-    notify("");
   };
+  const clearUpload = () => {
+    setPending(undefined);
+    report("");
+    setName("");
+    setEdits(({ [-1]: previousUpload, ...savedEdits }) => savedEdits);
+  };
+  const choices = saved.photos ?? [];
   const upload = async (file: File, logo: boolean) => {
-    wait("Preparing image…");
+    report("");
+    inform("");
+    if (!logo && choices.length >= 24) {
+      report("Your library has 24 photos. Delete one before adding another.");
+      return;
+    }
+    wait("Preparing…");
     fail("");
-    notify("");
     try {
       const data = await prepareImage(file, logo);
-      if (!logo) setName("");
-      change(logo ? { logo: data } : { photo: data, focusX: 50, focusY: 50 });
+      if (logo) change({ logo: data });
+      else setPending(data);
     } catch (e) {
-      fail(e instanceof Error ? e.message : "Choose another image.");
+      (logo ? fail : report)(
+        e instanceof Error ? e.message : "Choose another image.",
+      );
     } finally {
       wait("");
     }
   };
-  // A rolling release may still have a one-photo kit. Its normal upload
-  // path remains available until the server supports saved choices.
-  const choices = saved.photos ?? [];
-  const selected = draft.photo
-    ? choices.findIndex((p) => p.url === draft.photo)
-    : -1;
-  const adding = !!draft.photo && selected < 0 && !!saved.photos;
+  const photo = pending || draft.photo;
+  const selected =
+    !pending && photo ? choices.findIndex((p) => p.url === photo) : -1;
+  const original = positionsOf(
+    pending ? undefined : (choices[selected] ?? draft),
+  );
+  const positions = edits[selected] ?? original;
+  const crop = positions[layout];
+  const updateCrop = (patch: Partial<Position>) => {
+    const next = { ...positions, [layout]: { ...crop, ...patch } };
+    const changes = { ...edits };
+    const modified = (Object.keys(next) as (keyof Positions)[]).some((key) => {
+      const a = next[key],
+        b = original[key];
+      return a.x !== b.x || a.y !== b.y || a.zoom !== b.zoom;
+    });
+    if (modified) changes[selected] = next;
+    else delete changes[selected];
+    setEdits(changes);
+    inform("");
+    fail("");
+  };
   const valid = /^#[a-f0-9]{6}$/i.test(hex);
   const choose = (i: number) => {
     const { url, focusX, focusY } = choices[i];
     if (selected === i || !url) return;
-    change({ photo: url, focusX, focusY });
-    setName("");
+    change({ photo: url, focusX, focusY, positions: choices[i].positions });
   };
-  const deleteChoice = (i: number) => {
-    markRemoved(i);
-    if (selected === i) {
-      change({
-        photo: saved.photo,
+  const activeDelete =
+    deleting !== undefined &&
+    !!saved.photo &&
+    choices[deleting].url === saved.photo;
+  const updateLibrary = async () => {
+    if (busy || (!pending && deleting === undefined)) return;
+    wait(pending ? "Saving…" : "Deleting…");
+    report("");
+    inform("");
+    try {
+      // Use only published values for library actions. Keep draft copy, art and
+      // edits to other photos local until the admin publishes them.
+      const next = await kit.save({
+        revision: saved.revision,
+        color: saved.color,
+        headline: saved.headline,
         focusX: saved.focusX,
         focusY: saved.focusY,
+        ...(pending
+          ? {
+              libraryOnly: true,
+              photo: pending,
+              positions,
+              ...(name.trim() && { uploadName: name.trim() }),
+            }
+          : {
+              removeChoice: deleting,
+              ...(activeDelete
+                ? { photo: null }
+                : saved.positions
+                  ? { positions: saved.positions }
+                  : {}),
+            }),
       });
+      const patch = {
+        photos: next.photos,
+        revision: next.revision,
+        updatedAt: next.updatedAt,
+      };
+      if (pending) {
+        const added = next.photos.at(-1)!;
+        setDraft({
+          ...draft,
+          ...patch,
+          photo: added.url,
+          focusX: added.focusX,
+          focusY: added.focusY,
+          positions: added.positions,
+        });
+        clearUpload();
+        inform(
+          preview
+            ? "Photo saved to the preview."
+            : "Photo saved. Publish changes to use it.",
+        );
+      } else if (deleting !== undefined) {
+        const fallback =
+          selected === deleting
+            ? {
+                photo: next.photo,
+                focusX: next.focusX,
+                focusY: next.focusY,
+                positions: next.positions,
+              }
+            : {};
+        setDraft({ ...draft, ...patch, ...fallback });
+        setEdits(reindexPositions(edits, deleting));
+        askDelete(undefined);
+        inform(
+          activeDelete
+            ? "Photo deleted. The background is off."
+            : "Photo deleted.",
+        );
+      }
+      setSaved(next);
+    } catch (e) {
+      report(
+        e instanceof ConvexError
+          ? String(e.data)
+          : "The library couldn’t be updated. Reload to check the latest photos.",
+      );
+    } finally {
+      wait("");
     }
-    fail("");
-    notify("");
   };
   const save = async () => {
-    if (!dirty || busy || !valid) return;
+    if (!dirty || busy || !valid || pending || deleting !== undefined) return;
     wait("Saving…");
     fail("");
-    notify("");
     try {
       const { revision, color, headline, focusX, focusY, logo, photo } = draft;
+      const positionEdits = Object.entries(edits)
+        .map(([index, positions]) => ({ choice: Number(index), positions }))
+        .filter(({ choice }) => choice >= 0 && choice !== selected);
       const next = await kit.save({
         revision,
         color,
         headline: headline.trim(),
-        focusX,
-        focusY,
+        focusX: photo ? positions.flyer.x : focusX,
+        focusY: photo ? positions.flyer.y : focusY,
+        ...(photo && { positions }),
+        ...(positionEdits.length && { positionEdits }),
         ...(photo === saved.photo
           ? {}
           : selected >= 0
             ? { choice: selected }
             : { photo }),
-        ...(adding && name.trim() ? { photoName: name.trim() } : {}),
-        ...(removeChoice === undefined ? {} : { removeChoice }),
         ...(logo === saved.logo ? {} : { logo }),
       });
       resetPhoto();
       setSaved(next);
       setDraft(next);
       type(next.color);
-      notify(
-        preview
-          ? "Applied to this preview only."
-          : "Published to all sessions at " + school + ".",
+      inform(
+        preview ? "Preview updated." : "Changes published to all sessions.",
       );
     } catch (e) {
       fail(
@@ -469,128 +596,211 @@ export default function BrandKit({
     type(value);
     if (/^#[a-f0-9]{6}$/i.test(value)) change({ color: value.toLowerCase() });
   };
-  const remove = () => change({ photo: null, focusX: 50, focusY: 50 });
+  const remove = () => {
+    clearUpload();
+    change({ photo: null, focusX: 50, focusY: 50, positions: undefined });
+  };
   return (
     <div className="bk">
       <section className="sw-panel bk-editor">
         <header>
           <h2>College branding</h2>
-          <span>
-            {dirty
-              ? "Unsaved"
-              : saved.revision
-                ? preview
-                  ? "Applied"
-                  : "Published"
-                : "Default"}
+          <span role="status">
+            {busy ||
+              (dirty
+                ? "Draft"
+                : saved.revision
+                  ? preview
+                    ? "Applied"
+                    : "Published"
+                  : "Default")}
           </span>
         </header>
         <fieldset disabled={!!busy}>
           <div className="bk-group">
             <h3 id="bk-photos">Background photo</h3>
-            {choices.length > 0 && (
+            {(choices.length > 0 || pending) && (
               <div
+                ref={gallery}
                 className="bk-choices"
                 role="group"
                 aria-labelledby="bk-photos"
               >
-                {choices.map((p, i) =>
-                  removeChoice === i ? null : (
-                    <div className="bk-choice" key={p.url ?? i}>
+                {choices.map((p, i) => (
+                  <div className="bk-choice" key={p.url ?? i}>
+                    <button
+                      className="bk-pick"
+                      type="button"
+                      disabled={!p.url || !!pending || deleting !== undefined}
+                      aria-pressed={selected === i}
+                      onClick={() => choose(i)}
+                    >
+                      <span className="bk-picture">
+                        {p.url && (
+                          <img
+                            alt=""
+                            src={p.url}
+                            loading="lazy"
+                            style={{
+                              objectPosition: p.focusX + "% " + p.focusY + "%",
+                            }}
+                          />
+                        )}
+                        {selected === i && (
+                          <span className="bk-tick">
+                            <Icon name="check" size={14} strokeWidth={2.5} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="bk-caption">{p.name}</span>
+                    </button>
+                    {!pending && (
                       <button
-                        className="bk-pick"
                         type="button"
-                        disabled={!p.url}
-                        aria-pressed={selected === i}
-                        onClick={() => choose(i)}
-                        title={p.name}
+                        className="bk-delete"
+                        aria-label={"Delete " + p.name}
+                        aria-expanded={deleting === i}
+                        onClick={() => {
+                          askDelete(deleting === i ? undefined : i);
+                          report("");
+                          inform("");
+                        }}
                       >
-                        <span className="bk-picture">
-                          {p.url && (
-                            <img
-                              alt=""
-                              src={p.url}
-                              loading="lazy"
-                              style={{
-                                objectPosition:
-                                  p.focusX + "% " + p.focusY + "%",
-                              }}
-                            />
-                          )}
-                          {selected === i && (
-                            <span className="bk-tick">
-                              <Icon name="check" size={14} strokeWidth={2.5} />
-                            </span>
-                          )}
-                        </span>
-                        <span className="bk-caption">{p.name}</span>
+                        <Icon name="Trash" size={14} />
                       </button>
-                      {p.url !== saved.photo && removeChoice === undefined && (
-                        <button
-                          type="button"
-                          className="bk-delete"
-                          title={"Delete " + p.name}
-                          aria-label={"Delete " + p.name}
-                          onClick={() => deleteChoice(i)}
-                        >
-                          <Icon name="Trash" size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ),
+                    )}
+                  </div>
+                ))}
+                {pending && (
+                  <div className="bk-choice bk-pick bk-new">
+                    <span className="bk-picture">
+                      <img src={pending} alt="New background preview" />
+                      <span className="bk-tick">
+                        <Icon name="check" size={14} strokeWidth={2.5} />
+                      </span>
+                    </span>
+                    <input
+                      className="bk-caption"
+                      aria-label="Photo name (optional)"
+                      maxLength={48}
+                      placeholder="Name this photo"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </div>
                 )}
               </div>
             )}
-            {removeChoice !== undefined && (
-              <div className="bk-undo">
-                <p role="status">
-                  Publishing will delete “{choices[removeChoice].name}”.
-                </p>
+            {pending ? (
+              <div className="bk-photo-actions">
                 <Button
                   size="sm"
-                  variant="ghost"
                   type="button"
-                  onClick={() => markRemoved(undefined)}
+                  variant="secondary"
+                  onClick={clearUpload}
                 >
-                  Undo
+                  Remove
+                </Button>
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={() => void updateLibrary()}
+                >
+                  Save photo
                 </Button>
               </div>
+            ) : deleting !== undefined ? (
+              <div
+                className="bk-confirm"
+                role="group"
+                aria-label="Confirm photo deletion"
+              >
+                <strong>Delete “{choices[deleting].name}”?</strong>
+                <p>
+                  {preview
+                    ? "This removes the photo from this preview only."
+                    : activeDelete
+                      ? "This permanently deletes the live photo. Session pages and new flyers will have no background photo."
+                      : "This permanently deletes the photo and its saved positions."}
+                </p>
+                <div className="bk-photo-actions">
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      askDelete(undefined);
+                      report("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="danger"
+                    onClick={() => void updateLibrary()}
+                  >
+                    Delete photo
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Upload
+                compact={!!choices.length}
+                kind="photo"
+                src={draft.photo}
+                code={code}
+                pick={(f) => void upload(f, false)}
+                remove={remove}
+              />
             )}
-            {adding && (
-              <div className="bk-new">
-                <img src={draft.photo!} alt="New background preview" />
-                <Input
-                  label="Photo name"
-                  maxLength={48}
-                  placeholder={"Photo " + (choices.length + 1)}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
+            {galleryError && (
+              <div role="alert">
+                {galleryError} {reload}
               </div>
             )}
-            <Upload
-              compact={!!choices.length || adding}
-              kind="photo"
-              src={draft.photo}
-              code={code}
-              pick={(f) => void upload(f, false)}
-              remove={remove}
-            />
-            {draft.photo ? (
-              <div className="bk-position">
-                {(["focusX", "focusY"] as const).map((key, i) => (
+            {photo ? (
+              <div
+                className="bk-position"
+                role="group"
+                aria-labelledby="bk-crop-title"
+              >
+                <div className="bk-crop-heading">
+                  <h3 id="bk-crop-title">{mode} position</h3>
+                  <button
+                    type="button"
+                    onClick={() => updateCrop({ x: 50, y: 50, zoom: 100 })}
+                  >
+                    Reset crop
+                  </button>
+                </div>
+                {(
+                  [
+                    ["zoom", "Zoom", 100, 200],
+                    ["x", "Horizontal", 0, 100],
+                    ["y", "Vertical", 0, 100],
+                  ] as const
+                ).map(([key, label, min, max]) => (
                   <label key={key}>
-                    {i ? "Vertical" : "Horizontal"}
+                    {label}
                     <input
                       type="range"
-                      min="0"
-                      max="100"
-                      value={draft[key]}
+                      aria-label={label}
+                      min={min}
+                      max={max}
+                      value={crop[key]}
+                      aria-valuetext={crop[key] + "%"}
+                      style={{
+                        backgroundSize:
+                          ((crop[key] - min) * 100) / (max - min) +
+                          "% 4px, 100% 4px",
+                      }}
                       onChange={(e) =>
-                        change({ [key]: e.target.valueAsNumber })
+                        updateCrop({ [key]: e.target.valueAsNumber })
                       }
                     />
-                    <output>{draft[key]}%</output>
+                    <output aria-hidden="true">{crop[key]}%</output>
                   </label>
                 ))}
               </div>
@@ -650,11 +860,14 @@ export default function BrandKit({
             </div>
           ) : (
             <p role="status">
-              {message ||
-                busy ||
-                (preview
-                  ? "Changes stay in this preview until you reload."
-                  : "Publishing updates every session at " + school + ".")}
+              {pending
+                ? preview
+                  ? "Save the photo to this preview or remove it."
+                  : "Save this photo to the library first, then publish it when you’re ready."
+                : notice ||
+                  (preview
+                    ? "Changes apply only to this preview."
+                    : "Publishing updates all sessions at " + school + ".")}
             </p>
           )}
           <div className="bk-buttons">
@@ -671,39 +884,50 @@ export default function BrandKit({
                   updatedAt: saved.updatedAt,
                 });
                 fail("");
-                notify("");
                 type(base.color);
               }}
             >
               Reset
             </Button>
-            {dirty && (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!!busy}
-                onClick={() => {
-                  resetPhoto();
-                  setDraft(saved);
-                  type(saved.color);
-                  fail("");
-                  notify("");
-                }}
-              >
-                Discard
-              </Button>
-            )}
             <Button
               size="sm"
-              disabled={!!busy || !dirty || !valid}
+              variant="secondary"
+              className="bk-discard"
+              aria-hidden={!dirty}
+              disabled={!dirty || !!busy}
+              onClick={() => {
+                resetPhoto();
+                setDraft(saved);
+                type(saved.color);
+                fail("");
+              }}
+            >
+              Discard
+            </Button>
+            <Button
+              size="sm"
+              disabled={
+                !!busy ||
+                !dirty ||
+                !valid ||
+                !!pending ||
+                deleting !== undefined
+              }
               onClick={() => void save()}
             >
-              {preview ? "Apply to preview" : "Publish kit"}
+              {preview ? "Apply to preview" : "Publish changes"}
             </Button>
           </div>
         </footer>
       </section>
-      <Preview code={code} program={program} school={school} draft={draft} />
+      <Preview
+        mode={mode}
+        select={select}
+        code={code}
+        program={program}
+        school={school}
+        draft={{ ...draft, photo, positions }}
+      />
     </div>
   );
 }

@@ -24,7 +24,7 @@ export function Poster({
   );
   return (
     <Frame session={session} poster tools={tools}>
-      <Overview session={session} now={now} />
+      <Overview layout="qr" session={session} now={now} />
       <section className="is-symbol">
         <h1>
           {closed ? "View your attendance code" : "Scan to record attendance"}

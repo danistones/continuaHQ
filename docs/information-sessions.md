@@ -4,13 +4,17 @@ The feature branch connects the admin dashboard, the school’s QR page, Clerk a
 
 ## College brand kits
 
-Open **Admin → Brand kit** (`/admin#brand-kit`) and select the college. Drop in a JPG, PNG or WebP up to 20 MB. Choose a landscape image with room to crop. Use artwork cleared for public display. Adjust the horizontal and vertical position and optionally change the college logo, accent color and short headline. The preview shows a sample flyer, QR page and student form. Use **Desktop** and **Phone** to check how the same image crops on each screen.
+Open **Admin → Brand kit** (`/admin#brand-kit`) and select the college. Drop in a JPG, PNG or WebP up to 20 MB. Choose a landscape image with room to crop. Use artwork cleared for public display. Optionally change the college logo, accent color and short headline.
 
-**Publish kit** updates the college’s existing and future session pages and newly generated flyers. QR links stay the same. Download a fresh PDF to replace printed or saved copies. **Discard** reverts unsaved edits. **Reset** prepares the college defaults for review before publishing.
+Select **Flyer**, **QR page** or **Student form** in the live preview. Adjust **Zoom**, **Horizontal** and **Vertical** for that layout. Zoom in to make room to pan along an edge that already fits. **Reset crop** centers only the current layout at 100%. Check **Desktop** and **Phone** for the two web layouts. Both screen sizes share the position for that layout. Each saved photo remembers all three positions. You can adjust multiple saved photos before publishing once. The selected photo is the one students see.
+
+**Publish changes** updates the college’s existing and future session pages and newly generated flyers. QR links stay the same. Download a fresh PDF to replace printed or saved copies. **Discard** reverts unpublished edits and keeps saved library photos. **Reset** prepares the college defaults for review before publishing.
 
 The browser resizes and re-encodes images before upload. Convex stores the optimized artwork and one current kit per college. Only an authenticated admin can publish. If someone else has published since the editor was opened, reload the current version before editing again. The public pages subscribe to the host college’s display settings using the existing session token.
 
-In **Background photo**, select a thumbnail to preview a saved image and its crop. **Upload photo** lets you add a new image with an optional name. **Publish kit** saves the selection for all of the college’s sessions. Each college can store up to 24 photos. **No photo** hides the background and keeps the saved choices. To delete a photo, publish a different background first, then choose the trash icon on the unused image and publish. **Undo** cancels a pending deletion. Only the selected background is included in public session data. Previously downloaded PDFs need to be regenerated.
+Under **Background photo**, choose **Upload photo** and optionally name the image. **Remove** cancels the upload. **Save photo** stores it in this college’s library and selects it in the draft. The published background stays in place until you choose **Publish changes**. Each college can store up to 24 photos. Select **No background** and publish to turn off the photo while keeping the library.
+
+Use the trash button on a saved photo and confirm **Delete photo** to permanently remove it. Deleting the live background immediately clears it from all session pages and new flyers. To avoid a gap, publish a replacement first. Deleting a photo keeps draft changes to other photos. Only the live background is included in public session data.
 
 Use `/sessions-preview.html#brand-kit` to experiment locally. **Apply to preview** changes only the current tab's sample sessions. Reloading clears those changes.
 

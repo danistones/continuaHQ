@@ -2,13 +2,51 @@ import type { FunctionReturnType } from "convex/server";
 import type { internal } from "../../convex/_generated/api";
 export type Kit = FunctionReturnType<typeof internal.collegeBrands.read>;
 export type Appearance = Omit<Kit, "revision" | "updatedAt" | "photos">;
+export type Positions = NonNullable<Appearance["positions"]>;
+export type Layout = keyof Positions;
+export type Position = Positions[Layout];
+export function positionsOf(
+  brand?: Pick<Appearance, "focusX" | "focusY" | "positions">,
+): Positions {
+  if (brand?.positions) return brand.positions;
+  const original = {
+    x: brand?.focusX ?? 50,
+    y: brand?.focusY ?? 50,
+    zoom: 100,
+  };
+  return { flyer: original, qr: original, form: original };
+}
+
+export function photoStyle({ x, y, zoom }: Position) {
+  const anchor = x + "% " + y + "%";
+  return {
+    objectPosition: anchor,
+    transformOrigin: anchor,
+    transform: "scale(" + zoom / 100 + ")",
+  };
+}
+
 export type Change = Omit<Kit, "updatedAt" | "photo" | "logo" | "photos"> & {
   choice?: number;
+  positionEdits?: { choice: number; positions: Positions }[];
   removeChoice?: number;
   photoName?: string;
+  libraryOnly?: boolean;
+  uploadName?: string;
   photo?: string | null;
   logo?: string | null;
 };
+export function reindexPositions(
+  edits: Record<number, Positions>,
+  removed: number,
+) {
+  const next: Record<number, Positions> = {};
+  for (const [key, crop] of Object.entries(edits)) {
+    const index = Number(key);
+    if (index !== removed) next[index > removed ? index - 1 : index] = crop;
+  }
+  return next;
+}
 export type KitService = {
   read: () => Promise<Kit>;
   save: (change: Change) => Promise<Kit>;

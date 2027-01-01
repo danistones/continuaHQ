@@ -7,7 +7,7 @@ import {
   submissionOpens,
   formDeadline,
 } from "../../convex/sessionModel";
-import { readable, type Appearance } from "./brand";
+import { photoStyle, positionsOf, readable, type Appearance } from "./brand";
 import { BrandMark } from "../BrandMark";
 import { CollegeIdentity } from "./CollegeIdentity";
 import { Icon, Button } from "../ui";
@@ -126,6 +126,7 @@ export function Frame({
   );
 }
 export function Overview({
+  layout = "form",
   session,
   now,
   receipt,
@@ -133,6 +134,7 @@ export function Overview({
   session: Session;
   now: number;
   receipt?: Receipt;
+  layout?: "qr" | "form";
 }) {
   const state = sessionState(session, now);
   return (
@@ -142,10 +144,7 @@ export function Overview({
           className="ci-photo"
           src={session.brand.photo}
           alt=""
-          style={{
-            objectPosition:
-              session.brand.focusX + "% " + session.brand.focusY + "%",
-          }}
+          style={photoStyle(positionsOf(session.brand)[layout])}
         />
       )}
       <div className="ci-inner">

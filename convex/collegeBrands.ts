@@ -1,4 +1,5 @@
-import { Base64, ConvexError, v } from "convex/values";
+import { photoPositions } from "./photoPositions.ts";
+import { Base64, ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -13,9 +14,15 @@ const institutionId = v.id("institutions");
 // Only indexes in this college's revision can be selected. Uploading with
 // a choice adds an alternate while keeping that existing image on display.
 const settings = {
+  positions: v.optional(photoPositions),
+  // Additional saved photos edited before the same publication.
+  positionEdits: v.optional(
+    v.array(v.object({ choice: v.number(), positions: photoPositions })),
+  ),
   choice: v.optional(v.number()),
   photoName: v.optional(v.string()),
   uploadName: v.optional(v.string()),
+  libraryOnly: v.optional(v.boolean()),
   removeChoice: v.optional(v.number()),
   institutionId,
   revision: v.number(),
@@ -30,7 +37,24 @@ const current = (ctx: QueryCtx, id: Id<"institutions">) =>
     .withIndex("by_institution", (q) => q.eq("institutionId", id))
     .unique();
 
-function photosOf(kit: Doc<"collegeBrands"> | null) {
+function validatePositions(positions: Infer<typeof photoPositions>) {
+  for (const { x, y, zoom } of Object.values(positions)) {
+    if (
+      ![x, y, zoom].every(Number.isInteger) ||
+      x < 0 ||
+      x > 100 ||
+      y < 0 ||
+      y > 100 ||
+      zoom < 100 ||
+      zoom > 200
+    )
+      throw new ConvexError("Check the photo position and zoom.");
+  }
+}
+
+function photosOf(
+  kit: Doc<"collegeBrands"> | null,
+): NonNullable<Doc<"collegeBrands">["photos"]> {
   if (!kit) return [];
   if (kit.photos) return kit.photos.map((entry) => ({ ...entry }));
   return kit.photo
@@ -52,7 +76,11 @@ async function published(
 ) {
   const school = await ctx.db.get(id);
   if (!school?.active) throw new ConvexError("College unavailable.");
+  const positions = kit?.photos?.find(
+    (entry) => entry.file === kit.photo,
+  )?.positions;
   return {
+    ...(positions && { positions }),
     revision: kit?.revision ?? 0,
     updatedAt: kit?.updatedAt ?? 0,
     color:
@@ -100,8 +128,16 @@ export const forSession = query({
       await current(ctx, program.institutionId),
     );
     if (!kit.revision) return null;
-    const { color, headline, focusX, focusY, photo, logo } = kit;
-    return { color, headline, focusX, focusY, photo, logo };
+    const { color, headline, focusX, focusY, photo, logo, positions } = kit;
+    return {
+      color,
+      headline,
+      focusX,
+      focusY,
+      photo,
+      logo,
+      ...(positions && { positions }),
+    };
   },
 });
 
@@ -136,12 +172,56 @@ export const commit = internalMutation({
         throw new ConvexError("Use a photo name of 1 to 48 characters.");
       return value;
     };
-    const photo =
-      choice !== undefined
+    // Saving an upload to the library must never switch the public image or
+    // publish any other draft edits, including when this is the first photo.
+    const libraryOnly = args.libraryOnly === true;
+    if (
+      libraryOnly &&
+      (!args.photo ||
+        args.logo !== undefined ||
+        choice !== undefined ||
+        removeChoice !== undefined ||
+        args.positionEdits ||
+        args.photoName !== undefined)
+    ) {
+      throw new ConvexError(
+        "Save the new photo separately from other changes.",
+      );
+    }
+    const photo = libraryOnly
+      ? old?.photo
+      : choice !== undefined
         ? photos[choice].file
         : args.photo === undefined
           ? old?.photo
           : (args.photo ?? undefined);
+    if (args.positions) {
+      if (!photo && !libraryOnly)
+        throw new ConvexError("Choose a photo to position.");
+      validatePositions(args.positions);
+    }
+    // Indices refer to the revision the editor loaded, before deletion or upload.
+    const edited = new Set<number>();
+    for (const edit of args.positionEdits ?? []) {
+      const i = edit.choice;
+      if (
+        !valid(i) ||
+        i === removeChoice ||
+        photos[i].file === photo ||
+        edited.has(i)
+      )
+        throw new ConvexError(
+          "Choose a different saved photo from this college.",
+        );
+      validatePositions(edit.positions);
+      edited.add(i);
+      const { x, y } = edit.positions.flyer;
+      Object.assign(photos[i], {
+        positions: edit.positions,
+        focusX: x,
+        focusY: y,
+      });
+    }
     if (removeChoice !== undefined) {
       if (photos[removeChoice].file === photo)
         throw new ConvexError(
@@ -157,22 +237,31 @@ export const commit = internalMutation({
       photos.push({
         file: args.photo,
         name: title(args.uploadName ?? "Photo " + (photos.length + 1)),
-        focusX: 50,
-        focusY: 50,
+        focusX: libraryOnly ? (args.positions?.flyer.x ?? focusX) : 50,
+        focusY: libraryOnly ? (args.positions?.flyer.y ?? focusY) : 50,
+        ...(libraryOnly && args.positions && { positions: args.positions }),
       });
     }
     const selected = photos.find((entry) => entry.file === photo);
-    if (selected) {
-      selected.focusX = focusX;
-      selected.focusY = focusY;
+    if (selected && !libraryOnly) {
+      if (args.positions) selected.positions = args.positions;
+      else if (selected.positions) {
+        // A client with a single pair of sliders must preserve the other layouts.
+        selected.positions = {
+          ...selected.positions,
+          flyer: { ...selected.positions.flyer, x: focusX, y: focusY },
+        };
+      }
+      selected.focusX = selected.positions?.flyer.x ?? focusX;
+      selected.focusY = selected.positions?.flyer.y ?? focusY;
       if (args.photoName !== undefined) selected.name = title(args.photoName);
     }
     const next = {
       institutionId: id,
-      color,
-      headline,
-      focusX,
-      focusY,
+      color: libraryOnly ? (old?.color ?? color) : color,
+      headline: libraryOnly ? (old?.headline ?? "") : headline,
+      focusX: libraryOnly ? (old?.focusX ?? 50) : (selected?.focusX ?? focusX),
+      focusY: libraryOnly ? (old?.focusY ?? 50) : (selected?.focusY ?? focusY),
       revision: revision + 1,
       updatedAt: Date.now(),
       photo,

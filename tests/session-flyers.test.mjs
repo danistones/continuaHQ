@@ -4,8 +4,69 @@ import { readFileSync } from "node:fs";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { drawFlyer, paper, flyerPdf } from "../src/sessions/flyers.ts";
-import { defaults, readable } from "../src/sessions/brand.ts";
+import {
+  defaults,
+  readable,
+  positionsOf,
+  photoStyle,
+  reindexPositions,
+} from "../src/sessions/brand.ts";
 import { qrMatrix } from "../src/sessions/qr.ts";
+
+test("deleting a photo preserves unsaved crops for the remaining library entries", () => {
+  const first = positionsOf({ focusX: 19, focusY: 92 });
+  const last = positionsOf({ focusX: 81, focusY: 58 });
+  const edits = { 0: first, 1: positionsOf(), 2: last };
+  assert.deepEqual(reindexPositions(edits, 1), { 0: first, 1: last });
+  assert.deepEqual(reindexPositions(edits, 0), { 0: edits[1], 1: last });
+  assert.deepEqual(reindexPositions(edits, 2), { 0: first, 1: edits[1] });
+});
+
+test("legacy photos keep their framing and independent layouts share the same pan and zoom geometry", () => {
+  const kit = { ...defaults("lbcc"), focusX: 23, focusY: 75 };
+  for (const crop of Object.values(positionsOf(kit)))
+    assert.deepEqual(crop, { x: 23, y: 75, zoom: 100 });
+  const positions = {
+    flyer: { x: 90, y: 20, zoom: 200 },
+    qr: { x: 11, y: 15, zoom: 110 },
+    form: { x: 30, y: 60, zoom: 125 },
+  };
+  const brand = { ...kit, positions };
+  assert.deepEqual(photoStyle(positionsOf(brand).form), {
+    objectPosition: "30% 60%",
+    transformOrigin: "30% 60%",
+    transform: "scale(1.25)",
+  });
+  assert.equal(photoStyle(positionsOf(brand).qr).objectPosition, "11% 15%");
+  const canvas = createCanvas(paper.width, paper.height);
+  const c = canvas.getContext("2d");
+  const photo = createCanvas(920, 745);
+  const b = photo.getContext("2d");
+  b.fillStyle = "red";
+  b.fillRect(0, 0, 920, 745);
+  b.fillStyle = "blue";
+  b.fillRect(410, 70, 200, 150);
+  drawFlyer(
+    c,
+    {
+      school: "Test College",
+      program: "Nursing",
+      details: {
+        date: "2027-01-27",
+        start: "18:00",
+        end: "20:00",
+        mode: "In person",
+        place: "Main",
+        link: "",
+      },
+      brand,
+    },
+    undefined,
+    photo,
+  );
+  const [r, , blue] = c.getImageData(100, 290, 1, 1).data;
+  assert.ok(blue > 220 && r < 20);
+});
 
 test("A4 handouts preserve the exact QR modules and print only the requested halves", async () => {
   const href = "https://continua.sh/check-in#" + "a".repeat(32);

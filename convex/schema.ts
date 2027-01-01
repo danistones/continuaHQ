@@ -1,3 +1,4 @@
+import { photoPositions } from "./photoPositions.ts";
 import { details } from "./sessionModel.ts";
 import { applicationForm, packet } from "./applicationModel.ts";
 import { settings } from "./cohorts.ts";
@@ -183,6 +184,7 @@ export default defineSchema({
           name: v.string(),
           focusX: v.number(),
           focusY: v.number(),
+          positions: v.optional(photoPositions),
         }),
       ),
     ),

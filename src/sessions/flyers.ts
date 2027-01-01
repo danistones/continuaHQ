@@ -1,4 +1,4 @@
-import type { Appearance } from "./brand";
+import { positionsOf, type Appearance } from "./brand.ts";
 import { qrMatrix } from "./qr.ts";
 import { sessionName, type Details } from "../../convex/sessionModel.ts";
 
@@ -171,13 +171,15 @@ export function drawFlyer(
       height = 745,
       x = 72,
       y = 266;
-    const scale = Math.max(width / photo.width, height / photo.height);
+    const crop = positionsOf(brand).flyer;
+    const scale =
+      Math.max(width / photo.width, height / photo.height) * (crop.zoom / 100);
     const sw = width / scale,
       sh = height / scale;
     c.drawImage(
       photo,
-      ((photo.width - sw) * (brand?.focusX ?? 50)) / 100,
-      ((photo.height - sh) * (brand?.focusY ?? 50)) / 100,
+      ((photo.width - sw) * crop.x) / 100,
+      ((photo.height - sh) * crop.y) / 100,
       sw,
       sh,
       x,

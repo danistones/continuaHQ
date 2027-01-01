@@ -9,7 +9,6 @@
 .bk > section > header,
 .bk-proof footer,
 .bk-color,
-.bk-buttons,
 .bk-upload-actions {
   display: flex;
   align-items: center;
@@ -115,19 +114,21 @@
   overflow: hidden;
   box-shadow: 0 0 0 1px var(--fu-line);
 }
-.bk-pick img,
-.bk-new img {
+.bk-pick img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.bk-pick:hover .bk-picture {
+.bk-pick:enabled:hover .bk-picture {
   box-shadow: 0 0 0 1px var(--fu-accent);
 }
-.bk-pick[aria-pressed="true"] .bk-picture {
+.bk-pick[aria-pressed="true"] .bk-picture,
+.bk-pick.bk-new .bk-picture {
   box-shadow: 0 0 0 2px var(--fu-accent);
 }
 .bk-caption {
+  line-height: 18px;
+  height: 18px;
   display: block;
   margin-top: 6px;
   white-space: nowrap;
@@ -157,38 +158,67 @@
   border: 1.5px solid white;
 }
 .bk-editor .bk-delete {
+  width: 28px;
+  height: 28px;
   right: 6px;
   color: var(--fu-ink);
   background: white;
   border: 0;
 }
-.bk-editor .bk-delete:hover {
+.bk-editor .bk-delete:is(:hover, [aria-expanded="true"]) {
   color: var(--fu-negative-text);
+  background: #fff2f2;
 }
-@media (hover: hover) {
-  .bk-choice:not(:hover):not(:focus-within) .bk-delete {
-    opacity: 0;
-    pointer-events: none;
-  }
-}
-.bk-editor .bk-choice button:focus-visible {
+.bk-editor .bk-delete:focus-visible {
   outline: 2px solid var(--fu-accent);
   outline-offset: 2px;
-  border-radius: 8px;
 }
-.bk-undo,
-.bk-new {
+/* Put the sole selection or keyboard ring on the image, clear of the caption. */
+.bk-editor .bk-choice .bk-pick:focus {
+  outline: none;
+  box-shadow: none;
+}
+.bk-editor .bk-choice .bk-pick:focus-visible .bk-picture {
+  box-shadow: 0 0 0 3px var(--fu-accent-text);
+}
+.bk-pick:focus-visible .bk-caption {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.bk-photo-actions {
   display: flex;
+  gap: 8px;
+  justify-content: flex-end;
   align-items: center;
-  gap: 10px;
-  justify-content: space-between;
-  overflow-wrap: anywhere;
+  flex-wrap: wrap;
 }
-.bk-new img {
-  flex: none;
-  width: 72px;
-  height: 60px;
-  border-radius: 8px;
+.bk-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--fu-radius-sm);
+  border: 1px solid var(--fu-line-strong);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.bk-confirm strong {
+  font-weight: 550;
+}
+.bk-confirm [data-fu-button="danger"] {
+  color: white;
+  background: #b42318;
+}
+.bk-editor .bk-new {
+  cursor: default;
+}
+.bk-new .bk-caption {
+  width: 100%;
+  min-width: 0;
+  color: var(--fu-accent-text);
+  box-shadow: inset 0 -1px var(--fu-line-strong);
+}
+.bk-new .bk-caption::placeholder {
+  color: var(--fu-muted);
 }
 .bk-editor .bk-upload {
   display: flex;
@@ -232,17 +262,60 @@
   display: grid;
   gap: 6px;
 }
+.bk-crop-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 3px 0 4px;
+}
+.bk-crop-heading button {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fu-accent-text);
+  cursor: pointer;
+}
+.bk-crop-heading button:hover {
+  text-decoration: underline;
+}
 .bk-position label {
   display: grid;
-  grid-template-columns: 74px 1fr 38px;
+  grid-template-columns: 74px minmax(0, 1fr) 42px;
   gap: 8px;
   align-items: center;
 }
 .bk-position input {
   width: 100%;
   min-width: 0;
-  accent-color: var(--fu-accent);
+  height: 20px;
+  appearance: none;
+  background:
+    linear-gradient(var(--fu-accent), var(--fu-accent)) left center no-repeat,
+    linear-gradient(var(--fu-line-strong), var(--fu-line-strong)) left center
+      no-repeat;
   cursor: pointer;
+}
+/* Native range inputs retain keyboard and touch controls during editing. */
+.bk-position input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--fu-accent);
+  border: 2px solid var(--fu-surface);
+  box-shadow: 0 0 0 1px var(--fu-accent);
+  border-radius: 50%;
+}
+.bk-position input::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  background: var(--fu-accent);
+  border: 2px solid var(--fu-surface);
+  box-shadow: 0 0 0 1px var(--fu-accent);
+  border-radius: 50%;
+}
+@media (forced-colors: active) {
+  .bk-position input {
+    appearance: auto;
+  }
 }
 .bk-position output {
   text-align: right;
@@ -291,13 +364,38 @@
 .bk-editor footer [data-fu-button="secondary"] {
   color: var(--fu-ink) !important;
 }
+.bk-editor footer > p {
+  min-height: 2lh;
+}
+/* Keep all three actions in the same columns throughout a publication. */
+.bk > .bk-editor > footer {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  text-align: left;
+  container-type: inline-size;
+}
 .bk-buttons {
-  justify-content: flex-end;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 6px;
-  flex-wrap: wrap;
 }
 .bk-buttons > :first-child {
-  margin-right: auto;
+  justify-self: start;
+}
+.bk-discard[aria-hidden="true"] {
+  visibility: hidden;
+}
+@container (max-width: 295px) {
+  .bk-buttons button[data-fu-button] {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 236px) {
+  .bk-buttons > :last-child {
+    grid-column: 1 / -1;
+  }
 }
 .bk-proof {
   position: sticky;
