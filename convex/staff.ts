@@ -40,6 +40,7 @@ import {
 import {
   requireProgram,
   configurationAccess,
+  currentAssignment,
   activeProgram,
 } from "./portals.ts";
 import { authorized, studentName } from "./records.ts";
@@ -488,7 +489,7 @@ export const pool = query({
     const programs = (
       await Promise.all(
         memberships
-          .filter((m) => !m.paused)
+          .filter(currentAssignment)
           .map((m) => ctx.db.get(m.programId)),
       )
     ).filter((p) => p?.active && p.institutionId === school._id);
@@ -582,6 +583,7 @@ export const pool = query({
               submittedAt: null,
               score: null,
               reason: "No program",
+              recordAccess: "limited",
             },
           ];
         const rows: Applicant[] = [];
@@ -611,7 +613,7 @@ export const pool = query({
                 )
               : { score: null, reason: "Private" };
           const canReadPacket = memberships.some(
-            (m) => m.programId === p._id && !m.paused && m.role !== "counselor",
+            (m) => m.programId === p._id && currentAssignment(m) && m.role !== "counselor",
           );
           const progress = await ctx.db
             .query("applicationProgress")
@@ -630,6 +632,7 @@ export const pool = query({
           const base = {
             id: interest._id + "-" + p._id,
             programId: p._id,
+            recordAccess: shared ? ("shared" as const) : ("limited" as const),
             name: shared || visit ? name : hidden,
             ...(shared || visit || interest.listed ? { continuaId: ref } : {}),
             attendedOn: visit?.attendedOn ?? null,
@@ -671,7 +674,7 @@ export const pool = query({
               ...(app.submittedAt !== undefined &&
               reviewStatus(app.status) === "Accepted" &&
               memberships.some(
-                (m) => m.programId === p._id && !m.paused && isDirector(m.role),
+                (m) => m.programId === p._id && currentAssignment(m) && isDirector(m.role),
               ) &&
               (admissions || shared || visit || interest.listed)
                 ? {
@@ -682,7 +685,13 @@ export const pool = query({
                     },
                   }
                 : {}),
-              ...(admissions ? { packetId: app._id, continuaId: ref } : {}),
+              ...(admissions
+                ? {
+                    packetId: app._id,
+                    continuaId: ref,
+                    recordAccess: "signed" as const,
+                  }
+                : {}),
               name: admissions ? packet.applicant.name : base.name,
               cohort: app.cohort,
               stage: app.submittedAt ? 5 : app.step ? 4 : 3,

@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { compareSaved } from "./estimate";
 import { reviewEstimate } from "./reviewEstimate";
 import { usePlanGuide } from "../../program-review/useGuide";
@@ -22,12 +23,12 @@ export default function Points({
   choices: string[];
 }) {
   const { guide, error } = usePlanGuide(program, slug, digest, cohort);
+  if (!guide && !error)
+    return <GridPending label="Loading selection criteria" />;
   if (!guide)
     return (
       <p className="setup-info" role="status">
-        {error
-          ? "Program scoring is unavailable. Your files are saved."
-          : "Loading selection criteria…"}
+        Program scoring is unavailable. Your files are saved.
       </p>
     );
   const { catalog } = guide,

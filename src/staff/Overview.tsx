@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { useEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -11,7 +12,6 @@ import {
   SearchField,
   SegmentedControl,
   Select,
-  Skeleton,
   type IconName,
 } from "../ui";
 import { RequestTable } from "../ingot/spendix/RequestTable";
@@ -73,31 +73,8 @@ function Stat({
 }
 export function OverviewLoading() {
   return (
-    <div
-      className="ov-stack"
-      role="status"
-      aria-label="Loading dashboard"
-      aria-busy="true"
-    >
-      <div className="ov-tiles ap-stats skeleton" aria-hidden="true">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i}>
-            <i />
-            <i />
-            <i />
-          </div>
-        ))}
-      </div>
-      <div className="ov-pair" aria-hidden="true">
-        {[0, 1].map((i) => (
-          <section key={i} className="sw-panel ov-loading">
-            <Skeleton rows={4} />
-          </section>
-        ))}
-      </div>
-      <section className="sw-panel ov-loading" aria-hidden="true">
-        <Skeleton rows={3} />
-      </section>
+    <div className="ov-stack" aria-busy="true">
+      <GridPending label="Loading overview" />
     </div>
   );
 }

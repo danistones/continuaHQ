@@ -1,22 +1,18 @@
+import { SessionPending } from "../auth/SessionPending";
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexProvider, ConvexReactClient, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import "../app.css";
-import { checkInLink, Frame, Unavailable, useToken } from "./shared";
+import { checkInLink, Unavailable, useToken } from "./shared";
 import { Poster } from "./Poster";
-import { Skeleton } from "../ui";
+
 import { localStudent } from "../authTarget";
 
 function Display() {
   const token = useToken();
   const session = useQuery(api.infoSessions.show, { token });
-  if (session === undefined)
-    return (
-      <Frame>
-        <Skeleton />
-      </Frame>
-    );
+  if (session === undefined) return <SessionPending />;
   return session ? (
     <Poster session={session} href={checkInLink(token)} />
   ) : (

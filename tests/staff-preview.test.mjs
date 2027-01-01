@@ -250,6 +250,28 @@ test("all staff roles get the same Spendix applicant table and program controls"
   const d = seed(0);
   const absent = { ...sampleRows[0], attendedOn: null };
   const noSession = screen(d, [absent], programs);
+  const limited = {
+    ...absent,
+    recordAccess: "limited",
+    score: null,
+    reason: "Private",
+  };
+  const signed = { ...absent, recordAccess: "signed", packetId: "sample" };
+  for (const [access, result] of [
+    ["limited", limited],
+    ["shared", absent],
+    ["signed", signed],
+  ]) {
+    assert.deepEqual(
+      filterPool(
+        [limited, absent, signed],
+        { ...initial, access },
+        null,
+        false,
+      ),
+      [result],
+    );
+  }
   assert.match(noSession, /<td data-label="Info session"><\/td>/);
   assert.deepEqual(
     filterPool([absent], { ...initial, attendance: "absent" }, null, false),
@@ -257,7 +279,10 @@ test("all staff roles get the same Spendix applicant table and program controls"
   );
   for (const m of d.members) {
     const html = screen({ ...d, me: m.id }, sampleRows, programs);
-    assert.doesNotMatch(html, /sw-shell" data-system="auton"|Admin section/);
+    assert.match(html, /sw-shell" data-system="auton" data-portal="staff"/);
+    assert.match(html, /aria-label="Staff section"/);
+    assert.match(html, /aria-label="Record access"/);
+    assert.doesNotMatch(html, /Admin section/);
     for (const phrase of [
       "Applicant pool",
       "Program rules",

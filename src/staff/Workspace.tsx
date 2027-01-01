@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { adminTab, adminHash } from "./adminRoute";
 import { ApplicantActionTarget } from "./ApplicantActionTarget";
 import { ContinuaId, ReceiptCodes } from "../record/RecordIdentity";
@@ -39,6 +40,7 @@ import { Rules } from "./Rules";
 import "./workspace.css";
 import "./pool.css";
 import "./admin.css";
+import "./staff.css";
 const InfoSessions = lazy(() => import("../sessions/Admin"));
 function Events({ data }: { data: Board }) {
   return (
@@ -116,13 +118,6 @@ const ownerTabs: typeof tabs = [
   { label: "Info sessions", icon: "UserCheckBulk" },
   ...tabs.slice(3),
 ];
-const subtitles: Record<string, string> = {
-  "Applicant pool":
-    "Everyone who selected this college, from first interest to enrollment.",
-  "Session outcomes":
-    "Track unique attendees and their progress through enrollment for this pathway.",
-  Activity: "The latest 60 staff changes in this program.",
-};
 const route = () =>
   typeof location !== "undefined" && location.hash.startsWith("#/applicants/")
     ? location.hash.slice("#/applicants/".length)
@@ -171,15 +166,13 @@ function Side({
         current={tab}
         onNavigate={go}
       />
-      {owner && (
-        <Select
-          className="admin-mobile-nav"
-          ariaLabel="Admin section"
-          value={tab}
-          onValueChange={go}
-          options={items.map(({ label }) => ({ value: label, label }))}
-        />
-      )}
+      <Select
+        className="admin-mobile-nav"
+        ariaLabel={owner ? "Admin section" : "Staff section"}
+        value={tab}
+        onValueChange={go}
+        options={items.map(({ label }) => ({ value: label, label }))}
+      />
       <div className="sw-foot">
         <a href={preview ? "#principles" : "/principles"}>
           <Icon name="BookBulk" size={19} />
@@ -227,8 +220,10 @@ export function OwnerLoading({
             <p role="alert" className="sw-panel ov-note">
               {error}
             </p>
-          ) : (
+          ) : tab === "Overview" ? (
             <OverviewLoading />
+          ) : (
+            <GridPending label={"Loading " + tab} />
           )}
         </main>
       </div>
@@ -289,6 +284,9 @@ export function Workspace({
       navigate("Applicant pool");
   }, [tab, outcomeReport]);
   const pool = tab === "Applicant pool";
+  const focused = selected
+    ? rows.find((r) => encodeURIComponent(r.id) === selected)
+    : undefined;
   const focusTarget = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef("");
   const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
@@ -315,7 +313,7 @@ export function Workspace({
         ?.focus();
       returnTo.current = "";
     }
-  }, [selected]);
+  }, [selected, !!focused]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -364,7 +362,6 @@ export function Workspace({
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, [tab, dirty, rememberTab, preview]);
-  const focused = rows.find((r) => encodeURIComponent(r.id) === selected);
   const go = (next: string) => {
     if (next !== tab && !allowNavigation()) return;
     if (selected) {
@@ -398,7 +395,11 @@ export function Workspace({
   );
   const header = selected ? "Applicant review" : tab;
   return (
-    <div className="sw-shell" data-system={directory ? "auton" : undefined}>
+    <div
+      className="sw-shell"
+      data-system="auton"
+      data-portal={directory ? "admin" : "staff"}
+    >
       <Side
         navigation={navigation}
         owner={!!directory}
@@ -410,20 +411,20 @@ export function Workspace({
       />
       <div className="sw-body">
         <div className="sw-top">
-          {collegePicker}
-          {directory ? (
-            <h1>{header}</h1>
+          {selected ? (
+            <span className="staff-section">{header}</span>
           ) : (
-            <span className="sw-crumb">
-              {!collegePicker && school} <span aria-hidden="true">/</span>{" "}
-              <b>{header}</b>
-            </span>
+            <h1>{header}</h1>
           )}
+          {collegePicker ||
+            (!directory && <span className="staff-campus">{school}</span>)}
           {preview && <Badge tone="accent">Synthetic preview</Badge>}
           {tools}
         </div>
         <main className="sw-page">
-          {selected ? (
+          {selected && !focused && loading ? (
+            <GridPending label="Loading applicant" />
+          ) : selected ? (
             <>
               <Button
                 variant="ghost"
@@ -434,8 +435,7 @@ export function Workspace({
               </Button>
               <section className="sw-title">
                 <h1 ref={focusTarget} tabIndex={-1}>
-                  {focused?.name ??
-                    (loading ? "Loading applicant…" : "Applicant unavailable")}
+                  {focused?.name ?? "Applicant unavailable"}
                 </h1>
                 {focused ? (
                   <p>
@@ -448,11 +448,7 @@ export function Workspace({
                       .join(" · ")}
                   </p>
                 ) : (
-                  <p>
-                    {loading
-                      ? "Checking the applicant pool."
-                      : "This row is outside the current pool."}
-                  </p>
+                  <p>This row is outside the current pool.</p>
                 )}
                 {focused && (
                   <div className="sw-applicant-bar">
@@ -493,34 +489,13 @@ export function Workspace({
             </>
           ) : (
             <>
-              {!directory && (
-                <div className="ap-title">
-                  <div className="sw-title">
-                    <h1>{tab}</h1>
-                    <p>
-                      {tab === "Program rules"
-                        ? me?.role === "program_director"
-                          ? "Review and publish admission requirements and scoring rules."
-                          : "View the current admission requirements and scoring rules."
-                        : tab === "Cohorts"
-                          ? "View application dates, capacity and confirmation deadlines."
-                          : subtitles[tab]}
-                      {preview &&
-                        tab === "Program rules" &&
-                        (data.programId === "adn"
-                          ? " Based on Continua’s saved LBCC Generic ADN guide."
-                          : " Illustrative rules only.")}
-                    </p>
-                  </div>
-                </div>
-              )}
               {!pool &&
                 tab !== "Staff" &&
                 tab !== "Overview" &&
                 tab !== "Accounts" &&
                 current && (
                   <div className="oa-scope">
-                    {!collegePicker && (
+                    {directory && !collegePicker && (
                       <div>
                         <span>College</span>
                         <Select
@@ -614,9 +589,7 @@ export function Workspace({
                 </div>
               )}
               {loading && !rows.length ? (
-                <div className="sw-guide" role="status">
-                  Loading applicants…
-                </div>
+                <GridPending label="Loading applicants" />
               ) : (
                 <ApplicantPool
                   key={testerPool?.active ? "testers" : "live"}
@@ -661,7 +634,7 @@ export function Workspace({
           {tab === "Info sessions" &&
             directory &&
             (sessions ? (
-              <Suspense fallback={<p role="status">Loading sessions…</p>}>
+              <Suspense fallback={<GridPending label="Loading sessions" />}>
                 <InfoSessions
                   key={data.programId}
                   actions={sessions}

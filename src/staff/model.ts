@@ -40,6 +40,7 @@ export const initial = {
   stage: "all",
   status: "all",
   attendance: "all",
+  access: "all",
 };
 export type Sort =
   | "name"
@@ -49,6 +50,21 @@ export type Sort =
   | "submittedAt"
   | "status"
   | "attendedOn";
+// Classify only the result of the authorized staff query. Never infer
+// permission from a student's name, attendance or completion stage.
+export function recordAccess(row: Applicant) {
+  if (row.packetId) return "signed";
+  if (row.recordAccess) return row.recordAccess;
+  // Existing deployments return the grade estimate only after checking the
+  // grant. Keep unknown/legacy result types private during a rolling release.
+  if (
+    row.programId &&
+    (row.score ||
+      ["No evidence", "Check evidence", "No rubric"].includes(row.reason))
+  )
+    return "shared";
+  return "limited";
+}
 export function filterPool(
   rows: Applicant[],
   filters: typeof initial,
@@ -69,6 +85,7 @@ export function filterPool(
         filters.attendance ?? "all",
         r.attendedOn ? "attended" : "absent",
       ) &&
+      matches(filters.access ?? "all", recordAccess(r)) &&
       matches(filters.program, r.programId ?? "none") &&
       matches(filters.cohort, r.cohort ? "term:" + r.cohort : "none") &&
       matches(filters.stage, String(r.stage)) &&

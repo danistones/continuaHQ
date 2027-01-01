@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { sessionDay } from "../record/RecordIdentity";
 import { StatusDialog, statusLabel, type PreviewStatus } from "./Status";
 import { useState } from "react";
@@ -10,7 +11,14 @@ import {
 } from "../ingot/spendix/RequestTable";
 import { Button, Icon, DropdownMenu, SearchField, Select } from "../ui";
 import { stages, type Applicant } from "../../convex/poolModel";
-import { initial, filterPool, day, type Program, type Sort } from "./model";
+import {
+  initial,
+  filterPool,
+  recordAccess,
+  day,
+  type Program,
+  type Sort,
+} from "./model";
 
 const colors = {
   Prospect: "gray",
@@ -69,7 +77,9 @@ export function ApplicantPool({
   confirmEnrollment?: import("./model").Commands["confirmEnrollment"];
   onProgram: (value: string) => void;
 }) {
-  const [review, display] = useState<Applicant>();
+  const [expanded, expand] = useState(false);
+  const [reviewId, display] = useState<string>();
+  const review = rows.find((row) => row.id === reviewId);
   const [f, set] = useState(initial),
     [sort, order] = useState<Sort | null>(null),
     [desc, reverse] = useState(false),
@@ -92,6 +102,20 @@ export function ApplicantPool({
       ),
     ]),
   ].sort();
+  const extra = [f.stage, f.attendance, f.status].filter(
+    (value) => value !== "all",
+  ).length;
+  const filtered =
+    extra ||
+    f.query ||
+    f.program !== "all" ||
+    f.cohort !== "all" ||
+    f.access !== "all";
+  function clear() {
+    set(initial);
+    go(0);
+    order(null);
+  }
   const list = filterPool(rows, f, sort, desc);
   const pages = Math.max(1, Math.ceil(list.length / 10)),
     current = Math.min(page, pages - 1);
@@ -120,7 +144,7 @@ export function ApplicantPool({
   };
   const counted = filterPool(
     rows,
-    { ...f, stage: "all", status: "all", query: "" },
+    { ...f, stage: "all", status: "all" },
     null,
     false,
   );
@@ -153,7 +177,6 @@ export function ApplicantPool({
                 update({
                   stage: value === "draft" ? "all" : value,
                   status: value === "draft" ? "Draft" : "all",
-                  query: "",
                 })
               }
             >
@@ -161,12 +184,16 @@ export function ApplicantPool({
                 <Icon name={icon} size={18} />
                 {title}
               </span>
-              <b>{counted.filter(match).length}</b>
+              <b>{loading ? "…" : counted.filter(match).length}</b>
             </button>
           );
         })}
       </div>
-      <section className="sw-panel ap-list" aria-label="Applicant pool">
+      <section
+        className="sw-panel ap-list"
+        aria-label="Applicant pool"
+        aria-busy={loading}
+      >
         <div className="ap-controls">
           <SearchField
             shortcut=""
@@ -183,6 +210,59 @@ export function ApplicantPool({
             ...cohorts.map((label) => ({ value: "term:" + label, label })),
             { label: "No cohort yet", value: "none" },
           ])}
+          {select("access", "Record access", [
+            { value: "shared", label: "Shared records" },
+            { value: "signed", label: "Signed submissions" },
+            { value: "limited", label: "Limited access" },
+          ])}
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-expanded={expanded}
+            aria-controls="pool-refine"
+            onClick={() => expand(!expanded)}
+            trailing={<Icon name="chevron-down" size={15} />}
+          >
+            Filters{extra ? " · " + extra : ""}
+          </Button>
+          {filtered || sort ? (
+            <Button
+              className="ap-reset"
+              size="sm"
+              variant="ghost"
+              onClick={clear}
+            >
+              Reset
+            </Button>
+          ) : null}
+        </div>
+        <div
+          id="pool-refine"
+          hidden={!expanded}
+          className="ap-controls ap-refine"
+        >
+          <Select
+            className="ap-sort"
+            ariaLabel="Sort applicants"
+            options={[
+              { value: "default", label: "Sort by" },
+              ...columns.flatMap(([title, key]) =>
+                key
+                  ? [
+                      { value: key + "-asc", label: title + " ↑" },
+                      { value: key + "-desc", label: title + " ↓" },
+                    ]
+                  : [],
+              ),
+            ]}
+            value={sort ? sort + (desc ? "-desc" : "-asc") : "default"}
+            onValueChange={(value) => {
+              const [key, direction] = value.split("-");
+              order(columns.find(([, field]) => field === key)?.[1] ?? null);
+              reverse(direction === "desc");
+              go(0);
+            }}
+          />
           {select("attendance", "Info session", [
             { value: "attended", label: "Attended" },
             { value: "absent", label: "Not attended" },
@@ -201,8 +281,12 @@ export function ApplicantPool({
             })),
           )}
         </div>
-        <div className="ap-scroll">
-          <RequestTable aria-label="Applicants and prospective students">
+        {loading && !list.length && <GridPending label="Loading applicants" />}
+        <div className="ap-scroll" hidden={!list.length}>
+          <RequestTable
+            aria-label="Applicants and prospective students"
+            data-private=""
+          >
             <thead>
               <tr>
                 {columns.map(([title, key]) => (
@@ -249,16 +333,16 @@ export function ApplicantPool({
                     <RequestIdentity
                       label={r.name}
                       sub={
-                        r.stage === 1
-                          ? "Onboarding · " + r.detail
-                          : r.stage === 4
-                            ? "Application · " + r.detail
-                            : stages[r.stage - 1]
+                        {
+                          signed: "Signed submission",
+                          shared: "Shared record",
+                          limited: "Limited access",
+                        }[recordAccess(r)]
                       }
                       href={link(r)}
                     />
                   </td>
-                  <td>
+                  <td data-label="Program / cohort">
                     <div className="flex flex-col gap-0.5">
                       <span className="font-medium">{label(r, programs)}</span>
                       <span className="text-xs text-fu-muted">
@@ -278,12 +362,12 @@ export function ApplicantPool({
                       </div>
                     )}
                   </td>
-                  <td className="ap-progress">
+                  <td className="ap-progress" data-label="Progress">
                     <RequestProgress
                       value={r.stage}
                       label={
                         r.stage === 1
-                          ? "Onboarding"
+                          ? r.detail
                           : r.stage === 2
                             ? "Onboarded"
                             : r.stage === 3
@@ -292,7 +376,7 @@ export function ApplicantPool({
                       }
                     />
                   </td>
-                  <td>
+                  <td data-label="Status">
                     {r.stage === 5 ? (
                       <button
                         className="pc-status"
@@ -304,7 +388,7 @@ export function ApplicantPool({
                           r.name
                         }
                         title="View status details"
-                        onClick={() => display(r)}
+                        onClick={() => display(r.id)}
                       >
                         <RequestStatus tone={colors[r.status]}>
                           {r.enrollment?.confirmed
@@ -376,14 +460,7 @@ export function ApplicantPool({
               {rows.length ? "No matching applicants" : "No applicants yet"}
             </h2>
             {rows.length ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  set(initial);
-                  go(0);
-                }}
-              >
+              <Button size="sm" variant="secondary" onClick={clear}>
                 Clear filters
               </Button>
             ) : (
@@ -408,7 +485,7 @@ export function ApplicantPool({
                   (list.length === 1 ? " applicant" : " applicants")
                 : "0 applicants"}
           </span>
-          <div>
+          <div hidden={pages === 1}>
             <Button
               size="sm"
               variant="secondary"
@@ -440,10 +517,8 @@ export function ApplicantPool({
         />
       )}
       <p className="ap-help">
-        <b>Provisional points.</b> From files uses document evidence. Projected
-        includes eligible student selections. These are alternative totals, so
-        don’t add them together. Private means this program has no access to the
-        record.
+        Limited access keeps coursework private. Projected points include
+        eligible student selections in addition to verified evidence.
       </p>
     </>
   );

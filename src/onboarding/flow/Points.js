@@ -1,3 +1,4 @@
+import { GridPending } from "../../auth/SessionPending";
 import { j as e } from "./BrandMark.js";
 import { a as P, r as k } from "./estimate.js";
 import { u as C } from "./useGuide.js";
@@ -14,13 +15,12 @@ function Z({
   track: l,
 }) {
   const { guide: i, error: y } = C(o, f, g, v);
+  if (!i && !y) return e.jsx(GridPending, { label: "Loading selection criteria" });
   if (!i)
     return e.jsx("p", {
       className: "setup-info",
       role: "status",
-      children: y
-        ? "Program scoring is unavailable. Your files are saved."
-        : "Loading selection criteria…",
+      children: "Program scoring is unavailable. Your files are saved.",
     });
   const { catalog: b } = i,
     r = i.program.paths[0];

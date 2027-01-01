@@ -1,5 +1,5 @@
 import { g as _i, S as Pi, D as Ls } from "./pool.js";
-import { SessionPending } from "../../auth/SessionPending";
+import { SessionPending, GridPending } from "../../auth/SessionPending";
 import { createReview } from "./science-package.js";
 import {
   components,
@@ -30,7 +30,6 @@ import { a as te } from "./paginated_query_client.js";
 import {
   a as B,
   P as Fe,
-  S as We,
   I as G,
   T as ki,
   B as fe,
@@ -1847,7 +1846,7 @@ function Br({ profile: e, track: s }) {
       ? n.jsx(
           u.Suspense,
           {
-            fallback: n.jsx("small", { children: "Calculating points\u2026" }),
+            fallback: n.jsx(GridPending, { label: "Calculating points" }),
             children: n.jsx(Mc, {
               files: i,
               choices: o,
@@ -2375,10 +2374,7 @@ function Kc({ item: e, close: s }) {
     d = n.jsx("div", {
       className: "pt-reader",
       children: n.jsx(u.Suspense, {
-        fallback: n.jsx("p", {
-          role: "status",
-          children: "Opening document\u2026",
-        }),
+        fallback: n.jsx(GridPending, { label: "Opening document" }),
         children: n.jsx(
           Wc,
           {
@@ -6014,7 +6010,7 @@ function dd({ profile: e, open: s, welcome: t }) {
     "aria-label": "Student portal",
     children: [
       n.jsx(u.Suspense, {
-        fallback: t ? n.jsx(We, { rows: 3 }) : n.jsx(SessionPending, {}),
+        fallback: n.jsx(SessionPending, {}),
         children: n.jsx(sd, {
           applications,
           profile: e,
@@ -6047,7 +6043,7 @@ function dd({ profile: e, open: s, welcome: t }) {
         }),
       o &&
         n.jsx(u.Suspense, {
-          fallback: n.jsx(We, { rows: 2 }),
+          fallback: n.jsx(GridPending, { label: "Loading permissions" }),
           children: n.jsx(nd, { close: () => a(false) }),
         }),
       c &&
@@ -6115,7 +6111,7 @@ function dd({ profile: e, open: s, welcome: t }) {
         title: "Documents",
         action: m("documents", "Manage files"),
         children: n.jsx(u.Suspense, {
-          fallback: n.jsx(We, { rows: 3 }),
+          fallback: n.jsx(GridPending, { label: "Loading documents" }),
           children: n.jsx(rd, { show: (y) => s("record", y) }),
         }),
       }),

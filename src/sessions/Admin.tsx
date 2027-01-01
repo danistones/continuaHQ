@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { useEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { internal } from "../../convex/_generated/api";
@@ -22,7 +23,6 @@ import {
   Badge,
   Icon,
   SegmentedControl,
-  Skeleton,
 } from "../ui";
 import {
   Verify,
@@ -525,7 +525,7 @@ export default function Admin({
         {analytics ? (
           <AdminAnalytics load={actions.analytics} refresh={refresh} />
         ) : !sorted ? (
-          !error && <Skeleton />
+          !error && <GridPending label="Loading sessions" />
         ) : !sorted.length ? (
           <EmptyState
             icon="CalendarCheckBulk"

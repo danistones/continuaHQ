@@ -18,7 +18,7 @@ export function DataTable({
   return (
     <div className="w-full overflow-hidden rounded-fu-lg border border-fu-line bg-fu-surface">
       <div className="overflow-x-auto">
-        <table className="w-full  text-left text-sm">
+        <table className="demo-queue w-full text-left text-sm">
           <thead className="bg-fu-sunken text-xs font-medium uppercase tracking-[0.04em] text-fu-muted">
             <tr>
               <th>Applicant</th>

@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { useEffect, useRef, useState } from "react";
 import {
   getDocument,
@@ -110,12 +111,7 @@ export default function PdfReader({
         Preview unavailable. Refresh to check the latest upload.
       </p>
     );
-  if (!pdf)
-    return (
-      <p role="status" className="pt-empty">
-        Checking and opening PDF…
-      </p>
-    );
+  if (!pdf) return <GridPending label="Opening PDF" />;
   const badPage = fact.page && fact.page > pdf.numPages;
   return (
     <>

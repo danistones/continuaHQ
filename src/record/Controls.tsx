@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { useState } from "react";
 import { usePaginatedQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -137,7 +138,7 @@ export function CourseHistory() {
     <div className="sr-files">
       <h3 className="sr-history-title">Course history</h3>
       {status === "LoadingFirstPage" ? (
-        <p role="status">Loading changes…</p>
+        <GridPending label="Loading changes" />
       ) : !results.length ? (
         <p className="sr-hint">
           Course edits and restorations will appear here.

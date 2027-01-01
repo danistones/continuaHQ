@@ -1,3 +1,4 @@
+import { SessionPending } from "./SessionPending";
 import { useEffect, useState } from "react";
 import { useAuth, useClerk, useSignUp } from "@clerk/react";
 import { Button } from "../ui";
@@ -33,6 +34,7 @@ export function StaffInvitation({ ticket }: { ticket: string }) {
       setBusy(false);
     }
   }
+  if (!isLoaded) return <SessionPending />;
   return (
     <AccessFrame intent="sign-up">
       <section className="grid gap-4 rounded-2xl bg-white p-6 shadow-sm">

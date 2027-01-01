@@ -1,12 +1,13 @@
+import { SessionPending } from "../auth/SessionPending";
 import { useState } from "react";
 import { useClerk, useSignIn, useSignUp } from "@clerk/react";
 import { useAction, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { Button, Skeleton } from "../ui";
+import { Button } from "../ui";
 import { AccessForm } from "../auth/AccessForm";
 import { checkInEmail } from "../auth/clerkEmail";
 import { Confirmation, DetailsForm, StudentFrame } from "./Student";
-import { Frame, Unavailable, useToken, type Receipt } from "./shared";
+import { Unavailable, useToken, type Receipt } from "./shared";
 
 function Verification() {
   const { signIn } = useSignIn(),
@@ -34,12 +35,7 @@ function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
   const { signOut } = useClerk();
   const [saved, setSaved] = useState<Receipt>();
   if (session === null || data === null) return <Unavailable />;
-  if (!session || (signedIn && !data))
-    return (
-      <Frame>
-        <Skeleton />
-      </Frame>
-    );
+  if (!session || (signedIn && !data)) return <SessionPending />;
   const receipt =
     data?.kind === "receipt" ? data.receipt : signedIn ? saved : undefined;
   return (

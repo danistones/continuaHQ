@@ -1,17 +1,17 @@
-/* One institution masthead for the projected QR, the student flow and the staff roster. */
-main:is(.ci-page, .cr-page) {
+/* Institution branding for QR display and student check-in. */
+main.ci-page {
   --ci-accent: #185188;
   --ci-paper: #f1f6fa;
   --ci-mast: #10233c;
   font-family: Geist, ui-sans-serif, system-ui, sans-serif;
   color: #191a1d;
 }
-main:is(.ci-page, .cr-page)[data-school="long-beach-city-college"] {
+main.ci-page[data-school="long-beach-city-college"] {
   --ci-accent: #b31229;
   --ci-paper: #f9f5ee;
   --ci-mast: #000;
 }
-main:is(.ci-page, .cr-page),
+main.ci-page,
 .ci-page .access-form {
   --fu-accent: var(--ci-accent);
   --fu-accent-text: var(--ci-accent);
@@ -28,17 +28,14 @@ main:is(.ci-page, .cr-page),
   --fu-hover: #f7f6f5;
   --fu-shadow-button: inset 0 0 0 1px #0001, 0 2px 3px #0000000d;
 }
-.ci-bar,
-.cr-bar {
+.ci-bar {
   margin: 0;
   color: white;
   background: var(--ci-mast);
   border-bottom: 4px solid var(--ci-accent);
 }
 .ci-bar,
-.cr-bar > div,
-.ci-lockup,
-.cr-tools {
+.ci-lockup {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -73,38 +70,33 @@ main:is(.ci-page, .cr-page),
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.ci-bar .is-actions,
-.cr-tools .is-actions {
+.ci-bar .is-actions {
   display: flex;
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
 }
-.ci-page .ci-bar a,
-.cr-tools a {
+.ci-page .ci-bar a {
   font-size: 14px;
   color: inherit;
   text-decoration: none;
 }
-.ci-page .ci-bar a:hover,
-.cr-tools a:hover {
+.ci-page .ci-bar a:hover {
   text-decoration: underline;
 }
-.ci-bar button,
-.cr-tools button {
+.ci-bar button {
   background: #ffffff12;
   color: white;
   border: 1px solid #ffffff66;
   box-shadow: none;
 }
-.ci-bar button:enabled:hover,
-.cr-tools button:enabled:hover {
+.ci-bar button:enabled:hover {
   background: #ffffff2b;
 }
-:is(.ci-bar, .cr-bar) :focus-visible {
+.ci-bar :focus-visible {
   outline-color: white;
 }
-:is(.ci-bar, .cr-bar) .is-actions > span {
+.ci-bar .is-actions > span {
   color: #eee;
   background: none;
   border: none;
@@ -155,8 +147,7 @@ main.ci-page.is-frame::after {
 .ci-inner:has(+ .ci-campus) {
   padding-bottom: clamp(10px, 2vh, 38px);
 }
-.ci-kind,
-.cr-heading > div:first-child > span {
+.ci-kind {
   display: flex;
   align-items: center;
   gap: 13px;
@@ -397,8 +388,7 @@ main.ci-page.is-frame::after {
   }
 }
 @media screen and (max-width: 590px) {
-  .ci-bar,
-  .cr-bar > div {
+  .ci-bar {
     flex-wrap: wrap;
     column-gap: 8px;
     row-gap: 4px;
@@ -414,20 +404,16 @@ main.ci-page.is-frame::after {
   .ci-lockup span {
     font-size: 20px;
   }
-  .ci-bar .is-actions,
-  .cr-tools .is-actions {
+  .ci-bar .is-actions {
     width: 100%;
     justify-content: space-between;
     gap: 12px;
   }
   .ci-bar .is-actions a,
-  .ci-bar button,
-  .cr-tools button,
-  .cr-tools a {
+  .ci-bar button {
     font-size: 13px;
   }
-  .ci-bar button,
-  .cr-tools button {
+  .ci-bar button {
     height: 32px;
   }
   .ci-inner,

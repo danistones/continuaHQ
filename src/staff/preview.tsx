@@ -1,3 +1,4 @@
+import { AdminAnalytics } from "../sessions/Analytics";
 import { Accounts } from "./Accounts";
 import { adminTab, adminHash } from "./adminRoute";
 import { previewAccounts } from "./previewAccounts";
@@ -152,7 +153,11 @@ function Preview() {
   }, [rows]);
   const [boards, setBoards] = useState(init),
     [program, switchTo] = useState(0),
-    [viewer, view] = useState<string>(),
+    [viewer, view] = useState<string | undefined>(() =>
+      document.body.dataset.staff
+        ? initialEntries(boards)[0]?.email
+        : undefined,
+    ),
     [entries, setEntries] = useState<AccessRow[]>(() => {
       try {
         const existing = sessionStorage.getItem(storage + ".directory");
@@ -284,6 +289,14 @@ function Preview() {
           <Accounts key={version} call={accountCall} canListTesters readOnly />
         )
       }
+      outcomeReport={
+        person?.role === "program_director" ||
+        person?.role === "program_co_director" ? (
+          <div className="sw-panel" key={program}>
+            <AdminAnalytics load={info.actions.analytics} refresh={0} />
+          </div>
+        ) : undefined
+      }
       sessions={person ? undefined : info.actions}
       reports={person ? undefined : reports}
       directory={person ? undefined : directory}
@@ -406,7 +419,16 @@ function Preview() {
                 : "View original"}
             </a>
           )}
-          {person && (
+          {person && info.actions.previewRoster && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={info.actions.previewRoster}
+            >
+              Attendance roster
+            </Button>
+          )}
+          {person && !document.body.dataset.staff && (
             <Button
               variant="secondary"
               size="sm"
@@ -423,7 +445,11 @@ function Preview() {
             size="sm"
             variant="secondary"
             onClick={() => {
-              history.replaceState(null, "", "#overview");
+              history.replaceState(
+                null,
+                "",
+                document.body.dataset.staff ? "#staff" : "#overview",
+              );
               rememberPreview("Overview");
               const reset = fresh();
               info.reset();
@@ -433,7 +459,11 @@ function Preview() {
               setRows(sampleRows);
               updateReview(undefined);
               switchTo(0);
-              view(undefined);
+              view(
+                document.body.dataset.staff
+                  ? initialEntries(reset)[0]?.email
+                  : undefined,
+              );
               bump(version + 1);
             }}
           >

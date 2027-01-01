@@ -1,3 +1,4 @@
+import { GridPending } from "../../auth/SessionPending";
 import { j as i } from "./BrandMark.js";
 import { a as l } from "./paginated_query_client.js";
 import { a as h } from "./intake.js";
@@ -52,13 +53,12 @@ function v({
 }) {
   const { guide: a, error: n } = y(o, s, m, t),
     c = P(l.transcripts.preview);
+  if (!a && !n) return i.jsx(GridPending, { label: "Loading the scoring guide" });
   if (!a)
     return i.jsx("p", {
       role: "status",
       className: "pt-empty",
-      children: n
-        ? "Scoring guide unavailable. Try again later."
-        : "Loading the scoring guide…",
+      children: "Scoring guide unavailable. Try again later.",
     });
   const { files: p, choices: g } = f(r, o);
   return i.jsx(x, {

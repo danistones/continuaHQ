@@ -1,3 +1,4 @@
+import { SessionPending, GridPending } from "../auth/SessionPending";
 import { needsPilotGuide, publishedProfile } from "./publishedProfile";
 import { pilotSlug } from "../guideRoutes";
 import { BrandMark } from "../BrandMark";
@@ -17,7 +18,7 @@ import {
   type Step,
 } from "../../convex/setup";
 import { ProfilePhoto } from "./ProfilePhoto";
-import { Badge, Button, Dialog, Icon, Panel, Skeleton, Tile } from "../ui";
+import { Badge, Button, Dialog, Icon, Panel, Tile } from "../ui";
 import { Personal, Pathways } from "./Fields";
 import { SchoolGuide, SchoolPicker } from "./SchoolPicker";
 import { PersonalSummary, Review, reviewCount } from "./Review";
@@ -134,7 +135,7 @@ function Summary({
   );
   return (
     <div className="setup-summary">
-      <Suspense fallback={<Skeleton rows={3} />}>
+      <Suspense fallback={<GridPending label="Loading applications" />}>
         <Applications
           profile={profile}
           open={open}
@@ -167,7 +168,7 @@ function Summary({
         </Panel>
       )}
       {reviewAccess && (
-        <Suspense fallback={<Skeleton rows={2} />}>
+        <Suspense fallback={<GridPending label="Loading permissions" />}>
           <AccessDialog close={() => showAccess(false)} />
         </Suspense>
       )}
@@ -225,7 +226,7 @@ function Summary({
         </Panel>
       </div>
       <Panel title="Documents" action={edit("documents", "Manage files")}>
-        <Suspense fallback={<Skeleton rows={3} />}>
+        <Suspense fallback={<GridPending label="Loading documents" />}>
           <ProfileDocuments show={(key) => open("record", key)} />
         </Suspense>
       </Panel>
@@ -775,14 +776,7 @@ function Header({
   );
 }
 export function StudentLoading() {
-  return (
-    <main aria-label="Loading student account" className="student-setup">
-      <Header disabled exit={() => {}} />
-      <div className="setup-summary">
-        <Skeleton rows={3} />
-      </div>
-    </main>
-  );
+  return <SessionPending />;
 }
 export function StudentPortal() {
   const data = useQuery(api.onboarding.get, { version: 2 });
@@ -850,13 +844,7 @@ export function StudentPortal() {
             </p>
           )}
           {view === "points" ? (
-            <Suspense
-              fallback={
-                <p className="setup-summary" role="status">
-                  Loading program points…
-                </p>
-              }
-            >
+            <Suspense fallback={<SessionPending />}>
               <PointTracker
                 initialPlan={history.state?.program}
                 initialCriterion={history.state?.criterion}
@@ -866,13 +854,7 @@ export function StudentPortal() {
               />
             </Suspense>
           ) : view === "record" ? (
-            <Suspense
-              fallback={
-                <p className="setup-summary" role="status">
-                  Loading student record…
-                </p>
-              }
-            >
+            <Suspense fallback={<SessionPending />}>
               <StudentRecord
                 home={() => open("home")}
                 initialFile={sourceFile}

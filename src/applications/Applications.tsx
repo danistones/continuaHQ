@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { statusLabel } from "../../convex/poolModel";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
@@ -23,7 +24,6 @@ import {
   Dialog,
   Checkbox,
   Icon,
-  Skeleton,
   formatDay,
 } from "../ui";
 import "./applications.css";
@@ -214,7 +214,7 @@ export default function Applications({
         }
       >
         {!list ? (
-          <Skeleton rows={2} />
+          <GridPending label="Loading programs" />
         ) : (
           <div className="apply-list">
             {programs.map(
@@ -514,7 +514,7 @@ function ApplicationDialog(props: Props) {
       }}
     >
       {data === undefined ? (
-        <Skeleton rows={4} />
+        <GridPending label="Loading application" />
       ) : data === null ? (
         <p>Close this window to see the latest status in your profile.</p>
       ) : (
@@ -968,7 +968,7 @@ export function Receipt({
       }}
     >
       {!data ? (
-        <Skeleton rows={3} />
+        <GridPending label="Loading submission" />
       ) : (
         <div className="apply-body">
           <div className="apply-info">

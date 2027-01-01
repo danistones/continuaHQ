@@ -1,6 +1,6 @@
 .sa {
-  --sa-blue: #1478cf;
-  --sa-teal: #108477;
+  --sa-blue: var(--fu-accent);
+  --sa-teal: var(--fu-positive);
   font-variant-numeric: tabular-nums;
   padding: 20px 24px;
   color: var(--fu-ink);
@@ -156,13 +156,13 @@
 .sa-track {
   height: 4px;
   margin-top: 5px;
-  background: #e8eef4;
+  background: var(--fu-hover);
 }
 .sa-track div {
   border-radius: inherit;
 }
 .sa-table td:nth-child(2) .sa-track div {
-  background: #536e87;
+  background: var(--fu-accent);
 }
 .sa-table td:last-child .sa-track div {
   background: var(--sa-teal);
@@ -180,16 +180,10 @@
   font-weight: 560;
   cursor: pointer;
 }
-.sa-error,
-.sa-loading {
+.sa-error {
   margin-top: 16px;
   min-height: 120px;
-}
-.sa-error {
-  color: #943222;
-}
-.sa-loading {
-  min-height: 460px;
+  color: var(--fu-negative-text);
 }
 @media (max-width: 720px) {
   .sa {

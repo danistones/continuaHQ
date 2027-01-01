@@ -1,6 +1,7 @@
+import { GridPending } from "../auth/SessionPending";
 import type { FunctionReturnType } from "convex/server";
 import type { api, internal } from "../../convex/_generated/api";
-import { EmptyState, formatDay, Skeleton } from "../ui";
+import { EmptyState, formatDay } from "../ui";
 import "./conversion.css";
 
 type Counts = FunctionReturnType<typeof internal.infoSessions.conversion>;
@@ -35,7 +36,7 @@ export function Conversion({ counts }: { counts: Counts }) {
   );
 }
 export function SessionOutcomes({ rows }: { rows?: Reports }) {
-  if (!rows) return <Skeleton />;
+  if (!rows) return <GridPending label="Loading outcomes" />;
   if (!rows.length)
     return (
       <EmptyState

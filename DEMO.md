@@ -35,7 +35,7 @@ React 19, Base UI, Tailwind v4 and Geist. The code in src/ingot comes from Ingot
 
 Foundation controls include Button, Badge, AvatarGroup, Input, IconButton, Select, Switch, Checkbox, SearchField, Tabs, SegmentedControl, Tooltip, Dialog, DropdownMenu, EmptyState, SidebarNav, PillMeter, Donut, DataTable and Toast. The app adapts sizing, controlled state, accessibility and domain-specific rows. The Icon export also includes inlined Loopo block icons with source filenames. The checklist combines Loopo controls and the milestone indicator adapts the payout timeline. All icons come from the Loopo repository. Branding and campus artwork are original.
 
-The integrated Loopo source has no standalone skeleton or full-panel error state. Skeleton rows use Loopo colors and a local reduced-motion-aware CSS animation. A retry panel composes EmptyState and Button. Input supplies form errors. Interaction transitions come from Loopo controls. The gallery is lazy loaded with the same skeleton.
+The demo uses the same blue loading grid as the portals and program guides. It stays still when reduced motion is enabled. A retry panel composes EmptyState and Button. Input supplies form errors. Interaction transitions come from Loopo controls. The gallery is lazy loaded with the same skeleton.
 
 ## Authenticated development and the demo
 

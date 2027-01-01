@@ -1,3 +1,4 @@
+import { GridPending } from "../../auth/SessionPending";
 import { r as j, j as e } from "./BrandMark.js";
 import { I, a as B, B as R } from "./ui.js";
 import { p as G } from "./intake.js";
@@ -752,10 +753,7 @@ function T({ files: s, loadFile: l, fact: a, indexes: p, select: h }) {
         ],
       }),
       e.jsx(j.Suspense, {
-        fallback: e.jsx("p", {
-          role: "status",
-          children: "Preparing preview…",
-        }),
+        fallback: e.jsx(GridPending, { label: "Preparing preview" }),
         children: e.jsx(
           q,
           {

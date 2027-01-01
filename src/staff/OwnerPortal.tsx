@@ -13,6 +13,7 @@ import { localStudent } from "../authTarget";
 import type { Report } from "./Overview";
 import { Accounts, type Operation } from "./Accounts";
 import { directoryInviteCheck, saveAccess } from "./accessDirectory";
+import { SessionPending } from "../auth/SessionPending";
 import { OwnerLoading, Workspace } from "./Workspace";
 import type { Board } from "./model";
 import "../app.css";
@@ -398,6 +399,7 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
       program &&
       (!data || data.me !== "owner" || data.programId !== programId)
     );
+  if (loading && !error && !data) return <SessionPending />;
   const tools = (
     <>
       {error && (

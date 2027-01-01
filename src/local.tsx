@@ -308,18 +308,22 @@ function PortalContent({
       );
     }
     const college = attendanceCollege(location.pathname);
-    if (page === "staff" && college && identity.kind === "student") {
+    if (page === "staff" && identity.kind === "student") {
       return (
         <AccessFrame intent="sign-in">
           <FormSurface>
             <FormIntro title="Staff sign-in required">
-              You’re signed in as a student. Use a staff account assigned to
-              this college to view attendance.
+              You’re signed in as a student.{" "}
+              {college
+                ? "Use a staff account assigned to this college to view attendance."
+                : "Use your staff account to view applicants and program records."}
             </FormIntro>
             <Button
               onClick={() =>
                 void signOut({
-                  redirectUrl: signInPath + "?attendance=" + college,
+                  redirectUrl: college
+                    ? signInPath + "?attendance=" + college
+                    : signInPath,
                 })
               }
             >

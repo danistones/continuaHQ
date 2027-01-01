@@ -1,8 +1,9 @@
+import { GridPending } from "../auth/SessionPending";
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { RecordItem } from "../../convex/recordFields";
-import { Badge, Button, Icon, Skeleton } from "../ui";
+import { Badge, Button, Icon } from "../ui";
 import { SourceInfo } from "../onboarding/DocumentReading";
 import { ChangeMarker } from "./ChangeMarker";
 import { Editors } from "./Editors";
@@ -24,7 +25,7 @@ export default function ProfileDocuments({
   const data = useQuery(api.records.mine, {});
   const [editing, edit] = useState<ReadingRow>();
   const [saved, setSaved] = useState(false);
-  if (!data) return <Skeleton rows={3} />;
+  if (!data) return <GridPending label="Loading documents" />;
   return (
     <div className="profile-files">
       {saved && (

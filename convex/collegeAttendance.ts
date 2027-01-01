@@ -6,7 +6,12 @@ import {
   type QueryCtx,
 } from "./_generated/server.js";
 import type { Doc, Id } from "./_generated/dataModel";
-import { activeProgram, requireProgram, departmentFor } from "./portals.ts";
+import {
+  activeProgram,
+  currentAssignment,
+  requireProgram,
+  departmentFor,
+} from "./portals.ts";
 import { displayPhone } from "./setup.ts";
 import {
   canReadAttendance,
@@ -40,7 +45,7 @@ async function scope(ctx: QueryCtx, id: Id<"programs">) {
   if (!canReadAttendance(gate.role)) throw denied();
   const member = await ctx.db.get(gate.membershipId);
   const college = await ctx.db.get(gate.institutionId);
-  if (!member || !college?.active) throw denied();
+  if (!member?.userId || !college?.active) throw denied();
   const programs = await programsAt(ctx, college);
   const memberships = await ctx.db
     .query("programMemberships")
@@ -50,10 +55,13 @@ async function scope(ctx: QueryCtx, id: Id<"programs">) {
     memberships
       .filter(
         (m) =>
-          !m.paused && canReadAttendance(m.role) && programs.has(m.programId),
+          currentAssignment(m) &&
+          canReadAttendance(m.role) &&
+          programs.has(m.programId),
       )
       .map((m) => m.programId),
   );
+  if (!allowed.has(id)) throw denied();
   return { college, programs, allowed };
 }
 function describe(college: College, host: Host, session: Event) {

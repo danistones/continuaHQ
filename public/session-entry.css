@@ -1,0 +1,61 @@
+#session-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: none;
+  place-items: center;
+  background: #fafafa;
+}
+html[data-session-entry] #root:empty + #session-loader,
+#root:has([data-session-pending]) + #session-loader {
+  display: grid;
+  --session-retry: session-retry;
+}
+#root:has([data-session-pending]) {
+  visibility: hidden;
+}
+html[data-session-entry]:has(#root:empty),
+html:has(#root [data-session-pending]) {
+  background: #fafafa;
+  scrollbar-gutter: auto;
+  overflow: hidden;
+}
+continua-grid {
+  display: block;
+  width: min(180px, 50vw);
+  aspect-ratio: 20 / 9;
+}
+continua-grid canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+.grid-pending {
+  display: grid;
+  place-items: center;
+  min-height: 132px;
+  grid-column: 1/-1;
+  width: 100%;
+}
+.grid-pending[data-size="section"] continua-grid {
+  width: 100px;
+}
+#session-loader a {
+  position: absolute;
+  top: calc(50% + 54px);
+  padding: 12px;
+  font:
+    500 14px/20px system-ui,
+    sans-serif;
+  color: #1b64ac;
+  text-decoration: underline;
+  visibility: hidden;
+  /* A delayed recovery link, including when motion is disabled. */
+  animation: var(--session-retry, none) 0s 15s forwards !important;
+}
+@keyframes session-retry {
+  to {
+    visibility: visible;
+  }
+}

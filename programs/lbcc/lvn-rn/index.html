@@ -9,10 +9,18 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; connect-src 'self' %VITE_CONVEX_URL% wss://kindred-shark-107.convex.cloud wss://abundant-crocodile-963.convex.cloud; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
+    <link rel="stylesheet" href="/session-entry.css" />
+    <script src="/session-entry.js"></script>
     <title>Program guide · Continua</title>
   </head>
   <body>
     <div id="root"></div>
+    <div id="session-loader">
+      <div role="status" aria-label="Opening Continua">
+        <continua-grid></continua-grid>
+      </div>
+      <a href="">Taking longer than usual? Reload</a>
+    </div>
     <script type="module" src="/program-review/StudentGuide.tsx"></script>
   </body>
 </html>

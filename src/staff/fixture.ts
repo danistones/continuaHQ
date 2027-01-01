@@ -131,6 +131,8 @@ export const sampleRows: Applicant[] = names.map((name, i) => {
             projected: points + ((i + 2) % 4) * 3,
             maximum: 100,
           },
+    recordAccess:
+      points === null ? "limited" : stage === 5 && i > 0 ? "signed" : "shared",
     reason: stage === 1 ? "Pending" : points === null ? "Private" : "",
   };
 });

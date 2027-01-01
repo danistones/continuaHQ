@@ -1,4 +1,4 @@
-import { SessionPending } from "../../auth/SessionPending";
+import { SessionPending, GridPending } from "../../auth/SessionPending";
 import { r as x, j as s } from "./BrandMark.js";
 import { C as us, R as ms } from "./Workspace.js";
 import { a as F } from "./paginated_query_client.js";
@@ -158,7 +158,7 @@ function Ls() {
         children: "Course history",
       }),
       r === "LoadingFirstPage"
-        ? s.jsx("p", { role: "status", children: "Loading changes…" })
+        ? s.jsx(GridPending, { label: "Loading changes" })
         : e.length
           ? null
           : s.jsx("p", {
@@ -251,11 +251,7 @@ function Ls() {
 }
 const es = (e) => e.map((r) => ({ value: r, label: r }));
 function V() {
-  return s.jsx("p", {
-    className: "setup-summary",
-    role: "status",
-    children: "Loading student record…",
-  });
+  return s.jsx(GridPending, { label: "Loading student record" });
 }
 function be(e) {
   const r = B(F.records.mine, {});

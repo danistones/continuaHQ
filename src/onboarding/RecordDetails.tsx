@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { checkedReports } from "./reports";
 import { awaitingTranscriptGrades, reviewGroup } from "./reviewEvidence";
 import {
@@ -211,7 +212,10 @@ export function Estimate({
     if (!plan.guideSlug) return null;
     const { files, choices } = confirmedRecords(profile, plan.id);
     return files.length ? (
-      <Suspense key={plan.id} fallback={<small>Calculating points…</small>}>
+      <Suspense
+        key={plan.id}
+        fallback={<GridPending label="Calculating points" />}
+      >
         <Points
           files={files}
           choices={choices}

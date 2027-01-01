@@ -153,7 +153,8 @@ export async function attendanceWorkbook(data: Roster) {
   );
   return new Blob([file], { type: mime });
 }
-export async function downloadAttendance(data: Roster) {
+export async function downloadAttendance(data: Roster, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const { session: s } = data;
   const a = document.createElement("a");
   const title = s.name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60);
@@ -165,7 +166,9 @@ export async function downloadAttendance(data: Roster) {
       clock(s.startsAt).replace(/[: ]/g, ""),
       "attendance",
     ].join("-") + ".xlsx";
-  const url = URL.createObjectURL(await attendanceWorkbook(data));
+  const workbook = await attendanceWorkbook(data);
+  signal?.throwIfAborted();
+  const url = URL.createObjectURL(workbook);
   a.href = url;
   document.body.append(a);
   try {

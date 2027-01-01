@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import {
   lazy,
   Suspense,
@@ -699,7 +700,7 @@ function SourceViewer({
           onValueChange={(n) => select(Number(n))}
         />
       </div>
-      <Suspense fallback={<p role="status">Preparing preview…</p>}>
+      <Suspense fallback={<GridPending label="Preparing preview" />}>
         <PdfReader
           key={JSON.stringify([index, file.uploadedAt, file.name])}
           load={() => loadFile(index)}

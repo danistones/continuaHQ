@@ -1,3 +1,4 @@
+import { GridPending } from "../../auth/SessionPending";
 import { r as N, j as t } from "./BrandMark.js";
 import {
   f as bt,
@@ -2246,10 +2247,7 @@ function jn({ data: e, load: s, save: r, openSubmission: n }) {
           children: t.jsx("div", {
             className: "pt-reader",
             children: t.jsx(N.Suspense, {
-              fallback: t.jsx("p", {
-                role: "status",
-                children: "Preparing preview…",
-              }),
+              fallback: t.jsx(GridPending, { label: "Preparing preview" }),
               children: t.jsx(
                 hs,
                 {

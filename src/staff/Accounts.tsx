@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -814,7 +815,7 @@ export function Accounts({
           </p>
         )}
         {!history && !loadError ? (
-          <p role="status">Loading requests…</p>
+          <GridPending label="Loading requests" />
         ) : visible?.length ? (
           <ul>
             {visible.map((row) => (

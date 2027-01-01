@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import {
   lazy,
   Suspense,
@@ -1219,7 +1220,7 @@ export function ApplicantReview({ data, load, save, openSubmission }: Props) {
           title={files[preview.index].label}
         >
           <div className="pt-reader">
-            <Suspense fallback={<p role="status">Preparing preview…</p>}>
+            <Suspense fallback={<GridPending label="Preparing preview" />}>
               <PdfReader
                 key={files[preview.index].key ?? files[preview.index].name}
                 showIntegrity={false}

@@ -1,5 +1,6 @@
+import { SessionPending } from "../src/auth/SessionPending";
 import { useEffect, type ReactNode } from "react";
-import { Badge, Button, Panel, Skeleton } from "../src/ui";
+import { Badge, Button, Panel } from "../src/ui";
 import { pilotSlug } from "../src/guideRoutes";
 import { CatalogContext } from "./catalogData";
 import { DossierContext } from "./content";
@@ -39,13 +40,7 @@ export function LiveGuide({
         </Panel>
       </main>
     );
-  if (!guide)
-    return (
-      <main className="wrap" aria-busy="true">
-        <span role="status">Loading program…</span>
-        <Skeleton rows={5} />
-      </main>
-    );
+  if (!guide) return <SessionPending />;
   const path = { ...guide.program.paths[0], sources: guide.sources };
   return (
     <DossierContext.Provider value={guide}>

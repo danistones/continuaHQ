@@ -58,17 +58,17 @@
 }
 .sc-track {
   height: 4px;
-  background: #e7eef5;
+  background: var(--fu-hover);
   border-radius: 4px;
   overflow: hidden;
 }
 .sc-track div {
   height: 100%;
-  background: #147ad1;
+  background: var(--fu-accent);
   border-radius: 4px;
 }
 .sc-metrics > div:last-child .sc-track div {
-  background: #129265;
+  background: var(--fu-positive);
 }
 @media (max-width: 720px) {
   .sc-metrics {

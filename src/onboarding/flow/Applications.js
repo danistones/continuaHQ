@@ -1,8 +1,9 @@
+import { GridPending } from "../../auth/SessionPending";
 import { j as e, r as k } from "./BrandMark.js";
 import { D as ee, v as se, s as ne } from "./pool.js";
 import { a as T } from "./paginated_query_client.js";
 import { a as ue, s as me, r as xe } from "./intake.js";
-import { a as y, I as D, B as Y, f as O, P as je, S as Z } from "./ui.js";
+import { a as y, I as D, B as Y, f as O, P as je } from "./ui.js";
 import { e as ge } from "./local.js";
 import { C as te, D as _, S as fe, I as V } from "./grading.js";
 import { a as t, C as ve } from "./errors.js";
@@ -1037,7 +1038,7 @@ function ps({ profile: i, open: s, greeting: p, applications: a }) {
                     }),
                 ],
               })
-            : e.jsx(Z, { rows: 2 }),
+            : e.jsx(GridPending, { label: "Loading programs" }),
           v && e.jsx("p", { role: "alert", children: v }),
           m &&
             ("receipt" in m
@@ -1207,7 +1208,7 @@ function Ae(i) {
     },
     children:
       s === void 0
-        ? e.jsx(Z, { rows: 4 })
+        ? e.jsx(GridPending, { label: "Loading application" })
         : s === null
           ? e.jsx("p", {
               children:
@@ -1729,7 +1730,7 @@ function Fe({ progressId: i, close: s, asStaff: p = !1, downloadNames: a }) {
             }),
           ],
         })
-      : e.jsx(Z, { rows: 3 }),
+      : e.jsx(GridPending, { label: "Loading submission" }),
   });
 }
 export { Fe as Receipt, ps as default };

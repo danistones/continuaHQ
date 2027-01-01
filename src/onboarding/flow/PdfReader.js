@@ -1,3 +1,4 @@
+import { GridPending } from "../../auth/SessionPending";
 import { components } from "./science-package.js";
 import { r as n, j as r } from "./BrandMark.js";
 import { g as C, U as I, V as D } from "./pdf.worker.min.js";
@@ -121,11 +122,7 @@ function te({
       children: "Preview unavailable. Refresh to check the latest upload.",
     });
   if (!a)
-    return r.jsx("p", {
-      role: "status",
-      className: "pt-empty",
-      children: "Checking and opening PDF\u2026",
-    });
+    return r.jsx(GridPending, { label: "Opening PDF" });
   const g = l.page && l.page > a.numPages;
   return r.jsxs(r.Fragment, {
     children: [

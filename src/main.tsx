@@ -1,3 +1,4 @@
+import { SessionPending, GridPending } from "./auth/SessionPending";
 import { BrandMark } from "./BrandMark";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,7 +29,6 @@ import {
   Tooltip,
   AvatarGroup,
   Retry,
-  Skeleton,
   Tile,
   type IconName,
 } from "./ui";
@@ -211,7 +211,7 @@ function App() {
     route === "#/student/gallery/access-sign-up"
   )
     return (
-      <React.Suspense fallback={<Skeleton rows={2} />}>
+      <React.Suspense fallback={<SessionPending />}>
         <AccessPreview
           key={route}
           full
@@ -430,7 +430,7 @@ function Workspace({ route }: { route: string }) {
             key={role + "/" + page + "/" + id}
             fallback={
               <Panel>
-                <Skeleton rows={5} />
+                <GridPending label="Loading demo" />
               </Panel>
             }
           >

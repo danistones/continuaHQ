@@ -816,26 +816,6 @@ function b1({ onClick: t, children: n, disabled: l = false }) {
     children: e.jsx(x, { disabled: l, onClick: t, children: n }),
   });
 }
-function C1({ rows: t = 3 }) {
-  return e.jsx("div", {
-    "aria-label": "Loading",
-    role: "status",
-    className: "skeleton",
-    children: Array.from({ length: t }, (n, l) =>
-      e.jsxs(
-        "div",
-        {
-          className: "item",
-          children: [
-            e.jsx("span", {}),
-            e.jsxs("div", { children: [e.jsx("i", {}), e.jsx("i", {})] }),
-          ],
-        },
-        l,
-      ),
-    ),
-  });
-}
 function v1({
   retry: t,
   detail: n = "There was a problem loading this section.",
@@ -1026,7 +1006,6 @@ export {
   h as I,
   M as P,
   v1 as R,
-  C1 as S,
   m as T,
   x as a,
   u1 as b,

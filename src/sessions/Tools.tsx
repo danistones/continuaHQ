@@ -1,15 +1,7 @@
+import { GridPending } from "../auth/SessionPending";
 import { useEffect, useRef, useState } from "react";
 import { ConvexError } from "convex/values";
-import {
-  Button,
-  Dialog,
-  Badge,
-  Input,
-  Select,
-  Skeleton,
-  Icon,
-  formatDay,
-} from "../ui";
+import { Button, Dialog, Badge, Input, Select, Icon, formatDay } from "../ui";
 import { cleanCode, displayCode, sessionName } from "../../convex/sessionModel";
 import {
   formatLegalName,
@@ -364,6 +356,12 @@ export function Roster({
       live = false;
     };
   }, [row, refresh, retry]);
+  if (!students && !error && !counts && !reportFailed)
+    return (
+      <div id={region} className="is-roster">
+        <GridPending label="Loading session attendance and outcomes" />
+      </div>
+    );
   return (
     <div id={region} className="is-roster" data-private="">
       <div className="is-roster-head">
@@ -379,7 +377,7 @@ export function Roster({
           </button>
         </p>
       ) : (
-        <Skeleton />
+        <GridPending label="Loading outcomes" />
       )}
       <div className="is-roster-head">
         <b>Attendance</b>
@@ -392,7 +390,7 @@ export function Roster({
           </Button>
         </p>
       ) : !students ? (
-        <Skeleton />
+        <GridPending label="Loading attendance" />
       ) : !students.length ? (
         <p>No attendance recorded yet.</p>
       ) : (

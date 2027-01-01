@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
@@ -496,7 +497,7 @@ export function Sharing({ close }: Close) {
         pathway ends live access.
       </p>
       {!options ? (
-        <p role="status">Loading programs…</p>
+        <GridPending label="Loading programs" />
       ) : options.length ? (
         options.map((o) => (
           <section className="sr-grant" key={o.programId}>

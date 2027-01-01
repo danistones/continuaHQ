@@ -41,7 +41,7 @@ Other candidates reviewed through [Ingot UI](https://ingotui.com/mcp) are ready 
 | Documents | Combobox, Select, FileUpload, Button, Dialog | Search attended colleges by directory ID. Put each upload under its requirement, with progress, errors and replacement confirmation. Ask for the specific college transcript or an external certificate for each course. Keep TEAS independent. |
 | Review and student profile | Panel, Badge, Button, Dialog | Confirm each section in order, keep corrections available and distinguish student action, pending grades and college decisions. Show documented and projected points separately. Only Complete finishes onboarding. |
 
-Use the [Axon review queue](https://ingotui.com/systems/axon) and permissions views as candidates for staff work later.
+Use the shared workspace shell for admissions staff. Keep private prospects separate from shared records and signed submissions. Never imply that attendance grants access to coursework.
 
 ## Applying the Intelligent UI article
 
@@ -120,8 +120,15 @@ The signed-in account marker and the Accounts search, tester filter, status badg
 
 ### Administration
 
-Use the shared Auton palette for the admin workspace, its loading state and dialogs. Keep the staff workspace independent. Display the current admin section once. At tablet and phone widths the section picker replaces the sidebar and follows the same URL and unsaved-change checks.
+Use the shared Auton palette for the admin and staff workspaces, their loading states, attendance roster and dialogs. Keep the college branding on the public QR poster and check-in. Display each section title once. At tablet and phone widths the section picker replaces the sidebar and follows the same URL and unsaved-change checks.
 
 Count unfinished students at their current step. The document success rate uses measured attempts only. Show a dash when the rate is unknown. The cost breakdown keeps historical reads and the existing pricing controls.
 
 The offline admin preview uses fictional accounts. Search, tester filtering and record counts are available without a login. Changes to these accounts are disabled. Keep the original-layout comparison out of authenticated builds.
+
+
+### Loading and access
+
+All page entries with a loading screen use the same blue dither animation in `public/session-entry.js` and `public/session-entry.css`. The grid lives outside React so navigation, identity checks and data retrieval can hold the same frame. Both public program guides and the student flow use it too. Use SessionPending for blocking waits and GridPending with a descriptive label for a single section. Preserve the current view during background refreshes. Motion pauses when the grid is hidden and stays still with Reduce Motion.
+
+The staff pool reads the current college through Convex. Each row represents a pathway or application, so a student can appear more than once. Record access is scoped to the viewer and pathway. It identifies a shared profile, signed packet or limited listing. The profile query checks authorization again when opened.

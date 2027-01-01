@@ -149,6 +149,16 @@ export function AccessForm({
       }
     } catch (err) {
       focusOnCommit.current = true;
+      if (
+        operation === "verify" &&
+        err &&
+        typeof err === "object" &&
+        "code" in err &&
+        (err.code === "form_code_incorrect" ||
+          err.code === "verification_failed" ||
+          err.code === "verification_expired")
+      )
+        setCode("");
       setError(problem(err, operation));
     } finally {
       setPending(undefined);

@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { useMemo } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
@@ -57,7 +58,7 @@ function ScoredReview({ slug, ...props }: GroupProps & { slug: string }) {
     plan.digest,
     plan.cohort,
   );
-  if (!guide && !error) return <p role="status">Checking program points…</p>;
+  if (!guide && !error) return <GridPending label="Checking program points" />;
   return <Groups {...props} guide={guide} />;
 }
 

@@ -1,10 +1,11 @@
+import { GridPending } from "../auth/SessionPending";
 import { useState, useRef, useEffect } from "react";
 import type {
   AttendanceReport,
   Counts,
   Period,
 } from "../../convex/sessionAnalytics";
-import { Button, EmptyState, Select, Skeleton, formatDay } from "../ui";
+import { Button, EmptyState, Select, formatDay } from "../ui";
 import "./analytics.css";
 
 const stages = [
@@ -72,10 +73,7 @@ export function Analytics({
           </Button>
         </div>
       ) : !report || !counts ? (
-        <div role="status" className="sa-loading">
-          <Skeleton />
-          <span className="sr-only">Loading attendee analytics</span>
-        </div>
+        <GridPending label="Loading attendee analytics" />
       ) : !total ? (
         <EmptyState
           icon="UserCheckBulk"

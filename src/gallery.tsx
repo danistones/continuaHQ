@@ -1,3 +1,4 @@
+import { GridPending } from "./auth/SessionPending";
 import { useState } from "react";
 import { SchoolPicker } from "./onboarding/SchoolPicker";
 import { AccessPreview } from "./auth/AccessPreview";
@@ -27,7 +28,6 @@ import {
   Timeline,
   Dates,
   Retry,
-  Skeleton,
   Activity,
   AvatarGroup,
   useUI,
@@ -206,10 +206,10 @@ const components: [string, string[], number, string][] = [
     "Trigger the notification to see it dismiss automatically.",
   ],
   [
-    "Loading skeleton",
-    ["Single row", "Three rows", "Five rows"],
-    3,
-    "No dedicated Loopo skeleton was available. These placeholders use its color and radius tokens with a CSS pulse.",
+    "Loading grid",
+    ["Section", "Page"],
+    0,
+    "The same blue grid appears while a page or section loads. It stays still when reduced motion is enabled.",
   ],
   [
     "Empty state",
@@ -288,7 +288,7 @@ function StateDemo({
     "Donut chart",
   ];
   if (cards.includes(name)) {
-    if (mode === "Loading") return <Skeleton />;
+    if (mode === "Loading") return <GridPending label="Loading sample" />;
     if (mode === "Error") return <Retry retry={reset} />;
     if (mode === "Empty")
       return (
@@ -565,10 +565,11 @@ function StateDemo({
           Show toast
         </Button>
       );
-    case "Loading skeleton":
+    case "Loading grid":
       return (
-        <Skeleton
-          rows={mode === "Single row" ? 1 : mode === "Three rows" ? 3 : 5}
+        <GridPending
+          label="Loading sample"
+          size={mode === "Page" ? "page" : "section"}
         />
       );
     case "Empty state":
@@ -715,9 +716,8 @@ export function Gallery({ section }: { section?: string }) {
             </p>
             <p className="hint">
               Loopo includes hover, press, menu, switch, tab and dialog
-              transitions. Its source lacked a standalone skeleton and a
-              page-level error panel. The skeleton and pulse are custom. Retry
-              uses EmptyState and Button. Validation uses Input.
+              transitions. Continua uses a shared loading grid. Retry uses
+              EmptyState and Button. Validation uses Input.
             </p>
             <small>
               Original Continua branding, campus illustration and admissions

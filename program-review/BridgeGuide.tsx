@@ -1,10 +1,11 @@
+import { SessionPending } from "../src/auth/SessionPending";
 import { applicationDates } from "../src/onboarding/window";
 import { useState, useEffect } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import { publicGuides } from "./useGuide";
 import { BrandMark } from "../src/BrandMark";
-import { Badge, Panel, Skeleton } from "../src/ui";
+import { Badge, Panel } from "../src/ui";
 import "./review.css";
 
 export function BridgeGuide() {
@@ -18,13 +19,7 @@ export function BridgeGuide() {
       off();
     };
   }, []);
-  if (data === undefined)
-    return (
-      <main className="wrap" role="status">
-        Loading program requirements…
-        <Skeleton />
-      </main>
-    );
+  if (data === undefined) return <SessionPending />;
   if (!data)
     return (
       <main className="wrap">

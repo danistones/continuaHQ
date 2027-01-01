@@ -1,5 +1,4 @@
-/* Admin and staff use the same workspace. Scope the Auton treatment to admin,
-   including Base UI's dialogs, which mount outside the workspace. */
+/* Shared Auton workspace and portalled controls for both staff and admin. */
 .sw-shell[data-system="auton"] {
   --admin-pad: clamp(18px, 2.6vw, 38px);
   grid-template-columns: 218px minmax(0, 1fr);

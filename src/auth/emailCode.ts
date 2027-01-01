@@ -18,7 +18,7 @@ export function problem(error: unknown, operation: Operation) {
   switch (code) {
     case "form_code_incorrect":
     case "verification_failed":
-      return "That code didn’t match. Check the six digits and try again.";
+      return "That code didn’t match. Enter the six digits from your most recent email.";
     case "verification_expired":
     case "verification_not_sent":
     case "verification_attempts_exceeded":

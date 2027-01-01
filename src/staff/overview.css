@@ -102,22 +102,6 @@
   font-weight: 580;
   width: auto;
 }
-.ov-tiles.skeleton i {
-  height: 14px;
-  margin: 4px 0;
-  width: 65%;
-}
-.ov-tiles.skeleton i:nth-child(2) {
-  width: 42%;
-  height: 27px;
-  margin-block: 12px;
-}
-.ov-loading {
-  padding: 14px 21px;
-}
-.ov-loading .item {
-  padding: 11px 0;
-}
 @media (min-width: 791px) {
   .ov-cost [data-slot] :is(td, th) {
     text-align: right;

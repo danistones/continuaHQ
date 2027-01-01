@@ -1,3 +1,4 @@
+import { GridPending } from "../auth/SessionPending";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
@@ -72,12 +73,12 @@ function StudentEstimate({
 }) {
   const { guide, error } = usePlanGuide(program, slug, digest, cohort);
   const preview = useAction(api.transcripts.preview);
+  if (!guide && !error)
+    return <GridPending label="Loading the scoring guide" />;
   if (!guide)
     return (
       <p role="status" className="pt-empty">
-        {error
-          ? "Scoring guide unavailable. Try again later."
-          : "Loading the scoring guide…"}
+        Scoring guide unavailable. Try again later.
       </p>
     );
   const { files, choices } = confirmedRecords(profile, program);

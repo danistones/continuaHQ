@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
-import { Button, Icon, Skeleton, DropdownMenu, EmptyState } from "../ui";
+import { GridPending } from "../auth/SessionPending";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Badge, Button, Icon, DropdownMenu, EmptyState } from "../ui";
 import { clock, sessionDate } from "./shared";
-import { CollegeIdentity } from "./CollegeIdentity";
+import { BrandMark } from "../BrandMark";
 import { downloadAttendance, type Roster, type Meeting } from "./workbook";
 import "./collegeRoster.css";
 
@@ -11,7 +12,21 @@ export function ParticipantList({ data, meeting, load }: Display) {
   const [search, filter] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, fail] = useState("");
-  const people = data?.session.id === meeting.id ? data.people : undefined;
+  const pending = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const cancel = () => pending.current?.abort();
+    window.addEventListener("pagehide", cancel);
+    return () => {
+      window.removeEventListener("pagehide", cancel);
+      cancel();
+      pending.current = null;
+    };
+  }, [meeting.id, meeting.schoolCode]);
+  const people =
+    data?.session.id === meeting.id &&
+    data.session.schoolCode === meeting.schoolCode
+      ? data.people
+      : undefined;
   const value = search.trim().toLowerCase();
   const matches = people?.filter((p) =>
     [
@@ -24,23 +39,30 @@ export function ParticipantList({ data, meeting, load }: Display) {
   );
   const qr = people?.filter((p) => p.source === "QR").length ?? 0;
   const download = async () => {
-    if (saving) return;
+    if (pending.current || !people) return;
+    const request = new AbortController();
+    pending.current = request;
     setSaving(true);
     fail("");
     try {
       const fresh = await load(meeting.id);
       if (
         fresh.session.id !== meeting.id ||
+        fresh.session.schoolCode !== meeting.schoolCode ||
         fresh.session.date !== meeting.date
       )
         throw Error("Session changed");
-      await downloadAttendance(fresh);
+      await downloadAttendance(fresh, request.signal);
     } catch {
+      if (request.signal.aborted) return;
       fail(
         "Couldn’t download this roster. Refresh the page to check access and try again.",
       );
     } finally {
-      setSaving(false);
+      if (pending.current === request) {
+        pending.current = null;
+        setSaving(false);
+      }
     }
   };
   return (
@@ -70,10 +92,7 @@ export function ParticipantList({ data, meeting, load }: Display) {
       </div>
       {error && <p role="alert">{error}</p>}
       {!people || !matches ? (
-        <div className="cr-loading" role="status">
-          <Skeleton />
-          <span className="sr-only">Loading attendance</span>
-        </div>
+        <GridPending label="Loading attendance" />
       ) : (
         <>
           <div className="cr-filter">
@@ -208,17 +227,20 @@ export function CollegeRoster({
     choose("");
   };
   return (
-    <main className="cr-page" data-school={code}>
+    <main className="cr-page" data-school={code} data-system="auton">
       <header className="cr-bar">
         <div>
-          <CollegeIdentity school={school} code={code} />
+          <div className="cr-brand">
+            <BrandMark size={27} />
+            Continua<Badge>Staff</Badge>
+          </div>
           <div className="cr-tools">{tools}</div>
         </div>
       </header>
       <div className="cr-main">
         <div className="cr-heading">
           <div>
-            <span>Information sessions</span>
+            <span>{school}</span>
             <h1>Attendance roster</h1>
           </div>
           <div className="cr-controls">
@@ -272,7 +294,7 @@ export function CollegeRoster({
         )}
         {meetings === undefined ? (
           <div className="cr-loading">
-            <Skeleton />
+            <GridPending label="Loading session dates" />
           </div>
         ) : active ? (
           <div key={active.id}>{content(active)}</div>

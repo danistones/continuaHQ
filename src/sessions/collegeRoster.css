@@ -1,10 +1,11 @@
 main.cr-page {
   margin: 0;
   padding: 0;
-  --cr-rule: #e4e3e0;
-  --cr-pad: clamp(20px, 3vw, 36px);
+  --cr-rule: var(--fu-line);
+  color: var(--fu-body);
+  --cr-pad: clamp(16px, 2vw, 24px);
   min-height: 100svh;
-  background: #f8f8f7;
+  background: var(--fu-page);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -13,16 +14,48 @@ main.cr-page {
   width: min(1232px, 92%);
   margin-inline: auto;
 }
+.cr-bar {
+  border-bottom: 1px solid var(--fu-line);
+  background: var(--fu-surface);
+}
+.cr-bar > div,
+.cr-tools,
+.cr-brand,
+.cr-tools .is-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
 .cr-bar > div {
-  padding: 9px 0;
+  padding: 12px 0;
+  min-height: 62px;
+  justify-content: space-between;
 }
-.cr-page .ci-lockup img,
-.cr-page .ci-lockup strong {
-  width: 48px;
-  height: 48px;
+.cr-tools a {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fu-accent-text);
 }
-.cr-page .ci-lockup span {
-  font-size: 23px;
+.cr-tools a:hover {
+  text-decoration: underline;
+}
+.cr-brand {
+  gap: 7px;
+  letter-spacing: -0.05em;
+  font-size: 20px;
+  font-weight: 640;
+  color: var(--fu-ink);
+}
+.cr-brand > span {
+  margin-left: 4px;
+  background: var(--fu-hover);
+  color: var(--fu-muted);
+  border-color: var(--fu-line);
+  font-size: 11px;
+  letter-spacing: 0;
+  font-weight: 500;
+  height: 21px;
 }
 .cr-heading,
 .cr-controls,
@@ -36,19 +69,20 @@ main.cr-page {
   gap: 16px;
 }
 .cr-heading {
-  margin: clamp(32px, 5vw, 64px) 0 30px;
+  margin: 28px 0 20px;
   align-items: flex-end;
   flex-wrap: wrap;
 }
 .cr-heading h1 {
-  font-weight: 600;
-  font-size: clamp(32px, 3vw, 42px);
+  font-weight: 530;
+  font-size: clamp(21px, 2vw, 26px);
   line-height: 1.16;
-  letter-spacing: -0.05em;
-  margin-top: 9px;
+  letter-spacing: -0.035em;
+  margin-top: 4px;
 }
 .cr-heading > div:first-child > span {
-  font-size: 11px;
+  font-size: 13px;
+  color: var(--fu-muted);
 }
 .cr-controls {
   gap: 10px;
@@ -63,22 +97,22 @@ main.cr-page {
 .cr-page input,
 .cr-controls button,
 .cr-title button {
-  border-radius: 9px;
-  height: 42px;
+  border-radius: var(--fu-radius-sm);
+  height: 38px;
   font-size: 14px;
 }
 .cr-page input {
   display: block;
   padding: 8px 13px;
-  border: 1px solid #d6d4d1;
-  box-shadow: 0 1px 3px #16090a05;
-  background: white;
+  border: 1px solid var(--fu-line);
+  box-shadow: var(--fu-shadow-card);
+  background: var(--fu-surface);
   font-weight: 400;
   min-width: 0;
   max-width: 100%;
 }
 .cr-page input:focus {
-  outline: 2px solid var(--ci-accent);
+  outline: 2px solid var(--fu-accent);
   outline-offset: 1px;
 }
 .cr-controls input {
@@ -95,7 +129,7 @@ main.cr-page {
 }
 .cr-choices button {
   border-radius: 8px;
-  background: white;
+  background: var(--fu-surface);
   color: var(--fu-body);
   font-size: 14px;
   padding: 9px 15px;
@@ -106,25 +140,25 @@ main.cr-page {
 }
 .cr-choices button[aria-pressed="true"] {
   background: var(--fu-accent-soft);
-  border-color: var(--ci-accent);
-  color: var(--ci-accent);
+  border-color: var(--fu-accent-text);
+  color: var(--fu-accent-text);
   font-weight: 540;
 }
 .cr-card {
   border: 1px solid var(--cr-rule);
-  box-shadow: 0 2px 5px #12131605;
-  border-radius: 16px;
-  background: white;
+  box-shadow: var(--fu-shadow-card);
+  border-radius: var(--fu-radius-lg);
+  background: var(--fu-surface);
   overflow: hidden;
   margin-bottom: 60px;
 }
 .cr-title {
-  padding: 26px var(--cr-pad);
+  padding: 18px var(--cr-pad);
 }
 .cr-title h2 {
-  font-size: 25px;
+  font-size: 18px;
   letter-spacing: -0.035em;
-  font-weight: 590;
+  font-weight: 520;
   line-height: 1.24;
   margin-bottom: 8px;
   overflow-wrap: anywhere;
@@ -151,7 +185,7 @@ main.cr-page {
 .cr-filter strong {
   font-size: 16px;
   letter-spacing: -0.02em;
-  font-weight: 600;
+  font-weight: 530;
 }
 .cr-filter span,
 .cr-note {
@@ -199,20 +233,20 @@ main.cr-page {
   padding-right: var(--cr-pad);
 }
 .cr-scroll thead th {
-  background: #f7f7f6;
+  background: var(--fu-page);
   font-size: 12px;
   font-weight: 550;
-  color: #59575a;
+  color: var(--fu-muted);
   padding-block: 12px;
 }
 .cr-scroll tbody th {
   font-weight: 550;
 }
 .cr-scroll tbody tr:hover {
-  background: #fcfbf9;
+  background: var(--fu-selected);
 }
 .cr-scroll tbody td {
-  color: #403d42;
+  color: var(--fu-body);
 }
 .cr-scroll small {
   display: block;
@@ -225,15 +259,15 @@ main.cr-page {
   align-items: center;
   gap: 6px;
   padding: 3px 9px;
-  background: #f2f2f2;
-  color: #525052;
+  background: var(--fu-hover);
+  color: var(--fu-muted);
   font-size: 12px;
   font-weight: 540;
   border-radius: 6px;
 }
 .cr-source[data-qr="true"] {
-  color: #126146;
-  background: #eaf7f1;
+  color: var(--fu-positive-text);
+  background: var(--fu-positive-soft);
 }
 .cr-loading,
 .cr-empty {
@@ -326,16 +360,8 @@ main.cr-page {
   .cr-main {
     width: calc(100% - 32px);
   }
-  .cr-page .ci-lockup span {
-    font-size: 20px;
-  }
-  .cr-page .ci-lockup img,
-  .cr-page .ci-lockup strong {
-    height: 40px;
-    width: 40px;
-  }
   .cr-tools {
-    flex-wrap: wrap;
+    justify-content: space-between;
     width: 100%;
   }
   .cr-controls {
@@ -371,14 +397,14 @@ main.cr-page {
     gap: 14px;
   }
   .cr-title h2 {
-    font-size: 22px;
+    font-size: 17px;
   }
   .cr-title p {
     font-size: 13px;
   }
   .cr-filter input {
     width: 100%;
-    height: 42px;
+    height: 38px;
   }
   .cr-filter > div {
     gap: 8px;

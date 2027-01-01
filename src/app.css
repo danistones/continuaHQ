@@ -765,12 +765,12 @@ dd {
 .filters > label {
   height: 40px;
 }
-table td,
-table th {
+table.demo-queue td,
+table.demo-queue th {
   padding: 14px 13px;
   font-weight: 450;
 }
-table tr {
+table.demo-queue tr {
   cursor: pointer;
 }
 .complete label {
@@ -801,34 +801,6 @@ footer {
 footer button {
   font-size: 0.82rem !important;
   color: var(--fu-muted) !important;
-}
-.skeleton span,
-.skeleton i {
-  display: block;
-  background: var(--fu-line);
-  border-radius: 5px;
-  animation: pulse 1.6s ease-in-out infinite;
-}
-.skeleton span {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-}
-.skeleton .item > div {
-  width: 70%;
-}
-.skeleton i {
-  width: 88%;
-  height: 12px;
-}
-.skeleton i + i {
-  margin-top: 8px;
-  width: 60%;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.38;
-  }
 }
 .retry svg {
   color: var(--fu-negative);
@@ -1219,10 +1191,10 @@ footer button {
   .actions button {
     padding-inline: 10px;
   }
-  table thead {
+  table.demo-queue thead {
     display: none;
   }
-  table tbody tr {
+  table.demo-queue tbody tr {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -1230,15 +1202,15 @@ footer button {
     padding: 14px 12px;
     gap: 6px;
   }
-  table td {
+  table.demo-queue td {
     padding: 0;
   }
-  table td:nth-child(2),
-  table td:nth-child(4),
-  table td:nth-child(5) {
+  table.demo-queue td:nth-child(2),
+  table.demo-queue td:nth-child(4),
+  table.demo-queue td:nth-child(5) {
     display: none;
   }
-  table tr:first-child {
+  table.demo-queue tr:first-child {
     border: none;
   }
   .stage {
@@ -1393,10 +1365,10 @@ footer button {
   }
 }
 @media (max-width: 365px) {
-  table tr td:first-child {
+  table.demo-queue tr td:first-child {
     width: 100%;
   }
-  table td:nth-child(3) {
+  table.demo-queue td:nth-child(3) {
     margin-left: 46px;
   }
 }

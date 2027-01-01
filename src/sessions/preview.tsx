@@ -494,7 +494,7 @@ export function useSessionPreview(
     <div className="is-actions">
       <Badge tone="accent">Offline preview</Badge>
       <Button variant="secondary" size="sm" onClick={close}>
-        Back to sessions
+        {document.body.dataset.staff ? "Back to staff" : "Back to sessions"}
       </Button>
     </div>
   );

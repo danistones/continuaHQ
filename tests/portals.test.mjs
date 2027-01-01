@@ -42,6 +42,7 @@ function make(t) {
       [
         "users",
         "infoSessions",
+        "collegeAttendance",
         "students",
         "portals",
         "staff",
@@ -764,6 +765,54 @@ async function poolSetup(t) {
     db.mutation(internal.staff.backfillInterests, { cursor: null });
   return { ...setup, programId, sibling, other, clients, pool, backfill };
 }
+test("the staff pool pages past filtered records and rechecks access after a grant changes", async (t) => {
+  const { db, id, programId, backfill, first, clients } = await poolSetup(t);
+  await db.run(async ({ db }) => {
+    const { _id, _creationTime, userId, ...student } = await db.get(id);
+    for (let i = 0; i < 13; i++) {
+      const subject = "user_PoolPage" + i;
+      const user = await db.insert("users", {
+        tokenIdentifier: issuer + "|" + subject,
+        clerkUserId: subject,
+        status: "active",
+        role: "student",
+        tester: i < 12,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await db.insert("students", { ...student, userId: user });
+    }
+  });
+  await backfill();
+  const read = async () => {
+    const rows = [];
+    let cursor = null;
+    for (let i = 0; i < 4; i++) {
+      const response = await clients[1].query(api.staff.pool, {
+        programId,
+        paginationOpts: { cursor, numItems: 12 },
+      });
+      rows.push(...response.page);
+      if (response.isDone) return rows;
+      cursor = response.continueCursor;
+    }
+    assert.fail("Staff pagination did not complete");
+  };
+  const privateRows = await read();
+  assert.equal(privateRows.length, 3);
+  assert.equal(new Set(privateRows.map((r) => r.id)).size, 3);
+  assert.ok(
+    privateRows.every((r) => r.recordAccess === "limited" && !r.continuaId),
+  );
+  await first.mutation(api.records.setShared, { programId, enabled: true });
+  const visible = (await read()).filter((r) => r.recordAccess === "shared");
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].name, "Alex Example");
+  await first.mutation(api.records.setShared, { programId, enabled: false });
+  assert.ok(
+    (await read()).every((r) => r.recordAccess === "limited" && !r.continuaId),
+  );
+});
 test("a saved school appears at onboarding and removing it removes the prospect", async (t) => {
   const { pool, db, first, id } = await poolSetup(t);
   await db.run((ctx) =>
@@ -2908,6 +2957,7 @@ test("a shared Nursing form records one receipt for the chosen pathway and keeps
   assert.equal(bridge[0].cohort, "Bridge intake");
   assert.equal(bridge[0].attendedOn, details.date);
   assert.equal(bridge[0].score, null);
+  assert.equal(bridge[0].recordAccess, "limited");
   const target = { programId: sibling, row: bridge[0].id };
   assert.equal(
     (await bridgeOfficer.query(api.applicantReview.receipts, target))[0].code,
@@ -3147,6 +3197,19 @@ test("a counselor retains only the shared projection after a signed application"
   await saveDraft(0, 4);
   const row = await submit((await preview()).version);
   const [counselor, director] = clients;
+  for (const [client, access] of [
+    [counselor, "shared"],
+    [director, "signed"],
+  ]) {
+    const page = await client.query(api.staff.pool, {
+      programId,
+      paginationOpts: { cursor: null, numItems: 12 },
+    });
+    assert.equal(
+      page.page.find((entry) => entry.id === row)?.recordAccess,
+      access,
+    );
+  }
   const live = () =>
     counselor.query(api.applicantReview.profile, { programId, row });
   const shared = await live();
@@ -3508,4 +3571,186 @@ test("production student Testers can save drafts but cannot sign or enter the li
     (await db.run((ctx) => ctx.db.query("applicationProgress").first())).status,
     "Draft",
   );
+});
+
+test("the attendance link never authorizes another college, another role or an unsigned request", async (t) => {
+  const { db, school, program, assign, staff, user, first } =
+    await withRecords(t);
+  const lbcc = await school(lbccId);
+  const here = await program(lbcc);
+  const there = await program(await school("another"));
+  const session = (programId, token) =>
+    db.run((ctx) =>
+      ctx.db.insert("infoSessions", {
+        programId,
+        revision: 1,
+        closed: false,
+        startsAt: 10,
+        endsAt: 20,
+        token,
+        details: {
+          date: "2027-01-13",
+          start: "10:00",
+          end: "11:00",
+          mode: "In person",
+          place: "Room 1",
+          link: "",
+        },
+      }),
+    );
+  const local = await session(here, "a".repeat(32));
+  const other = await session(there, "b".repeat(32));
+  const deny = async (client) => {
+    await assert.rejects(
+      client.query(api.collegeAttendance.sessions, { programId: here }),
+      /Sign in|Program access|roster unavailable/,
+    );
+    await assert.rejects(
+      client.query(api.collegeAttendance.roster, {
+        programId: here,
+        sessionId: local,
+      }),
+      /Sign in|Program access|roster unavailable/,
+    );
+  };
+  await deny(db);
+  await deny(first);
+  await deny(user("user_Unknown"));
+  await assign(there, "program_director");
+  await deny(staff);
+  await assert.rejects(
+    staff.query(api.collegeAttendance.roster, {
+      programId: there,
+      sessionId: local,
+    }),
+    /roster unavailable/,
+  );
+  await assign(here, "counselor");
+  await deny(staff);
+  for (const role of [
+    "program_director",
+    "program_co_director",
+    "program_coordinator",
+    "program_administrator",
+  ]) {
+    await assign(here, role);
+    const rows = await staff.query(api.collegeAttendance.sessions, {
+      programId: here,
+    });
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      [local],
+    );
+    assert.equal(rows[0].schoolCode, lbccId);
+    assert.equal("token" in rows[0], false);
+    await assert.rejects(
+      staff.query(api.collegeAttendance.roster, {
+        programId: here,
+        sessionId: other,
+      }),
+      /roster unavailable/,
+    );
+  }
+  await deny(user("user_Staff", { emailVerified: false }));
+  const { membershipId } = await staff.query(api.portals.workspace, {
+    programId: here,
+  });
+  const { userId } = await db.run((ctx) => ctx.db.get(membershipId));
+  const patch = (id, fields) => db.run((ctx) => ctx.db.patch(id, fields));
+  await patch(userId, { status: "suspended" });
+  await deny(staff);
+  await patch(userId, { status: "active" });
+  for (const record of [lbcc, here]) {
+    await patch(record, { active: false });
+    await deny(staff);
+    await patch(record, { active: true });
+  }
+  await db.mutation(internal.portals.revoke, { userId, programId: here });
+  await deny(staff);
+  assert.deepEqual(
+    (
+      await staff.query(api.collegeAttendance.sessions, { programId: there })
+    ).map((r) => r.id),
+    [other],
+  );
+  await patch(membershipId, { paused: false, retiredAt: clock });
+  await deny(staff);
+  assert.deepEqual(
+    (await staff.query(api.portals.session, {})).workspaces.map(
+      (w) => w.programId,
+    ),
+    [there],
+  );
+});
+
+test("a shared session returns only attendance credited to current staff assignments", async (t) => {
+  const { db, school, program, assign, staff, id } = await withRecords(t);
+  const college = await school(lbccId);
+  const programId = await program(college);
+  const sibling = await program(college, "lvn-rn");
+  await assign(programId, "program_director");
+  const sessionId = await db.run(async (ctx) => {
+    const event = await ctx.db.insert("infoSessions", {
+      programId: sibling,
+      pathwayIds: [sibling, programId],
+      revision: 1,
+      closed: false,
+      startsAt: 10,
+      endsAt: 20,
+      token: "s".repeat(32),
+      details: {
+        date: "2027-01-13",
+        start: "10:00",
+        end: "11:00",
+        mode: "In person",
+        place: "Room 2",
+        link: "",
+      },
+    });
+    for (const student of await ctx.db.query("students").collect()) {
+      await ctx.db.insert("programAttendance", {
+        sessionId: event,
+        programId: student._id === id ? programId : sibling,
+        studentId: student._id,
+        attendedOn: "2027-01-13",
+      });
+    }
+    return event;
+  });
+  const count = async () =>
+    (await staff.query(api.collegeAttendance.roster, { programId, sessionId }))
+      .people.length;
+  assert.equal(await count(), 1);
+  await assign(sibling, "program_administrator");
+  assert.equal(await count(), 2);
+  const { membershipId } = await staff.query(api.portals.workspace, {
+    programId: sibling,
+  });
+  await db.run((ctx) => ctx.db.patch(membershipId, { retiredAt: clock }));
+  assert.equal(await count(), 1);
+  await assert.rejects(
+    staff.query(api.collegeAttendance.roster, {
+      programId: sibling,
+      sessionId,
+    }),
+    /Program access/,
+  );
+});
+
+test("only a validated college slug survives staff sign-in", () => {
+  const path = "/staff/attendance/" + lbccId;
+  assert.equal(studentReturnPath("?attendance=" + lbccId), path);
+  assert.equal(
+    destination("staff", "staff", primary, true, path, ""),
+    portals.staff + path,
+  );
+  for (const invalid of [
+    "../other",
+    "//other.example",
+    "a/b",
+    "a%2Fb",
+    "",
+    "a".repeat(64),
+  ])
+    assert.equal(studentReturnPath("?attendance=" + invalid), "/student");
 });

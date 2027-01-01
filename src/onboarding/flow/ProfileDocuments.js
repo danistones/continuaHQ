@@ -1,6 +1,7 @@
+import { GridPending } from "../../auth/SessionPending";
 import { r as p, j as e } from "./BrandMark.js";
 import { a as v } from "./paginated_query_client.js";
-import { S as g, I as f, B as k, a as x } from "./ui.js";
+import { I as f, B as k, a as x } from "./ui.js";
 import { q as N, S as j, u as y, v as b } from "./DocumentReading.js";
 import { C } from "./ChangeMarker.js";
 import { S, E as w } from "./Editors.js";
@@ -68,7 +69,7 @@ function te({ show: a }) {
             }),
         ],
       })
-    : e.jsx(g, { rows: 3 });
+    : e.jsx(GridPending, { label: "Loading documents" });
 }
 function A(a) {
   const s = a.values,

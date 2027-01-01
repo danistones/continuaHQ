@@ -126,21 +126,6 @@ export function Continue({
     </div>
   );
 }
-export function Skeleton({ rows = 3 }: { rows?: number }) {
-  return (
-    <div aria-label="Loading" role="status" className="skeleton">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="item">
-          <span />
-          <div>
-            <i />
-            <i />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
 export function Retry({
   retry,
   detail = "There was a problem loading this section.",

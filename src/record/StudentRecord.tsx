@@ -1,3 +1,4 @@
+import { SessionPending, GridPending } from "../auth/SessionPending";
 import { ContinuaId, ReceiptCodes } from "./RecordIdentity";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "convex/react";
@@ -52,15 +53,11 @@ type PageProps = {
 const options = (labels: string[]) =>
   labels.map((label) => ({ value: label, label }));
 function Loading() {
-  return (
-    <p className="setup-summary" role="status">
-      Loading student record…
-    </p>
-  );
+  return <GridPending label="Loading student record" />;
 }
 export default function StudentRecord(access: Access) {
   const data = useQuery(api.records.mine, {});
-  return data ? <RecordPage data={data} access={access} /> : <Loading />;
+  return data ? <RecordPage data={data} access={access} /> : <SessionPending />;
 }
 export function StaffRecords({ programId }: { programId: Id<"programs"> }) {
   const [selected, set] = useState<Id<"recordShares">>();

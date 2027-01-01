@@ -1,3 +1,4 @@
+import { GridPending } from "../../auth/SessionPending";
 import { j as e, r as d } from "./BrandMark.js";
 import { a as b } from "./paginated_query_client.js";
 import {
@@ -697,7 +698,7 @@ function Q({ close: s }) {
               className: "sr-grant",
               children: "No programs currently have access to your record.",
             })
-        : e.jsx("p", { role: "status", children: "Loading programs…" }),
+        : e.jsx(GridPending, { label: "Loading programs" }),
       c,
     ],
   });

@@ -1,5 +1,6 @@
+import { GridPending } from "../../auth/SessionPending";
 import { r as u, j as e } from "./BrandMark.js";
-import { a as A, S as y, E as b, f as S } from "./ui.js";
+import { a as A, E as b, f as S } from "./ui.js";
 import { S as g } from "./grading.js";
 const k = [
     ["began", "Started onboarding"],
@@ -73,17 +74,7 @@ function C({ report: s, days: t, setDays: i, retry: r }) {
             ],
           })
         : !s || !a
-          ? e.jsxs("div", {
-              role: "status",
-              className: "sa-loading",
-              children: [
-                e.jsx(y, {}),
-                e.jsx("span", {
-                  className: "sr-only",
-                  children: "Loading attendee analytics",
-                }),
-              ],
-            })
+          ? e.jsx(GridPending, { label: "Loading attendee analytics" })
           : d
             ? e.jsxs(e.Fragment, {
                 children: [
@@ -473,6 +464,6 @@ function F({ rows: s }) {
           description:
             "Session outcomes will appear when students attend for this pathway.",
         })
-    : e.jsx(y, {});
+    : e.jsx(GridPending, { label: "Loading outcomes" });
 }
 export { C as A, E as C, F as S, U as a };

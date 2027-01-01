@@ -106,8 +106,12 @@ export function departmentFor(
   return p.name;
 }
 
+export function currentAssignment(m: Doc<"programMemberships">) {
+  return m.userId !== null && m.retiredAt === undefined && !m.paused;
+}
+
 async function scope(ctx: QueryCtx, m: Doc<"programMemberships">) {
-  if (m.paused) return null;
+  if (!currentAssignment(m)) return null;
   const program = await ctx.db.get(m.programId);
   if (!program?.active) return null;
   const institution = await ctx.db.get(program.institutionId);

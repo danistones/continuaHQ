@@ -11,6 +11,12 @@ The feature branch connects the admin dashboard, the school’s QR page, Clerk a
 5. **Submit info** saves a unique private code with the student’s attendance record in Convex. The student can screenshot it. A repeat submission returns the first receipt. After the session closes, attendees can reopen the original link and select **View my code** if they need to sign in again. The dashboard refreshes totals every 20 seconds. **Actions → Verify code** searches across all colleges and sessions in the current database. Enter the private student code, which differs from the QR token and Continua ID. The admin sees the latest visit and student contact details. For repeat visitors, the arrows move through attendance history. **View code match** jumps to the visit associated with the entered receipt. Older ambiguous codes require checking the roster. A development code cannot identify a production record.
 6. Students can finish their profile and open **My programs** to start a matching draft. Eligible applications automatically fill the attendance date. The receipt omits cohort and eligibility messages.
 
+## Staff roster access
+
+A link such as `/staff/attendance/long-beach-city-college` selects a college only. Clerk verifies the signed-in user. Convex checks their active account, college, program and assignment for both session dates and participant details. Program administrators, directors, co-directors and coordinators can see attendance for their assigned pathways. A counselor role, a student account or an assignment at another college does not grant access.
+
+The staff roster hides when its connection drops. Returning through browser history requires a fresh load. Each Excel request checks the current login and queries Convex again. Switching sessions or losing access cancels pending downloads. Already saved files remain on the recipient’s device. Public check-in and the separate authenticated admin tools have their own access rules.
+
 ## Attendance roster and manual records
 
 Expand a row with attendance to see contact details, codes and submission times. Rows with no attendance have no disclosure control. From **Actions → Add a student**, choose the program and session date. Activated sessions that have started or were opened manually are eligible, including past events. Enter email for existing students. Include legal names and phone for new students or incomplete profiles.

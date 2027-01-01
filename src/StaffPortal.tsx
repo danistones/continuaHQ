@@ -23,8 +23,8 @@ import type { Id } from "../convex/_generated/dataModel";
 import { ApplicantReview } from "./staff/ApplicantReview";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
-import { Button, Select, Skeleton, Panel } from "./ui";
-import { SessionPending } from "./auth/SessionPending";
+import { Button, Select, Panel } from "./ui";
+import { SessionPending, GridPending } from "./auth/SessionPending";
 import { authOrigin } from "./authTarget";
 import { Analytics } from "./sessions/Analytics";
 import type { Period } from "../convex/sessionAnalytics";
@@ -81,17 +81,17 @@ export function StaffPortal({
     );
     if (!target)
       return (
-        <section className="mx-auto max-w-md space-y-4 p-8">
+        <main data-system="auton" className="mx-auto max-w-md space-y-4 p-8">
           <h1 className="text-xl font-semibold">Roster access unavailable</h1>
           <p>Use an authorized program account for this college.</p>
           <div className="flex items-center justify-between gap-4">
             {header}
           </div>
-        </section>
+        </main>
       );
     return (
       <ProgramBoundary key={target.membershipId} tools={header}>
-        <Suspense fallback={<Skeleton />}>
+        <Suspense fallback={<SessionPending />}>
           <StaffAttendance
             programId={target.programId}
             school={target.institution}
@@ -104,13 +104,17 @@ export function StaffPortal({
   }
   if (!current)
     return (
-      <main className="student-setup" aria-label="Choose a college">
-        <div className="setup-summary staff-records">
+      <main
+        className="staff-entry"
+        data-system="auton"
+        aria-label="Choose a college"
+      >
+        <div className="staff-choose">
           <header>
             <h1>Choose a college</h1>
             <div>{tools}</div>
           </header>
-          <p>Your role can differ between programs.</p>
+
           {workspaces
             .filter(
               (w, i) =>
@@ -178,13 +182,13 @@ class ProgramBoundary extends Component<{
   }
   render() {
     return this.state.failed ? (
-      <div className="p-8 space-y-4">
+      <main data-system="auton" className="p-8 space-y-4">
         <p role="alert">
           The program is unavailable. Reload to check your access.
         </p>
         <Button onClick={() => location.reload()}>Reload</Button>{" "}
         {this.props.tools}
-      </div>
+      </main>
     ) : (
       this.props.children
     );
@@ -238,7 +242,7 @@ function ProgramBoard({
   useEffect(() => {
     if (!tester) setShowTesters(false);
   }, [tester]);
-  const { programId, membershipId, role } =
+  const { programId, role } =
     scoped.find((w) => w.programId === selected) ?? current;
   // Keep the pool mounted when a filter changes the active rulebook.
   const queries = useMemo(
@@ -258,7 +262,6 @@ function ProgramBoard({
     FunctionReturnType<typeof api.staff.board> | Error | undefined
   >;
   const board = boards[programId];
-  if (board instanceof Error) throw board;
   const { results, status, loadMore } = usePaginatedQuery(
     api.staff.pool,
     {
@@ -270,15 +273,27 @@ function ProgramBoard({
   useEffect(() => {
     if (status === "CanLoadMore") loadMore(12);
   }, [status, loadMore]);
+  // Keep the controls mounted when switching between live and test records.
+  const [poolStarted, setPoolStarted] = useState(false);
+  useEffect(() => {
+    if (status !== "LoadingFirstPage") setPoolStarted(true);
+  }, [status]);
   const confirmEnrollment = useMutation(api.staff.confirmEnrollment);
   const confirmRules = useMutation(api.staff.confirmRules),
     saveRules = useMutation(api.staff.saveRules);
-  if (
-    scoped.some((w) => boards[w.programId] === undefined) ||
-    !board ||
-    board.me !== membershipId ||
-    board.members.find((m) => m.id === membershipId)?.role !== role
-  )
+  // Don't keep displaying a cached pool after a membership is revoked.
+  if (board instanceof Error) throw board;
+  for (const w of scoped) {
+    const result = boards[w.programId];
+    if (result instanceof Error) throw result;
+    if (
+      !result ||
+      result.me !== w.membershipId ||
+      result.members.find((m) => m.id === w.membershipId)?.role !== w.role
+    )
+      return <SessionPending />;
+  }
+  if (!board || (!poolStarted && status === "LoadingFirstPage"))
     return <SessionPending />;
   const colleges = workspaces.filter(
     (w, i) =>
@@ -316,7 +331,7 @@ function ProgramBoard({
           />
         ) : (
           <div className="sw-guide">
-            No program has been selected for this prospect.
+            This student hasn’t selected a pathway yet.
           </div>
         );
       }}
@@ -389,26 +404,22 @@ function LiveApplicant({
     preview = useAction(api.applicantReview.preview),
     load = useAction(api.applications.download);
   if (data === undefined)
-    return (
-      <div className="sw-guide" role="status">
-        Loading academic record…
-        <Skeleton />
-      </div>
-    );
+    return <GridPending label="Loading academic record" />;
   if (!data)
     return (
       <section className="sw-guide">
         <h2>Private record</h2>
         <p>
-          Coursework and points are available after record sharing or a signed
-          submission. Only admissions staff can open signed applications.
+          This student hasn’t shared coursework with this pathway. Attendance
+          alone doesn’t grant access. Only admissions staff can open signed
+          applications.
         </p>
       </section>
     );
   return (
     <>
       {receipt && packetId && (
-        <Suspense fallback={<p role="status">Loading submission…</p>}>
+        <Suspense fallback={<GridPending label="Loading submission" />}>
           <Submission
             asStaff
             progressId={packetId}
