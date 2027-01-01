@@ -793,10 +793,12 @@ html:has(.is-admin) {
     flex-wrap: nowrap;
     padding: 12px 10px;
   }
-  .is-views {
-    width: min(48vw, 178px);
+  .is-admin .is-views {
+    flex: 1 1 178px;
+    min-width: 0;
+    max-width: 178px;
   }
-  .is-views button {
+  .sw-shell .is-admin .sw-head .is-views button {
     font-size: 12px;
     padding-inline: 2px;
   }
@@ -825,10 +827,7 @@ html:has(.is-admin) {
     line-height: 1.15;
   }
   .sw-shell[data-system="auton"] .is-admin .sw-head {
-    flex-wrap: wrap;
-  }
-  .is-admin .is-views {
-    width: 144px;
+    padding-inline: 6px;
   }
 }
 

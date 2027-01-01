@@ -308,6 +308,13 @@ export async function checkAdminTables(root, until) {
   const actions = find(".is-admin .sw-head .ml-auto button");
   fits(view.parentElement, "Session toolbar");
   fits(actions, "Session menu");
+  for (const control of view.querySelectorAll("button")) {
+    fits(control, "Session view label");
+    expect(
+      control.scrollHeight <= control.clientHeight + 1,
+      "Clipped session view",
+    );
+  }
   aligned(center(rect(view)), center(rect(actions)), "Session toolbar", 2);
   for (const row of all(".is-row")) {
     fits(row, "Session row");
