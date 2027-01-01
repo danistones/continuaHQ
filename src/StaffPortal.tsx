@@ -38,7 +38,13 @@ type Program = Extract<
   FunctionReturnType<typeof api.portals.session>,
   { kind: "staff" }
 >["workspaces"][number];
-export function StaffPortal({ workspaces }: { workspaces: Program[] }) {
+export function StaffPortal({
+  workspaces,
+  tester,
+}: {
+  workspaces: Program[];
+  tester: boolean;
+}) {
   const { signOut } = useClerk();
   const [choice, choose] = useState<string>(),
     [failed, setFailed] = useState(false);
@@ -137,6 +143,7 @@ export function StaffPortal({ workspaces }: { workspaces: Program[] }) {
     <ProgramBoundary key={current.membershipId + current.role} tools={tools}>
       <ProgramBoard
         current={current}
+        tester={tester}
         workspaces={workspaces}
         choose={choose}
         tools={
@@ -210,12 +217,14 @@ function DirectorReport({ programId }: { programId: Id<"programs"> }) {
   );
 }
 function ProgramBoard({
+  tester,
   current,
   workspaces,
   choose,
   tools,
 }: {
   current: Program;
+  tester: boolean;
   workspaces: Program[];
   choose: (value: string) => void;
   tools: ReactNode;
@@ -224,6 +233,11 @@ function ProgramBoard({
     (w) => w.institutionId === current.institutionId,
   );
   const [selected, set] = useState<string>();
+  const [showTesters, setShowTesters] = useState(false);
+  const testersOnly = tester && showTesters;
+  useEffect(() => {
+    if (!tester) setShowTesters(false);
+  }, [tester]);
   const { programId, membershipId, role } =
     scoped.find((w) => w.programId === selected) ?? current;
   // Keep the pool mounted when a filter changes the active rulebook.
@@ -247,7 +261,10 @@ function ProgramBoard({
   if (board instanceof Error) throw board;
   const { results, status, loadMore } = usePaginatedQuery(
     api.staff.pool,
-    { programId: current.programId },
+    {
+      programId: current.programId,
+      ...(testersOnly ? { testersOnly: true } : {}),
+    },
     { initialNumItems: 12 },
   );
   useEffect(() => {
@@ -260,8 +277,7 @@ function ProgramBoard({
     scoped.some((w) => boards[w.programId] === undefined) ||
     !board ||
     board.me !== membershipId ||
-    board.members.find((m) => m.id === membershipId)?.role !== role ||
-    status === "LoadingFirstPage"
+    board.members.find((m) => m.id === membershipId)?.role !== role
   )
     return <SessionPending />;
   const colleges = workspaces.filter(
@@ -271,6 +287,9 @@ function ProgramBoard({
   return (
     <Workspace
       data={board}
+      testerPool={
+        tester ? { active: testersOnly, select: setShowTesters } : undefined
+      }
       outcomeReport={
         role === "program_director" || role === "program_co_director" ? (
           <DirectorReport key={programId} programId={programId} />

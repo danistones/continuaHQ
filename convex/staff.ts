@@ -469,11 +469,18 @@ async function estimate(
   return { score: null, reason: "Check evidence" };
 }
 export const pool = query({
-  args: { programId, paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { programId, paginationOpts }) => {
+  args: {
+    programId,
+    paginationOpts: paginationOptsValidator,
+    testersOnly: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { programId, paginationOpts, testersOnly = false }) => {
     const viewer = await requireProgram(ctx, programId);
     const school = (await ctx.db.get(viewer.institutionId))!;
     const me = (await ctx.db.get(viewer.membershipId))!;
+    // Recheck the staff flag on every page, including a live subscription after revocation.
+    if (testersOnly && (!me.userId || !(await ctx.db.get(me.userId))?.tester))
+      return { page: [], isDone: true, continueCursor: "" };
     const memberships = await ctx.db
       .query("programMemberships")
       .withIndex("by_user", (q) => q.eq("userId", me.userId))
@@ -536,7 +543,7 @@ export const pool = query({
         if (
           user?.status !== "active" ||
           user.role !== "student" ||
-          (user.tester && !submitted.length)
+          (testersOnly ? !user.tester : user.tester && !submitted.length)
         )
           return [];
         const paths = qualify(s.schools ?? [], s.pathways ?? []).filter((k) =>
@@ -627,7 +634,7 @@ export const pool = query({
             ...(shared || visit || interest.listed ? { continuaId: ref } : {}),
             attendedOn: visit?.attendedOn ?? null,
           };
-          if (!apps.length) {
+          if (!apps.length && (!user.tester || testersOnly)) {
             const cohort = visit?.interestCohortId
               ? await ctx.db.get(visit.interestCohortId)
               : null;
@@ -648,6 +655,9 @@ export const pool = query({
             const packet = submitted.find(
               (a) => a.progressId === app._id,
             )?.packet;
+            // A signed packet stays live even when its owner later becomes a Tester.
+            // Other drafts for that student must never follow the signed packet into live counts.
+            if (user.tester && Boolean(packet) === testersOnly) continue;
             const admissions = packet && canReadPacket;
             rows.push({
               ...base,

@@ -350,7 +350,10 @@ function PortalContent({
         />
       );
     return identity.kind === "staff" ? (
-      <StaffPortal workspaces={identity.workspaces} />
+      <StaffPortal
+        workspaces={identity.workspaces}
+        tester={identity.tester === true}
+      />
     ) : (
       <Student page={page} />
     );

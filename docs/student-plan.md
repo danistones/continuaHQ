@@ -209,6 +209,8 @@ The local [session analytics](information-sessions.md#unique-attendees) view com
 
 ### Student testing in Admin
 
+Completing onboarding for a selected pathway places the student in its staff pool without a session check-in. Authorized staff with Tester status can switch from **Live** to **Testers** to review practice records separately. The same record-sharing rules apply in either view.
+
 [Accounts](account-deletion.md) supports admin-managed Tester status and a same-login reset for private student practice. The student and staff portals show a full-width “Tester account” banner while the signed-in user has that status. Testers cannot sign production applications. Use hosted development for the submission handoff. Check for dangling references after manual account removal before a pilot.
 
 ### Remaining student and program work

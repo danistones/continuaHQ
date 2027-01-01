@@ -15,7 +15,15 @@ import {
   type ReactNode,
 } from "react";
 import { BrandMark } from "../BrandMark";
-import { Badge, Icon, Button, Select, SidebarNav, type IconName } from "../ui";
+import {
+  Badge,
+  Icon,
+  Button,
+  Select,
+  SegmentedControl,
+  SidebarNav,
+  type IconName,
+} from "../ui";
 import { roles } from "../../convex/staffChecks";
 import type { Applicant } from "../../convex/poolModel";
 import {
@@ -83,6 +91,7 @@ type Props = {
   tools: ReactNode;
   preview?: boolean;
   previewStatus?: PreviewStatus;
+  testerPool?: { active: boolean; select: (active: boolean) => void };
   rows: Applicant[];
   loading?: boolean;
   collegePicker?: ReactNode;
@@ -238,6 +247,7 @@ export function Workspace({
   tools,
   preview,
   previewStatus,
+  testerPool,
   rows,
   loading = false,
   collegePicker,
@@ -447,6 +457,9 @@ export function Workspace({
                 {focused && (
                   <div className="sw-applicant-bar">
                     <div className="ct-identity">
+                      {testerPool?.active && (
+                        <Badge tone="warning">Tester</Badge>
+                      )}
                       <ContinuaId value={focused.continuaId} />
                       {focused.attendedOn &&
                         (preview ? (
@@ -586,14 +599,35 @@ export function Workspace({
           {!directory && (
             <div className="ap-keep" hidden={!pool || !!selected}>
               {demo?.poolIntro}
-              <ApplicantPool
-                onProgram={choose}
-                previewStatus={previewStatus}
-                confirmEnrollment={commands?.confirmEnrollment}
-                rows={rows}
-                programs={programs}
-                loading={loading}
-              />
+              {testerPool && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <SegmentedControl
+                    options={["Live", "Testers"]}
+                    defaultValue={testerPool.active ? "Testers" : "Live"}
+                    onChange={(value) => testerPool.select(value === "Testers")}
+                  />
+                  {testerPool.active && (
+                    <span className="text-sm text-fu-muted" role="status">
+                      Test records only. Live applicant counts stay separate.
+                    </span>
+                  )}
+                </div>
+              )}
+              {loading && !rows.length ? (
+                <div className="sw-guide" role="status">
+                  Loading applicants…
+                </div>
+              ) : (
+                <ApplicantPool
+                  key={testerPool?.active ? "testers" : "live"}
+                  onProgram={choose}
+                  previewStatus={previewStatus}
+                  confirmEnrollment={commands?.confirmEnrollment}
+                  rows={rows}
+                  programs={programs}
+                  loading={loading}
+                />
+              )}
             </div>
           )}
           {tab === "Program rules" && (

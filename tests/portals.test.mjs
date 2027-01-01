@@ -1438,6 +1438,31 @@ async function atReview(t) {
   return { ...setup, save, grants, sharing };
 }
 
+test("finishing onboarding appears in the default staff pool without an info session or a backfill", async (t) => {
+  const { initial, filterPool } = await import("../src/staff/model.ts");
+  const { db, pool, save, programId, clients, first } = await atReview(t);
+  await save(0, "finish");
+  assert.equal(
+    await db.run((ctx) => ctx.db.query("programAttendance").first()),
+    null,
+  );
+  for (const viewer of clients) {
+    const rows = await pool(viewer);
+    const visible = (patch = {}) =>
+      filterPool(rows, { ...initial, ...patch }, null, false);
+    assert.equal(visible().length, 1);
+    const [row] = visible();
+    assert.equal(row.name, "Alex Example");
+    assert.equal(row.programId, programId);
+    assert.equal(row.status, "Ready to apply");
+    assert.equal(row.stage, 2);
+    assert.equal(row.attendedOn, null);
+    assert.deepEqual(visible({ attendance: "absent", stage: "2" }), [row]);
+    assert.deepEqual(visible({ attendance: "attended" }), []);
+  }
+  await assert.rejects(pool(first), /Program access/);
+});
+
 test("disclosed completion shares only the selected program and gives its staff read-only access", async (t) => {
   const {
     first,
@@ -3356,9 +3381,107 @@ test("grade migration upgrades only current and Fall 2027, retains draft and arc
     assert.deepEqual(await db.run((ctx) => ctx.db.get(version._id)), version);
 });
 
+async function markStaffTester(db, viewer, tester = true) {
+  const {
+    workspaces: [scope],
+  } = await viewer.query(api.portals.session, {});
+  await db.run(async (ctx) => {
+    const member = await ctx.db.get(scope.membershipId);
+    await ctx.db.patch(member.userId, { tester });
+  });
+}
+
+const testerRows = async (client, programId) =>
+  (
+    await client.query(api.staff.pool, {
+      programId,
+      testersOnly: true,
+      paginationOpts: { cursor: null, numItems: 12 },
+    })
+  ).page;
+
+test("only assigned staff Testers can review a completed practice student without attendance", async (t) => {
+  const { db, pool, save, programId, clients, first, id, other, backfill } =
+    await atReview(t);
+  const [ordinary, reviewer] = clients;
+  await db.run(async (ctx) =>
+    ctx.db.patch((await ctx.db.get(id)).userId, { tester: true }),
+  );
+  await save(0, "finish");
+  await backfill(); // Seed a second, live prospect at the same school.
+  await markStaffTester(db, reviewer);
+  assert.equal((await reviewer.query(api.portals.session, {})).tester, true);
+  assert.deepEqual(await testerRows(ordinary, programId), []);
+  await assert.rejects(testerRows(first, programId), /Program access/);
+  await assert.rejects(testerRows(reviewer, other), /Program access/);
+  const practice = await testerRows(reviewer, programId);
+  assert.equal(practice.length, 1);
+  const [student] = practice;
+  assert.equal(student.name, "Alex Example");
+  assert.equal(student.status, "Ready to apply");
+  assert.equal(student.attendedOn, null);
+  for (const staff of clients) {
+    const live = await pool(staff);
+    assert.equal(live.length, 1);
+    assert.notEqual(live[0].id, student.id);
+  }
+  const target = { programId, row: student.id };
+  const read = (client) => client.query(api.applicantReview.profile, target);
+  assert.ok(await read(reviewer));
+  assert.equal(await read(ordinary), null);
+  await markStaffTester(db, reviewer, false);
+  assert.deepEqual(await testerRows(reviewer, programId), []);
+  assert.equal(await read(reviewer), null);
+  await markStaffTester(db, reviewer);
+  await db.run(async (ctx) =>
+    ctx.db.patch((await ctx.db.get(id)).userId, { status: "suspended" }),
+  );
+  assert.deepEqual(await testerRows(reviewer, programId), []);
+  assert.equal(await read(reviewer), null);
+});
+
+test("a signed packet remains live when a student becomes a Tester", async (t) => {
+  const {
+    db,
+    pool,
+    id,
+    programId,
+    clients,
+    saveDraft,
+    preview,
+    submit,
+    backfill,
+  } = await applicationFixture(t);
+  await backfill();
+  await saveDraft(0, 4);
+  const progressId = await submit((await preview()).version);
+  await db.run(async (ctx) =>
+    ctx.db.patch((await ctx.db.get(id)).userId, { tester: true }),
+  );
+  await markStaffTester(db, clients[0]);
+  assert.deepEqual(await testerRows(clients[0], programId), []);
+  const row = (await pool(clients[1])).find((r) => r.id === progressId);
+  assert.equal(row?.packetId, progressId);
+  assert.ok(
+    await clients[1].query(api.applicantReview.profile, {
+      programId,
+      row: row.id,
+    }),
+  );
+});
+
 test("production student Testers can save drafts but cannot sign or enter the live applicant pool", async (t) => {
-  const { db, first, saveDraft, preview, submit, backfill, pool } =
-    await applicationFixture(t);
+  const {
+    db,
+    first,
+    saveDraft,
+    preview,
+    submit,
+    backfill,
+    pool,
+    programId,
+    clients,
+  } = await applicationFixture(t);
   const { id } = await first.query(api.students.me, {});
   await db.run(async (ctx) => {
     const s = await ctx.db.get(id);
@@ -3367,6 +3490,10 @@ test("production student Testers can save drafts but cannot sign or enter the li
   await backfill();
   process.env.CONVEX_CLOUD_URL = "https://kindred-shark-107.convex.cloud";
   await saveDraft(0, 4);
+  await markStaffTester(db, clients[1]);
+  const [draft] = await testerRows(clients[1], programId);
+  assert.equal(draft.status, "Draft");
+  assert.equal(draft.cohort, "Intake A");
   const { version } = await preview();
   await assert.rejects(submit(version), /cannot sign a production application/);
   assert.equal(

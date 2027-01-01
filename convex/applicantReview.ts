@@ -49,7 +49,11 @@ const stale = () =>
     "The file or review has changed. Reload the applicant before continuing.",
   );
 
-async function resolveRow(ctx: QueryCtx, { programId, row }: Target) {
+async function resolveRow(
+  ctx: QueryCtx,
+  { programId, row }: Target,
+  membershipId: Id<"programMemberships">,
+) {
   const appId = ctx.db.normalizeId("applicationProgress", row);
   const app = appId ? await ctx.db.get(appId) : null;
   if (app && app.programId !== programId) return null;
@@ -68,25 +72,35 @@ async function resolveRow(ctx: QueryCtx, { programId, row }: Target) {
     if (!p || (await ctx.db.get(p.institutionId))?.code !== interest.schoolCode)
       return null;
   }
+  // A bookmarked profile must respect the same boundary as its pool row.
+  const student = await ctx.db.get(studentId);
+  const user = student?.userId && (await ctx.db.get(student.userId));
+  if (user?.role !== "student" || user.status !== "active") return null;
+  if (user.tester && !(app && (await receipt(ctx, app._id)))) {
+    const member = await ctx.db.get(membershipId);
+    if (!member?.userId || !(await ctx.db.get(member.userId))?.tester)
+      return null;
+  }
   return { studentId, app, interest };
 }
 // Receipts are detail-only. A QR prospect has no academic grant.
 export const receipts = query({
   args: target,
   handler: async (ctx, args) => {
-    await requireProgram(ctx, args.programId);
-    const entry = await resolveRow(ctx, args);
+    const viewer = await requireProgram(ctx, args.programId);
+    const entry = await resolveRow(ctx, args, viewer.membershipId);
     if (!entry) return [];
-    const student = await ctx.db.get(entry.studentId);
-    const user = student?.userId && (await ctx.db.get(student.userId));
-    if (!user || user.role !== "student" || user.status !== "active") return [];
     return sessionReceipts(ctx, entry.studentId, args.programId);
   },
 });
 
 async function access(ctx: QueryCtx, { programId, row }: Target) {
   const viewer = await requireProgram(ctx, programId);
-  const resolved = await resolveRow(ctx, { programId, row });
+  const resolved = await resolveRow(
+    ctx,
+    { programId, row },
+    viewer.membershipId,
+  );
   if (!resolved) return null;
   const { studentId, app, interest } = resolved;
   // Counselors can still see independently shared data, never a signed packet.
