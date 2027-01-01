@@ -20,6 +20,7 @@ test("the deployed reader probe accepts up to 40 pages and rejects invalid input
     atLimit: true,
     overLimit: true,
     invalid: true,
+    fallback: true,
   });
 });
 

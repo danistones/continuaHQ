@@ -8,6 +8,8 @@ For UI work, read [Continua interface decisions](docs/interface.md). Start with 
 
 Run npm run check, npm test and npm run build before publishing changes. Verify the target deployment before a Convex push. The public demo, /adn, /v2 and /map must remain available.
 
+Keep [automatic PDF health checks](scripts/document-package/README.md#pdf-upload-health) wired into backend releases. Use the checked push for hosted changes and preserve the scheduled check when patching live modules.
+
 Include a brief suggestion for a high-impact improvement to Continua in project responses. Distinguish proposed improvements from work already completed.
 
 End final project responses with a short “Next development sequence” section based on the student build plan. Keep the next unfinished step first.

@@ -1,6 +1,7 @@
 "use node";
 
 import { PDFDocument } from "pdf-lib";
+import { assertPdfHealth } from "./pdfHealth.ts";
 
 const limit = 40;
 const invalid =
@@ -80,16 +81,27 @@ export async function checkPdfReader() {
     return new Uint8Array(data).buffer;
   }
   const one = await sample(1);
-  const forty = await sample(limit);
-  const over = await sample(limit + 1);
-  return {
+  const forty = await sample(40);
+  const over = await sample(41);
+  const tooLong = "This PDF has 41 pages. Upload a PDF with up to 40 pages.";
+  const unavailableWorker = async (): Promise<number> => {
+    throw new Error("Simulated worker outage");
+  };
+  const results = {
     pdfJs: await pdfJsCount(one).then(
       (n) => n === 1,
       () => false,
     ),
     onePage: (await pageCount(one)) === 1,
-    atLimit: (await pageCount(forty)) === limit,
-    overLimit: (await pageCount(over)) === validate(limit + 1),
+    atLimit: (await pageCount(forty)) === 40,
+    overLimit: (await pageCount(over)) === tooLong,
     invalid: (await pageCount(new ArrayBuffer(0))) === invalid,
+    fallback:
+      (await pageCount(one, unavailableWorker)) === 1 &&
+      (await pageCount(over, unavailableWorker)) === tooLong,
   };
+  // Scheduled actions must fail visibly in Convex, even when a fallback
+  // masked a PDF.js outage during the ordinary page-count checks.
+  assertPdfHealth(results);
+  return results;
 }

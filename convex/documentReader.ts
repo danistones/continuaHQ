@@ -25,6 +25,7 @@ export const pdfHealth = internalAction({
     atLimit: v.boolean(),
     overLimit: v.boolean(),
     invalid: v.boolean(),
+    fallback: v.boolean(),
   }),
   handler: async () => checkPdfReader(),
 });

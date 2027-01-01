@@ -26,4 +26,11 @@ crons.interval(
   internal.providerTasks.sweep,
   {},
 );
+// Catch changes outside the release runner and outages between deployments.
+crons.interval(
+  "Check PDF uploads",
+  { minutes: 5 },
+  internal.documentReader.pdfHealth,
+  {},
+);
 export default crons;

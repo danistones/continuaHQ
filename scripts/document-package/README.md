@@ -6,6 +6,19 @@ The source maps for the deployed backend lack original TypeScript. This release 
 
 Run `node scripts/document-package/check-release.mjs` from a signed-in Convex CLI account to check the December release fingerprint, schema fields, available functions and published program catalog. It reads deployment metadata and the public guide. Future code changes will change the fingerprint. Review differences before changing the expected value.
 
+### PDF upload health
+
+The release runner verifies the target, performs a dry run and checks for concurrent changes before publishing. For each hosted release, review the module transforms in [release.mjs](../backend/release.mjs) against the active runtime and preserve the `checkedPush` call. This release changes only the reader and cron schedule. Its source checks prevent replaying the patch over a different version.
+
+- Use `npm run backend:release -- dev` for a dry run. Add `--publish` to deploy the reviewed changes and check the new runtime. Check development before using the corresponding `prod` command.
+- Use `npm run backend:release -- prod --verify` or replace `prod` with `dev` to run just the internal check with a signed-in Convex CLI session.
+- `npm run backend` checks each successful development rebuild. `npm run local` checks the isolated backend on startup. Keep the older local source tree isolated from hosted data.
+- Direct deployments outside the runner bypass its immediate check. The **Check PDF uploads** job runs every five minutes in each deployment, including between releases. Inspect its run history under **Convex → Schedules → Cron Jobs** and filter logs by `documentReader:pdfHealth`.
+
+The action creates synthetic documents in memory. It checks PDF.js, 1 and 40 accepted pages, 41 rejected pages, invalid input and the fallback during a worker outage. It does not test provider availability, authorization or storage. A broken primary reader fails the check even when the fallback works.
+
+A failing check exits the release command with an error. The push may already be live. Review the failed checks and correct the deployment before promoting it. The runner can retry the probe, never the deployment. It does not roll back unrelated changes.
+
 ### Historical localhost build
 
 This client builds on Continua-Document-Package-Preview.zip from December 29. The GitHub main branch predates that unpublished Auton client. The recovered build still owns Clerk, the onboarding steps, file authorization, Convex saves, program gates and PDF rendering. The integration checks the original chunk digests and fails on version drift. It does not modify the input directory. There is no deployment step.
