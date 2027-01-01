@@ -753,7 +753,7 @@ function Header({
 }) {
   return (
     <header className="setup-header">
-      <div className="flex items-center gap-2 font-semibold text-xl tracking-tight text-fu-ink">
+      <div className="continua-wordmark">
         <BrandMark size={26} />
         Continua
       </div>

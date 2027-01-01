@@ -1,50 +1,95 @@
-// Durations are reading time after the server confirms the save.
-// These stages summarize saved data. No additional writes or estimated progress.
+// Each beat brings in two people. The final screen waits for the student.
 export const arrivalSteps = [
-  { id: "profile", ms: 1900, icon: "UserCheckBulk" },
-  { id: "programs", ms: 2100, icon: "BuildingBankBulk" },
-  { id: "tasks", ms: 2100, icon: "ClipboardBulk" },
-  { id: "welcome", ms: 2400, icon: "check" },
+  { id: "profile", ms: 1800 },
+  { id: "programs", ms: 1800 },
+  { id: "tasks", ms: 1800 },
+  { id: "welcome" },
 ];
 export const exitMs = 480;
 
-export function arrivalCopy({ name, files, programs, tasks }) {
-  const only = programs.length === 1 ? programs[0] : null;
-  const schoolCount = new Set(programs.map((program) => program.college)).size;
+function programCopy(programs) {
+  if (!programs.length)
+    return ["Choose a program", "Add a college and pathway in your portal."];
+  if (programs.length === 1) {
+    const { college, name, cohort } = programs[0];
+    const short = name && name.length <= 14;
+    return [
+      short ? "You chose " + name : "Program saved",
+      [college, !short && name, cohort].filter(Boolean).join(" · "),
+    ];
+  }
+  const schools = [...new Set(programs.map((program) => program.college))];
+  const list = schools.join(" · ");
+  return [
+    "You chose " + programs.length + " programs",
+    list.length <= 52
+      ? list
+      : "Review your choices across " +
+        schools.length +
+        " colleges in your portal.",
+  ];
+}
+
+// A brief recap shouldn't expose filenames, grades or detailed record checks.
+function taskCopy(count, task, hasProgram) {
+  if (!count) {
+    return [
+      "No open tasks",
+      hasProgram
+        ? "Check application dates in your portal."
+        : "Choose a program to see what you’ll need.",
+    ];
+  }
+  if (count > 1) {
+    return [
+      count + " tasks before you apply",
+      "Review them under Tasks in your portal.",
+    ];
+  }
+  let action = "See what to complete under Tasks in your portal.";
+  const target = task?.target ?? "";
+  if (target === "teas" && task.action === "Upload your ATI TEAS score report.")
+    action = task.action;
+  else if (target.startsWith("teas"))
+    action = "Review your ATI TEAS report in Documents.";
+  else if (target === "coverage")
+    action = "Confirm you’ve included every college transcript.";
+  else if (target === "transcripts")
+    action = "Add your college transcripts in Documents.";
+  else if (target.startsWith("transfer:"))
+    action = "Check whether you need another transcript.";
+  else if (
+    target.startsWith("school:") &&
+    task.action?.startsWith("Upload an updated transcript")
+  )
+    action = "Upload a new transcript when final grades post.";
+  else if (target.startsWith("school:"))
+    action =
+      task.action === "Upload your transcript."
+        ? "Upload your missing college transcript."
+        : "Check your transcript under Tasks in the portal.";
+  else if (target === "overlap")
+    action = "Check your records for duplicate entries.";
+  return ["1 task before you apply", action];
+}
+
+export function arrivalCopy({ name, files, programs, tasks, nextTask }) {
+  const first = name?.trim();
   return {
     profile: [
-      "Profile saved",
+      "We saved your profile",
       files
         ? files +
-          (files === 1
-            ? " document linked to your profile."
-            : " documents linked to your profile.")
-        : "You can update your details in the portal.",
+          (files === 1 ? " document is on file." : " documents are on file.")
+        : "You can edit your details in the portal.",
     ],
-    programs: [
-      only ? "Your program" : "Your programs",
-      only
-        ? [only.college, only.name, only.cohort].filter(Boolean).join(" · ")
-        : programs.length
-          ? programs.length +
-            " pathways across " +
-            schoolCount +
-            (schoolCount === 1 ? " college." : " colleges.")
-          : "You can choose a program in your portal.",
-    ],
-    tasks: [
-      "Your next steps",
-      tasks === 0
-        ? "You have no open document tasks."
-        : tasks === 1
-          ? "You have one task to complete before you apply."
-          : "You have " + tasks + " tasks to complete before you apply.",
-    ],
+    programs: programCopy(programs),
+    tasks: taskCopy(tasks, nextTask, programs.length > 0),
     welcome: [
-      "Onboarding complete",
-      "Your student portal is ready" +
-        (name && name.length <= 30 ? ", " + name : "") +
-        ".",
+      first && first.length <= 22
+        ? "Welcome, " + first + "!"
+        : "Welcome to Continua!",
+      "Your student account is active.",
     ],
   };
 }

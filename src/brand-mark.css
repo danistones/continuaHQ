@@ -1,3 +1,20 @@
+.continua-wordmark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 0.3em;
+  white-space: nowrap;
+  color: var(--fu-ink);
+  font: 640 var(--wordmark-size, 1.25rem) / 1
+    var(--fu-font, "Geist", sans-serif);
+  letter-spacing: -0.055em;
+}
+
+.continua-wordmark .continua-mark {
+  width: 1.25em;
+  height: 1.25em;
+}
+
 .continua-mark {
   display: block;
   overflow: visible;

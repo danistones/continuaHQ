@@ -58,6 +58,7 @@ await build({
     resolveDir: src,
   },
   bundle: true,
+  loader: { ".webp": "dataurl" },
   format: "esm",
   target: "es2023",
   outfile: asset("science-package.js"),
@@ -271,6 +272,8 @@ write(
     read(join(src, "package.css"), "utf8") +
     "\n" +
     read(join(src, "review.css"), "utf8") +
+    "\n" +
+    read(join(src, "../../brand-mark.css"), "utf8") +
     "\n" +
     read(join(src, "arrival.css"), "utf8"),
 );

@@ -15,11 +15,13 @@ export function integrateReview(app, replaceOnce, section) {
       Brand:Os,
       arrivalFacts(profile){
         const draft=profile.draft;
+        const tasks=Jt(profile);
         return {
           name:draft.preferredFirstName?.trim() || draft.firstName?.trim(),
           programs:He(draft,profile.programRules),
           files:profile.documents.filter(row=>row.file).length,
-          tasks:Jt(profile).length + (Co(qn(profile).files)?0:1)
+          tasks:tasks.length + (Co(qn(profile).files)?0:1),
+          nextTask:tasks[0] ?? {target:"overlap"}
         };
       },
       buildModel(profile){

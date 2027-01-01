@@ -1883,22 +1883,26 @@ function _s(e) {
       return Fr(e) === "college" ? "Supporting document found." : void 0;
   }
 }
+function portalTasks(profile) {
+  const tasks = Jt(profile);
+  if (!Co(qn(profile).files))
+    tasks.push({
+      target: "overlap",
+      title: "Overlapping records",
+      action: "Check duplicate reports or conflicting course details. Your points estimate is paused.",
+    });
+  return tasks;
+}
 function Dr({
   profile: e,
   openDocuments: s,
   profileView: t = false,
   track: r,
 }) {
-  const i = Jt(e).map((a) => ({
+  const i = (t ? portalTasks(e) : Jt(e)).map((a) => ({
     title: a.title,
     note: [a.action, ...(a.details ?? [])].join(" "),
   }));
-  t &&
-    !Co(qn(e).files) &&
-    i.push({
-      title: "Overlapping records",
-      note: "Check duplicate reports or conflicting course details. Your points estimate is paused.",
-    });
   const o = n.jsxs("section", {
     className: "evidence-review",
     children: [
@@ -3121,11 +3125,13 @@ const {
   Brand: Os,
   arrivalFacts(profile) {
     const draft = profile.draft;
+    const tasks = portalTasks(profile);
     return {
       name: draft.preferredFirstName?.trim() || draft.firstName?.trim(),
       programs: He(draft, profile.programRules),
       files: profile.documents.filter((row) => row.file).length,
-      tasks: Jt(profile).length + (Co(qn(profile).files) ? 0 : 1),
+      tasks: tasks.length,
+      nextTask: tasks[0],
     };
   },
   buildModel(profile) {
@@ -6010,7 +6016,11 @@ function dd({ profile: e, open: s, welcome: t }) {
     "aria-label": "Student portal",
     children: [
       n.jsx(u.Suspense, {
-        fallback: n.jsx(SessionPending, {}),
+        // The welcome already covers this first load. A page-level fallback
+        // would hide the animation as the portal starts its first queries.
+        fallback: t
+          ? n.jsx(GridPending, { label: "Loading your portal" })
+          : n.jsx(SessionPending, {}),
         children: n.jsx(sd, {
           applications,
           profile: e,
@@ -6763,8 +6773,7 @@ function Ht({ status: e, disabled: s, exit: t }) {
     className: "setup-header",
     children: [
       n.jsxs("div", {
-        className:
-          "continua-wordmark flex items-center gap-2 text-xl text-fu-ink",
+        className: "continua-wordmark",
         children: [n.jsx(Os, { size: 26 }), "Continua"],
       }),
       n.jsxs("div", {

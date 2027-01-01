@@ -39,11 +39,19 @@ test("The welcome uses the student's actual program, files and tasks", () => {
     programs: [{ name: "ADN", college: "Example College", cohort: "Fall" }],
     files: 1,
     tasks: 1,
+    nextTask: { target: "teas", action: "Upload your ATI TEAS score report." },
   });
-  assert.equal(copy.programs[1], "Example College · ADN · Fall");
-  assert.match(copy.tasks[1], /one task/);
-  assert.match(copy.profile[1], /^1 document /);
-  assert.match(copy.welcome[1], /Alex/);
+  assert.deepEqual(copy.programs, ["You chose ADN", "Example College · Fall"]);
+  assert.deepEqual(copy.tasks, [
+    "1 task before you apply",
+    "Upload your ATI TEAS score report.",
+  ]);
+  assert.deepEqual(copy.profile, [
+    "We saved your profile",
+    "1 document is on file.",
+  ]);
+  assert.equal(copy.welcome[0], "Welcome, Alex!");
+  assert.match(copy.welcome[1], /account is active/);
   assert.doesNotMatch(
     JSON.stringify(copy),
     /submitted|admitted|accepted|verified/i,
@@ -51,27 +59,75 @@ test("The welcome uses the student's actual program, files and tasks", () => {
 });
 test("The summary doesn't invent files, programs, tasks or admission outcomes", () => {
   const empty = arrivalCopy({ programs: [], files: 0, tasks: 0 });
-  assert.match(empty.tasks[1], /no open document tasks/);
+  assert.equal(empty.tasks[0], "No open tasks");
+  assert.match(empty.tasks[1], /Choose a program/);
   assert.doesNotMatch(empty.profile[1], /document/);
-  assert.equal(empty.welcome[1], "Your student portal is ready.");
+  assert.equal(empty.welcome[0], "Welcome to Continua!");
   const many = arrivalCopy({
     programs: [{ college: "A" }, { college: "B" }],
     files: 5,
     tasks: 3,
   });
-  assert.equal(many.programs[1], "2 pathways across 2 colleges.");
+  assert.deepEqual(many.programs, ["You chose 2 programs", "A · B"]);
   assert.match(many.profile[1], /^5 documents /);
-  assert.match(many.tasks[1], /3 tasks/);
+  assert.match(many.tasks[0], /3 tasks/);
+  assert.match(many.tasks[1], /Tasks in your portal/);
 });
-test("Each stage allows reading time with a separate portal transition", () => {
+test("A single open task gives the right action without displaying record details", () => {
+  const facts = {
+    programs: [{ name: "Generic ADN", college: "College" }],
+    files: 2,
+    tasks: 1,
+  };
+  for (const [target, action, expected] of [
+    ["coverage", "", /every college transcript/],
+    ["school:College", "Upload your transcript.", /missing college transcript/],
+    [
+      "school:College",
+      "Upload an updated transcript when the final grades post.",
+      /when final grades post/,
+    ],
+    [
+      "teas",
+      "Replace this file with a readable copy.",
+      /Review your ATI TEAS report/,
+    ],
+    ["transfer:College", "", /another transcript/],
+    ["overlap", "", /duplicate entries/],
+    ["proof:example", "sensitive details", /under Tasks/],
+  ]) {
+    const nextTask = { target, action, details: ["private file.pdf"] };
+    const copy = arrivalCopy({ ...facts, nextTask });
+    assert.match(copy.tasks[1], expected);
+    assert.doesNotMatch(copy.tasks[1], /sensitive|private/);
+  }
+  const clear = arrivalCopy({ ...facts, tasks: 0 });
+  assert.equal(clear.tasks[0], "No open tasks");
+  assert.doesNotMatch(clear.tasks[1], /eligible|ready to apply/i);
+});
+test("Long program titles keep the full selection in the supporting line", () => {
+  const program = {
+    name: "Associate Degree in Nursing",
+    college: "College",
+    cohort: "Spring",
+  };
+  const copy = arrivalCopy({ programs: [program], files: 0, tasks: 0 });
+  assert.deepEqual(copy.programs, [
+    "Program saved",
+    "College · Associate Degree in Nursing · Spring",
+  ]);
+});
+test("Three pairs enter in 5.4 seconds and the welcome waits for explicit dismissal", () => {
   assert.deepEqual(
     arrivalSteps.map(({ id }) => id),
     ["profile", "programs", "tasks", "welcome"],
   );
-  assert.ok(arrivalSteps.every(({ ms }) => ms >= 1800));
+  const recap = arrivalSteps.slice(0, -1);
+  assert.equal(arrivalSteps.at(-1).ms, undefined);
+  assert.ok(recap.every(({ ms }) => ms >= 1800));
   assert.equal(
-    arrivalSteps.reduce((t, s) => t + s.ms, 0),
-    8500,
+    recap.reduce((t, s) => t + s.ms, 0),
+    5400,
   );
   assert.ok(exitMs < 600);
 });
