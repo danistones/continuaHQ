@@ -1,3 +1,4 @@
+import { providerIssue } from "./providerIssue.ts";
 import { photoPositions } from "./photoPositions.ts";
 import { details } from "./sessionModel.ts";
 import { applicationForm, packet } from "./applicationModel.ts";
@@ -127,6 +128,7 @@ export default defineSchema({
     .index("by_due", ["due"]),
   // Encrypted provider references are isolated from the user and usage tables.
   deletionTasks: defineTable({
+    issue: v.optional(providerIssue),
     owner: v.string(),
     deployment: v.string(),
     kind: v.union(v.literal("upload"), v.literal("job")),

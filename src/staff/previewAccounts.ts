@@ -48,6 +48,27 @@ export function previewAccounts(staff: AccessRow[]) {
       testersOnly?: boolean;
       userId?: string;
     };
+    if (op === "providerCleanup") {
+      const asOf = Date.now();
+      return {
+        asOf,
+        next: null,
+        rows: Array.from({ length: 15 }, (_, i) => ({
+          ref: "demo" + String(1000 + i),
+          created: asOf - 60000 * (1 + i * 9),
+          kind: i % 2 ? "job" : "upload",
+          checking: i === 1,
+          local: true,
+          hasReference: i !== 4,
+          receipt: i < 3 ? null : "sample02",
+          deleted: i >= 3,
+          state: i < 3 ? "pending" : "review",
+          issue: i === 3 ? "rejected" : i === 5 ? "forbidden" : null,
+          attempts: i % 3,
+          due: i < 3 ? asOf + 60000 * (1 + i) : null,
+        })),
+      } as T;
+    }
     if (op === "recentDeletions")
       return [
         {

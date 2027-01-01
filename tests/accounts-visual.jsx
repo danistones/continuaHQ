@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import "../src/app.css";
 import { Workspace } from "../src/staff/Workspace";
+import { ProviderCleanup } from "../src/staff/ProviderCleanup";
 import { Accounts } from "../src/staff/Accounts";
 import { previewAccounts } from "../src/staff/previewAccounts";
 import { seed } from "../src/staff/fixture";
@@ -37,6 +38,16 @@ async function check(width) {
   doc.body.append(host);
   const sample = previewAccounts([]);
   let closed = false;
+  let refreshMode = "normal";
+  async function queue(op, args) {
+    if (op !== "providerCleanup") throw Error("Unexpected provider operation");
+    if (refreshMode === "failure") throw Error("Offline");
+    const data = await sample(op, args);
+    if (refreshMode === "empty") return { ...data, rows: [] };
+    return args.cursor === null
+      ? { ...data, rows: data.rows.slice(0, 8), next: "page2" }
+      : { ...data, rows: data.rows.slice(8) };
+  }
   async function call(op, args) {
     if (op === "recentDeletions")
       return [
@@ -77,7 +88,17 @@ async function check(width) {
       school="Sample"
       rows={[]}
       programs={[]}
-      accounts={<Accounts call={call} canListTesters readOnly />}
+      accounts={(openCleanup) => (
+        <Accounts
+          call={call}
+          openCleanup={openCleanup}
+          canListTesters
+          readOnly
+        />
+      )}
+      providerCleanup={(receipt) => (
+        <ProviderCleanup call={queue} receipt={receipt} />
+      )}
     />,
   );
   await until(() => find(".oa-receipt"), "Missing deletion history");
@@ -153,7 +174,69 @@ async function check(width) {
       "Overflow in " + item.className,
     );
   }
-  input.focus();
+  find(".oa-open-cleanup").click();
+  await until(() => find(".pcq summary"), "Missing provider cleanup queue");
+  const queueSearch = find("#pcq-query");
+  assert(
+    queueSearch.value === "#sample02" &&
+      find(".pcq-metrics strong").textContent === "12",
+    "Unscoped cleanup queue",
+  );
+  queueSearch.focus();
+  assert(
+    style(queueSearch).boxShadow === "none" &&
+      style(queueSearch).outlineStyle === "none" &&
+      style(queueSearch.parentElement).boxShadow !== "none",
+    "Provider search focus ring",
+  );
+  find(".pcq-metrics button:last-child").click();
+  await until(
+    () => doc.querySelectorAll(".pcq summary").length === 1,
+    "Missing reference filter",
+  );
+  find(".pcq summary").click();
+  await until(() => find(".pcq details[open]"), "Task does not expand");
+  assert(
+    find(".pcq-more").textContent.includes("no saved Reducto ID"),
+    "Missing reference guidance",
+  );
+  for (const item of doc.querySelectorAll(
+    ".pcq,.pcq-tools,.pcq-metrics,.pcq-row,.pcq-more,.pcq-footer",
+  )) {
+    assert(
+      item.scrollWidth <= item.clientWidth + 1 && rect(item).right <= width + 1,
+      "Overflow in " + item.className,
+    );
+  }
+  find(".pcq-tools button:last-child[data-fu-button]").click();
+  await until(
+    () =>
+      find(".pcq-metrics strong").textContent === "15" &&
+      queueSearch.value === "",
+    "Queue reset failed",
+  );
+  find(".pcq-footer button:last-child").click();
+  await until(
+    () => doc.querySelectorAll(".pcq summary").length === 5,
+    "Provider queue pagination failed",
+  );
+  refreshMode = "failure";
+  find(".pcq-heading button").click();
+  await until(() => find(".pcq [role=alert]"), "No refresh warning");
+  assert(
+    doc.querySelectorAll(".pcq summary").length === 5,
+    "Failed refresh lost prior tasks",
+  );
+  refreshMode = "empty";
+  find(".pcq-heading button").click();
+  await until(
+    () => find(".pcq-empty") && !find(".pcq [role=alert]"),
+    "Stale tasks after confirmation",
+  );
+  assert(
+    !find(".pcq summary") && find(".pcq-metrics strong").textContent === "0",
+    "Empty queue miscount",
+  );
 }
 
 async function run() {

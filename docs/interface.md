@@ -131,6 +131,8 @@ The offline admin preview uses fictional accounts. Search, tester filtering and 
 
 Run `npm run test:visual` with Chrome or Chromium installed. Set `CHROME_BIN` if it is outside the standard installation locations. The offline build renders the Accounts workspace at 320, 390, 768 and 1440 pixels. It checks focus styling, icon spacing, button alignment, overflow and the transition from a pending tester to a completed deletion with a separate Reducto warning. The browser uses a temporary profile and synthetic accounts only. To inspect the same checks interactively, run `node scripts/staff-preview.mjs --visual-check` and open `.staff-preview/accounts-visual.html`.
 
+The same offline check follows a closed account into **Provider cleanup**, verifies its receipt filter and expanded task details, and tests the search focus indicator, narrow layouts and missing references. Provider task counts come from the full queue independently of account deletion history. Keep task references and receipt filters out of URLs.
+
 ### Loading and access
 
 All page entries with a loading screen use the same blue dither animation in `public/session-entry.js` and `public/session-entry.css`. The grid lives outside React so navigation, identity checks and data retrieval can hold the same frame. Both public program guides and the student flow use it too. Use SessionPending for blocking waits and GridPending with a descriptive label for a single section. Preserve the current view during background refreshes. Motion pauses when the grid is hidden and stays still with Reduce Motion.

@@ -59,6 +59,7 @@ async function setup(t) {
       "http",
       "ownerGate",
       "accountDeletion",
+      "providerTasks",
       "accountSearch",
       "testAccounts",
       "metrics",
@@ -2839,6 +2840,61 @@ test("access choices distinguish colleges, ignore invitations and stop a stale o
   assert.equal(writes, 2);
 });
 
+test("provider cleanup is admin-only, paged, read-only and redacted", async (t) => {
+  const { db, request, code } = await gate(t);
+  const op = "providerCleanup",
+    args = { cursor: null };
+  assert.equal((await request({ op, args })).status, 401);
+  const { session } = await (await request({ op: "open", code })).json();
+  const deployment = process.env.CONVEX_CLOUD_URL;
+  await db.run(async (ctx) => {
+    for (let i = 0; i < 101; i++)
+      await ctx.db.insert("deletionTasks", {
+        owner: "private-owner",
+        handle: "private-handle",
+        deployment: i ? deployment : "other",
+        kind: i % 2 ? "job" : "upload",
+        state: "review",
+        attempts: 0,
+        generation: 1,
+        checking: false,
+      });
+  });
+  const read = async (cursor) => {
+    const r = await request({ op, args: { cursor }, session });
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("cache-control"), /no-store/);
+    const result = await r.json();
+    assert.doesNotMatch(
+      JSON.stringify(result),
+      /private-|convex.cloud|generation|handle|owner/i,
+    );
+    return result;
+  };
+  const first = await read(null);
+  assert.ok(first.next);
+  const second = await read(first.next);
+  assert.equal(second.next, null);
+  const all = [...first.rows, ...second.rows];
+  assert.equal(all.length, 101);
+  assert.equal(all.filter((r) => !r.local).length, 1);
+  assert.ok(
+    all.every(
+      (r) =>
+        !r.receipt && r.issue === null && r.hasReference && r.ref.length === 8,
+    ),
+  );
+  assert.equal(
+    (await request({ op, session, args: { ...args, retry: true } })).status,
+    400,
+  );
+  assert.equal(
+    (await db.run((ctx) => ctx.db.query("deletionTasks").collect())).length,
+    101,
+  );
+  await request({ op: "lock", session });
+  assert.equal((await request({ op, args, session })).status, 401);
+});
 test("Admin approval is tied to the exact account, current impact, code and session", async (t) => {
   const { db, request, code } = await gate(t);
   const email = "closure@example.test",
@@ -3169,6 +3225,7 @@ test("every admin tab round-trips, including session analytics and old bookmarks
     "Overview",
     "Staff",
     "Accounts",
+    "Provider cleanup",
     "Program rules",
     "Cohorts",
     "Info sessions",

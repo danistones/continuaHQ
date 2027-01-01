@@ -2,6 +2,7 @@ const routes = [
   ["Overview", "#overview"],
   ["Staff", "#staff"],
   ["Accounts", "#accounts"],
+  ["Provider cleanup", "#provider-cleanup"],
   ["Program rules", "#program-rules"],
   ["Cohorts", "#cohorts"],
   ["Info sessions", "#info-sessions"],

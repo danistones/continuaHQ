@@ -1,3 +1,4 @@
+import { ProviderCleanup } from "./ProviderCleanup";
 import { AdminAnalytics } from "../sessions/Analytics";
 import { Accounts } from "./Accounts";
 import { adminTab, adminHash } from "./adminRoute";
@@ -284,10 +285,25 @@ function Preview() {
       rememberTab={
         person || document.body.dataset.sessions ? undefined : rememberPreview
       }
+      providerCleanup={
+        person
+          ? undefined
+          : (receipt) => (
+              <ProviderCleanup call={accountCall} receipt={receipt} />
+            )
+      }
       accounts={
-        person ? undefined : (
-          <Accounts key={version} call={accountCall} canListTesters readOnly />
-        )
+        person
+          ? undefined
+          : (openCleanup) => (
+              <Accounts
+                openCleanup={openCleanup}
+                key={version}
+                call={accountCall}
+                canListTesters
+                readOnly
+              />
+            )
       }
       outcomeReport={
         person?.role === "program_director" ||

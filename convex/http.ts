@@ -139,6 +139,11 @@ const owner = httpAction(async (ctx, request): Promise<Response> => {
             sessionHash,
           }),
         );
+      case "providerCleanup":
+        return reply(
+          200,
+          await ctx.runQuery(internal.providerTasks.dashboard, args),
+        );
       case "recentDeletions":
         return reply(
           200,

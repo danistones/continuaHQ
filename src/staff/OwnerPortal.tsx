@@ -1,3 +1,4 @@
+import { ProviderCleanup } from "./ProviderCleanup";
 import { adminTab } from "./adminRoute";
 import { editOwnerCode, ownerCodeError } from "./ownerCode";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -94,6 +95,7 @@ async function request<T>(
         op === "extend" ||
         op === "checkInvite" ||
         op === "searchAccounts" ||
+        op === "providerCleanup" ||
         op === "metrics" ||
         op === "infoSessions" ||
         op === "sessionRoster" ||
@@ -468,13 +470,17 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
         <Workspace
           data={data}
           startTab={tab}
-          accounts={
+          providerCleanup={(receipt) => (
+            <ProviderCleanup call={accountCall} receipt={receipt} />
+          )}
+          accounts={(openCleanup) => (
             <Accounts
+              openCleanup={openCleanup}
               call={accountCall}
               missingLinks={dir.missingStaffLinks}
               canListTesters={dir.testerFilterAvailable}
             />
-          }
+          )}
           reports={
             dir.metricsAvailable
               ? { load: loadReport, save: (rate) => write("saveRate", rate) }

@@ -438,6 +438,7 @@ const catalog = {
     "Document provider cleanup",
     "One tracked obligation per upload or processing attempt.",
     {
+      issue: "Last cleanup failure category, when recorded. Excludes provider messages and IDs.",
       owner: "Opaque student digest, replaced with the closure key during removal.",
       deployment: "Environment that created the provider reference.",
       kind: "Provider resource to remove.",

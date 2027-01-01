@@ -17,6 +17,7 @@ export type Operation =
   | "searchAccounts"
   | "previewDeletion"
   | "confirmDeletion"
+  | "providerCleanup"
   | "recentDeletions";
 type Call = <T>(op: Operation, args?: unknown, code?: string) => Promise<T>;
 const reasons = {
@@ -52,7 +53,13 @@ export function deletionStatus(row: Deletion) {
   return "Removing private data";
 }
 
-export function Receipt({ row }: { row: Deletion }) {
+export function Receipt({
+  row,
+  openCleanup,
+}: {
+  row: Deletion;
+  openCleanup?: (receipt: string) => void;
+}) {
   const deleted = accountDeleted(row);
   return (
     <li className="oa-receipt">
@@ -85,19 +92,19 @@ export function Receipt({ row }: { row: Deletion }) {
             {deleted && " Only document cleanup needs review."}
           </p>
         )}
-        {row.provider === "review" && (
-          <details className="oa-cleanup-details">
-            <summary>How to check document cleanup</summary>
-            <p>
-              In Convex, find the deletion request ending in #{row.receipt}.
-              Check its linked Reducto tasks before retrying any cleanup. Don’t
-              resubmit the account deletion.
-            </p>
-          </details>
-        )}
         {row.provider === "pending" && (
           <p>Reducto document cleanup is in progress.</p>
         )}
+        {openCleanup &&
+          (row.provider === "review" || row.provider === "pending") && (
+            <button
+              type="button"
+              className="oa-open-cleanup"
+              onClick={() => openCleanup(row.receipt)}
+            >
+              View cleanup tasks
+            </button>
+          )}
         {row.retained && <p>Institutional records retained.</p>}
         {row.legacyReader && (
           <p>Earlier document processing has no verified deletion receipt.</p>
@@ -453,11 +460,13 @@ function matchCount(
 
 export function Accounts({
   call,
+  openCleanup,
   missingLinks = 0,
   canListTesters = false,
   readOnly = false,
 }: {
   call: Call;
+  openCleanup?: (receipt: string) => void;
   canListTesters?: boolean;
   readOnly?: boolean;
   missingLinks?: number;
@@ -925,7 +934,7 @@ export function Accounts({
         ) : visible?.length ? (
           <ul>
             {visible.map((row) => (
-              <Receipt key={row.receipt} row={row} />
+              <Receipt key={row.receipt} row={row} openCleanup={openCleanup} />
             ))}
           </ul>
         ) : (

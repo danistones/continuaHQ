@@ -99,7 +99,9 @@ type Props = {
   loading?: boolean;
   collegePicker?: ReactNode;
   directory?: DirectoryProps;
-  accounts?: ReactNode;
+  accounts?:
+    ReactNode | ((openCleanup: (receipt: string) => void) => ReactNode);
+  providerCleanup?: (receipt: string) => ReactNode;
   ownerName?: string;
   reports?: Reports;
   sessions?: SessionActions;
@@ -115,6 +117,7 @@ const ownerTabs: typeof tabs = [
   { label: "Overview", icon: "ChartLineBulk" },
   { label: "Staff", icon: "Users" },
   { label: "Accounts", icon: "ShieldBulk" },
+  { label: "Provider cleanup", icon: "Refresh" },
   { label: "Brand kit", icon: "image" },
   ...tabs.slice(1, 3),
   { label: "Info sessions", icon: "UserCheckBulk" },
@@ -143,7 +146,9 @@ function Side({
 }) {
   const items = navigation ?? (owner ? ownerTabs : tabs);
   const workspace = (item: (typeof items)[number]) =>
-    ["Overview", "Staff", "Accounts", "Brand kit"].includes(item.label);
+    ["Overview", "Staff", "Accounts", "Provider cleanup", "Brand kit"].includes(
+      item.label,
+    );
   return (
     <aside className="sw-side">
       <div className="sw-brand">
@@ -250,6 +255,7 @@ export function Workspace({
   collegePicker,
   directory,
   accounts,
+  providerCleanup,
   ownerName,
   reports,
   sessions,
@@ -265,6 +271,7 @@ export function Workspace({
     ? ownerTabs.filter(
         ({ label }) =>
           (label !== "Accounts" || !!accounts) &&
+          (label !== "Provider cleanup" || !!providerCleanup) &&
           (label !== "Brand kit" || !!sessions),
       )
     : outcomeReport
@@ -289,6 +296,10 @@ export function Workspace({
     if (!outcomeReport && tab === "Session outcomes")
       navigate("Applicant pool");
   }, [tab, outcomeReport]);
+  const [cleanupReceipt, setCleanupReceipt] = useState("");
+  useEffect(() => {
+    if (tab !== "Provider cleanup") setCleanupReceipt("");
+  }, [tab]);
   const pool = tab === "Applicant pool";
   const focused = selected
     ? rows.find((r) => encodeURIComponent(r.id) === selected)
@@ -511,6 +522,7 @@ export function Workspace({
                 tab !== "Staff" &&
                 tab !== "Overview" &&
                 tab !== "Accounts" &&
+                tab !== "Provider cleanup" &&
                 current && (
                   <div className="oa-scope">
                     {directory && !collegePicker && (
@@ -589,7 +601,17 @@ export function Workspace({
           {tab === "Overview" && directory && (
             <Overview board={data} reports={reports} directory={directory} />
           )}
-          {tab === "Accounts" && directory && accounts}
+          {tab === "Accounts" &&
+            directory &&
+            (typeof accounts === "function"
+              ? accounts((receipt) => {
+                  setCleanupReceipt(receipt);
+                  go("Provider cleanup");
+                })
+              : accounts)}
+          {tab === "Provider cleanup" &&
+            directory &&
+            providerCleanup?.(cleanupReceipt)}
           {tab === "Staff" && directory && <StaffDirectory {...directory} />}
           {!directory && (
             <div className="ap-keep" hidden={!pool || !!selected}>

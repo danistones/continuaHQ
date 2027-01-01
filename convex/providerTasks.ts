@@ -1,3 +1,4 @@
+import { providerIssue } from "./providerIssue.ts";
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { env, internalMutation, internalQuery } from "./_generated/server.js";
@@ -46,6 +47,7 @@ export const register = internalMutation({
 export const result = internalMutation({
   args: {
     ...claim,
+    issue: v.optional(providerIssue),
     outcome: v.union(
       v.literal("done"),
       v.literal("retry"),
@@ -53,7 +55,7 @@ export const result = internalMutation({
       v.literal("review"),
     ),
   },
-  handler: async (ctx, { id, generation, outcome }) => {
+  handler: async (ctx, { id, generation, outcome, issue }) => {
     const row = await ctx.db.get(id);
     if (!row || row.state !== "pending" || row.generation !== generation)
       return;
@@ -61,6 +63,7 @@ export const result = internalMutation({
     const stop = outcome === "review" || !row.handle || row.attempts >= 7;
     await ctx.db.patch(id, {
       generation: generation + 1,
+      issue,
       state: stop ? "review" : "pending",
       checking: outcome === "check",
       due: stop ? undefined : Date.now() + minute * 2 ** row.attempts,
@@ -96,6 +99,7 @@ export const retry = internalMutation({
       throw new ConvexError("Check the provider task and deployment.");
     await ctx.db.patch(id, {
       state: "pending",
+      issue: undefined,
       generation: row.generation + 1,
       attempts: 0,
       due: Date.now(),
@@ -129,5 +133,51 @@ export const sweep = internalMutation({
         generation,
       });
     }
+  },
+});
+
+// Independent of the 25 most recent account receipts. Unlinked jobs also
+// arise during normal document processing. Successful tasks leave this queue.
+export const dashboard = internalQuery({
+  args: { cursor: v.union(v.null(), v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const batch = await ctx.db
+      .query("deletionTasks")
+      .order("desc")
+      .paginate({ cursor, numItems: 100 });
+    const requests = new Map(
+      await Promise.all(
+        [...new Set(batch.page.map((t) => t.owner))].map(async (owner) => {
+          const request = await ctx.db
+            .query("deletionRequests")
+            .withIndex("by_key", (q) => q.eq("key", owner))
+            .first();
+          return [owner, request] as const;
+        }),
+      ),
+    );
+    return {
+      asOf: Date.now(),
+      next: batch.isDone ? null : batch.continueCursor,
+      rows: batch.page.map((t) => {
+        const r = requests.get(t.owner);
+        const local = t.deployment === (env.CONVEX_CLOUD_URL ?? "local");
+        const linked = local && r?.deployment === t.deployment ? r : null;
+        return {
+          ref: t._id.slice(-8),
+          created: t._creationTime,
+          receipt: linked?._id.slice(-8) ?? null,
+          deleted: linked?.state === "closed" && linked.clerkGone,
+          state: t.state,
+          kind: t.kind,
+          checking: t.checking,
+          attempts: t.attempts,
+          due: t.due ?? null,
+          local,
+          hasReference: !!t.handle,
+          issue: t.issue ?? null,
+        };
+      }),
+    };
   },
 });

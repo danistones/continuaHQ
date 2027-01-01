@@ -797,7 +797,7 @@ test("provider cleanup survives closure, keeps encrypted handles, retries upload
   };
   const job = await plan("job", "job-sample");
   const upload = await plan("upload", "reducto://test-source");
-  const rejected = await plan("upload", "reducto://denied");
+  const rejected = await plan("upload", "reducto://denied.pdf");
   const unknown = await reserve("upload");
   const sealed = JSON.stringify(await rows("deletionTasks"));
   for (const raw of [
@@ -826,7 +826,7 @@ test("provider cleanup survives closure, keeps encrypted handles, retries upload
         ? new Response(null, { status: 503 })
         : Response.json({ file_id: "reducto://test-source" });
     }
-    if (path === "/upload/reducto%3A%2F%2Fdenied")
+    if (path === "/upload/reducto%3A%2F%2Fdenied.pdf")
       return new Response(null, { status: 422 });
     assert.equal(path, "/job/job-sample");
     if (opts.method === "DELETE")
@@ -843,6 +843,29 @@ test("provider cleanup survives closure, keeps encrypted handles, retries upload
   const task = (id) => db.run((ctx) => ctx.db.get(id));
   assert.equal((await task(rejected)).state, "review");
   assert.equal((await task(unknown)).state, "review");
+  const dashboard = () =>
+    db.query(internal.providerTasks.dashboard, { cursor: null });
+  const first = await dashboard();
+  assert.equal(first.rows.length, 4);
+  assert.equal(first.rows.filter((r) => r.hasReference).length, 3);
+  assert.ok(
+    first.rows.every((r) => r.deleted && r.local && r.receipt === id.slice(-8)),
+  );
+  assert.equal(
+    first.rows.find((r) => r.state === "review" && r.hasReference).issue,
+    "rejected",
+  );
+  assert.equal(
+    first.rows.find((r) => r.kind === "upload" && r.state === "pending").issue,
+    "temporary",
+  );
+  assert.equal(first.rows.find((r) => r.kind === "job").checking, true);
+  await db.mutation(internal.providerTasks.result, {
+    id: rejected,
+    generation: 0,
+    outcome: "done",
+  });
+  assert.equal((await task(rejected)).issue, "rejected");
   assert.equal((await task(job)).checking, true);
   assert.equal((await task(upload)).state, "pending");
   await run();
@@ -853,6 +876,9 @@ test("provider cleanup survives closure, keeps encrypted handles, retries upload
   assert.equal((await state()).vendor, "unresolved");
   assert.equal(uploads, 2);
   assert.equal(polls, 2);
+  const remaining = await dashboard();
+  assert.equal(remaining.rows.length, 2);
+  assert.ok(remaining.rows.every((r) => r.state === "review"));
 });
 
 test("an unrelated Clerk instance and a missing remote identity never authorize a private cascade", async (t) => {

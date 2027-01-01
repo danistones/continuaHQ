@@ -8,11 +8,15 @@ import {
 import { v } from "convex/values";
 import { internalAction, type ActionCtx } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
+import type { ProviderIssue } from "./providerIssue.ts";
 import type { Id } from "./_generated/dataModel";
 
 type Kind = "upload" | "job";
 type Task = Id<"deletionTasks">;
-type Outcome = "review" | "retry" | "check" | "done";
+type Result = {
+  outcome: "review" | "retry" | "check" | "done";
+  issue?: ProviderIssue;
+};
 function key() {
   const secret = process.env.REDUCTO_CLEANUP_KEY || process.env.REDUCTO_API_KEY;
   if (!secret) throw Error("Missing cleanup key.");
@@ -26,7 +30,7 @@ function valid(value: string, kind: Kind) {
   return (
     typeof value === "string" &&
     (kind === "upload"
-      ? /^(?:reducto:\/\/)?[A-Za-z0-9_-]{1,250}$/
+      ? /^(?:reducto:\/\/)?[A-Za-z0-9_-]{1,250}(?:\.pdf)?$/i
       : /^[A-Za-z0-9_-]{1,250}$/
     ).test(value)
   );
@@ -65,9 +69,10 @@ async function erase(
   kind: Kind,
   handle: string,
   checking: boolean,
-): Promise<Outcome> {
+): Promise<Result> {
   const secret = process.env.REDUCTO_API_KEY;
-  if (!secret || !valid(handle, kind)) return "review";
+  if (!secret) return { outcome: "review", issue: "configuration" };
+  if (!valid(handle, kind)) return { outcome: "review", issue: "reference" };
   const poll = checking && kind === "job";
   const url =
     "https://platform.reducto.ai/" +
@@ -82,22 +87,35 @@ async function erase(
       signal: AbortSignal.timeout(5000),
       redirect: "error",
     });
-    if (kind === "job" && reply.status === 410) return "done";
-    if ([401, 403, 404, 422].includes(reply.status)) return "review";
+    if (kind === "job" && reply.status === 410) return { outcome: "done" };
+    const issue = new Map<number, ProviderIssue>([
+      [401, "unauthorized"],
+      [403, "forbidden"],
+      [404, "not_found"],
+      [422, "rejected"],
+    ]).get(reply.status);
+    if (issue) return { outcome: "review", issue };
     if (poll) {
       // Do not read or retain document content returned by an unsuccessful poll.
       await reply.body?.cancel();
-      return reply.ok ? "retry" : "check";
+      return reply.ok
+        ? { outcome: "retry" }
+        : reply.status === 409
+          ? { outcome: "check" }
+          : { outcome: "check", issue: "temporary" };
     }
-    if (kind === "job" && reply.status === 409) return "check";
-    if (!reply.ok) return "retry";
+    if (kind === "job" && reply.status === 409) return { outcome: "check" };
+    if (!reply.ok) return { outcome: "retry", issue: "temporary" };
     const receipt = await reply.json();
-    if (kind === "job") return receipt.job_id === handle ? "check" : "review";
+    if (kind === "job")
+      return receipt.job_id === handle
+        ? { outcome: "check" }
+        : { outcome: "review", issue: "receipt" };
     return reply.status === 200 && receipt.file_id === handle
-      ? "done"
-      : "review";
+      ? { outcome: "done" }
+      : { outcome: "review", issue: "receipt" };
   } catch {
-    return checking ? "check" : "retry";
+    return { outcome: checking ? "check" : "retry", issue: "temporary" };
   }
 }
 
@@ -107,19 +125,19 @@ export async function clean(ctx: ActionCtx, id: Task, generation: number) {
     generation,
   });
   if (!task) return false;
-  let outcome: Outcome = "review";
+  let result: Result = { outcome: "review", issue: "unreadable" };
   try {
     const value = unpack(id, task.kind, task.handle);
-    outcome = await erase(task.kind, value, task.checking);
+    result = await erase(task.kind, value, task.checking);
   } catch {
     /* cannot decrypt after key change, require operator review */
   }
   await ctx.runMutation(internal.providerTasks.result, {
     id,
     generation,
-    outcome,
+    ...result,
   });
-  return outcome === "done" || outcome === "check";
+  return result.outcome === "done" || result.outcome === "check";
 }
 export const retry = internalAction({
   args: { id: v.id("deletionTasks"), generation: v.number() },

@@ -112,14 +112,14 @@
   gap: 8px 16px;
   align-items: baseline;
 }
-.oa-cleanup-details summary {
-  width: fit-content;
+.oa-open-cleanup {
+  justify-self: start;
+  font-weight: 500;
   cursor: pointer;
   color: var(--fu-accent-text);
 }
-.oa-cleanup-details p {
-  margin-top: 4px;
-  max-width: 65ch;
+.oa-open-cleanup:hover {
+  text-decoration: underline;
 }
 .oa-accounts .sw-panel > .oa-history-note {
   background: var(--fu-sunken);
