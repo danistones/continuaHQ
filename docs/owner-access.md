@@ -24,7 +24,7 @@ Run `./Start-Staff.command` from this checkout to open the offline preview at [l
 2. Choose **Preview email** on that row, then **Accept invitation**. Both Generic ADN and LVN to RN should be available. Dental Hygiene and other colleges stay outside this grant. Use **Back to admin** to return. The authenticated admin portal has no impersonation control.
 3. Under **Manage**, grant a second program, change one role, pause one assignment and confirm that the other remains active. Restore access if needed. Revoke an outstanding invitation and confirm it cannot be accepted.
 4. Open **Program rules**. Select a college, program and pathway. **Cohorts** retains this selection. Inspect requirements and the scoring reference. Resolve uncertainties with the college. Confirm a saved version using **Publish rules**. Create a cohort, change the draft, and expand **View active rules**. Both the active version and existing cohort must remain unchanged until further action. Publishing updates the live student experience and defaults for new cohorts. Existing cohorts keep their snapshots.
-5. Open **Activity** to review changes in the selected program.
+5. Open **Brand kit** under **Programs**. Collapse the sidebar and verify that hovering or focusing its image icon still identifies the page.
 
 ## Admin access
 

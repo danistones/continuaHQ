@@ -1,6 +1,7 @@
 import { PdfUploadHealth, type LoadPdfStatus } from "./PdfUploadHealth";
 import { GridPending } from "../auth/SessionPending";
-import { adminTab, adminHash } from "./adminRoute";
+import { adminTab, adminHash, adminPages, staffPages } from "./adminRoute";
+import { PortalSidebar } from "./PortalSidebar";
 import { ApplicantActionTarget } from "./ApplicantActionTarget";
 import { ContinuaId, ReceiptCodes } from "../record/RecordIdentity";
 import { mainProgramName } from "../../convex/sessionModel";
@@ -16,25 +17,10 @@ import {
   Suspense,
   type ReactNode,
 } from "react";
-import { BrandMark } from "../BrandMark";
-import {
-  Badge,
-  Icon,
-  Button,
-  Select,
-  SegmentedControl,
-  SidebarNav,
-  type IconName,
-} from "../ui";
+import { Badge, Icon, Button, Select, SegmentedControl } from "../ui";
 import { roles } from "../../convex/staffChecks";
 import type { Applicant } from "../../convex/poolModel";
-import {
-  type Board,
-  type Commands,
-  type Program,
-  memberName,
-  day,
-} from "./model";
+import { type Board, type Commands, type Program } from "./model";
 import { ApplicantPool } from "./ApplicantPool";
 import { Cohorts } from "./Cohorts";
 import { Rules } from "./Rules";
@@ -44,40 +30,6 @@ import "./admin.css";
 import "./staff.css";
 const BrandKit = lazy(() => import("../sessions/BrandKit"));
 const InfoSessions = lazy(() => import("../sessions/Admin"));
-function Events({ data }: { data: Board }) {
-  return (
-    <ol data-slot="timeline" className="sw-panel sw-log">
-      {!data.events.length && <li>No activity yet.</li>}
-      {data.events.map((e) => {
-        return (
-          <li key={e.id}>
-            <Icon name="Activity" size={20} />
-            <div>
-              <h3>{e.action}</h3>
-              <p>
-                {[
-                  e.actor ? memberName(data, e.actor) : "Operator",
-
-                  e.member ? memberName(data, e.member) : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-            <time dateTime={new Date(e.at).toISOString()}>
-              {day(e.at)} ·{" "}
-              {new Date(e.at).toLocaleTimeString("en-US", {
-                hour: "numeric",
-                minute: "2-digit",
-              })}
-            </time>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 type Props = {
   applicant?: (row: Applicant) => ReactNode;
   receiptCodes?: (row: Applicant) => ReactNode;
@@ -104,107 +56,14 @@ type Props = {
     ReactNode | ((openCleanup: (receipt: string) => void) => ReactNode);
   pdfHealth?: LoadPdfStatus;
   providerCleanup?: (receipt: string) => ReactNode;
-  ownerName?: string;
   reports?: Reports;
   sessions?: SessionActions;
   outcomeReport?: ReactNode;
 };
-const tabs: { label: string; icon: IconName }[] = [
-  { label: "Applicant pool", icon: "Users" },
-  { label: "Program rules", icon: "SettingsBulk" },
-  { label: "Cohorts", icon: "CalendarCheckBulk" },
-  { label: "Activity", icon: "Activity" },
-];
-const ownerTabs: typeof tabs = [
-  { label: "Overview", icon: "ChartLineBulk" },
-  { label: "Staff", icon: "Users" },
-  { label: "Accounts", icon: "ShieldBulk" },
-  { label: "Provider cleanup", icon: "Refresh" },
-  { label: "Brand kit", icon: "image" },
-  ...tabs.slice(1, 3),
-  { label: "Info sessions", icon: "UserCheckBulk" },
-  ...tabs.slice(3),
-];
 const route = () =>
   typeof location !== "undefined" && location.hash.startsWith("#/applicants/")
     ? location.hash.slice("#/applicants/".length)
     : "";
-function Side({
-  navigation,
-  owner,
-  name,
-  preview,
-  role,
-  tab,
-  go,
-}: {
-  navigation?: typeof tabs;
-  owner: boolean;
-  name: string;
-  preview?: boolean;
-  role?: string;
-  tab: string;
-  go: (tab: string) => void;
-}) {
-  const items = navigation ?? (owner ? ownerTabs : tabs);
-  const workspace = (item: (typeof items)[number]) =>
-    ["Overview", "Staff", "Accounts", "Provider cleanup", "Brand kit"].includes(
-      item.label,
-    );
-  return (
-    <aside className="sw-side">
-      <div className="sw-brand">
-        <BrandMark size={27} />
-        Continua<Badge tone="accent">{owner ? "Admin" : "Staff"}</Badge>
-      </div>
-      <SidebarNav
-        groups={
-          owner
-            ? [
-                {
-                  group: "Workspace",
-                  items: items.filter(workspace),
-                },
-                {
-                  group: "Programs",
-                  items: items.filter((item) => !workspace(item)),
-                },
-              ]
-            : [{ group: "Admissions", items }]
-        }
-        current={tab}
-        onNavigate={go}
-      />
-      <Select
-        className="admin-mobile-nav"
-        ariaLabel={owner ? "Admin section" : "Staff section"}
-        value={tab}
-        onValueChange={go}
-        options={items.map(({ label }) => ({ value: label, label }))}
-      />
-      <div className="sw-foot">
-        <a href={preview ? "#principles" : "/principles"}>
-          <Icon name="BookBulk" size={19} />
-          Our principles
-        </a>
-        <div>
-          <span className="sw-person">
-            <span className="sw-initials" aria-hidden="true">
-              {name
-                .split(" ")
-                .slice(0, 2)
-                .map((s) => s[0])
-                .join("")}
-            </span>
-            {name}
-          </span>
-          <p>{owner ? "Platform admin" : role}</p>
-        </div>
-      </div>
-    </aside>
-  );
-}
-
 export function OwnerLoading({
   tab,
   tools,
@@ -217,7 +76,7 @@ export function OwnerLoading({
   return (
     <div className="sw-shell" data-system="auton">
       <div inert>
-        <Side owner name="Continua admin" tab={tab} go={() => {}} />
+        <PortalSidebar owner tab={tab} go={() => {}} />
       </div>
       <div className="sw-body">
         <div className="sw-top">
@@ -259,7 +118,6 @@ export function Workspace({
   accounts,
   providerCleanup,
   pdfHealth,
-  ownerName,
   reports,
   sessions,
   outcomeReport,
@@ -267,23 +125,16 @@ export function Workspace({
   rememberTab,
 }: Props) {
   const me = data.members.find((m) => m.id === data.me);
-  const name = directory
-    ? ownerName || "Continua admin"
-    : me?.name || "Staff member";
-  const navigation: typeof tabs = directory
-    ? ownerTabs.filter(
+  const navigation = directory
+    ? adminPages.filter(
         ({ label }) =>
           (label !== "Accounts" || !!accounts) &&
           (label !== "Provider cleanup" || !!providerCleanup) &&
           (label !== "Brand kit" || !!sessions),
       )
-    : outcomeReport
-      ? [
-          ...tabs.slice(0, 3),
-          { label: "Session outcomes", icon: "ChartLineBulk" },
-          ...tabs.slice(3),
-        ]
-      : tabs;
+    : staffPages.filter(
+        ({ label }) => label !== "Session outcomes" || !!outcomeReport,
+      );
   const [tab, navigate] = useState(
       navigation.find(({ label }) => label === startTab)?.label ??
         navigation[0].label,
@@ -432,12 +283,13 @@ export function Workspace({
       data-system="auton"
       data-portal={directory ? "admin" : "staff"}
     >
-      <Side
-        navigation={navigation}
+      <PortalSidebar
+        pages={navigation}
         owner={!!directory}
-        name={name}
         preview={preview}
-        role={me ? roles[me.role] : ""}
+        staff={
+          !directory && me ? { name: me.name, role: roles[me.role] } : undefined
+        }
         tab={tab}
         go={go}
       />
@@ -525,10 +377,8 @@ export function Workspace({
           ) : (
             <>
               {!pool &&
-                tab !== "Staff" &&
-                tab !== "Overview" &&
-                tab !== "Accounts" &&
-                tab !== "Provider cleanup" &&
+                navigation.find((page) => page.label === tab)?.group !==
+                  "Workspace" &&
                 current && (
                   <div className="oa-scope">
                     {directory && !collegePicker && (
@@ -708,21 +558,6 @@ export function Workspace({
               <p>Session management is unavailable in this preview.</p>
             ))}
           {tab === "Session outcomes" && outcomeReport}
-          {tab === "Activity" &&
-            (directory ? (
-              <section className="sw-panel admin-activity">
-                <header className="sw-head">
-                  <h2>Recent changes</h2>
-                  <span className="sw-muted">
-                    {data.events.length}{" "}
-                    {data.events.length === 1 ? "event" : "events"}
-                  </span>
-                </header>
-                <Events data={data} />
-              </section>
-            ) : (
-              <Events data={data} />
-            ))}
         </main>
       </div>
     </div>

@@ -321,7 +321,6 @@ function Preview() {
       sessions={person ? undefined : info.actions}
       reports={person ? undefined : reports}
       directory={person ? undefined : directory}
-      ownerName="Dani Stones"
       data={data}
       applicant={(r) =>
         r.id === sampleRows[0].id ? (

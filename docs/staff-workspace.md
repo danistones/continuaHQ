@@ -26,7 +26,7 @@ From the checkout run `./Start-Staff.command` on macOS or `node scripts/staff-pr
 | Start a synthetic review, save GPA selections, open Choose outcome and cancel. | The application stays In review. Only Admit, Add to waitlist or Do not admit can conclude review. |
 | Edit the Fall 2027 ADN example to one seat. Admit an applicant, then accept the offer in the sample student view. | One seat stays held. The Info session date stays unchanged. Another offer requires capacity. The original submission time stays fixed. |
 
-| Open Our principles, return and reset the preview. | Drafts and checks survive navigation. Reset replaces only this tab's fictional state. |
+| Open Cohorts, return to Program rules and reset the preview. | Drafts and checks survive navigation. Reset replaces only this tab's fictional state. |
 
 ## Applicant pool contract
 

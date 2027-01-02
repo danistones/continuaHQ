@@ -313,6 +313,9 @@ test("all staff roles get the same Spendix applicant table and program controls"
     const html = screen({ ...d, me: m.id }, sampleRows, programs);
     assert.match(html, /sw-shell" data-system="auton" data-portal="staff"/);
     assert.match(html, /aria-label="Staff section"/);
+    const nav = html.match(/<aside[^>]*class="sw-side".*?<\/aside>/s)[0];
+    assert.doesNotMatch(nav, /Our principles|Activity|Session outcomes/);
+    assert.match(nav, /aria-label="Sidebar width"/);
     assert.match(html, /aria-label="Record access"/);
     assert.doesNotMatch(html, /Admin section/);
     for (const phrase of [
@@ -387,6 +390,9 @@ test("all staff roles get the same Spendix applicant table and program controls"
   const owner = mod.exports.admin(d, entries);
   assert.match(owner, /sw-shell" data-system="auton"/);
   assert.match(owner, /aria-label="Admin section"/);
+  const nav = owner.match(/<aside[^>]*class="sw-side".*?<\/aside>/s)[0];
+  assert.doesNotMatch(nav, /Our principles|Activity|Continua admin|Platform admin/);
+  assert.match(nav, /aria-label="Collapse sidebar"/);
   assert.equal(owner.match(/<h1\b/g)?.length, 1);
   for (const label of [
     "Staff member",

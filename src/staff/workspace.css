@@ -48,7 +48,6 @@ body:has(.sw-shell),
 .sw-crumb,
 .sw-top,
 .sw-notice,
-.sw-log li,
 .sw-head {
   display: flex;
   align-items: center;
@@ -162,7 +161,6 @@ body:has(.sw-shell),
 .sw-title p,
 .sw-muted,
 .sw-guide p,
-.sw-log p,
 .sw-empty p {
   color: var(--fu-muted);
 }
@@ -236,34 +234,6 @@ body:has(.sw-shell),
   display: grid;
   gap: 9px;
   padding: 22px;
-}
-.sw-log li {
-  border-top: 1px solid var(--fu-line);
-  padding: 16px 19px;
-  gap: 15px;
-}
-.sw-log li div {
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.sw-log h3 {
-  font-size: 14px;
-  font-weight: 550;
-}
-.sw-log p,
-.sw-log time {
-  font-size: 13px;
-  margin-top: 4px;
-}
-.sw-log li:first-child {
-  border: 0;
-}
-.sw-log svg {
-  color: var(--fu-accent);
-}
-.sw-log time {
-  color: var(--fu-muted);
 }
 .sw-options {
   border-radius: 12px;
@@ -407,14 +377,6 @@ body:has(.sw-shell),
   }
   .sw-head .sw-muted {
     font-size: 12px;
-  }
-  .sw-log li {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .sw-log time {
-    width: 100%;
-    padding-left: 28px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

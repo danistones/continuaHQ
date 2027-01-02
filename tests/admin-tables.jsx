@@ -160,17 +160,7 @@ export async function checkAccountRows(until) {
 }
 
 const boards = [seed(0), seed(1)];
-const data = {
-  ...boards[0],
-  me: "owner",
-  events: [
-    {
-      id: "demo",
-      action: "Confirmed program rules for upcoming cohorts",
-      at: Date.now(),
-    },
-  ],
-};
+const data = { ...boards[0], me: "owner" };
 const entries = initialEntries(boards);
 entries[0].email = "a.long.staff.email.for.layout.testing@college.example";
 const directory = syntheticDirectory(
@@ -222,6 +212,8 @@ function Admin({ tab, history }) {
         data={data}
         commands={demoCommands(data, () => {})}
         directory={directory}
+        accounts={<span />}
+        providerCleanup={() => null}
         school="Sample"
         rows={[]}
         programs={programs.map((p) => ({ ...p, ...scopeOf(p.value) }))}
@@ -244,6 +236,145 @@ function Admin({ tab, history }) {
   );
 }
 
+async function checkSidebar(until, portal) {
+  const side = find(".sw-side");
+  const divider = find(".sw-resize");
+  const toggle = find(".sw-sidebar-footer button");
+  const picker = find(".admin-mobile-nav");
+  const active = find(".sw-side [aria-current=page]");
+  const groups = all(".sw-side nav > div").map((group) =>
+    [...group.children].map((child) => child.textContent).join("|"),
+  );
+  const expected =
+    portal === "Admin"
+      ? [
+          "Workspace|Overview|Accounts|Staff|Provider cleanup",
+          "Programs|Program rules|Cohorts|Info sessions|Brand kit",
+        ]
+      : ["Admissions|Applicant pool|Program rules|Cohorts|Session outcomes"];
+  expect(groups.join() === expected.join(), portal + " sections");
+  expect(
+    !side.textContent.includes("Our principles"),
+    portal + " retired link",
+  );
+  if (innerWidth <= 1030) {
+    fits(picker, portal + " picker");
+    expect(
+      !rect(toggle).width && !rect(divider).width && !rect(active).width,
+      portal + " hidden controls",
+    );
+    return;
+  }
+  expect(!rect(picker).width, portal + " duplicate section picker");
+  const storeKey = "continua.sidebar.preview." + portal;
+  let saved;
+  try {
+    saved = localStorage.getItem(storeKey);
+  } catch {
+    /* storage can be disabled */
+  }
+  async function size(px) {
+    await until(
+      () => rect(side).width === px,
+      portal + " expected width " + px,
+    );
+    aligned(
+      rect(side).right,
+      rect(find(".sw-body")).left,
+      portal + " sidebar edge",
+    );
+    expect(
+      divider.getAttribute("aria-valuenow") === String(px),
+      portal + " announced width",
+    );
+    expect(
+      active.getAttribute("aria-current") === "page",
+      portal + " active page lost",
+    );
+    fits(find(".sw-brand"), portal + " brand");
+    fits(toggle, portal + " sidebar action");
+  }
+  const key = (key) =>
+    divider.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  const reset = () =>
+    divider.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  try {
+    reset();
+    await size(218);
+    const before = rect(find(".sw-body")).width;
+    toggle.click();
+    await size(64);
+    aligned(
+      rect(find(".sw-body")).width - before,
+      154,
+      portal + " gained space",
+    );
+    for (const item of all(".sw-side nav button")) {
+      expect(
+        item.getAttribute("aria-label") === item.textContent &&
+          item.getAttribute("aria-description") &&
+          !rect(item.querySelector("span")).width,
+        portal + " icon label",
+      );
+      aligned(
+        rect(item.querySelector("svg")).left +
+          rect(item.querySelector("svg")).width / 2,
+        rect(side).left + 32,
+        portal + " icon center",
+      );
+    }
+    // The scrolling nav clips any focus outline painted outside the button.
+    active.focus({ preventScroll: true, focusVisible: true });
+    const focus = getComputedStyle(active);
+    const stroke = parseFloat(focus.outlineWidth);
+    expect(
+      active.matches(":focus-visible") &&
+        stroke >= 2 &&
+        parseFloat(focus.outlineOffset) <= -stroke,
+      portal + " clipped keyboard focus",
+    );
+    await until(
+      () =>
+        document.body.innerText.includes(
+          active.getAttribute("aria-description"),
+        ),
+      portal + " missing page explanation",
+    );
+    active.blur();
+    toggle.click();
+    await size(218);
+    key("ArrowLeft");
+    await size(208);
+    key("End");
+    await size(300);
+    key("Home");
+    await size(64);
+    key("Enter");
+    await size(300);
+    key("Home");
+    await size(64);
+    key("ArrowRight");
+    await size(176);
+    for (const item of all(".sw-side nav button")) {
+      fits(item, portal + " narrow navigation");
+      expect(
+        rect(item.querySelector("span")).height < 25,
+        portal + " navigation label wrapped",
+      );
+    }
+    if (saved !== undefined)
+      expect(
+        JSON.parse(localStorage.getItem(storeKey))?.width === 176,
+        portal + " saved preference",
+      );
+    reset();
+    await size(218);
+  } finally {
+    if (saved === null) localStorage.removeItem(storeKey);
+    else if (saved !== undefined) localStorage.setItem(storeKey, saved);
+  }
+}
+
 export async function checkAdminTables(root, until) {
   const ready = async (selector) =>
     until(() => find(selector), "Missing " + selector);
@@ -253,6 +384,7 @@ export async function checkAdminTables(root, until) {
     await document.fonts.ready;
   }
   await visit("Staff", ".oa-directory tbody tr");
+  await checkSidebar(until, "Admin");
   checkTable(find(".oa-directory table"));
   for (const el of all(
     ".oa-directory .ap-controls,.oa-actions button,.oa-directory .ap-pages",
@@ -272,16 +404,6 @@ export async function checkAdminTables(root, until) {
   const count = find(".ov-issue-line span:last-child");
   for (const el of all(".ov-affected summary b,.ov-issue-line button + span"))
     aligned(rect(count).right, rect(el).right, "Alert totals");
-  await visit("Activity", ".admin-activity li time");
-  const title = find(".admin-activity h3"),
-    date = find(".admin-activity time");
-  if (rect(date).top >= rect(title).bottom)
-    aligned(
-      rect(title).left,
-      rect(date).left + parseFloat(getComputedStyle(date).paddingLeft),
-      "Activity date",
-    );
-  else aligned(line(title), line(date), "Activity date", 2);
   await visit("Program rules", ".ap-criteria button");
   for (const el of all(".ap-rules,.ap-criteria button,.ap-fields"))
     fits(el, el.className || "Rule");
@@ -389,5 +511,18 @@ export async function checkAdminTables(root, until) {
   );
   await ready(".cr-scroll tbody tr");
   checkTable(find(".cr-scroll table"));
+  root.render(
+    <Workspace
+      preview
+      data={boards[0]}
+      rows={[]}
+      school="Sample"
+      programs={programs}
+      outcomeReport={<span />}
+      commands={demoCommands(boards[0], () => {})}
+    />,
+  );
+  await ready('.sw-shell[data-portal="staff"]');
+  await checkSidebar(until, "Staff");
   if (problems.size) throw Error([...problems].join(", "));
 }

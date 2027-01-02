@@ -6,6 +6,7 @@ import { cx } from "./cx";
 export interface SelectOption {
   value: string;
   label: string;
+  group?: string;
 }
 export interface SelectProps {
   id?: string;
@@ -32,6 +33,26 @@ export function Select({
   ariaLabel,
   portalContainer,
 }: SelectProps) {
+  const groups: { group?: string; items: SelectOption[] }[] = [];
+  for (const item of options) {
+    const last = groups.at(-1);
+    if (last && last.group === item.group) last.items.push(item);
+    else groups.push({ group: item.group, items: [item] });
+  }
+  function option(o: SelectOption) {
+    return (
+      <S.Item
+        key={o.value}
+        value={o.value}
+        className="flex cursor-default select-none items-center justify-between gap-6 rounded-fu-xs px-2.5 py-2 text-sm text-fu-body outline-none data-[highlighted]:bg-fu-hover data-[highlighted]:text-fu-ink"
+      >
+        <S.ItemText>{o.label}</S.ItemText>
+        <S.ItemIndicator className="text-fu-accent-text">
+          <Icon name="check" size={14} />
+        </S.ItemIndicator>
+      </S.Item>
+    );
+  }
   return (
     <S.Root
       disabled={disabled}
@@ -76,18 +97,18 @@ export function Select({
             aria-label={ariaLabel}
             className="min-w-[var(--anchor-width)] max-w-[var(--available-width)] max-h-[var(--available-height)] overflow-y-auto overscroll-contain wrap-anywhere origin-[var(--transform-origin)] rounded-fu-md border border-fu-line bg-fu-surface p-1 shadow-fu-overlay outline-none transition-[opacity,transform] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0"
           >
-            {options.map((o) => (
-              <S.Item
-                key={o.value}
-                value={o.value}
-                className="flex cursor-default select-none items-center justify-between gap-6 rounded-fu-xs px-2.5 py-2 text-sm text-fu-body outline-none data-[highlighted]:bg-fu-hover data-[highlighted]:text-fu-ink"
-              >
-                <S.ItemText>{o.label}</S.ItemText>
-                <S.ItemIndicator className="text-fu-accent-text">
-                  <Icon name="check" size={14} />
-                </S.ItemIndicator>
-              </S.Item>
-            ))}
+            {groups.map(({ group, items }) =>
+              group ? (
+                <S.Group key={group}>
+                  <S.GroupLabel className="px-2.5 pb-1 pt-2 text-xs font-medium text-fu-muted">
+                    {group}
+                  </S.GroupLabel>
+                  {items.map(option)}
+                </S.Group>
+              ) : (
+                items.map(option)
+              ),
+            )}
           </S.Popup>
         </S.Positioner>
       </S.Portal>

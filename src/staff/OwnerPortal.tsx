@@ -495,7 +495,6 @@ function Dashboard({ access, lock }: { access: Session; lock: () => void }) {
               : undefined
           }
           rememberTab={switchTab}
-          ownerName="Continua admin"
           school={program.school}
           tools={tools}
           rows={[]}

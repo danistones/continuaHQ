@@ -3231,10 +3231,11 @@ test("every admin tab round-trips, including session analytics and old bookmarks
     "Cohorts",
     "Info sessions",
     "Brand kit",
-    "Activity",
   ]) {
     assert.equal(adminTab(adminHash(tab)), tab);
   }
+  assert.equal(adminTab("#activity"), "Overview");
+  assert.equal(adminHash("Activity"), "#overview");
   assert.equal(adminHash("Accounts"), "#accounts");
   assert.equal(adminTab("#info-sessions/analytics"), "Info sessions");
   assert.equal(adminTab("#info-sessions-fake"), "Overview");

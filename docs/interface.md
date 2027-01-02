@@ -122,6 +122,10 @@ The signed-in account marker and the Accounts search, tester filter, status badg
 
 Use the shared Auton palette for the admin and staff workspaces, their loading states, attendance roster and dialogs. Keep the college branding on the public QR poster and check-in. Display each section title once. At tablet and phone widths the section picker replaces the sidebar and follows the same URL and unsaved-change checks.
 
+In Admin, Workspace contains Overview, Accounts, Staff and Provider cleanup. Programs contains Program rules, Cohorts, Info sessions and Brand kit. Activity is hidden in both portals. Existing activity records remain available to the backend and old admin bookmarks for Activity open Overview.
+
+On desktop, hover or focus a page to see what it does. Drag the divider or focus it and press the arrow keys. Double-click to reset. The footer button switches between icons and the last expanded width. Each browser remembers Admin and Staff separately. Offline previews use separate preferences.
+
 Show PDF upload health at the top of Overview. Active failures, stale checks, refresh errors and recent recoveries also appear on other admin tabs. Expand the row for individual checks and incident times. Refresh the visible workspace every 30 seconds and on reconnect or return. Mark results overdue after 11 minutes. Show Recovered for one hour after the first passing check, then keep the most recent incident available under Healthy.
 
 Count unfinished students at their current step. The document success rate uses measured attempts only. Show a dash when the rate is unknown. The cost breakdown keeps historical reads and the existing pricing controls.
@@ -135,7 +139,7 @@ Run `npm run test:visual` with Chrome or Chromium installed. Set `CHROME_BIN` if
 
 The same offline check follows a closed account into **Provider cleanup**, verifies its receipt filter and expanded task details, and tests the search focus indicator, narrow layouts and missing references. Task names, requests, badges, results and timestamps share a first line on desktop. Align task IDs and account status on the second line. Provider task counts come from the full queue independently of account deletion history. Keep task references and receipt filters out of URLs.
 
-Check every new admin table in `tests/admin-tables.jsx`. On desktop, match headings to cells and align first lines even when a name, email or timestamp wraps. On small screens, keep the column labels with their values and give actions space outside the data fields. The checks cover both agent cost views, alert details, PDF incident metrics, the staff directory, linked account records, deletion history, program rules, cohorts, activity, session schedules, attendance, both analytics tables, the college roster and both export history dialogs.
+Check every new admin table in `tests/admin-tables.jsx`. On desktop, match headings to cells and align first lines even when a name, email or timestamp wraps. On small screens, keep the column labels with their values and give actions space outside the data fields. The checks cover both agent cost views, alert details, PDF incident metrics, the staff directory, linked account records, deletion history, program rules, cohorts, responsive navigation, session schedules, attendance, both analytics tables, the college roster and both export history dialogs.
 
 ### Loading and access
 

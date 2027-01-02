@@ -260,6 +260,14 @@ const ICONS = {
       </>
     ),
   },
+  "panel-left": {
+    body: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="3" />
+        {P("M9 4 V20 M16.5 9.5 L14 12 L16.5 14.5")}
+      </>
+    ),
+  },
   "chevron-down": { body: P("M7.75 10 L12 14.25 L16.25 10") },
   "chevron-right": { body: P("M10 7.75 L14.25 12 L10 16.25") },
   plus: {

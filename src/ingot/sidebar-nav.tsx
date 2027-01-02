@@ -1,12 +1,14 @@
 "use client";
 import { useState } from "react";
 import { Icon, type IconName } from "./icons";
+import { Tooltip } from "./tooltip";
 import { cx } from "./cx";
 
 export interface NavItem {
   label: string;
   icon: IconName;
   badge?: number;
+  description?: string;
 }
 
 const DEFAULT: { group: string; items: NavItem[] }[] = [
@@ -68,9 +70,12 @@ export function SidebarNav({
           )}
           {g.items.map((it) => {
             const on = it.label === (current ?? active);
-            return (
+            const button = (
               <button
                 key={it.label}
+                type="button"
+                aria-label={it.description ? it.label : undefined}
+                aria-description={it.description}
                 onClick={() => {
                   setActive(it.label);
                   onNavigate?.(it.label);
@@ -91,6 +96,23 @@ export function SidebarNav({
                   </span>
                 )}
               </button>
+            );
+            if (!it.description) return button;
+            return (
+              <Tooltip
+                key={it.label}
+                side="right"
+                content={
+                  <span className="block max-w-52 text-left leading-5">
+                    <strong className="block font-medium">{it.label}</strong>
+                    <span className="font-normal text-fu-muted">
+                      {it.description}
+                    </span>
+                  </span>
+                }
+              >
+                {button}
+              </Tooltip>
             );
           })}
         </div>

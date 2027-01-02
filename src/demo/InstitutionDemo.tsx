@@ -603,7 +603,7 @@ const tour = [
   ["Student", "Check the decision and respond to an admission offer."],
   [
     "Program setup",
-    "Review the cohort’s saved rules. Try a rule change for future intakes and check Activity. Amelia’s cohort keeps its original rules.",
+    "Review the cohort’s saved rules. Try changing a rule for future intakes. Amelia’s cohort keeps its original rules.",
   ],
 ];
 export function InstitutionDemo() {

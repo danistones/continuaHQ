@@ -1,7 +1,7 @@
 /* Shared Auton workspace and portalled controls for both staff and admin. */
 .sw-shell[data-system="auton"] {
   --admin-pad: clamp(18px, 2.6vw, 38px);
-  grid-template-columns: 218px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   background: var(--fu-page);
   font-family: var(--fu-font);
   color: var(--fu-body);
@@ -15,6 +15,10 @@
     padding: 0 7px;
     font-size: 20px;
     color: var(--fu-ink);
+  }
+  & .sw-brand strong {
+    font: inherit;
+    letter-spacing: inherit;
   }
   & .sw-brand > span {
     font-size: 11px;
@@ -55,26 +59,9 @@
   & .sw-side nav button[aria-current] svg {
     color: var(--fu-accent);
   }
-  & .sw-foot {
-    padding-inline: 7px;
-    gap: 18px;
-  }
-  & .sw-foot a {
-    font-size: 13px;
-    font-weight: 430;
-  }
-  & .sw-foot > div {
-    position: relative;
-    padding-left: 42px;
-    padding-top: 16px;
-  }
-  & .sw-person .sw-initials {
-    position: absolute;
-    left: 0;
-    top: 19px;
-  }
-  & .sw-foot p {
-    margin: 0;
+  & .sw-resize,
+  & .sw-sidebar-footer {
+    display: none;
   }
   & .sw-initials {
     background: var(--fu-hover);
@@ -135,7 +122,6 @@
   & .admin-mobile-nav {
     display: none;
   }
-  & .sw-side nav button:focus-visible,
   & .sw-top a:focus-visible {
     outline: 2px solid var(--fu-accent);
     outline-offset: 1px;
@@ -225,37 +211,6 @@
   & .pc-windows .pc-metrics {
     margin-top: 14px;
   }
-  & .admin-activity .sw-log {
-    border: 0;
-    border-top: 1px solid var(--fu-line);
-    border-radius: 0;
-    box-shadow: none;
-  }
-  & .admin-activity .sw-log li {
-    align-items: start;
-  }
-  & .admin-activity .sw-log :is(h3, time) {
-    line-height: 24px;
-    margin-top: 0;
-  }
-  & .admin-activity .sw-log svg {
-    margin-top: -4px;
-  }
-  @media (max-width: 720px) {
-    & .admin-activity .sw-log time {
-      padding-left: 40px;
-    }
-  }
-  & .sw-log h3 {
-    font-weight: 500;
-  }
-  & .sw-log li > svg {
-    width: 32px;
-    height: 32px;
-    padding: 7px;
-    background: var(--fu-selected);
-    border-radius: 50%;
-  }
 }
 body:has(.sw-shell[data-system="auton"]) .sw-modal {
   border-radius: var(--fu-radius-lg);
@@ -278,6 +233,155 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
     background: var(--fu-page);
   }
 }
+@media (min-width: 1031px) {
+  .sw-shell[data-system="auton"] {
+    & .sw-side {
+      width: var(--sidebar-width);
+      overflow: visible;
+      padding: 0 12px 12px;
+      gap: 18px;
+      z-index: 3;
+    }
+    & .sw-side nav {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      border-radius: 0;
+    }
+    & .sw-side nav button {
+      flex: none;
+      text-align: left;
+    }
+    & .sw-side button:focus-visible {
+      outline: 2px solid var(--fu-accent);
+      outline-offset: -2px;
+    }
+    & .sw-sidebar-footer {
+      display: grid;
+      margin-top: auto;
+      border-top: 1px solid var(--fu-line);
+      padding-top: 10px;
+      gap: 8px;
+      color: var(--fu-muted);
+    }
+    & .sw-staff-identity {
+      display: grid;
+      gap: 2px;
+      padding: 4px 10px;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+    & .sw-staff-identity strong {
+      color: var(--fu-ink);
+      font-size: 14px;
+      font-weight: 520;
+    }
+    & .sw-sidebar-footer button {
+      height: 38px;
+      display: flex;
+      align-items: center;
+      padding-inline: 10px;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 460;
+      border-radius: var(--fu-radius-sm);
+      cursor: pointer;
+    }
+    & .sw-sidebar-footer button:hover {
+      background: var(--fu-hover);
+      color: var(--fu-ink);
+    }
+    & .sw-side[data-narrow] {
+      padding-inline: 8px;
+      & .sw-brand {
+        font-size: 17px;
+        gap: 5px;
+        padding-inline: 2px;
+      }
+      & .sw-brand > span {
+        margin-left: 0;
+        padding-inline: 5px;
+      }
+      & nav button,
+      & .sw-sidebar-footer button {
+        font-size: 13px;
+        gap: 7px;
+        padding-inline: 6px;
+      }
+      & nav p,
+      & .sw-staff-identity {
+        padding-inline: 6px;
+      }
+    }
+    & .sw-side[data-compact] {
+      padding-inline: 10px;
+      & .sw-brand,
+      & nav button,
+      & .sw-sidebar-footer button {
+        justify-content: center;
+        padding-inline: 0;
+      }
+      & .sw-brand > :not(svg),
+      & nav p,
+      & nav button span,
+      & .sw-staff-identity,
+      & .sw-sidebar-footer button span {
+        display: none;
+      }
+      & nav {
+        gap: 12px;
+      }
+      & nav > div + div {
+        border-top: 1px solid var(--fu-line);
+        padding-top: 12px;
+      }
+      & .sw-sidebar-footer svg {
+        transform: scaleX(-1);
+      }
+    }
+    & .sw-resize {
+      display: grid;
+      place-items: center;
+      position: absolute;
+      inset: 0 -6px 0 auto;
+      width: 12px;
+      cursor: col-resize;
+      user-select: none;
+      touch-action: none;
+    }
+    & .sw-resize::before {
+      content: "";
+      height: 32px;
+      width: 3px;
+      border-radius: 4px;
+      background: var(--fu-line-strong);
+    }
+    & .sw-resize:is(:hover, :focus-visible),
+    & .sw-side[data-resizing] .sw-resize {
+      outline: none;
+      background: linear-gradient(var(--fu-accent), var(--fu-accent)) center /
+        2px 100% no-repeat;
+      &::before {
+        width: 5px;
+        background: var(--fu-accent);
+      }
+    }
+    & .sw-resize:focus-visible::before {
+      box-shadow: 0 0 0 3px var(--fu-accent-soft);
+    }
+    &:has(.sw-side[data-resizing]) {
+      user-select: none;
+      cursor: col-resize;
+    }
+    &:has(.sw-side[data-compact]) .sw-page {
+      max-width: 1504px;
+    }
+    &[data-portal="staff"]:has(.sw-side[data-compact]) .sw-page {
+      max-width: 1614px;
+    }
+  }
+}
 @media (max-width: 1030px) {
   .sw-shell[data-system="auton"] {
     & .sw-side {
@@ -294,13 +398,8 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
     & .sw-brand {
       padding: 0;
     }
-    & .sw-foot {
-      margin-left: auto;
-    }
-    & .sw-foot > div {
-      display: none;
-    }
     & .admin-mobile-nav {
+      margin-left: auto;
       display: inline-flex;
       min-width: 152px;
       justify-content: space-between;
@@ -324,9 +423,6 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
     & .sw-brand {
       font-size: 18px;
       height: 56px;
-    }
-    & .sw-foot {
-      display: none;
     }
     & .sw-top {
       gap: 8px;
