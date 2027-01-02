@@ -239,7 +239,8 @@ function Admin({ tab, history }) {
 async function checkSidebar(until, portal) {
   const side = find(".sw-side");
   const divider = find(".sw-resize");
-  const toggle = find(".sw-sidebar-footer button");
+  const toggle = find(".sw-brand button");
+  expect(!find(".sw-brand > span"), portal + " duplicate role badge");
   const picker = find(".admin-mobile-nav");
   const active = find(".sw-side [aria-current=page]");
   const groups = all(".sw-side nav > div").map((group) =>
@@ -273,6 +274,8 @@ async function checkSidebar(until, portal) {
   } catch {
     /* storage can be disabled */
   }
+  const icons = all(".sw-side nav button svg");
+  const positions = icons.map(rect);
   async function size(px) {
     await until(
       () => rect(side).width === px,
@@ -293,6 +296,42 @@ async function checkSidebar(until, portal) {
     );
     fits(find(".sw-brand"), portal + " brand");
     fits(toggle, portal + " sidebar action");
+    aligned(
+      rect(toggle).right,
+      rect(side).right - 14,
+      portal + " toggle inset",
+    );
+    aligned(
+      center(rect(toggle)),
+      center(rect(find(".sw-brand"))),
+      portal + " toggle height",
+    );
+    expect(
+      toggle.getAttribute("aria-expanded") === String(px !== 64),
+      portal + " toggle state",
+    );
+    icons.forEach((icon, i) => {
+      aligned(
+        rect(icon).left,
+        positions[i].left,
+        portal + " icon shifted horizontally",
+      );
+      aligned(
+        rect(icon).top,
+        positions[i].top,
+        portal + " icon shifted vertically",
+      );
+    });
+    if (px !== 64) {
+      fits(find(".sw-wordmark"), portal + " wordmark");
+      for (const label of all(".sw-side nav button span")) {
+        fits(label, portal + " " + label.textContent);
+        expect(
+          getComputedStyle(label).opacity === "1",
+          portal + " faded label",
+        );
+      }
+    }
   }
   const key = (key) =>
     divider.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
@@ -302,6 +341,40 @@ async function checkSidebar(until, portal) {
     reset();
     await size(218);
     const before = rect(find(".sw-body")).width;
+    // Synthetic pointer events have no active device for native capture.
+    const pointer = (type, x) =>
+      divider.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 17,
+          isPrimary: true,
+          clientX: x,
+          bubbles: true,
+        }),
+      );
+    divider.setPointerCapture = () => {};
+    try {
+      pointer("pointerdown", 218);
+      pointer("pointermove", 190);
+      await until(() => side.dataset.resizing, portal + " drag started");
+      aligned(
+        rect(divider).left + rect(divider).width / 2,
+        190,
+        portal + " drag guide",
+      );
+      aligned(rect(find(".sw-body")).width, before, portal + " drag reflow");
+      key("Escape");
+      await until(() => !side.dataset.resizing, portal + " drag canceled");
+      pointer("pointerup", 190);
+      await size(218);
+      pointer("pointerdown", 218);
+      pointer("pointermove", 188);
+      pointer("pointerup", 188);
+      await size(188);
+      reset();
+      await size(218);
+    } finally {
+      delete divider.setPointerCapture;
+    }
     toggle.click();
     await size(64);
     aligned(
@@ -313,7 +386,7 @@ async function checkSidebar(until, portal) {
       expect(
         item.getAttribute("aria-label") === item.textContent &&
           item.getAttribute("aria-description") &&
-          !rect(item.querySelector("span")).width,
+          getComputedStyle(item.querySelector("span")).opacity === "0",
         portal + " icon label",
       );
       aligned(

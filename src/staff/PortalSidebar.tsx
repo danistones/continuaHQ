@@ -1,6 +1,6 @@
 import { useId, type CSSProperties } from "react";
 import { BrandMark } from "../BrandMark";
-import { Badge, Icon, Select, SidebarNav, Tooltip } from "../ui";
+import { Icon, Select, SidebarNav, Tooltip } from "../ui";
 import { useSidebarWidth } from "../patterns/useSidebarWidth";
 import { adminPages, type PortalPage } from "./adminRoute";
 
@@ -23,7 +23,7 @@ export function PortalSidebar({
 }: Props) {
   const id = useId();
   const portal = owner ? "Admin" : "Staff";
-  const { width, collapsed, dragging, toggle, handle } = useSidebarWidth(
+  const { width, collapsed, dragging, slide, toggle, handle } = useSidebarWidth(
     "continua.sidebar." + (preview ? "preview." : "") + portal,
   );
   const action = collapsed ? "Expand sidebar" : "Collapse sidebar";
@@ -37,14 +37,26 @@ export function PortalSidebar({
       aria-label={portal}
       id={id}
       data-compact={collapsed || undefined}
-      data-narrow={(!collapsed && width < 208) || undefined}
+      data-slide={slide || undefined}
       data-resizing={dragging || undefined}
       style={{ "--sidebar-width": width + "px" } as CSSProperties}
     >
       <div className="sw-brand">
-        <BrandMark size={27} />
-        <strong>Continua</strong>
-        <Badge tone="accent">{portal}</Badge>
+        <div className="sw-wordmark">
+          <BrandMark size={26} />
+          <strong>Continua</strong>
+        </div>
+        <Tooltip side="right" content={action}>
+          <button
+            type="button"
+            aria-label={action}
+            aria-expanded={!collapsed}
+            aria-controls={id}
+            onClick={toggle}
+          >
+            <Icon name="panel-left" size={19} />
+          </button>
+        </Tooltip>
       </div>
       <SidebarNav groups={groups} current={tab} onNavigate={go} />
       <Select
@@ -58,26 +70,12 @@ export function PortalSidebar({
           group: owner ? group : undefined,
         }))}
       />
-      <div className="sw-sidebar-footer">
-        {staff && (
-          <div className="sw-staff-identity">
-            <strong>{staff.name}</strong>
-            <span>{staff.role}</span>
-          </div>
-        )}
-        <Tooltip side="right" content={action}>
-          <button
-            type="button"
-            aria-label={action}
-            aria-expanded={!collapsed}
-            aria-controls={id}
-            onClick={toggle}
-          >
-            <Icon name="panel-left" size={19} />
-            <span>{action}</span>
-          </button>
-        </Tooltip>
-      </div>
+      {staff && (
+        <div className="sw-staff-identity">
+          <strong>{staff.name}</strong>
+          <span>{staff.role}</span>
+        </div>
+      )}
       <div className="sw-resize" aria-controls={id} {...handle} />
     </aside>
   );

@@ -1,7 +1,7 @@
 /* Staff uses the same shell and menu tokens as administration. */
 .sw-shell[data-portal="staff"] {
   & .sw-page {
-    max-width: 1460px;
+    max-width: 1614px;
   }
   & .sw-top :is(h1, .staff-section) {
     margin-right: 0;

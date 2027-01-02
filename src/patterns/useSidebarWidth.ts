@@ -26,15 +26,18 @@ function load(key: string) {
 
 export function useSidebarWidth(key: string) {
   const [size, set] = useState(() => load(key));
+  const [slide, setSlide] = useState(false);
   const [dragging, drag] = useState(false);
   const start = useRef<{
     pointer: number;
+    divider: HTMLElement;
     x: number;
     size: typeof initial;
   } | null>(null);
   const width = size.collapsed ? compact : size.width;
 
   function save(next: typeof initial) {
+    setSlide(!start.current && next.collapsed !== size.collapsed);
     set(next);
     try {
       localStorage.setItem(key, JSON.stringify(next));
@@ -55,14 +58,14 @@ export function useSidebarWidth(key: string) {
       ? { ...from.size, collapsed: true }
       : { width: Math.min(max, Math.max(min, target)), collapsed: false };
   }
-  function cancel() {
+  function endDrag() {
     if (!start.current) return;
-    set(start.current.size);
+    start.current.divider.style.removeProperty("translate");
     start.current = null;
     drag(false);
   }
   function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") return cancel();
+    if (e.key === "Escape") return endDrag();
     if (start.current || e.altKey || e.ctrlKey || e.metaKey) return;
     switch (e.key) {
       case "Enter":
@@ -108,20 +111,30 @@ export function useSidebarWidth(key: string) {
     onPointerDown(e: PointerEvent<HTMLElement>) {
       if (!e.isPrimary || e.button !== 0 || start.current) return;
       e.currentTarget.setPointerCapture(e.pointerId);
-      start.current = { pointer: e.pointerId, x: e.clientX, size };
+      e.currentTarget.focus({ preventScroll: true });
+      start.current = {
+        pointer: e.pointerId,
+        divider: e.currentTarget,
+        x: e.clientX,
+        size,
+      };
       drag(true);
     },
-    onPointerMove(e: PointerEvent) {
-      if (start.current?.pointer === e.pointerId) set(resized(e.clientX));
+    onPointerMove(e: PointerEvent<HTMLElement>) {
+      if (start.current?.pointer !== e.pointerId) return;
+      // Only move the guide. Reflowing the applicant table on every pointer
+      // event would repeatedly switch its responsive columns during a drag.
+      const next = resized(e.clientX);
+      e.currentTarget.style.translate =
+        (next.collapsed ? compact : next.width) - width + "px";
     },
     onPointerUp(e: PointerEvent) {
       if (start.current?.pointer !== e.pointerId) return;
       save(resized(e.clientX));
-      start.current = null;
-      drag(false);
+      endDrag();
     },
-    onLostPointerCapture: cancel,
-    onPointerCancel: cancel,
+    onLostPointerCapture: endDrag,
+    onPointerCancel: endDrag,
   };
-  return { width, collapsed: size.collapsed, dragging, toggle, handle };
+  return { width, collapsed: size.collapsed, dragging, slide, toggle, handle };
 }

@@ -20,14 +20,10 @@
     font: inherit;
     letter-spacing: inherit;
   }
-  & .sw-brand > span {
-    font-size: 11px;
-    padding-inline: 8px;
-    height: 21px;
-    font-weight: 500;
-    background: var(--fu-hover);
-    border-color: var(--fu-line);
-    color: var(--fu-muted);
+  & .sw-wordmark {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   & .sw-side nav {
     gap: 26px;
@@ -40,7 +36,7 @@
     padding-bottom: 6px;
   }
   & .sw-side nav button {
-    font-size: 14px;
+    font-size: 13px;
     height: 38px;
     line-height: 1.2;
     font-weight: 450;
@@ -60,7 +56,8 @@
     color: var(--fu-accent);
   }
   & .sw-resize,
-  & .sw-sidebar-footer {
+  & .sw-brand button,
+  & .sw-staff-identity {
     display: none;
   }
   & .sw-initials {
@@ -89,7 +86,7 @@
   }
   & .sw-page {
     padding: 26px var(--admin-pad) 50px;
-    max-width: 1350px;
+    max-width: 1504px;
     gap: 18px;
   }
   & .sw-panel {
@@ -235,12 +232,58 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
 }
 @media (min-width: 1031px) {
   .sw-shell[data-system="auton"] {
+    container-type: inline-size;
+    overflow-x: clip;
+    --rail-time: 220ms;
     & .sw-side {
       width: var(--sidebar-width);
       overflow: visible;
-      padding: 0 12px 12px;
+      padding: 0 10px 12px;
       gap: 18px;
       z-index: 3;
+    }
+    /* Keep the workspace at the wider of its two sizes during the slide.
+       Tables cross their breakpoints just once, even on a busy page. */
+    & .sw-side[data-compact] + .sw-body {
+      min-width: calc(100cqi - 64px);
+    }
+    & .sw-side[data-slide] {
+      transition: width var(--rail-time) cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+    & .sw-side[data-slide]:not([data-compact]) + .sw-body {
+      transition: min-width 0s var(--rail-time);
+    }
+    & .sw-brand {
+      padding: 0;
+      gap: 0;
+      font-size: 19px;
+    }
+    & .sw-wordmark {
+      min-width: 0;
+      overflow: clip;
+      white-space: nowrap;
+    }
+    & .sw-wordmark svg {
+      margin-left: 8px;
+    }
+    & .sw-brand button {
+      margin-left: auto;
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      margin-right: 3px;
+      color: var(--fu-muted);
+      border-radius: var(--fu-radius-sm);
+      cursor: pointer;
+      transition:
+        color 120ms,
+        background-color 120ms;
+    }
+    & .sw-brand button:hover {
+      background: var(--fu-hover);
+      color: var(--fu-ink);
     }
     & .sw-side nav {
       min-height: 0;
@@ -249,94 +292,75 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
       scrollbar-width: thin;
       border-radius: 0;
     }
+    & .sw-side nav > div {
+      position: relative;
+    }
+    & .sw-side nav > div::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 10px;
+      width: 24px;
+      height: 1px;
+      background: var(--fu-line);
+      opacity: 0;
+    }
+    & .sw-side nav p {
+      padding-inline: 13px 0;
+      white-space: nowrap;
+      overflow: clip;
+    }
     & .sw-side nav button {
       flex: none;
+      gap: 7px;
+      padding-inline: 12px 2px;
       text-align: left;
+    }
+    & .sw-side nav button svg {
+      flex: none;
+    }
+    & .sw-side nav button span,
+    & .sw-staff-identity > * {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     & .sw-side button:focus-visible {
       outline: 2px solid var(--fu-accent);
       outline-offset: -2px;
     }
-    & .sw-sidebar-footer {
-      display: grid;
-      margin-top: auto;
-      border-top: 1px solid var(--fu-line);
-      padding-top: 10px;
-      gap: 8px;
-      color: var(--fu-muted);
-    }
     & .sw-staff-identity {
       display: grid;
+      flex: none;
+      margin-top: auto;
+      border-top: 1px solid var(--fu-line);
+      padding: 12px 8px 4px;
       gap: 2px;
-      padding: 4px 10px;
       font-size: 12px;
-      overflow-wrap: anywhere;
+      color: var(--fu-muted);
     }
     & .sw-staff-identity strong {
       color: var(--fu-ink);
       font-size: 14px;
       font-weight: 520;
     }
-    & .sw-sidebar-footer button {
-      height: 38px;
-      display: flex;
-      align-items: center;
-      padding-inline: 10px;
-      gap: 10px;
-      font-size: 13px;
-      font-weight: 460;
-      border-radius: var(--fu-radius-sm);
-      cursor: pointer;
-    }
-    & .sw-sidebar-footer button:hover {
-      background: var(--fu-hover);
-      color: var(--fu-ink);
-    }
-    & .sw-side[data-narrow] {
-      padding-inline: 8px;
-      & .sw-brand {
-        font-size: 17px;
-        gap: 5px;
-        padding-inline: 2px;
-      }
-      & .sw-brand > span {
-        margin-left: 0;
-        padding-inline: 5px;
-      }
-      & nav button,
-      & .sw-sidebar-footer button {
-        font-size: 13px;
-        gap: 7px;
-        padding-inline: 6px;
-      }
-      & nav p,
-      & .sw-staff-identity {
-        padding-inline: 6px;
-      }
+    &
+      .sw-side[data-slide]
+      :is(.sw-wordmark, nav p, nav button span, .sw-staff-identity) {
+      transition: opacity 100ms ease-out 110ms;
     }
     & .sw-side[data-compact] {
-      padding-inline: 10px;
-      & .sw-brand,
-      & nav button,
-      & .sw-sidebar-footer button {
-        justify-content: center;
-        padding-inline: 0;
+      & :is(.sw-wordmark, nav p, nav button span, .sw-staff-identity) {
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 65ms ease-out;
       }
-      & .sw-brand > :not(svg),
-      & nav p,
-      & nav button span,
-      & .sw-staff-identity,
-      & .sw-sidebar-footer button span {
-        display: none;
+      & nav > div::before {
+        opacity: 1;
+        transition: opacity 100ms ease-out 85ms;
       }
-      & nav {
-        gap: 12px;
-      }
-      & nav > div + div {
-        border-top: 1px solid var(--fu-line);
-        padding-top: 12px;
-      }
-      & .sw-sidebar-footer svg {
+      & .sw-brand button svg {
         transform: scaleX(-1);
       }
     }
@@ -373,12 +397,6 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
     &:has(.sw-side[data-resizing]) {
       user-select: none;
       cursor: col-resize;
-    }
-    &:has(.sw-side[data-compact]) .sw-page {
-      max-width: 1504px;
-    }
-    &[data-portal="staff"]:has(.sw-side[data-compact]) .sw-page {
-      max-width: 1614px;
     }
   }
 }
