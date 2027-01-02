@@ -1,3 +1,4 @@
+import { DecisionTime } from "./DocumentHistory";
 import { CourseMatch, type Determine } from "./CourseMatch";
 import { FileActions, FileDesk, type Mode, type Write } from "./FileDesk";
 import { eventTitles } from "../../convex/profileEvent";
@@ -355,8 +356,14 @@ function saveBlob(blob: Blob, name: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  link.hidden = true;
+  try {
+    (document.querySelector(".ar-reader") ?? document.body).append(link);
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
 }
 function Facet({
   name,
@@ -427,6 +434,8 @@ function Documents({
   };
   const [filter, update] = useState(empty);
   const files = data.files;
+  const latestFiles = useRef(files);
+  latestFiles.current = files;
   const sections = documentSections(data, selected);
   const section = sections.find((s) => s.key === filter.support);
   const needle = filter.query.trim().toLowerCase();
@@ -567,12 +576,15 @@ function Documents({
                             </span>
                           </Tooltip>
                         )}
+                        {f.decision && <DecisionTime file={f} />}
                         {!!f.notes?.length && (
                           <Tooltip
                             content={
-                              f.notes.length +
-                              " staff " +
-                              (f.notes.length === 1 ? "note" : "notes")
+                              "Comments (" +
+                              f.notes.filter((n) => !n.area).length +
+                              ") · Highlights (" +
+                              f.notes.filter((n) => n.area).length +
+                              ")"
                             }
                           >
                             <button
@@ -581,7 +593,7 @@ function Documents({
                               aria-label={
                                 "View " +
                                 f.notes.length +
-                                " staff notes for " +
+                                " annotations for " +
                                 f.label
                               }
                               onClick={() =>
@@ -742,7 +754,10 @@ function HistoryEntry({
     ? files.findIndex((f) => f.available && f.key === doc.key)
     : -1;
   const file = files[fileIndex];
-  const noteId = doc?.action === "comment" ? h.revision : doc?.noteRevision;
+  const noteId =
+    doc?.action === "comment" || doc?.action === "highlight"
+      ? h.revision
+      : doc?.noteRevision;
   const linkedNote = file?.notes?.find((n) => n.revision === noteId);
   const docName = file
     ? file.type === "Transcript"
@@ -797,14 +812,14 @@ function HistoryEntry({
           )}
           {doc && file && (
             <Tooltip
-              content={noteId ? "Show note in document" : "Open document"}
+              content={noteId ? "Show annotation in document" : "Open document"}
             >
               <IconButton
                 type="button"
                 className="ar-icon"
                 icon="arrow-up-right"
                 size="sm"
-                label={(noteId ? "Show note in " : "Open ") + file.label}
+                label={(noteId ? "Show annotation in " : "Open ") + file.label}
                 onClick={() =>
                   open(
                     fileIndex,
@@ -845,7 +860,9 @@ function HistoryEntry({
         (h.document.message || linkedNote) && (
           <p className="ar-note">
             {noteId ? "Staff only · " : "Student feedback · "}
-            {h.document.message ?? linkedNote?.message}
+            {h.document.message ||
+              linkedNote?.message ||
+              "Highlight on page " + linkedNote?.area?.page}
           </p>
         )
       ) : (
@@ -970,6 +987,8 @@ export function ApplicantReview({
   const current = useRef(consent);
   current.current = consent;
   const files = data.files;
+  const latestFiles = useRef(files);
+  latestFiles.current = files;
   const allowed = files.flatMap((file, i) =>
     file.available && !file.previewOnly ? [i] : [],
   );
@@ -982,25 +1001,47 @@ export function ApplicantReview({
     setDownloadStatus("");
     track(annotated ? "Preparing staff copy…" : "Downloading…");
     fail("");
+    let hint =
+      "Couldn’t retrieve this PDF. Reopen the file to check access, then retry.";
     try {
+      // Re-authorize and audit both formats on every request. Never reuse viewer
+      // bytes, which PDF.js can transfer to its worker and detach.
       const source = await load(i, annotated ? "annotated" : "original");
+      if (!source?.byteLength) throw Error("Empty file");
+      hint = "Couldn’t add annotations to this PDF. Try Original PDF.";
       const bytes = annotated
         ? Uint8Array.from(
             await (await import("./reviewPdf")).reviewPdf(source, file),
           ).buffer
         : source;
-      if (!alive.current || current.current !== consent)
-        throw Error("Updated record");
+      if (!alive.current) return;
+      const latest = latestFiles.current.find((f) =>
+        file.key ? f.key === file.key : f.name === file.name,
+      );
+      hint = "This file or its access changed. Reopen the document and retry.";
+      if (
+        !latest?.available ||
+        (latest.previewOnly && !latest.canDownload) ||
+        (annotated &&
+          JSON.stringify(latest.notes) !== JSON.stringify(file.notes))
+      )
+        throw Error("File changed");
+      hint =
+        "Couldn’t save the PDF. Check your browser’s download permissions.";
+      const name = (file.name || file.label || "Document")
+        .replace(/\.pdf$/i, "")
+        .replace(/[/\\:*?"<>|]/g, "-");
       saveBlob(
         new Blob([bytes], { type: "application/pdf" }),
-        annotated
-          ? file.name.replace(/\.pdf$/i, "") + " - Staff notes.pdf"
-          : file.name,
+        name + (annotated ? " - Staff annotations.pdf" : ".pdf"),
       );
       if (!preview) announce("Downloaded " + file.label + ".");
-    } catch {
-      const hint =
-        "Couldn’t download the PDF. Check the latest file and access.";
+    } catch (e) {
+      if (e instanceof ConvexError)
+        hint =
+          "Download access could not be verified. Reopen the document to check sharing.";
+      else if (!navigator.onLine)
+        hint = "You’re offline. Reconnect and retry the download.";
       if (preview) setDownloadStatus(hint);
       else fail(hint);
     } finally {

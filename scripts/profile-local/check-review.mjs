@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
+import { readFile, writeFile } from "node:fs/promises";
 export async function checkReview(home) {
   assert(home.startsWith("http://127.0.0.1:"));
   const require = createRequire(import.meta.url);
@@ -65,7 +66,7 @@ export async function checkReview(home) {
     await p.reload();
     assert.equal(await p.getByLabel("Legal first name").inputValue(), "");
     console.log("QR reload, opening and cleanup passed.");
-    step = "save a private note";
+    step = "save a private comment";
     await p.goto(home);
     await tab(/^Documents/);
     await hit("Open " + pdf);
@@ -102,7 +103,7 @@ export async function checkReview(home) {
     await p.emulateMedia({ reducedMotion: "reduce" });
     await hit("Highlight " + pdf);
     const layer = reader.locator(".ar-draw").first();
-    const field = reader.getByRole("textbox", { name: "Private comment" });
+    const field = reader.getByRole("textbox", { name: "Comment (optional)" });
     const drag = async (top) => {
       step = "drag highlighted area";
       await layer.waitFor();
@@ -145,34 +146,37 @@ export async function checkReview(home) {
     await field.fill("First marked line.");
     await resize("draft highlight", 25, 12);
     assert.equal(await field.inputValue(), "First marked line.");
-    await hit("Save comment");
-    await btn("Remove highlight 2").waitFor();
+    await hit("Save highlight");
+    await btn("Delete highlight 2").waitFor();
     await drag(0.32);
-    await field.fill("Second marked line.");
-    await field.press("Control+Enter");
-    await btn("Remove highlight 3").waitFor();
+    assert.equal(await field.inputValue(), "");
+    await hit("Save highlight");
+    await btn("Delete highlight 3").waitFor();
     await layer.waitFor();
     assert.equal(await reader.locator("[data-mark]").count(), 2);
     await hit("Undo last highlight");
-    await btn("Restore highlight 3").waitFor();
+    await btn("Undo deletion 3").waitFor();
     await layer.waitFor();
     await hit("Stop highlighting");
     await layer.waitFor({ state: "detached" });
-    await hit("Restore highlight 3");
-    await btn("Remove highlight 3").waitFor();
-    await hit("Remove highlight 2");
-    await btn("Restore highlight 2").waitFor();
+    await hit("Undo deletion 3");
+    await btn("Delete highlight 3").waitFor();
+    await reader.locator('[data-mark="2"]').hover();
+    await hit("Delete highlight 2 from PDF");
+    await btn("Undo deletion 2").waitFor();
     assert.equal(await reader.locator("[data-mark]").count(), 1);
     await hit("Close");
     await reader.waitFor({ state: "detached" });
     await p.reload();
     await tab(/^Documents/);
     await hit("Open " + pdf);
-    await btn("First marked line.").waitFor();
-    await btn("Go to highlight 3. Second marked line.").waitFor();
-    await hit("Restore highlight 2");
+    assert.equal(await p.getByText("First marked line.").count(), 0);
+    await hit("Undo deletion 2");
     await btn("Go to highlight 2. First marked line.").waitFor();
+    await btn("Go to highlight 3. Page 1").waitFor();
     assert.equal(await reader.locator("[data-mark]").count(), 2);
+    await reader.locator('[data-mark="2"]').hover();
+    await hit("Resize highlight 2");
     await resize("saved highlight", -40, 7);
     const savedWidth = await reader
       .locator(".ar-resize")
@@ -203,12 +207,56 @@ export async function checkReview(home) {
     await reader.getByText("Added comment", { exact: true }).waitFor();
     await reader.getByText("Pre-approved document", { exact: true }).waitFor();
     await hit("Comments");
+    assert.equal(await reader.locator("[data-note]").count(), 1);
+    await hit("Delete comment 1");
+    await btn("Undo deletion 1").waitFor();
+    assert.equal(await reader.locator("[data-note]").count(), 0);
+    await hit("Undo deletion 1");
+    await btn("Check final grade.").waitFor();
+    const download = async (scope, annotated) => {
+      step =
+        "download " +
+        (annotated ? "staff copy" : "original") +
+        (scope === p ? " in table" : " in reader");
+      await scope
+        .getByRole("button", { name: "Download " + pdf, exact: true })
+        .click();
+      const [file] = await Promise.all([
+        p.waitForEvent("download"),
+        p
+          .getByRole("menuitem", {
+            name: annotated
+              ? "Staff copy with highlights and comments"
+              : "Original PDF",
+            exact: true,
+          })
+          .click(),
+      ]);
+      assert.equal(await file.failure(), null);
+      const bytes = await readFile(await file.path());
+      assert.equal(
+        (await PDFDocument.load(bytes)).getPageCount(),
+        annotated ? 2 : 1,
+      );
+      assert.equal(
+        file.suggestedFilename().endsWith(" - Staff annotations.pdf"),
+        annotated,
+      );
+      return bytes;
+    };
+    const original = await download(reader, false);
+    await download(reader, true);
     await hit("Undo");
     await btn("Pre-approve").waitFor();
     await hit("Close");
     await reader.waitFor({ state: "detached" });
+    assert.deepEqual(await download(p, false), original);
+    await download(p, true);
     console.log(
-      "Draft and saved resizing, resolve, reopen, decision history, undo and reload passed.",
+      "Original and annotated PDF downloads verified from reader and table.",
+    );
+    console.log(
+      "Standalone highlights, comment deletion, draft and saved resizing, resolve, reopen, decision history, undo and reload passed.",
     );
     step = "course match";
     await tab(/^Courses/);
@@ -256,7 +304,7 @@ export async function checkReview(home) {
     );
     assert.deepEqual(errors, []);
     console.log(
-      "Note persistence, drawer motion, course matching, privacy and mobile layout passed.",
+      "Comment persistence, drawer motion, course matching, privacy and mobile layout passed.",
     );
   } catch (e) {
     // These artifacts are from the isolated synthetic browser only.

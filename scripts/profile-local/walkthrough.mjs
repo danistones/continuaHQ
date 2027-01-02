@@ -207,7 +207,9 @@ export async function capture(home) {
           { steps: 14 },
         );
         await p.mouse.up();
-        const input = drawer.getByRole("textbox", { name: "Private comment" });
+        const input = drawer.getByRole("textbox", {
+          name: "Comment (optional)",
+        });
         await input.waitFor();
         assert.ok(await input.evaluate((el) => document.activeElement === el));
         await input.fill(message);
@@ -230,7 +232,7 @@ export async function capture(home) {
       await mark(0.251, "Anatomy and the lab are listed together.");
       await shot(
         "Write directly after drawing",
-        "Type the note, then press Command + Enter or select Save comment. Only authorized staff see these notes.",
+        "Add an optional comment, then press Command + Enter or select Save highlight. Only authorized staff can see it.",
       );
       await p.keyboard.press("Meta+Enter");
       await drawer.locator("[data-note]").first().waitFor();
@@ -239,7 +241,7 @@ export async function capture(home) {
         0.299,
         "Physiology verified against the original grade and four semester units.",
       );
-      await hit("Save comment");
+      await hit("Save highlight");
       await drawer.locator("[data-note]").nth(1).waitFor();
       await close();
       await ready();
@@ -254,20 +256,20 @@ export async function capture(home) {
         .locator('[data-mark="' + firstID + '"][data-current=true]')
         .waitFor();
       await shot(
-        "Match a note to its source",
-        "The same numbered pin lights up on the transcript. Hover over the clock to see when the note was saved.",
+        "Match a highlight to its source",
+        "The same numbered pin lights up on the transcript. Hover over the clock to see when it was saved.",
       );
       await drawer.locator("[data-mark]").first().hover();
       assert.equal(await notes.first().getAttribute("data-current"), "true");
       await hit(dl);
       await shot(
         "Choose a PDF copy",
-        "The original stays intact. The staff copy adds numbered highlights and a private notes appendix.",
+        "The original stays intact. The staff copy adds numbered highlights and a private appendix.",
       );
       const copy = p.waitForEvent("download");
-      await item("Staff copy with highlights and notes");
+      await item("Staff copy with highlights and comments");
       const file = await copy;
-      assert.match(file.suggestedFilename(), /Staff notes.pdf/i);
+      assert.match(file.suggestedFilename(), /Staff annotations.pdf/i);
       assert.equal(
         (
           await PDFDocument.load(await readFile(await file.path()))
@@ -294,7 +296,7 @@ export async function capture(home) {
         /Physiology verified/,
       );
       await shot(
-        "Keep internal notes private",
+        "Keep staff comments private",
         "The student sees the reason and revised estimate. Staff highlights and comments stay private.",
       );
       await button("Staff profile").click();
@@ -307,21 +309,21 @@ export async function capture(home) {
       await p.getByRole("img", { name: "Pre-approved" }).waitFor();
       await shot(
         "Scan the document list",
-        "The check means pre-approved. The circle counts two saved notes on that specific upload.",
+        "The check means pre-approved. The circle counts two saved highlights on that specific upload.",
       );
       await tab(/^History/);
       await shot(
         "Follow the history",
         "Each action names the document. The arrow takes you straight back to the file or saved annotation.",
       );
-      const openNote = button("Show note in " + pdf);
+      const openNote = button("Show annotation in " + pdf);
       while (!(await openNote.count()) && (await button("Next").isEnabled()))
         await button("Next").click();
       await openNote.first().click();
       await drawer.locator("[data-mark][data-current=true]").waitFor();
       await shot(
         "Return to the exact correction",
-        "The note and its region are selected together even after you close and reopen the PDF.",
+        "The comment and its region are selected together even after you close and reopen the PDF.",
       );
       await close();
       await tab(/^Documents/);

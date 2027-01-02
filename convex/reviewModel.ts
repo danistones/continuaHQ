@@ -36,6 +36,12 @@ export type ReviewFile = {
   canDownload?: boolean;
   previewOnly?: boolean;
   decision?: DocumentEvent;
+  pendingDeletes?: {
+    revision: number;
+    expiresAt: number;
+    by: string;
+    highlight: boolean;
+  }[];
   activity?: {
     action: DocumentEvent["action"];
     revision: number;

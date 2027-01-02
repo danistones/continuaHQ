@@ -43,7 +43,7 @@ export async function reviewPdf(
   file: Pick<ReviewFile, "label" | "notes">,
 ) {
   const notes = [...(file.notes ?? [])].reverse();
-  if (!notes.length) throw Error("No saved notes");
+  if (!notes.length) throw Error("No saved annotations");
   const pdf = await PDFDocument.load(source.slice(0), {
     updateMetadata: false,
   });
@@ -58,7 +58,7 @@ export async function reviewPdf(
     top = 0;
   function newPage() {
     appendix = pdf.addPage([612, 792]);
-    appendix.drawText("Continua    /    Staff notes", {
+    appendix.drawText("Continua    /    Staff annotations", {
       font: bold,
       size: 17,
       color: ink,
@@ -135,7 +135,7 @@ export async function reviewPdf(
     const id = String(i + 1);
     if (a) {
       const p = pages[a.page - 1];
-      if (!p) throw Error("Missing note page");
+      if (!p) throw Error("Missing highlight page");
       const {
         width: w,
         height: h,
@@ -199,7 +199,8 @@ export async function reviewPdf(
               new Date(note.resolved.at).toISOString()
           : "Open highlight",
       );
-    for (const part of note.message.split(/\r?\n/)) await line(part);
+    if (note.message)
+      for (const part of note.message.split(/\r?\n/)) await line(part);
     top -= 14;
   }
   return pdf.save({ updateFieldAppearances: false });

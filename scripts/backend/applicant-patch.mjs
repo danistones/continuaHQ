@@ -15,6 +15,13 @@ const buildSource = async (options) =>
       ...options,
     })
   ).outputFiles[0].text;
+const annotations = [
+  "highlight",
+  "deleteAnnotation",
+  "cancelDelete",
+  "deleted",
+  "redacted",
+];
 const indexes = ["by_determination", "by_scope", "by_document"];
 const exportSet = {
   onboarding: ["currentStudent", "profileFor"],
@@ -90,6 +97,7 @@ export async function patchApplicant(modules) {
     assert(
       [
         "aa80bb539132c04fa5eda28c9433bbd223ffd1dd274d14262be8daf532c22469",
+        "aa88965e6072797a5b84278779633958e418437c7bdd4db555aa087c086fdcfa",
         "a54ed97d109b8043749ee047560111dbaec3999c8c5446dce84b68d01a50107e",
         "293e771cbb3a576a215413b9e45668d19dde3269b2eb46c6fc0dd53beaefb023",
         "728f4ca9a9b68f0f57c8b817fe3531f321297c6d4897b26e3dd7c6642b851c0a",
@@ -196,6 +204,21 @@ async function Ye(ctx,student,grant,cohort,planning,canReview,release){
     );
     delete schema.sourceMap;
   }
+  if (!schema.source.includes('"deleteAnnotation"')) {
+    const anchor =
+      /([\w$]+)\.literal\("resizeHighlight"\),\1\.literal\("approve"\)/g;
+    assert.equal(
+      schema.source.match(anchor)?.length,
+      1,
+      "Unexpected highlight validator",
+    );
+    schema.source = schema.source.replace(anchor, (_, v) =>
+      ["resizeHighlight", ...annotations, "approve"]
+        .map((a) => v + '.literal("' + a + '")')
+        .join(","),
+    );
+    delete schema.sourceMap;
+  }
   assert(
     schema.source.includes('"restoreHighlight"') &&
       schema.source.includes("continuaReviewFields") &&
@@ -231,9 +254,12 @@ export function checkSchema(previous, next) {
       before?.type === "union" && after?.type === "union",
       "Missing review actions",
     );
-    const additions = before.value.some((x) => x.value === "restoreHighlight")
-      ? ["resizeHighlight"]
-      : ["removeHighlight", "restoreHighlight", "resizeHighlight"];
+    const additions = [
+      "removeHighlight",
+      "restoreHighlight",
+      "resizeHighlight",
+      ...annotations,
+    ].filter((name) => !before.value.some((x) => x.value === name));
     for (const name of additions) {
       assert(!before.value.some((x) => x.value === name));
       assert.equal(

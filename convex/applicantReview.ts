@@ -33,6 +33,7 @@ import {
   filePurpose,
   type FilePurpose,
   documentEvent,
+  undoPeriod,
   validEvent,
   type DocumentEvent,
 } from "./profileEvent.ts";
@@ -471,6 +472,7 @@ export async function sharedEvaluation(
       const available = !!src?.enabled && !!staff;
       const notes: NonNullable<typeof f.notes> = [];
       const activity: NonNullable<typeof f.activity> = [];
+      const pendingDeletes: NonNullable<typeof f.pendingDeletes> = [];
       let decision: DocumentEvent | undefined;
       if (src && last) {
         const events = ctx.db
@@ -487,19 +489,51 @@ export async function sharedEvaluation(
         // Newest first. Keep original geometry in the private event history.
         const removed = new Map<number, boolean>();
         const bounds = new Map<number, NonNullable<DocumentEvent["area"]>>();
+        const deleting = new Map<number, { at: number; by: string } | null>();
         for await (const e of permitted) {
           const doc = e.document!;
+          if (doc.action === "redacted") continue;
+          const origin = doc.action === "comment" || doc.action === "highlight";
+          const id = origin ? e.revision : doc.noteRevision;
+          if (
+            doc.action === "deleteAnnotation" ||
+            doc.action === "cancelDelete"
+          ) {
+            if (!deleting.has(doc.noteRevision!))
+              deleting.set(
+                doc.noteRevision!,
+                doc.action === "deleteAnnotation"
+                  ? { at: e.at, by: e.reviewer ?? "Staff" }
+                  : null,
+              );
+          }
+          const pending = id && deleting.get(id);
+          if (pending) {
+            if (origin && staff === true)
+              pendingDeletes.push({
+                revision: e.revision,
+                expiresAt: pending.at + undoPeriod,
+                by: pending.by,
+                highlight: !!doc.area,
+              });
+            continue;
+          }
           if (available && staff === true)
             activity.push({
               action: doc.action,
               reviewer: e.reviewer ?? "Staff",
               at: e.at,
               revision: e.revision,
-              noteRevision:
-                doc.action === "comment" ? e.revision : doc.noteRevision,
+              noteRevision: id,
               area: doc.area,
               reason: doc.action === "decline" ? doc.message : undefined,
             });
+          if (
+            doc.action === "deleted" ||
+            doc.action === "deleteAnnotation" ||
+            doc.action === "cancelDelete"
+          )
+            continue;
           if (doc.action === "resizeHighlight") {
             if (available && doc.area && !bounds.has(doc.noteRevision!))
               bounds.set(doc.noteRevision!, doc.area);
@@ -517,7 +551,7 @@ export async function sharedEvaluation(
                   ? { by: e.reviewer ?? "Staff", at: e.at }
                   : null,
               );
-          } else if (doc.action === "comment") {
+          } else if (origin) {
             // A standalone comment never needs resolution. Only active regions
             // belong in the legacy pool tally.
             if (
@@ -525,7 +559,7 @@ export async function sharedEvaluation(
               (staff === true || (doc.area && !removed.get(e.revision)))
             )
               notes.push({
-                message: doc.message!,
+                message: doc.message ?? "",
                 resolved: doc.area
                   ? (states.get(e.revision) ?? undefined)
                   : undefined,
@@ -556,7 +590,7 @@ export async function sharedEvaluation(
               available: true,
               canDownload: grant.recordNotice === 2,
               notes,
-              ...(staff === true ? { activity } : {}),
+              ...(staff === true ? { activity, pendingDeletes } : {}),
             }
           : {}),
       };
@@ -886,7 +920,15 @@ export const profile = query({
     const allowed = history.filter(
       (h) =>
         !("document" in h) ||
-        data.files.some((f) => f.available && f.key === h.document?.key),
+        data.files.some(
+          (f) =>
+            f.available &&
+            f.key === h.document?.key &&
+            h.document?.action !== "redacted" &&
+            !f.pendingDeletes?.some(
+              (p) => p.revision === (h.document?.noteRevision ?? h.revision),
+            ),
+        ),
     );
     return {
       ...data,
@@ -1026,7 +1068,15 @@ export const reviewDocument = mutation({
     const file = d.files.find((f) => f.key === event.key && f.available);
     if (!file || !validEvent(event, file.pages ?? 0))
       throw new ConvexError("Check the note, page and highlighted area.");
-    if (
+    if (event.action === "deleteAnnotation") {
+      if (!file.notes?.some((n) => n.revision === event.noteRevision))
+        throw stale();
+    } else if (event.action === "cancelDelete") {
+      const pending = file.pendingDeletes?.find(
+        (n) => n.revision === event.noteRevision,
+      );
+      if (!pending || Date.now() >= pending.expiresAt) throw stale();
+    } else if (
       event.action === "removeHighlight" ||
       event.action === "restoreHighlight"
     ) {
@@ -1062,7 +1112,7 @@ export const reviewDocument = mutation({
       event.action === (file.decision?.action ?? "clear")
     )
       throw stale();
-    await ctx.db.insert("applicantReviews", {
+    const inserted = await ctx.db.insert("applicantReviews", {
       share: a.grant._id,
       row: a.row,
       cohort: a.cohort,
@@ -1077,6 +1127,56 @@ export const reviewDocument = mutation({
       included: [],
       values: [],
     });
+    if (event.action === "deleteAnnotation")
+      await ctx.scheduler.runAfter(
+        undoPeriod,
+        internal.applicantReview.finishDeletion,
+        { id: inserted },
+      );
+  },
+});
+
+// Keep revision order and academic snapshots intact. Erase the annotation and
+// each of its older rectangles, retaining only a content-free deletion receipt.
+export const finishDeletion = internalMutation({
+  args: { id: v.id("applicantReviews") },
+  handler: async (ctx, { id }) => {
+    const request = await ctx.db.get(id);
+    if (!request || request.document?.action !== "deleteAnnotation") return;
+    const { key, noteRevision } = request.document;
+    if (!noteRevision || Date.now() < request.at + undoPeriod) return;
+    const rows = await ctx.db
+      .query("applicantReviews")
+      .withIndex("by_document", (q) =>
+        q
+          .eq("share", request.share)
+          .eq("cohort", request.cohort)
+          .eq("document.key", key),
+      )
+      .filter((q) =>
+        q.or(
+          q.eq(q.field("revision"), noteRevision),
+          q.eq(q.field("document.noteRevision"), noteRevision),
+        ),
+      )
+      .order("desc")
+      .collect();
+    // A canceled request, even one followed by another delete, cannot purge data.
+    if (
+      rows[0]?._id !== id ||
+      !rows.some(
+        (r) =>
+          r.revision === noteRevision &&
+          (r.document?.action === "highlight" ||
+            r.document?.action === "comment"),
+      )
+    )
+      return;
+    for (const row of rows) {
+      await ctx.db.patch(row._id, {
+        document: { key, action: row._id === id ? "deleted" : "redacted" },
+      });
+    }
   },
 });
 export const previewSource = internalQuery({

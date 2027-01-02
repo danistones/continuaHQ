@@ -7,6 +7,7 @@ export const filePurpose = v.union(
   v.literal("annotated"),
 );
 export type FilePurpose = Infer<typeof filePurpose>;
+export const undoPeriod = 90_000;
 export const documentEvent = v.object({
   key: v.string(),
   action: v.union(
@@ -16,6 +17,11 @@ export const documentEvent = v.object({
     v.literal("removeHighlight"),
     v.literal("restoreHighlight"),
     v.literal("resizeHighlight"),
+    v.literal("highlight"),
+    v.literal("deleteAnnotation"),
+    v.literal("cancelDelete"),
+    v.literal("deleted"),
+    v.literal("redacted"),
     v.literal("approve"),
     v.literal("decline"),
     v.literal("clear"),
@@ -43,9 +49,18 @@ export const eventTitles = {
   removeHighlight: "Removed a highlight from",
   restoreHighlight: "Restored a highlight on",
   resizeHighlight: "Resized a highlight on",
+  highlight: "Highlighted",
+  deleteAnnotation: "Scheduled removal on",
+  cancelDelete: "Canceled removal on",
+  deleted: "Deleted an annotation on",
+  redacted: "Removed content on",
 };
 export function validEvent(e: DocumentEvent, pages: number) {
+  if (e.action === "deleted" || e.action === "redacted") return false;
+  if (e.action === "highlight" && !e.area) return false;
   if (
+    e.action === "deleteAnnotation" ||
+    e.action === "cancelDelete" ||
     e.action === "resolve" ||
     e.action === "reopenNote" ||
     e.action === "removeHighlight" ||
@@ -75,7 +90,9 @@ export function validEvent(e: DocumentEvent, pages: number) {
   if (e.action === "clear" && e.message) return false;
   return (
     !a ||
-    ((e.action === "comment" || e.action === "resizeHighlight") &&
+    ((e.action === "comment" ||
+      e.action === "highlight" ||
+      e.action === "resizeHighlight") &&
       Number.isSafeInteger(a.page) &&
       a.page >= 1 &&
       a.page <= pages &&
