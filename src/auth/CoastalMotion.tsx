@@ -2,40 +2,58 @@ import { useEffect, useRef } from "react";
 import type { Intent } from "./emailCode";
 import "./coastal-motion.css";
 
-// Each scene paints just one small, transparent detail in the 1942 × 809
+// Each scene paints just one small, transparent detail in the 1696 × 704
 // illustration. Drawing never reads, shifts or resamples the background.
 type Context = CanvasRenderingContext2D;
-const { sin, exp, min, max } = Math;
+const { sin, min, max } = Math;
 const clamp = (n: number) => min(1, max(0, n));
 
-function waves(ctx: Context) {
+// Coordinates follow the original artwork. The gaps leave the students,
+// sailboats, rocky shoreline and the courtyard columns completely still.
+const water = {
+  "sign-in": {
+    left: 1020,
+    top: 615,
+    width: 360,
+    height: 44,
+    path:
+      "M1028 622 H1197 L1201 652 H1100 L1057 648 Z " +
+      "M1278 621 H1368 L1350 635 L1315 651 H1277 Z",
+  },
+  "sign-up": {
+    left: 610,
+    top: 443,
+    width: 470,
+    height: 124,
+    path:
+      "M618 449 H706 L712 474 H735 L730 449 H786 L790 461 H805 L801 449 " +
+      "H965 L969 466 H991 L986 449 H1067 L1041 478 L1051 507 " +
+      "L1019 514 L998 520 L970 524 L953 520 L940 530 L929 552 " +
+      "L834 556 L803 532 L760 529 L722 537 L678 499 L631 483 Z",
+  },
+};
+
+function waves(ctx: Context, area: (typeof water)[Intent]) {
   const { width, height } = ctx.canvas;
-  // Trace only open water, inside the beach and the foreground foliage.
   ctx.save();
-  ctx.translate(-930, -630);
+  ctx.translate(-area.left, -area.top);
   ctx.filter = "blur(2px)";
-  ctx.fill(
-    new Path2D(
-      "M940 693 Q963 674 1078 667 L1113 663 L1078 657 L1164 651 " +
-        "L1140 635 L1324 635 L1315 659 L1272 672 L1260 700 " +
-        "L1232 716 L1166 711 L1143 716 L1098 713 L1016 705 L959 698Z",
-    ),
-  );
+  ctx.fill(new Path2D(area.path));
   ctx.restore();
   const frame = ctx.getImageData(0, 0, width, height);
   ctx.clearRect(0, 0, width, height);
   const pixels = frame.data;
-  const water = pixels.slice();
+  const mask = pixels.slice();
 
   return (t: number) => {
     for (let y = 0; y < height; y++) {
       // Distant wave fronts look more closely spaced toward the horizon.
-      const depth = (y - 49) * (1.26 - y * 0.005);
-      const weight = clamp((y - 6) / 42) * clamp((height - y) / 9);
+      const depth = (y - height / 2) * (1.6 - (0.5 * y) / height);
+      const weight = clamp((y - 4) / (height * 0.4)) * clamp((height - y) / 9);
       for (let x = 0; x < width; x++) {
         const i = (y * width + x) * 4;
-        if (!water[i + 3]) continue;
-        const u = x - 185;
+        if (!mask[i + 3]) continue;
+        const u = x - width / 2;
         // Wind ripples and longer swells travel toward shore at different
         // angles. Shade the two faces of the wave with the bay's own blues.
         const v = depth + u * u * 0.00024 + 0.8 * sin(0.043 * u - 0.52 * t);
@@ -50,73 +68,22 @@ function waves(ctx: Context) {
         pixels[i + 1] = lit ? 253 : 102;
         pixels[i + 2] = lit ? 255 : 172;
         pixels[i + 3] =
-          water[i + 3] * weight * (lit ? 0.68 * slope * slope : -0.29 * slope);
+          mask[i + 3] * weight * (lit ? 0.68 * slope * slope : -0.29 * slope);
       }
     }
     ctx.putImageData(frame, 0, 0);
   };
 }
-
-function steam(ctx: Context) {
-  const { width, height } = ctx.canvas;
-  const frame = ctx.createImageData(width, height);
-  const pixels = frame.data;
-  return (t: number) => {
-    pixels.fill(0);
-    // Follow the vapor upward from the coffee. Lower layers move together,
-    // then entrain cool air, curl apart, expand and disperse.
-    for (let h = 0; h < height; h++) {
-      const rise = h / height;
-      const age = h / (27 + 11 * rise);
-      const born = t - age;
-      const drift =
-        rise *
-        (15 * sin(0.81 * t - 3 * rise) + 9 * sin(1.44 * born) + 18 * rise);
-      const density = clamp(h / 14) * (1 - rise) ** 1.4;
-      for (let stream = 0; stream < 3; stream++) {
-        const phase = 1.9 * born + stream * 2.2;
-        const swirl =
-          sin(phase + 0.8 * sin(0.77 * t + stream)) +
-          0.48 * sin(2.1 * phase + rise * 4);
-        const center =
-          width / 2 +
-          (stream - 1) * (14 - 10 * rise) +
-          drift +
-          (2 + 13 * rise) * swirl;
-        const widthAtHeight = 5.5 + 9 * rise + 2 * sin(phase + 0.9);
-        const strength =
-          density *
-          (0.61 +
-            0.27 * sin(1.28 * born + stream * 3) +
-            0.12 * sin(phase * 2.3));
-        for (let x = 0; x < width; x++) {
-          const r = (x - center) / widthAtHeight;
-          if (Math.abs(r) > 3) continue;
-          const i = ((height - 1 - h) * width + x) * 4;
-          pixels[i] = 144;
-          pixels[i + 1] = 175;
-          pixels[i + 2] = 203;
-          pixels[i + 3] += 58 * strength * exp(-r * r);
-        }
-      }
-    }
-    ctx.putImageData(frame, 0, 0);
-  };
-}
-
-const details = {
-  "sign-in": { left: 930, top: 630, width: 398, height: 90, paint: waves },
-  "sign-up": { left: 1268, top: 403, width: 158, height: 148, paint: steam },
-};
 
 export function CoastalMotion({ intent }: { intent: Intent }) {
   const node = useRef<HTMLCanvasElement>(null);
-  const { left, top, width, height, paint } = details[intent];
+  const area = water[intent];
+  const { left, top, width, height } = area;
 
   useEffect(() => {
     const ctx = node.current?.getContext("2d");
     if (!ctx) return;
-    const draw = paint(ctx);
+    const draw = waves(ctx, area);
     let request: number;
     let last = -Infinity;
     const tick = (now: number) => {
@@ -128,7 +95,7 @@ export function CoastalMotion({ intent }: { intent: Intent }) {
     };
     request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);
-  }, [paint]);
+  }, [area]);
 
   return (
     <div className="coastal-motion" aria-hidden="true">
@@ -139,9 +106,9 @@ export function CoastalMotion({ intent }: { intent: Intent }) {
           width={width}
           height={height}
           style={{
-            left: (left / 1942) * 100 + "%",
-            top: (top / 809) * 100 + "%",
-            width: (width / 1942) * 100 + "%",
+            left: (left / 1696) * 100 + "%",
+            top: (top / 704) * 100 + "%",
+            width: (width / 1696) * 100 + "%",
           }}
         />
       </div>

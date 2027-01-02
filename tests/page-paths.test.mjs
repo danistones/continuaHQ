@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { isPage, isRetiredQueue } from "../src/pagePaths.ts";
+import { portals, primary } from "../src/portalRoutes.ts";
 
 test("known pages remain valid, unknown app routes do not open the demo or the account portal", () => {
   for (const path of [
@@ -53,6 +54,24 @@ test("known pages remain valid, unknown app routes do not open the demo or the a
       (r) => r.destination === "/index.html" && r.source.includes(":path*"),
     ),
   );
+});
+
+test("a missing page has one usable first paint, even without JavaScript", () => {
+  const html = readFileSync(new URL("../404.html", import.meta.url), "utf8");
+  assert.equal(html.match(/<main\b/g)?.length, 1);
+  assert.match(html, /<link rel="stylesheet" href="\/src\/notFound.css"/);
+  assert.match(html, /<h1>[\s\S]*404[\s\S]*<\/h1>/);
+  assert.match(html, /name="robots" content="noindex, nofollow"/);
+  assert.doesNotMatch(html, /<script|session-loader|access-frame/);
+  for (const href of ["/", "/sign-in", primary, ...Object.values(portals)]) {
+    assert.ok(html.includes('href="' + href + '"'), href);
+  }
+  const fallback = readFileSync(
+    new URL("../src/notFound.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(fallback, /import html from "\.\.\/404\.html\?raw"/);
+  assert.doesNotMatch(fallback, /createRoot|AccessFrame/);
 });
 
 test("retired public queue bookmarks include applicant links and leave other navigation alone", () => {

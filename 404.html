@@ -4,16 +4,60 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>Page not found | Continua</title>
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#000000" />
+    <title>404 · Page not found | Continua</title>
     <link rel="icon" href="/access-mark.svg" />
+    <link rel="stylesheet" href="/src/notFound.css" />
   </head>
   <body>
-    <div id="root">
-      <main>
-        <h1>Page not found</h1>
-        <a href="/">Back to home</a>
-      </main>
-    </div>
-    <script type="module" src="/src/notFound.tsx"></script>
+    <main class="not-found">
+      <a
+        class="not-found-brand"
+        href="https://continua.sh"
+        aria-label="Continua homepage"
+      >
+        <img src="/access-mark.svg" alt="" width="40" height="40" />
+      </a>
+      <div>
+        <svg
+          class="not-found-code"
+          viewBox="0 0 168 68"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="7.6"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <!-- One round stroke per dot. Reuse the four so both sides stay aligned. -->
+          <path
+            id="four"
+            d="M34 4h0 M24 14h0 M34 14h0 M14 24h0 M34 24h0
+            M4 34h0 M34 34h0 M4 44h0 M14 44h0 M24 44h0 M34 44h0 M44 44h0
+            M34 54h0 M34 64h0"
+          />
+          <path
+            d="M84 4h0 M74 14h0 M94 14h0 M64 24h0 M104 24h0
+            M64 34h0 M104 34h0 M64 44h0 M104 44h0 M74 54h0 M94 54h0 M84 64h0"
+          />
+          <use href="#four" x="120" />
+        </svg>
+        <h1><span>404. </span>We couldn’t find this page.</h1>
+        <p>
+          This link may have changed. Check the address or open your portal
+          below.
+        </p>
+        <nav aria-label="Page recovery">
+          <a href="/">Take me home</a>
+          <a href="/sign-in">Sign in</a>
+        </nav>
+        <p class="not-found-portals">
+          <span>Looking for your portal?</span>
+          <a href="https://student.continua.sh">Student portal</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://staff.continua.sh">Staff portal</a>
+        </p>
+      </div>
+    </main>
   </body>
 </html>

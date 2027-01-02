@@ -10,21 +10,29 @@ main.access-frame {
   background: linear-gradient(#fff 7%, #f5faff 43%, #e6f4ff);
 }
 /* Keep both landscape layers mounted while switching between the two forms. */
-.access-frame::before,
-.access-frame::after,
-.access-frame .coastal-motion {
+main.access-frame::before,
+main.access-frame::after,
+main.access-frame .coastal-motion {
   content: "";
   position: absolute;
   inset: auto 0 0;
-  height: min(41.66vw, 88svh);
+  height: min(calc(100vw * 704 / 1696), 88svh);
   z-index: -2;
   pointer-events: none;
-  background: center bottom / cover no-repeat;
-  mask-image: linear-gradient(transparent, #000 38%);
+  background-position: center bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+  mask-image: linear-gradient(
+    transparent,
+    #0001 8%,
+    #0007 22%,
+    #000e 38%,
+    #000 48%
+  );
   opacity: 0;
   transition: opacity 240ms ease;
 }
-.access-frame .coastal-motion {
+main.access-frame .coastal-motion {
   z-index: -1;
   opacity: 1;
 }
@@ -189,13 +197,12 @@ a.access-brand {
   main.access-frame {
     padding-bottom: max(9rem, 25svh);
   }
-  .access-frame::before,
-  .access-frame::after,
-  .access-frame .coastal-motion {
-    height: min(66vw, 38svh);
+  main.access-frame::before,
+  main.access-frame::after,
+  main.access-frame .coastal-motion {
+    height: clamp(calc(100vw * 704 / 1696), 38svh, 66vw);
     background-size: auto 100%;
     background-position: right bottom;
-    mask-image: linear-gradient(transparent, #000 42%);
   }
   .access-stack {
     gap: 1.5rem;
@@ -239,8 +246,8 @@ a.access-brand {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .access-frame::before,
-  .access-frame::after,
+  main.access-frame::before,
+  main.access-frame::after,
   .access-form * {
     transition: none;
   }

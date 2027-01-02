@@ -1,38 +1,46 @@
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { isPage } from "./src/pagePaths.ts";
 import { defineConfig } from "vite";
 import tailwind from "@tailwindcss/vite";
+// Vite has already resolved assets and real HTML pages by this point.
+// Handle only unknown navigations that would otherwise fall back to index.html.
+function missingPage(server, dev) {
+  return () =>
+    server.middlewares.use(async (req, res, next) => {
+      if (
+        req.url !== "/index.html" ||
+        !req.originalUrl ||
+        !req.headers.accept?.includes("text/html") ||
+        isPage(req.originalUrl.split("?", 1)[0], false, dev)
+      )
+        return next();
+      try {
+        const { root, build } = server.config;
+        const html = dev
+          ? await server.transformIndexHtml(
+              "/404.html",
+              await readFile(resolve(root, "404.html"), "utf8"),
+            )
+          : await readFile(resolve(root, build.outDir, "404.html"), "utf8");
+        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(html);
+      } catch (e) {
+        next(e);
+      }
+    });
+}
+
 export default defineConfig({
   plugins: [
     tailwind(),
     {
       name: "continua-not-found",
       configureServer(server) {
-        return () =>
-          server.middlewares.use(async (req, res, next) => {
-            if (!req.url || !req.headers.accept?.includes("text/html"))
-              return next();
-            const path = new URL(req.url, "http://localhost").pathname;
-            if (path !== "/index.html") return next();
-            const url = req.originalUrl;
-            if (
-              !url ||
-              isPage(new URL(url, "http://localhost").pathname, false, true)
-            )
-              return next();
-            try {
-              const html = await server.transformIndexHtml(
-                "/404.html",
-                await readFile("404.html", "utf8"),
-              );
-              res.writeHead(404, {
-                "Content-Type": "text/html; charset=utf-8",
-              });
-              res.end(html);
-            } catch (e) {
-              next(e);
-            }
-          });
+        return missingPage(server, true);
+      },
+      configurePreviewServer(server) {
+        return missingPage(server, false);
       },
     },
   ],

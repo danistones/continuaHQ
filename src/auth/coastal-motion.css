@@ -2,12 +2,12 @@
   overflow: hidden;
 }
 /* Match the painting's bottom alignment and the right-hand crop on phones. */
-.coastal-scene {
+.coastal-motion .coastal-scene {
   position: absolute;
   right: 0;
   bottom: 0;
   width: 100%;
-  aspect-ratio: 1942 / 809;
+  aspect-ratio: 1696 / 704;
 }
 .coastal-scene canvas {
   position: absolute;
@@ -15,7 +15,7 @@
   pointer-events: none;
 }
 @media (max-width: 650px) {
-  .coastal-scene {
+  .coastal-motion .coastal-scene {
     width: auto;
     height: 100%;
   }
