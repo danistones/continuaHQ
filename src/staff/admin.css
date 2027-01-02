@@ -231,6 +231,10 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
   }
 }
 @media (min-width: 1031px) {
+  /* A wider table can become short enough to lose its vertical scrollbar. */
+  html:has(.sw-shell[data-system="auton"]) {
+    scrollbar-gutter: stable;
+  }
   .sw-shell[data-system="auton"] {
     container-type: inline-size;
     overflow-x: clip;
