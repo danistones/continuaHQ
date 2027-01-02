@@ -46,6 +46,44 @@ export async function checkReview(home) {
       step = "after " + name;
     };
     const pdf = "Long Beach City College";
+    const view = "View PDF for " + pdf;
+    const originalCopy = "Download original PDF for " + pdf;
+    const staffCopy = "Download annotated PDF for " + pdf;
+    const reader = p.getByRole("dialog");
+    const docRow = p.getByRole("row").filter({ has: btn(view) });
+    const download = async (scope, annotated) => {
+      step =
+        "download " +
+        (annotated ? "staff copy" : "original") +
+        (scope === p ? " in table" : " in reader");
+      const [file] = await Promise.all([
+        p.waitForEvent("download"),
+        scope
+          .getByRole("button", {
+            name: annotated ? staffCopy : originalCopy,
+            exact: true,
+          })
+          .click(),
+      ]);
+      if (scope === p)
+        assert.equal(
+          await reader.count(),
+          0,
+          "Downloading from a row must not open the reader",
+        );
+      assert.equal(await file.failure(), null);
+      const bytes = await readFile(await file.path());
+      assert.equal(
+        (await PDFDocument.load(bytes)).getPageCount(),
+        annotated ? 2 : 1,
+      );
+      assert.equal(
+        file.suggestedFilename().endsWith(" - Staff annotations.pdf"),
+        annotated,
+      );
+      return bytes;
+    };
+
     step = "QR form reload";
     await p.goto(home + "?qr=waiting");
     await p.getByLabel("Legal first name").fill("Jordan");
@@ -73,7 +111,11 @@ export async function checkReview(home) {
     step = "save a private comment";
     await p.goto(home);
     await tab(/^Documents/);
-    await hit("Open " + pdf);
+    await docRow.waitFor();
+    assert.equal(await p.getByRole("tab", { name: /History/ }).count(), 0);
+    assert.equal(await docRow.getByText("Open", { exact: true }).count(), 0);
+    assert.equal(await btn(staffCopy).count(), 0);
+    await docRow.getByText("Transcript", { exact: true }).click();
     await hit("Comment");
     await p
       .getByRole("textbox", { name: "Private comment" })
@@ -88,15 +130,15 @@ export async function checkReview(home) {
         .count(),
       0,
     );
+    await download(reader, true);
     await hit("Close");
-    const reader = p.getByRole("dialog");
     await reader.waitFor({ state: "detached" });
-    await btn("Open " + pdf).waitFor();
-    await btn("Open Harbor College").waitFor();
+    await btn(view).waitFor();
+    await btn("View PDF for Harbor College").waitFor();
     assert.equal(await p.getByText(/Outstanding corrections/).count(), 0);
     step = "reopen annotated file with motion";
     await p.emulateMedia({ reducedMotion: "no-preference" });
-    await hit("Open " + pdf);
+    await btn(view).press("Enter");
     await btn("Check final grade.").waitFor();
     assert.equal(
       await reader.evaluate((el) => getComputedStyle(el).transitionProperty),
@@ -178,7 +220,7 @@ export async function checkReview(home) {
     await reader.waitFor({ state: "detached" });
     await p.reload();
     await tab(/^Documents/);
-    await hit("Open " + pdf);
+    await hit(view);
     assert.equal(await p.getByText("First marked line.").count(), 0);
     await hit("Undo deletion 2");
     await btn("Go to highlight 2. First marked line.").waitFor();
@@ -221,7 +263,7 @@ export async function checkReview(home) {
     await reader.waitFor({ state: "detached" });
     await p.reload();
     await tab(/^Documents/);
-    await hit("Open " + pdf);
+    await hit(view);
     await hit("Reopen highlight 2");
     await grip.waitFor();
     assert.equal(await box.evaluate((el) => el.style.left), savedLeft);
@@ -243,47 +285,35 @@ export async function checkReview(home) {
     assert.equal(await reader.locator("[data-note]").count(), 0);
     await hit("Undo deletion 1");
     await btn("Check final grade.").waitFor();
-    const download = async (scope, annotated) => {
-      step =
-        "download " +
-        (annotated ? "staff copy" : "original") +
-        (scope === p ? " in table" : " in reader");
-      await scope
-        .getByRole("button", { name: "Download " + pdf, exact: true })
-        .click();
-      const [file] = await Promise.all([
-        p.waitForEvent("download"),
-        p
-          .getByRole("menuitem", {
-            name: annotated
-              ? "Staff copy with highlights and comments"
-              : "Original PDF",
-            exact: true,
-          })
-          .click(),
-      ]);
-      assert.equal(await file.failure(), null);
-      const bytes = await readFile(await file.path());
-      assert.equal(
-        (await PDFDocument.load(bytes)).getPageCount(),
-        annotated ? 2 : 1,
-      );
-      assert.equal(
-        file.suggestedFilename().endsWith(" - Staff annotations.pdf"),
-        annotated,
-      );
-      return bytes;
-    };
     const original = await download(reader, false);
     await download(reader, true);
     await hit("Undo");
     await btn("Pre-approve").waitFor();
     await hit("Close");
     await reader.waitFor({ state: "detached" });
+    for (const width of [1360, 1024, 900, 828, 390, 340]) {
+      await p.setViewportSize({ width, height: 870 });
+      const fit = await docRow.evaluate((el) => {
+        const tools = el.querySelector(".ar-tools");
+        const container = el.closest(".ar-scroll");
+        return (
+          getComputedStyle(el).cursor === "pointer" &&
+          tools.clientHeight <= 36 &&
+          tools.scrollWidth <= tools.clientWidth + 1 &&
+          container.scrollWidth <= container.clientWidth + 1
+        );
+      });
+      assert(fit, "Document actions must stay on one line at " + width + "px");
+    }
+    await p.setViewportSize({ width: 1360, height: 870 });
     assert.deepEqual(await download(p, false), original);
     await download(p, true);
+    await docRow.getByRole("button", { name: /View 3 annotations/ }).click();
+    await reader.locator("[data-mark][data-current=true]").first().waitFor();
+    await hit("Close");
+    await reader.waitFor({ state: "detached" });
     console.log(
-      "Original and annotated PDF downloads verified from reader and table.",
+      "Row clicks, keyboard access and direct original and annotated PDF downloads verified from reader and table.",
     );
     console.log(
       "Standalone highlights, comment deletion, Enter to save, cancel, move, resize, resolve, reopen, decision timestamp, undo and reload passed.",
@@ -301,11 +331,9 @@ export async function checkReview(home) {
     await hit("Confirm equivalency");
     await row.getByRole("button", { name: "Confirmed" }).waitFor();
     await p.reload();
-    await tab(/^History/);
-    await p
-      .getByText(/Confirmed and saved equivalency/)
-      .first()
-      .waitFor();
+    await tab(/^Courses/);
+    await row.getByRole("button", { name: "Confirmed" }).waitFor();
+    assert.equal(await p.getByRole("tab", { name: /History/ }).count(), 0);
     await hit("Student view");
     await p.getByText("Equivalent to Human Anatomy").waitFor();
     assert.equal(await p.getByText("Example program guide").count(), 0);
@@ -315,6 +343,16 @@ export async function checkReview(home) {
     await p.setViewportSize({ width: 390, height: 844 });
     await hit("Staff profile");
     await tab(/^Documents/);
+    await docRow.waitFor();
+    assert(
+      await docRow.evaluate((el) => el.scrollWidth <= el.clientWidth + 2),
+      "Mobile document row overflow",
+    );
+    await download(p, true);
+    await docRow.getByText("Transcript", { exact: true }).click();
+    await download(reader, true);
+    await hit("Close");
+    await reader.waitFor({ state: "detached" });
     await hit("Highlight " + pdf);
     await layer.waitFor();
     assert(

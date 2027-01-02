@@ -179,8 +179,8 @@ export async function capture(home) {
       await ready();
       await tab(/^Documents/);
       const pdf = "Long Beach City College",
-        opening = "Open " + pdf,
-        dl = "Download " + pdf;
+        opening = "View PDF for " + pdf,
+        dl = "Download original PDF for " + pdf;
       const drawer = p.getByRole("dialog");
       const hit = (name) =>
         drawer.getByRole("button", { name, exact: true }).click();
@@ -217,7 +217,7 @@ export async function capture(home) {
       assert.equal(await button("Pre-approve").count(), 0);
       await shot(
         "Start on the document row",
-        "Open the PDF, use the pencil to highlight immediately, or download the original.",
+        "Click the row to open the PDF, use the pencil to highlight immediately, or download the original.",
       );
       const original = p.waitForEvent("download");
       await button(dl).click();
@@ -261,13 +261,12 @@ export async function capture(home) {
       );
       await drawer.locator("[data-mark]").first().hover();
       assert.equal(await notes.first().getAttribute("data-current"), "true");
-      await hit(dl);
       await shot(
         "Choose a PDF copy",
         "The original stays intact. The staff copy adds numbered highlights and a private appendix.",
       );
       const copy = p.waitForEvent("download");
-      await item("Staff copy with highlights and comments");
+      await hit("Download annotated PDF for " + pdf);
       const file = await copy;
       assert.match(file.suggestedFilename(), /Staff annotations.pdf/i);
       assert.equal(
@@ -311,15 +310,7 @@ export async function capture(home) {
         "Scan the document list",
         "The check means pre-approved. The circle counts two saved highlights on that specific upload.",
       );
-      await tab(/^History/);
-      await shot(
-        "Follow the history",
-        "Each action names the document. The arrow takes you straight back to the file or saved annotation.",
-      );
-      const openNote = button("Show annotation in " + pdf);
-      while (!(await openNote.count()) && (await button("Next").isEnabled()))
-        await button("Next").click();
-      await openNote.first().click();
+      await button("View 2 annotations for " + pdf).click();
       await drawer.locator("[data-mark][data-current=true]").waitFor();
       await shot(
         "Return to the exact correction",

@@ -169,3 +169,58 @@ test("rendered exports stop for disallowed or incomplete files and release the P
     assert(stopped);
   }
 });
+
+test("staff PDF exports use only the chosen file's saved Convex annotations and leave the source intact", async (t) => {
+  const f = await evidenceFixture(t);
+  const [transcript, other] = (await f.review()).files.filter(
+    (x) => x.available && x.canDownload && x.type === "Transcript",
+  );
+  assert(transcript && other);
+  const key = transcript.key;
+  const original = await f.pdf(key, "original");
+  const save = async (event) => f.event(await f.review(), event);
+  await save({
+    key: other.key,
+    action: "comment",
+    message: "Second transcript only",
+  });
+  await save({ key, action: "comment", message: "Verified final units" });
+  const latest = async () =>
+    (await f.review()).files.find((x) => x.key === key);
+  const notesInCopy = async () => {
+    const data = await latest();
+    const bytes = await reviewPdf(await f.pdf(key, "annotated"), data);
+    const task = reader.getDocument({
+      data: bytes,
+      verbosity: reader.VerbosityLevel.ERRORS,
+    });
+    try {
+      const pdf = await task.promise;
+      assert.equal(pdf.numPages, 2);
+      const appendix = await (await pdf.getPage(2)).getTextContent();
+      const text = appendix.items.map((i) => i.str).join(" ");
+      assert.doesNotMatch(text, /Second transcript only/);
+      return text;
+    } finally {
+      await task.destroy();
+    }
+  };
+  assert.match(await notesInCopy(), /Verified final units/);
+  await save({ key, action: "highlight", area });
+  const both = await notesInCopy();
+  assert.match(both, /Verified final units/);
+  assert.match(both, /Open highlight/);
+  assert.deepEqual(await f.pdf(key, "original"), original);
+  const requests = await f.db.run((ctx) =>
+    ctx.db.query("applicantDownloads").collect(),
+  );
+  assert.deepEqual(
+    requests.map((r) => [r.key, r.purpose]),
+    ["original", "annotated", "annotated", "original"].map((p) => [key, p]),
+  );
+  const feedback = await f.student();
+  assert.doesNotMatch(
+    JSON.stringify(feedback),
+    /Verified final units|Second transcript only/,
+  );
+});

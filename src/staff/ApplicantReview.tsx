@@ -1,6 +1,12 @@
 import { DecisionTime } from "./DocumentHistory";
 import { CourseMatch, type Determine } from "./CourseMatch";
-import { FileActions, FileDesk, type Mode, type Write } from "./FileDesk";
+import {
+  FileActions,
+  FileDesk,
+  prepareReader,
+  type Mode,
+  type Write,
+} from "./FileDesk";
 import { eventTitles } from "../../convex/profileEvent";
 import { useEffect, useContext, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -13,7 +19,6 @@ import {
   Dialog,
   DropdownMenu,
   Icon,
-  IconButton,
   Tooltip,
   SearchField,
   Select,
@@ -32,9 +37,7 @@ import {
   type ReviewData,
 } from "../../convex/reviewModel";
 import { displayPhone } from "../../convex/setup";
-import { roles } from "../../convex/staffChecks";
 import { courseList } from "./reviewCourses";
-import type { PersonalInfo, ReviewHistory } from "../../convex/reviewModel";
 import { day } from "./model";
 import { termIndex } from "../../program-review/transfer";
 import { zipPacket } from "./packet";
@@ -543,19 +546,57 @@ function Documents({
                 <th>Type</th>
                 <th>Supports</th>
                 <th>Uploaded</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {matches
                 .slice(at * pageSize, (at + 1) * pageSize)
                 .map(({ file: f, i, support }) => (
-                  <tr key={f.name}>
+                  <tr
+                    key={f.key ?? f.name}
+                    className={f.available ? "ar-pdf-row" : undefined}
+                    onPointerEnter={f.available ? prepareReader : undefined}
+                    onFocus={f.available ? prepareReader : undefined}
+                    onClick={
+                      f.available
+                        ? (event) => {
+                            if (
+                              event.defaultPrevented ||
+                              !(event.target instanceof Element) ||
+                              event.target.closest(
+                                "button, a, .ar-tools, .ar-state",
+                              ) ||
+                              !event.currentTarget.contains(event.target) ||
+                              window.getSelection()?.type === "Range"
+                            )
+                              return;
+                            event.currentTarget
+                              .querySelector<HTMLButtonElement>(".ar-file-name")
+                              ?.focus({ preventScroll: true });
+                            open(i);
+                          }
+                        : undefined
+                    }
+                  >
                     <td>
                       <div className="ar-doc-title">
-                        <b className="ar-doc-copy" title={f.label}>
-                          {f.label}
-                        </b>
+                        {f.available ? (
+                          <button
+                            type="button"
+                            className="ar-file-name ar-doc-copy"
+                            aria-label={"View PDF for " + f.label}
+                            aria-haspopup="dialog"
+                            title={f.label}
+                            onClick={() => open(i)}
+                          >
+                            {f.label}
+                          </button>
+                        ) : (
+                          <b className="ar-doc-copy" title={f.label}>
+                            {f.label}
+                          </b>
+                        )}
                         {f.decision && (
                           <Tooltip content={eventTitles[f.decision.action]}>
                             <span
@@ -619,7 +660,7 @@ function Documents({
                       </div>
                     </td>
                     <td data-label="Uploaded">{day(f.at)}</td>
-                    <td data-label="Action">
+                    <td data-label="Actions" className="ar-file-actions">
                       {f.available ? (
                         <FileActions
                           file={f}
@@ -689,234 +730,6 @@ function Personal({ data }: { data: ReviewData }) {
   );
 }
 
-function History({
-  data,
-  open,
-  course,
-}: {
-  data: ReviewData;
-  open: Preview;
-  course: (i: number) => void;
-}) {
-  const [page, setPage] = useState(0);
-  const size = 3;
-  const count = data.history.length;
-  if (!count) return <p className="ar-empty">No profile activity yet.</p>;
-  const index = Math.min(page, Math.ceil(count / size) - 1);
-  return (
-    <div className="ar-history">
-      {count === 12 && <small>Showing the latest 12 reviews</small>}
-      {count > size && (
-        <Pages
-          count={count}
-          size={size}
-          index={index}
-          change={setPage}
-          noun="reviews"
-        />
-      )}
-      {data.history.slice(index * size, (index + 1) * size).map((h) => (
-        <HistoryEntry
-          key={h.revision}
-          entry={h}
-          person={data.personal}
-          open={open}
-          files={data.files}
-          course={course}
-        />
-      ))}
-    </div>
-  );
-}
-
-function HistoryEntry({
-  entry: h,
-  person,
-  open,
-  files,
-  course,
-}: {
-  open: Preview;
-  files: ReviewData["files"];
-  course: (i: number) => void;
-  entry: ReviewHistory;
-  person?: PersonalInfo;
-}) {
-  const [expanded, toggle] = useState(false);
-  const changes = h.before
-    ? [
-        ...(h.added ?? []).map((text) => ({ action: "Added", text })),
-        ...(h.removed ?? []).map((text) => ({ action: "Removed", text })),
-      ]
-    : [];
-  const doc = h.document;
-  const fileIndex = doc
-    ? files.findIndex((f) => f.available && f.key === doc.key)
-    : -1;
-  const file = files[fileIndex];
-  const noteId =
-    doc?.action === "comment" || doc?.action === "highlight"
-      ? h.revision
-      : doc?.noteRevision;
-  const linkedNote = file?.notes?.find((n) => n.revision === noteId);
-  const docName = file
-    ? file.type === "Transcript"
-      ? "transcript from " + file.label
-      : file.label + " · " + file.type
-    : doc?.label;
-  const det = h.determination;
-  const summary = det
-    ? {
-        confirm: det.publish
-          ? "Confirmed and saved equivalency"
-          : "Confirmed equivalency",
-        deny: "Marked not equivalent",
-        reuse: "Used saved equivalency",
-        withdraw: "Withdrew course decision",
-        retire: "Retired saved match",
-      }[det.action] +
-      " · " +
-      det.label +
-      " → " +
-      det.title
-    : doc
-      ? ((doc.action === "resolve" || doc.action === "reopenNote") &&
-        !linkedNote?.area &&
-        !linkedNote?.highlightRemoved
-          ? "Changed a previous note status on"
-          : doc.action === "comment" && doc.area
-            ? "Highlighted"
-            : eventTitles[doc.action]) +
-        " " +
-        docName
-      : !h.before
-        ? "Saved GPA selections"
-        : changes.length
-          ? "Changed GPA selections"
-          : "Confirmed GPA selections";
-  const limit = 3;
-  return (
-    <article data-private="">
-      <div className="ar-line">
-        <div className="ar-activity-name">
-          <b>{summary}</b>
-          {det && h.current && (
-            <Tooltip content="Show course">
-              <IconButton
-                label="Show course decision"
-                size="sm"
-                icon="arrow-up-right"
-                onClick={() => course(det.index)}
-              />
-            </Tooltip>
-          )}
-          {doc && file && (
-            <Tooltip
-              content={noteId ? "Show annotation in document" : "Open document"}
-            >
-              <IconButton
-                type="button"
-                className="ar-icon"
-                icon="arrow-up-right"
-                size="sm"
-                label={(noteId ? "Show annotation in " : "Open ") + file.label}
-                onClick={() =>
-                  open(
-                    fileIndex,
-                    linkedNote?.area?.page ?? doc.area?.page,
-                    undefined,
-                    "open",
-                    noteId,
-                  )
-                }
-              />
-            </Tooltip>
-          )}
-        </div>
-        <small>
-          <time dateTime={new Date(h.at).toISOString()}>
-            {new Date(h.at).toLocaleString()}
-          </time>
-          {!h.current && " · Earlier record"}
-        </small>
-      </div>
-      <dl className="ar-people">
-        <div>
-          <dt>Staff</dt>
-          <dd>
-            <b>{h.reviewer}</b> · {h.role ? roles[h.role] : "Role unavailable"}
-          </dd>
-        </div>
-        {person && (
-          <div>
-            <dt>Student</dt>
-            <dd>
-              <b>{person.name}</b> · Continua ID {person.continuaId}
-            </dd>
-          </div>
-        )}
-      </dl>
-      {det ? null : h.document ? (
-        (h.document.message || linkedNote?.message) && (
-          <p className="ar-note">
-            {noteId ? "Staff only · " : "Student feedback · "}
-            {h.document.message || linkedNote?.message}
-          </p>
-        )
-      ) : (
-        <div className="ar-values">
-          {scopes.map((scope, i) => (
-            <span key={scope}>
-              {titles[scope]}{" "}
-              <b>
-                {h.before && format(h.before[i]) + " → "}
-                {format(h.values[i])}
-              </b>
-            </span>
-          ))}
-        </div>
-      )}
-      {!det && !h.document && !h.before && (
-        <small>
-          Course changes couldn’t be verified for this earlier review.
-        </small>
-      )}
-      {h.reason && <p>{h.reason}</p>}
-      {changes
-        .slice(0, expanded ? undefined : limit)
-        .map(({ action, text }, i) => (
-          <div className="ar-change" key={i}>
-            <Badge tone={action === "Added" ? "positive" : "negative"}>
-              {action}
-            </Badge>
-            <span>{text}</span>
-            {h.current && h.courseTargets?.[i] !== undefined && (
-              <Tooltip content="Show course">
-                <IconButton
-                  type="button"
-                  icon="arrow-up-right"
-                  label={"Show course " + text}
-                  className="ar-icon"
-                  size="sm"
-                  onClick={() => course(h.courseTargets![i])}
-                />
-              </Tooltip>
-            )}
-          </div>
-        ))}
-      {changes.length > limit && (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={expanded}
-          onClick={() => toggle(!expanded)}
-        >
-          {expanded ? "Show less" : "Show more"}
-        </Button>
-      )}
-    </article>
-  );
-}
 export function ApplicantReview({
   data,
   load,
@@ -997,7 +810,8 @@ export function ApplicantReview({
     if (!file.available || (file.previewOnly && !file.canDownload)) return;
     if (annotated && !file.notes?.length) return;
     setDownloadStatus("");
-    track(annotated ? "Preparing staff copy…" : "Downloading…");
+    announce("");
+    track(annotated ? "Preparing annotated PDF…" : "Downloading original PDF…");
     fail("");
     let hint =
       "Couldn’t retrieve this PDF. Reopen the file to check access, then retry.";
@@ -1034,7 +848,13 @@ export function ApplicantReview({
         new Blob([bytes], { type: "application/pdf" }),
         name + (annotated ? " - Staff annotations.pdf" : ".pdf"),
       );
-      if (!preview) announce("Downloaded " + file.label + ".");
+      if (!preview)
+        announce(
+          (annotated ? "Annotated PDF" : "Original PDF") +
+            " downloaded for " +
+            file.label +
+            ".",
+        );
     } catch (e) {
       if (e instanceof ConvexError)
         hint =
@@ -1123,43 +943,6 @@ export function ApplicantReview({
     setTerm("");
     setSchool("");
   }
-  const [linkedCourse, linkCourse] = useState<number>();
-  const courseRegion = useRef<HTMLDivElement>(null);
-  function jumpCourse(index: number) {
-    const rows = courseList(
-      data.courses.map((c, i) => ({ c, i })),
-      "All statuses",
-      order,
-    ).rows;
-    const at = rows.findIndex((r) => r.i === index);
-    if (at < 0) return;
-    focus("all");
-    go(Math.floor(at / pageSize));
-    linkCourse(index);
-  }
-  useEffect(() => {
-    if (linkedCourse === undefined) return;
-    if (section !== "Courses") {
-      linkCourse(undefined);
-      return;
-    }
-    const frame = requestAnimationFrame(() => {
-      const el =
-        courseRegion.current?.querySelector<HTMLElement>("[data-linked=true]");
-      el?.focus({ preventScroll: true });
-      el?.scrollIntoView({
-        block: "nearest",
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
-      });
-    });
-    const timer = setTimeout(() => linkCourse(undefined), 3400);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [linkedCourse, section]);
   function update(scope: Scope, index: number) {
     const ids = selected[scope];
     set({
@@ -1384,15 +1167,13 @@ export function ApplicantReview({
       )}
       {data.history.length > 0 && !data.history[0].current && (
         <p className="ar-note">
-          The record or rules changed. Earlier GPA selections are in History and
-          no longer apply.
+          The record or rules changed. Review the current GPA selections.
         </p>
       )}
       {courseRows.length ? (
         <div
           className="ar-scroll"
           role="region"
-          ref={courseRegion}
           aria-label="Course history"
           tabIndex={0}
         >
@@ -1412,11 +1193,7 @@ export function ApplicantReview({
               {courseRows
                 .slice(pageAt * pageSize, (pageAt + 1) * pageSize)
                 .map(({ c, i }) => (
-                  <tr
-                    key={i}
-                    data-linked={linkedCourse === i}
-                    tabIndex={linkedCourse === i ? -1 : undefined}
-                  >
+                  <tr key={i}>
                     <td>
                       <b>{c.code}</b>
                       <small>{c.title}</small>
@@ -1521,7 +1298,6 @@ export function ApplicantReview({
       />
     ),
     Points: <Points data={data} open={open} />,
-    History: <History data={data} open={open} course={jumpCourse} />,
   };
   return (
     <section className="ar-profile" aria-label="Academic review">

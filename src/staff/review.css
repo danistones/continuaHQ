@@ -27,8 +27,7 @@
   font-size: 13px;
   color: var(--fu-muted);
 }
-.ar-profile small,
-.ar-history small {
+.ar-profile small {
   display: block;
   margin-top: 3px;
   font-size: 12px;
@@ -36,8 +35,7 @@
   color: var(--fu-muted);
 }
 .ar-profile b,
-.ar-profile strong,
-.ar-history b {
+.ar-profile strong {
   font-weight: 570;
   color: var(--fu-ink);
 }
@@ -198,16 +196,6 @@
   background: var(--fu-sunken);
   border-radius: 8px;
   font-size: 13px;
-}
-.ar-history article {
-  padding: 15px var(--inset, 0px);
-  overflow-wrap: anywhere;
-}
-.ar-history article + article {
-  border-top: 1px solid var(--fu-line);
-}
-.ar-history p {
-  margin-top: 6px;
 }
 .ar-profile [role="alert"] {
   color: var(--fu-negative-text);
@@ -378,8 +366,7 @@
   margin-inline: auto;
 }
 /* Override the legacy definition-list rules only within the applicant profile. */
-.ar-person,
-.ar-people {
+.ar-person {
   margin: 0;
   display: grid;
   overflow-wrap: anywhere;
@@ -389,8 +376,7 @@
   gap: 22px 24px;
   padding: var(--inset);
 }
-.ar-person > div,
-.ar-people > div {
+.ar-person > div {
   display: grid;
   gap: 4px;
   align-content: start;
@@ -399,14 +385,12 @@
   min-width: 0;
   font-size: 14px;
 }
-.ar-person dt,
-.ar-people dt {
+.ar-person dt {
   color: var(--fu-muted);
   font-size: 13px;
   font-weight: 450;
 }
-.ar-person dd,
-.ar-people dd {
+.ar-person dd {
   margin: 0;
   text-align: start;
   min-width: 0;
@@ -417,17 +401,6 @@
 }
 .ar-person > .ar-address {
   grid-column: span 2;
-}
-.ar-people {
-  gap: 7px;
-  margin-top: 12px;
-}
-.ar-people > div {
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: baseline;
-}
-.ar-people dd {
-  font-weight: 400;
 }
 @container (min-width:921px) {
   .ar-person:is([data-fields="5"], [data-fields="6"]) {
@@ -450,41 +423,6 @@
   .ar-person > .ar-address {
     grid-column: auto;
   }
-  .ar-people > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-  .ar-people {
-    gap: 10px;
-  }
-}
-.ar-history .ar-values {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 22px;
-  margin: 12px 0;
-  padding: 10px 12px;
-  background: var(--fu-sunken);
-  border-radius: 8px;
-  font-size: 13px;
-}
-.ar-values b {
-  margin-left: 6px;
-}
-.ar-change {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding-block: 6px;
-  font-size: 13px;
-  line-height: 1.55;
-}
-.ar-change > :first-child {
-  flex-shrink: 0;
-}
-.ar-history article > button {
-  margin-top: 6px;
-  color: var(--fu-accent-text);
 }
 @container (max-width:810px) {
   .ar-filters {
@@ -648,10 +586,6 @@
 .ar-document-filters + .ar-pages {
   padding-top: 0;
 }
-.ar-history .ar-pages {
-  padding: 12px var(--inset);
-  border-bottom: 1px solid var(--fu-line);
-}
 .ar-comparison .ar-pages {
   padding: 12px 0 4px;
   gap: 6px;
@@ -682,9 +616,6 @@
   }
   .ar-doc-table col:nth-child(4) {
     width: 118px;
-  }
-  .ar-doc-table col:last-child {
-    width: 146px;
   }
   .ar-scroll .ar-doc-table tbody tr {
     height: 84px;
@@ -757,20 +688,67 @@
   .ar-filters button[role="combobox"] {
     max-width: none;
   }
-  .ar-scroll [data-slot] tbody tr > td.ar-evidence {
+  .ar-scroll [data-slot] tbody tr > td.ar-evidence,
+  .ar-scroll [data-slot] tbody tr > td.ar-file-actions {
     grid-column: 1/-1;
+  }
+  .ar-doc-table td.ar-file-actions .ar-tools {
+    width: fit-content;
   }
 }
 
 /* Profile review shares the app's control sizes and keeps attention on the PDF. */
 .ar-tools,
-.ar-activity-name,
 .ar-doc-title,
 .ar-state,
 .ar-note-head {
   display: flex;
   align-items: center;
   gap: 7px;
+}
+.ar-scroll [data-slot] tbody tr.ar-pdf-row {
+  cursor: pointer;
+}
+.ar-scroll .ar-file-name {
+  font: inherit;
+  font-weight: 570;
+  text-align: left;
+  color: var(--fu-ink);
+  cursor: pointer;
+  border-radius: 4px;
+}
+.ar-pdf-row:hover .ar-file-name,
+.ar-file-name:focus-visible {
+  color: var(--fu-accent-text);
+}
+.ar-file-name:focus-visible {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 3px;
+}
+.ar-file-downloads,
+.ar-pdf-downloads {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ar-file-actions .ar-tools {
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.ar-pdf-downloads {
+  flex-wrap: wrap;
+}
+.ar-pdf-downloads button {
+  flex: 1;
+  padding-inline: 9px;
+  font-size: 13px;
+}
+.ar-file-downloads .ar-annotated {
+  padding-inline: 8px;
+}
+.ar-file-downloads .ar-annotated,
+.ar-pdf-downloads .ar-annotated {
+  color: var(--fu-accent-text);
 }
 .ar-doc-title .ar-doc-copy {
   min-width: 0;
@@ -825,39 +803,16 @@
   background: var(--fu-accent-soft);
   color: var(--fu-accent-text);
 }
-.ar-tools button.ar-icon,
-.ar-activity-name button.ar-icon,
-.ar-change button.ar-icon {
+.ar-tools button.ar-icon {
   border: 1px solid transparent;
   background: transparent;
   color: var(--fu-muted);
   box-shadow: none;
 }
-.ar-tools button.ar-icon:hover,
-.ar-activity-name button.ar-icon:hover,
-.ar-change button.ar-icon:hover {
+.ar-tools button.ar-icon:hover {
   color: var(--fu-ink);
   border-color: var(--fu-line);
   background: var(--fu-hover);
-}
-.ar-activity-name button.ar-icon,
-.ar-change button.ar-icon {
-  width: 26px;
-  height: 26px;
-}
-.ar-activity-name {
-  gap: 4px;
-}
-.ar-change span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.ar-scroll tr[data-linked="true"] td {
-  background: var(--fu-accent-soft);
-  box-shadow: inset 0 -1px var(--fu-line);
-}
-.ar-scroll tr[data-linked="true"] td:first-child {
-  box-shadow: inset 3px 0 var(--fu-accent);
 }
 .ar-desk.ar-reader {
   width: min(1230px, 100vw);
@@ -1152,17 +1107,12 @@
   .ar-icon:active svg {
     transform: scale(0.94);
   }
-  .ar-activity-name .ar-icon:hover svg,
-  .ar-change .ar-icon:hover svg {
-    transform: translate(1px, -1px);
-  }
   .ar-controls .ar-icon:hover svg {
     transform: translateY(1px);
   }
   .ar-compose,
   .ar-review-actions,
   .ar-draw-tip,
-  .ar-history article,
   .ar-tabs [role="tabpanel"] {
     animation: ar-reveal 165ms ease-out both;
   }
@@ -1225,8 +1175,8 @@
   }
 }
 @container (min-width:811px) {
-  .ar-doc-table col:last-child {
-    width: 174px;
+  .ar-scroll .ar-doc-table col:last-child {
+    width: 232px;
   }
   .ar-doc-table td:last-child {
     padding-inline: 12px;

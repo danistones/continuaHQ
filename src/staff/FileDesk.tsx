@@ -11,21 +11,13 @@ import { HighlightBox, useHighlightDrag } from "./HighlightBox";
 import { PendingRemoval, ReviewTime, describe } from "./DocumentHistory";
 import { ConvexError } from "convex/values";
 import { GridPending } from "../auth/SessionPending";
-import {
-  Button,
-  Dialog,
-  DropdownMenu,
-  Icon,
-  IconButton,
-  Tooltip,
-  Tabs,
-} from "../ui";
+import { Button, Dialog, Icon, IconButton, Tooltip, Tabs } from "../ui";
 import type { ReviewFile } from "../../convex/reviewModel";
 import { eventTitles, type DocumentEvent } from "../../convex/profileEvent";
 const loadReader = () => import("../points/PdfReader");
 const Reader = lazy(loadReader);
 // Only warm the viewer code. Reading a file still requires an explicit open.
-function prepareReader() {
+export function prepareReader() {
   void loadReader().catch(() => {});
 }
 type Area = NonNullable<DocumentEvent["area"]>;
@@ -34,49 +26,59 @@ export type Write = (event: DocumentEvent, revision: number) => Promise<void>;
 export type Download = (annotated: boolean) => void;
 type FileControls = { file: ReviewFile; download?: Download; busy: boolean };
 
-function Downloads({ file, download, busy }: FileControls) {
+function Downloads({
+  file,
+  download,
+  busy,
+  compact,
+}: FileControls & { compact?: boolean }) {
   if (!download) return null;
-  const label = "Download " + file.label;
-  const trigger = (
-    <IconButton
-      type="button"
-      icon="download"
-      label={label}
-      title={label}
-      className="ar-icon"
-      size="sm"
-      disabled={busy}
-    />
-  );
-  if (!file.notes?.length)
-    return (
-      <IconButton
-        type="button"
-        icon="download"
-        label={label}
-        title={label}
-        className="ar-icon"
-        size="sm"
-        disabled={busy}
-        onClick={() => download(false)}
-      />
-    );
+  const original = "Download original PDF for " + file.label;
+  const annotated = "Download annotated PDF for " + file.label;
+  const action = <Icon name="download" size={15} />;
   return (
-    <DropdownMenu
-      trigger={trigger}
-      items={[
-        {
-          label: "Original PDF",
-          icon: "FileTypePdfBulk",
-          onSelect: () => download(false),
-        },
-        {
-          label: "Staff copy with highlights and comments",
-          icon: "Pencil",
-          onSelect: () => download(true),
-        },
-      ]}
-    />
+    <div className={compact ? "ar-file-downloads" : "ar-pdf-downloads"}>
+      {compact ? (
+        <Tooltip content="Download original PDF">
+          <IconButton
+            type="button"
+            icon="download"
+            label={original}
+            className="ar-icon"
+            size="sm"
+            disabled={busy}
+            onClick={() => download(false)}
+          />
+        </Tooltip>
+      ) : (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-label={original}
+          leading={action}
+          disabled={busy}
+          onClick={() => download(false)}
+        >
+          Original PDF
+        </Button>
+      )}
+      {!!file.notes?.length && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="ar-annotated"
+          aria-label={annotated}
+          title="Download a staff copy with saved comments and highlights"
+          leading={action}
+          disabled={busy}
+          onClick={() => download(true)}
+        >
+          Annotated PDF
+        </Button>
+      )}
+    </div>
   );
 }
 export function FileActions({
@@ -87,19 +89,7 @@ export function FileActions({
   busy,
 }: FileControls & { edit: boolean; open: (mode: Mode) => void }) {
   return (
-    <div
-      className="ar-tools"
-      onPointerEnter={prepareReader}
-      onFocus={prepareReader}
-    >
-      <Button
-        variant="secondary"
-        size="sm"
-        aria-label={"Open " + file.label}
-        onClick={() => open("open")}
-      >
-        Open
-      </Button>
+    <div className="ar-tools">
       {edit && (
         <Tooltip content="Highlight document">
           <IconButton
@@ -112,7 +102,7 @@ export function FileActions({
           />
         </Tooltip>
       )}
-      <Downloads file={file} busy={busy} download={download} />
+      <Downloads file={file} busy={busy} download={download} compact />
     </div>
   );
 }
@@ -838,12 +828,14 @@ export function FileDesk({
                       </Button>
                     )}
                   </div>
-                  <Downloads
-                    file={file}
-                    busy={downloading || busy || dirty}
-                    download={download}
-                  />
                 </div>
+              )}
+              {!placement && !form && (
+                <Downloads
+                  file={file}
+                  busy={downloading || busy || dirty}
+                  download={download}
+                />
               )}
               {saved && !form && (
                 <p className="ar-saved" role="status">
