@@ -765,7 +765,15 @@ function HistoryEntry({
       " → " +
       det.title
     : doc
-      ? eventTitles[doc.action] + " " + docName
+      ? ((doc.action === "resolve" || doc.action === "reopenNote") &&
+        !linkedNote?.area &&
+        !linkedNote?.highlightRemoved
+          ? "Changed a previous note status on"
+          : doc.action === "comment" && doc.area
+            ? "Highlighted"
+            : eventTitles[doc.action]) +
+        " " +
+        docName
       : !h.before
         ? "Saved GPA selections"
         : changes.length

@@ -189,6 +189,16 @@ export async function reviewPdf(
       ].join("   /   "),
       true,
     );
+    if (note.highlightRemoved) await line("Highlight removed");
+    else if (note.area)
+      await line(
+        note.resolved
+          ? "Resolved by " +
+              note.resolved.by +
+              " / " +
+              new Date(note.resolved.at).toISOString()
+          : "Open highlight",
+      );
     for (const part of note.message.split(/\r?\n/)) await line(part);
     top -= 14;
   }

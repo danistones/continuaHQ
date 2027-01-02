@@ -207,7 +207,7 @@ export async function capture(home) {
           { steps: 14 },
         );
         await p.mouse.up();
-        const input = drawer.getByRole("textbox", { name: "Private note" });
+        const input = drawer.getByRole("textbox", { name: "Private comment" });
         await input.waitFor();
         assert.ok(await input.evaluate((el) => document.activeElement === el));
         await input.fill(message);
@@ -230,7 +230,7 @@ export async function capture(home) {
       await mark(0.251, "Anatomy and the lab are listed together.");
       await shot(
         "Write directly after drawing",
-        "Type the note, then press Command + Enter or select Save note. Only authorized staff see these notes.",
+        "Type the note, then press Command + Enter or select Save comment. Only authorized staff see these notes.",
       );
       await p.keyboard.press("Meta+Enter");
       await drawer.locator("[data-note]").first().waitFor();
@@ -239,7 +239,7 @@ export async function capture(home) {
         0.299,
         "Physiology verified against the original grade and four semester units.",
       );
-      await hit("Save note");
+      await hit("Save comment");
       await drawer.locator("[data-note]").nth(1).waitFor();
       await close();
       await ready();

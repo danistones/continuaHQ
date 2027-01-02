@@ -175,7 +175,7 @@ async function deploy() {
             startPush,
             dryRun,
             message: applicant
-              ? "Allow staff to remove and restore private highlights while preserving notes"
+              ? "Resize and resolve private PDF highlights with document activity history"
               : "Record PDF check failures and automatic recoveries for admin",
           },
           true,

@@ -15,6 +15,7 @@ export const documentEvent = v.object({
     v.literal("reopenNote"),
     v.literal("removeHighlight"),
     v.literal("restoreHighlight"),
+    v.literal("resizeHighlight"),
     v.literal("approve"),
     v.literal("decline"),
     v.literal("clear"),
@@ -37,10 +38,11 @@ export const eventTitles = {
   decline: "Pre-declined",
   clear: "Reopened",
   comment: "Commented on",
-  resolve: "Resolved a note on",
-  reopenNote: "Reopened a note on",
+  resolve: "Resolved a highlight on",
+  reopenNote: "Reopened a highlight on",
   removeHighlight: "Removed a highlight from",
   restoreHighlight: "Restored a highlight on",
+  resizeHighlight: "Resized a highlight on",
 };
 export function validEvent(e: DocumentEvent, pages: number) {
   if (
@@ -55,7 +57,15 @@ export function validEvent(e: DocumentEvent, pages: number) {
       !e.area &&
       e.message === undefined
     );
-  if (e.noteRevision !== undefined) return false;
+  if (e.action === "resizeHighlight") {
+    if (
+      !Number.isSafeInteger(e.noteRevision) ||
+      (e.noteRevision ?? 0) <= 0 ||
+      !e.area ||
+      e.message !== undefined
+    )
+      return false;
+  } else if (e.noteRevision !== undefined) return false;
   const a = e.area;
   if (
     (e.message?.length ?? 0) > 1000 ||
@@ -65,7 +75,7 @@ export function validEvent(e: DocumentEvent, pages: number) {
   if (e.action === "clear" && e.message) return false;
   return (
     !a ||
-    (e.action === "comment" &&
+    ((e.action === "comment" || e.action === "resizeHighlight") &&
       Number.isSafeInteger(a.page) &&
       a.page >= 1 &&
       a.page <= pages &&

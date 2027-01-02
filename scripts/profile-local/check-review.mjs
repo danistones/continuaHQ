@@ -69,17 +69,17 @@ export async function checkReview(home) {
     await p.goto(home);
     await tab(/^Documents/);
     await hit("Open " + pdf);
-    await hit("Note");
+    await hit("Comment");
     await p
-      .getByRole("textbox", { name: "Private note" })
+      .getByRole("textbox", { name: "Private comment" })
       .fill("Check final grade.");
-    await hit("Save note");
+    await hit("Save comment");
     await p
       .getByRole("button", { name: "Check final grade.", exact: true })
       .waitFor();
     assert.equal(
       await p
-        .getByRole("button", { name: /^(Resolve note|Reopen|Outstanding)/ })
+        .getByRole("button", { name: /^(Resolve |Reopen |Outstanding)/ })
         .count(),
       0,
     );
@@ -102,7 +102,7 @@ export async function checkReview(home) {
     await p.emulateMedia({ reducedMotion: "reduce" });
     await hit("Highlight " + pdf);
     const layer = reader.locator(".ar-draw").first();
-    const field = reader.getByRole("textbox", { name: "Private note" });
+    const field = reader.getByRole("textbox", { name: "Private comment" });
     const drag = async (top) => {
       step = "drag highlighted area";
       await layer.waitFor();
@@ -117,12 +117,35 @@ export async function checkReview(home) {
       await p.mouse.up();
       await field.waitFor();
     };
+    const grip = btn("Resize highlight bottom right");
+    const resize = async (target, dx, dy) => {
+      step = "resize " + target;
+      await grip.waitFor();
+      const b = await grip.boundingBox();
+      assert(b);
+      const x = b.x + b.width / 2,
+        y = b.y + b.height / 2;
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(x + dx, y + dy, { steps: 9 });
+      await p.mouse.up();
+      await grip.waitFor();
+      const moved = await grip.boundingBox();
+      assert(
+        moved &&
+          Math.abs(moved.x - b.x - dx) < 3 &&
+          Math.abs(moved.y - b.y - dy) < 3,
+        "Resize did not follow the pointer",
+      );
+    };
     await drag(0.19);
     await hit("Undo highlight");
     await layer.waitFor();
     await drag(0.23);
     await field.fill("First marked line.");
-    await hit("Save note");
+    await resize("draft highlight", 25, 12);
+    assert.equal(await field.inputValue(), "First marked line.");
+    await hit("Save comment");
     await btn("Remove highlight 2").waitFor();
     await drag(0.32);
     await field.fill("Second marked line.");
@@ -150,10 +173,42 @@ export async function checkReview(home) {
     await hit("Restore highlight 2");
     await btn("Go to highlight 2. First marked line.").waitFor();
     assert.equal(await reader.locator("[data-mark]").count(), 2);
+    await resize("saved highlight", -40, 7);
+    const savedWidth = await reader
+      .locator(".ar-resize")
+      .evaluate((el) => el.style.width);
+    await hit("Resolve highlight 2");
+    await btn("Reopen highlight 2").waitFor();
+    await reader.getByText("Resolved by Maya Chen").waitFor();
+    assert.equal(await grip.count(), 0);
+    await hit("Close");
+    await reader.waitFor({ state: "detached" });
+    await p.reload();
+    await tab(/^Documents/);
+    await hit("Open " + pdf);
+    await hit("Reopen highlight 2");
+    await grip.waitFor();
+    assert.equal(
+      await reader.locator(".ar-resize").evaluate((el) => el.style.width),
+      savedWidth,
+    );
+    await hit("Pre-approve");
+    await reader
+      .getByRole("button", { name: /^Pre-approved document · Maya Chen · / })
+      .waitFor();
+    await hit("History");
+    await reader.getByText("Resized highlight", { exact: true }).waitFor();
+    await reader.getByText("Resolved highlight", { exact: true }).waitFor();
+    await reader.getByText("Reopened highlight", { exact: true }).waitFor();
+    await reader.getByText("Added comment", { exact: true }).waitFor();
+    await reader.getByText("Pre-approved document", { exact: true }).waitFor();
+    await hit("Comments");
+    await hit("Undo");
+    await btn("Pre-approve").waitFor();
     await hit("Close");
     await reader.waitFor({ state: "detached" });
     console.log(
-      "Continuous highlighting, undo, note preservation and restore after reload passed.",
+      "Draft and saved resizing, resolve, reopen, decision history, undo and reload passed.",
     );
     step = "course match";
     await tab(/^Courses/);

@@ -218,3 +218,102 @@ test("staff can remove and restore a specific highlight without changing private
   await f.event(restored, remove);
   assert.equal(read(await f.review()).notes[2].area, undefined);
 });
+
+test("only highlights resolve, resize retains the correct file history, timestamps and privacy", async (t) => {
+  const f = await evidenceFixture(t),
+    start = await f.review();
+  const [source, other] = start.files.filter((x) => x.available);
+  const key = source.key;
+  const read = (d) => d.files.find((x) => x.key === key);
+  const tally = async () =>
+    (await f.pool(f.staff)).find((r) => r.id === f.target.row).outstandingNotes;
+  const before = await f.student();
+  const rect = { page: 1, left: 0.18, top: 0.3, width: 0.45, height: 0.04 };
+  await f.event(start, { action: "comment", key, message: "Internal only" });
+  const plain = await f.review();
+  assert.equal(await tally(), 0);
+  for (const action of ["resolve", "reopenNote", "resizeHighlight"]) {
+    await assert.rejects(
+      f.event(plain, {
+        key,
+        action,
+        noteRevision: plain.revision,
+        ...(action === "resizeHighlight" ? { area: rect } : {}),
+      }),
+    );
+  }
+  await f.event(plain, {
+    action: "comment",
+    key,
+    message: "Review this row",
+    area: rect,
+  });
+  const marked = await f.review(),
+    noteRevision = marked.revision;
+  const area = { ...rect, width: 0.61, height: 0.05 };
+  const resize = { key, action: "resizeHighlight", area, noteRevision };
+  const resolve = { key, action: "resolve", noteRevision };
+  const reopen = { key, action: "reopenNote", noteRevision };
+  for (const invalid of [
+    { ...resize, key: other.key },
+    { ...resize, area: rect },
+    { ...resize, message: "change" },
+    { ...resize, area: { ...area, width: 1.1 } },
+    { ...resize, area: { ...area, left: -0.1 } },
+    { ...resize, area: { ...area, page: 2 } },
+    { ...resize, area: undefined },
+  ]) {
+    await assert.rejects(f.event(marked, invalid));
+  }
+  await assert.rejects(f.event(marked, resize, f.clients[0]));
+  await f.event(marked, resize);
+  await assert.rejects(f.event(marked, resolve));
+  const changed = await f.review();
+  assert.equal(await tally(), 1);
+  assert.deepEqual(read(changed).notes[0].area, area);
+  assert.deepEqual(read(changed).activity[0].area, area);
+  assert.deepEqual(read(changed).activity[1].area, rect);
+  await f.event(changed, resolve);
+  const fixed = await f.review();
+  assert.equal(await tally(), 0);
+  const status = read(fixed).notes[0].resolved;
+  assert.equal(status.by, "Maya Chen");
+  assert.equal(status.at, read(fixed).activity[0].at);
+  assert.equal(read(fixed).notes[1].resolved, undefined);
+  await assert.rejects(f.event(fixed, { ...resize, area: rect }));
+  await f.event(fixed, reopen);
+  const open = await f.review();
+  assert.equal(await tally(), 1);
+  assert(!read(open).notes[0].resolved);
+  await f.event(open, { key, noteRevision, action: "removeHighlight" });
+  const removed = await f.review();
+  await assert.rejects(f.event(removed, resolve));
+  await assert.rejects(f.event(removed, { ...resize, area: rect }));
+  await f.event(removed, { key, noteRevision, action: "restoreHighlight" });
+  const restored = await f.review();
+  assert.deepEqual(read(restored).notes[0].area, area);
+  assert.deepEqual(await f.student(), before);
+  assert.deepEqual(restored.points, start.points);
+  await f.event(restored, {
+    key,
+    action: "decline",
+    message: "Replace the file",
+  });
+  await f.event(await f.review(), { key, action: "approve" });
+  for (let i = 0; i < 13; i++)
+    await f.event(await f.review(), {
+      key,
+      action: "comment",
+      message: "Example " + i,
+    });
+  const final = await f.review(),
+    log = read(final).activity;
+  assert.equal(log.length, 22);
+  assert.equal(log.at(-1).action, "comment");
+  assert.equal(log[13].action, "approve");
+  assert.equal(log[14].reason, "Replace the file");
+  assert(log.every((r) => r.at > 0 && r.reviewer === "Maya Chen"));
+  assert.deepEqual(final.files.find((x) => x.key === other.key).activity, []);
+  assert(!(await f.review(f.clients[0])).files.some((f) => f.activity));
+  assert(!JSON.stringify(await f.student()).includes("Internal only"));
+});

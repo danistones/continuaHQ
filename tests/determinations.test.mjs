@@ -55,12 +55,17 @@ test("QR draft follows one sign-in, event and student revision through reload an
   saveCheckIn(key, draft);
   assert.equal(readCheckIn(key, 2), undefined);
 });
-test("resolve and reopen link to an exact private note across uploads without affecting file decisions or points", async (t) => {
+test("resolve and reopen link to an exact highlighted region across uploads without affecting file decisions or points", async (t) => {
   const f = await evidenceFixture(t);
   let d = await f.review();
   const [file, other] = d.files.filter((x) => x.available);
   const { key } = file;
-  await f.event(d, { key, action: "comment", message: "Internal only" });
+  await f.event(d, {
+    key,
+    action: "comment",
+    message: "Internal only",
+    area: { page: 1, top: 0.2, left: 0.3, width: 0.4, height: 0.05 },
+  });
   d = await f.review();
   const noteRevision = d.revision;
   const outstanding = async (client) =>

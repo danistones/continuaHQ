@@ -470,6 +470,7 @@ export async function sharedEvaluation(
       const src = pack.sources[i];
       const available = !!src?.enabled && !!staff;
       const notes: NonNullable<typeof f.notes> = [];
+      const activity: NonNullable<typeof f.activity> = [];
       let decision: DocumentEvent | undefined;
       if (src && last) {
         const events = ctx.db
@@ -485,9 +486,24 @@ export async function sharedEvaluation(
         const states = new Map<number, { by: string; at: number } | null>();
         // Newest first. Keep original geometry in the private event history.
         const removed = new Map<number, boolean>();
+        const bounds = new Map<number, NonNullable<DocumentEvent["area"]>>();
         for await (const e of permitted) {
           const doc = e.document!;
-          if (
+          if (available && staff === true)
+            activity.push({
+              action: doc.action,
+              reviewer: e.reviewer ?? "Staff",
+              at: e.at,
+              revision: e.revision,
+              noteRevision:
+                doc.action === "comment" ? e.revision : doc.noteRevision,
+              area: doc.area,
+              reason: doc.action === "decline" ? doc.message : undefined,
+            });
+          if (doc.action === "resizeHighlight") {
+            if (available && doc.area && !bounds.has(doc.noteRevision!))
+              bounds.set(doc.noteRevision!, doc.area);
+          } else if (
             doc.action === "removeHighlight" ||
             doc.action === "restoreHighlight"
           ) {
@@ -502,13 +518,20 @@ export async function sharedEvaluation(
                   : null,
               );
           } else if (doc.action === "comment") {
-            if (available)
+            // A standalone comment never needs resolution. Only active regions
+            // belong in the legacy pool tally.
+            if (
+              available &&
+              (staff === true || (doc.area && !removed.get(e.revision)))
+            )
               notes.push({
                 message: doc.message!,
-                resolved: states.get(e.revision) ?? undefined,
+                resolved: doc.area
+                  ? (states.get(e.revision) ?? undefined)
+                  : undefined,
                 ...(removed.get(e.revision)
                   ? { highlightRemoved: true as const }
-                  : { area: doc.area }),
+                  : { area: bounds.get(e.revision) ?? doc.area }),
                 revision: e.revision,
                 reviewer: e.reviewer ?? "Staff",
                 at: e.at,
@@ -533,6 +556,7 @@ export async function sharedEvaluation(
               available: true,
               canDownload: grant.recordNotice === 2,
               notes,
+              ...(staff === true ? { activity } : {}),
             }
           : {}),
       };
@@ -1014,9 +1038,24 @@ export const reviewDocument = mutation({
           : !note.highlightRemoved)
       )
         throw stale();
+    } else if (event.action === "resizeHighlight") {
+      const note = file.notes?.find((n) => n.revision === event.noteRevision);
+      const a = note?.area,
+        b = event.area;
+      if (
+        !a ||
+        !b ||
+        note.resolved ||
+        a.page !== b.page ||
+        (a.left === b.left &&
+          a.top === b.top &&
+          a.width === b.width &&
+          a.height === b.height)
+      )
+        throw stale();
     } else if (event.action === "resolve" || event.action === "reopenNote") {
       const note = file.notes?.find((n) => n.revision === event.noteRevision);
-      if (!note || !!note.resolved === (event.action === "resolve"))
+      if (!note?.area || !!note.resolved === (event.action === "resolve"))
         throw stale();
     } else if (
       event.action !== "comment" &&

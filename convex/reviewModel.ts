@@ -36,6 +36,15 @@ export type ReviewFile = {
   canDownload?: boolean;
   previewOnly?: boolean;
   decision?: DocumentEvent;
+  activity?: {
+    action: DocumentEvent["action"];
+    revision: number;
+    noteRevision?: number;
+    reviewer: string;
+    at: number;
+    area?: DocumentEvent["area"];
+    reason?: string;
+  }[];
   notes?: {
     message: string;
     resolved?: { by: string; at: number };
