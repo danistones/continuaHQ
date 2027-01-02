@@ -83,6 +83,7 @@ export type Enrollment = {
   confirmed: boolean;
 };
 export type Applicant = {
+  outstandingNotes?: number;
   recordAccess?: "shared" | "limited" | "signed";
   enrollment?: Enrollment;
   attendedOn?: string | null;

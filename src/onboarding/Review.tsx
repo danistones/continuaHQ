@@ -269,10 +269,11 @@ export function Review({
           <strong>Record access.</strong> Selecting Complete automatically
           shares your name, target cohort, coursework, corrections, estimated
           points and relevant document details with staff in your selected
-          programs. Admissions staff can also view your email, phone, mailing
-          address and original PDFs for that program. Read-only access includes
-          sensitive evidence, future uploads and replacements. Access is
-          required while the pathway is selected. Removing it ends live access.
+          programs. Admissions staff can also view your email, phone and mailing
+          address, and open and download original PDFs for that program. Access
+          includes sensitive evidence, future uploads and replacements. Access
+          is required while the pathway is selected. Removing it ends live
+          access.
         </p>
       )}
     </>

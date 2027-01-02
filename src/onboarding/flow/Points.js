@@ -1,3 +1,5 @@
+import {useReviewedProgram} from "../../record/ProgramFeedback";
+import {mergeFeedback} from "../../record/mergeFeedback";
 import { GridPending } from "../../auth/SessionPending";
 import { j as e } from "./BrandMark.js";
 import { a as P, r as k } from "./estimate.js";
@@ -14,6 +16,7 @@ function Z({
   cohort: v,
   track: l,
 }) {
+  const reviewed=useReviewedProgram(o,v);
   const { guide: i, error: y } = C(o, f, g, v);
   if (!i && !y) return e.jsx(GridPending, { label: "Loading selection criteria" });
   if (!i)
@@ -40,7 +43,7 @@ function Z({
       children:
         "Check your files for overlapping reports or conflicting course details before estimating points.",
     });
-  const d = k(t, a);
+  const d = mergeFeedback(k(t, a),reviewed,g);
   if (!d)
     return e.jsx("p", {
       className: "setup-info",

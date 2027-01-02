@@ -68,6 +68,23 @@ export const draftValidator = v.object({
     v.array(v.object({ program: v.string(), name: v.string() })),
   ),
   responses: v.optional(v.array(response)),
+  sciencePicks: v.optional(
+    v.array(
+      v.object({
+        program: v.string(),
+        key: v.string(),
+        release: v.string(),
+        source: v.optional(
+          v.object({
+            collegeId: v.string(),
+            fileKey: v.optional(v.string()),
+            uploadedAt: v.number(),
+            index: v.number(),
+          }),
+        ),
+      }),
+    ),
+  ),
 });
 export type Draft = Infer<typeof draftValidator>;
 export const blankAddress = () => ({

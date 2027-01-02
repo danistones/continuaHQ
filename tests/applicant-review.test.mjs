@@ -246,7 +246,7 @@ test("document filters use rubric sections in order and keep evidence linked by 
   const files = (key) => [...all.find((s) => s.key === key).files];
   assert.deepEqual(files("points-science"), [0]);
   assert.deepEqual(files("points-overall"), [0]);
-  assert.deepEqual(files("points-degree"), [0]);
+  assert.deepEqual(files("points-degree"), []); // Checked without an award.
   assert.deepEqual(files("points-teas"), [1]);
   assert.deepEqual(files("points-hours"), [2]);
   assert.deepEqual(files("points-language"), []);

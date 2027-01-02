@@ -21,6 +21,8 @@ type Region = {
   height: number;
 };
 type Reader = {
+  onReady?: () => void;
+  overlay?: (page: number) => React.ReactNode;
   showIntegrity?: boolean;
   region?: Region;
   load: () => Promise<ArrayBuffer>;
@@ -29,6 +31,8 @@ type Reader = {
   issuer?: string;
 };
 export default function PdfReader({
+  overlay,
+  onReady,
   showIntegrity = true,
   load,
   fact,
@@ -100,7 +104,10 @@ export default function PdfReader({
     setPage(n);
   }
   useEffect(() => {
-    if (pdf) jump(fact.page ?? 1);
+    if (pdf) {
+      jump(fact.page ?? 1);
+      onReady?.();
+    }
   }, [pdf, fact.page, fact.search]);
   useEffect(() => {
     if (pdf) jump(page);
@@ -180,6 +187,7 @@ export default function PdfReader({
         {sizes.map((ratio, i) => (
           <Page
             key={i}
+            overlay={overlay?.(i + 1)}
             pdf={pdf}
             index={i + 1}
             zoom={zoom}
@@ -214,6 +222,7 @@ export default function PdfReader({
   );
 }
 function Page({
+  overlay,
   pdf,
   index,
   zoom,
@@ -222,6 +231,7 @@ function Page({
   section,
   region,
 }: {
+  overlay?: React.ReactNode;
   region?: Region;
   pdf: PDFDocumentProxy;
   index: number;
@@ -335,6 +345,7 @@ function Page({
       ref={wrap}
       style={{ width: zoom + "%", aspectRatio: ratio }}
     >
+      {overlay}
       <canvas ref={canvas} aria-label={"PDF page " + index} />
       {typeof mark === "number" && (
         <mark

@@ -1,3 +1,4 @@
+import { StudentFeedback } from "../../record/ProgramFeedback";
 import { g as _i, S as Pi, D as Ls } from "./pool.js";
 import { SessionPending, GridPending } from "../../auth/SessionPending";
 import { createReview } from "./science-package.js";
@@ -1636,7 +1637,7 @@ function Tc({ editing: e, data: s, change: t, rules: r }) {
             }),
             n.jsx("p", {
               children:
-                "Saving adds read-only access for selected programs. Staff can see your term, courses, corrections, points and document details. Admissions can also see contact details and program PDFs. This includes future changes until you remove the pathway.",
+                "Saving adds read-only access for selected programs. Staff can see your term, courses, corrections, points and document details. Admissions staff can view contact details and open and download program PDFs. This includes future changes until you remove the pathway.",
             }),
           ],
         }),
@@ -6892,6 +6893,7 @@ function StudentPortal() {
                       className: "setup-error",
                       children: "Couldn\u2019t sign out. Try again.",
                     }),
+                  (k === "home" || k === "record") && n.jsx(StudentFeedback, {}),
                   k === "points"
                     ? n.jsx(u.Suspense, {
                         fallback: n.jsx(SessionPending, {}),

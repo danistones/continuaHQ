@@ -1,3 +1,5 @@
+import { equivalencyTable, determination } from "./courseDeterminations.ts";
+import { documentEvent, filePurpose } from "./profileEvent.ts";
 import { pdfStatusFields } from "./pdfStatus.ts";
 import { providerIssue } from "./providerIssue.ts";
 import { photoPositions } from "./photoPositions.ts";
@@ -287,7 +289,10 @@ export default defineSchema({
     progressId: v.id("applicationProgress"),
     snapshot: v.string(),
   }).index("by_progress", ["progressId"]),
+  courseEquivalencies: equivalencyTable,
   applicantReviews: defineTable({
+    determination: v.optional(determination),
+    document: v.optional(documentEvent),
     share: v.union(v.id("recordShares"), v.id("applicationPackets")),
     row: v.string(),
     cohort: v.string(),
@@ -306,9 +311,19 @@ export default defineSchema({
     reason: v.optional(v.string()),
     at: v.number(),
   })
+    .index("by_determination", [
+      "share",
+      "cohort",
+      "version",
+      "determination.index",
+      "revision",
+    ])
+    .index("by_scope", ["share", "cohort", "revision"])
+    .index("by_document", ["share", "cohort", "document.key", "revision"])
     .index("by_record", ["share", "row", "cohort", "revision"])
     .index("by_reviewer", ["member", "reviewer"]),
   applicantDownloads: defineTable({
+    purpose: v.optional(filePurpose),
     progressId: v.optional(v.id("applicationProgress")),
     shareId: v.optional(v.id("recordShares")),
     programId: v.optional(v.id("programs")),

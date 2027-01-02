@@ -1,3 +1,4 @@
+import type { DocumentEvent } from "./profileEvent.ts";
 import {
   defaultGradeScale,
   normalizeGrade,
@@ -31,7 +32,19 @@ export type ReviewFile = {
   available: boolean;
   status: string;
   details?: ReturnType<typeof recordItems>;
+  pages?: number;
+  canDownload?: boolean;
   previewOnly?: boolean;
+  decision?: DocumentEvent;
+  notes?: {
+    message: string;
+    resolved?: { by: string; at: number };
+    area?: DocumentEvent["area"];
+    reviewer: string;
+    at: number;
+    revision: number;
+  }[];
+  sections?: string[];
 };
 export type PersonalInfo = {
   name: string;
@@ -43,6 +56,9 @@ export type PersonalInfo = {
   mailing?: string;
 };
 export type ReviewHistory = {
+  determination?: import("./courseDeterminations.ts").Determination;
+  courseTargets?: number[];
+  document?: DocumentEvent & { label: string };
   role?: keyof typeof import("./staffChecks.ts").roles;
   before?: (number | null)[];
   added?: string[];
@@ -56,6 +72,10 @@ export type ReviewHistory = {
   included: string[];
 };
 export type ReviewData = ReturnType<typeof academicReview> & {
+  matching?: import("./courseDeterminations.ts").Matching;
+  revision?: number;
+  scienceSources?: Record<string, number>;
+  unresolvedScience?: number;
   access?: "signed" | "counselor" | "notice" | "contact" | "shared";
   personal?: PersonalInfo;
   sections?: { key: string; title: string }[];
@@ -207,13 +227,17 @@ export function academicReview(
             : 1)
         : 0,
       value: eligible ? value : null,
+      excludedByReview: false,
       links: r.links.map((l) => l.title + (l.caution ? " · " + l.caution : "")),
+      requirementKeys: keys,
+      selectedScienceKey: null as string | null,
       science: applies("science"),
       relevant: applies("relevant"),
       attempt: r.attempts?.index ?? null,
       manual: !r.reading,
       sources: r.sources.map((s) => ({
         index: uploaded.indexOf(s.doc),
+        itemKey: s.item.key,
         label: docLabel(s.doc),
         page: s.item.values.page ?? "",
         corrected: !!s.item.change,
@@ -324,6 +348,7 @@ export function countSummary({
 }
 export function exclusionReason(c: Academic["courses"][number]) {
   if (c.value !== null && c.weight > 0) return "";
+  if (c.excludedByReview) return "Pre-declined transcript";
   if (c.status === "Check sources")
     return "Check conflicting transcript entries";
   if (!["Completed", "No credit"].includes(c.status)) return c.status;
@@ -561,13 +586,8 @@ export function documentSupport(
   });
   for (const factor of data.points?.rows ?? []) {
     for (const fact of factor.facts) {
-      if (
-        fact.index !== null &&
-        (fact.usage === "basis" || fact.usage === "review")
-      )
-        links[fact.index]?.add(
-          factor.title + (fact.usage === "basis" ? "" : " · Review"),
-        );
+      if (fact.index !== null && fact.usage === "basis")
+        links[fact.index]?.add(factor.title);
     }
   }
   return links.map((set) => (set.size ? [...set] : ["Additional evidence"]));
@@ -592,30 +612,39 @@ export function documentSections(
     const include = (i: number | null) => {
       if (i !== null && data.files[i]) files.add(i);
     };
-    for (const fact of factor?.facts ?? [])
-      if (fact.usage === "basis" || fact.usage === "review")
-        include(fact.index);
     const scope =
       key === "points-science"
         ? "science"
         : key === "points-overall"
           ? "relevant"
           : undefined;
-    if (scope)
+    if (scope) {
       for (const i of selected[scope]) {
         const c = data.courses[i];
-        if (c && c.value !== null)
-          for (const source of c.sources) include(source.index);
+        const exact =
+          scope === "science" ? data.scienceSources?.[i] : undefined;
+        for (const source of c?.sources ?? []) {
+          if (exact === undefined || exact === source.index)
+            include(source.index);
+        }
       }
-    data.files.forEach((file, index) => {
-      if (
-        (file.type === "Exam" && key === "points-teas") ||
-        file.requirement === title ||
-        file.label === title ||
-        (file.requirement && factor?.labels.includes(file.requirement))
-      )
-        include(index);
-    });
+    } else {
+      data.files.forEach((file, index) => {
+        // Shared profiles carry authoritative links, including an empty set.
+        if (file.sections) {
+          if (file.sections.includes(key)) include(index);
+          return;
+        }
+        if (
+          (file.type === "Exam" && key === "points-teas") ||
+          factor?.facts.some((f) => f.usage === "basis" && f.index === index) ||
+          (file.type === "Supporting" &&
+            (file.requirement === title ||
+              (file.requirement && factor?.labels.includes(file.requirement))))
+        )
+          include(index);
+      });
+    }
     return { key, title, files };
   });
 }

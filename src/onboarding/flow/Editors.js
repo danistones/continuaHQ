@@ -625,7 +625,7 @@ function Q({ close: s }) {
       e.jsx("p", {
         className: "sr-hint",
         children:
-          "Program staff can read your coursework, corrections, provisional points and supporting evidence. With full access, admissions staff can also view your contact information, mailing address and original PDFs for that program, including replacements and future uploads. Removing a pathway ends live access.",
+          "Program staff can read your coursework, corrections, provisional points and supporting evidence. With full access, admissions staff can also view your contact information and mailing address, and open and download original PDFs for that program, including replacements and future uploads. Removing a pathway ends live access.",
       }),
       r
         ? r.length

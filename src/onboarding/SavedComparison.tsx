@@ -1,3 +1,5 @@
+import { useReviewedProgram } from "../record/ProgramFeedback";
+import { mergeComparison } from "../record/mergeFeedback";
 import { useState } from "react";
 import { useClerk } from "@clerk/react";
 import { LiveGuide } from "../../program-review/LiveGuide";
@@ -19,12 +21,14 @@ function Results({
   choices,
   open,
   digest,
+  cohort,
 }: Props & { guide: Guide }) {
   const [accepted, setAccepted] = useState<string[]>([]);
   const path = guide.program.paths[0];
+  const program = guide.program.schoolCode + ":" + path.code;
+  const review = useReviewedProgram(program, cohort);
   if (digest && path.digest !== digest)
     return <p role="status">Waiting for the matching program rules…</p>;
-  const program = guide.program.schoolCode + ":" + path.code;
   let result, candidates, documented;
   try {
     const baseline = compareSaved(
@@ -35,7 +39,8 @@ function Results({
       undefined,
       program,
     );
-    documented = baseline?.subtotal ?? 0;
+    const reviewed = baseline && mergeComparison(baseline, review, path.digest);
+    documented = reviewed?.subtotal ?? 0;
     candidates =
       baseline?.matches.filter(
         (m) =>
@@ -58,7 +63,7 @@ function Results({
           },
           program,
         )
-      : baseline;
+      : reviewed;
   } catch {
     return (
       <Panel title="Check your records">

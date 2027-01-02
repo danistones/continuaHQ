@@ -276,7 +276,7 @@ export function Workspace({
   const departments = atCollege.filter(
     (p, i) => i === atCollege.findIndex((q) => q.department === p.department),
   );
-  const header = selected ? "Applicant review" : tab;
+  const header = selected ? "Applicant profile" : tab;
   return (
     <div
       className="sw-shell"

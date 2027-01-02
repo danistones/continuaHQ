@@ -22,6 +22,7 @@ export const relationships = {
   applicationPackets: ["progressId", "studentId", "programId", "cohortId"],
   applicationFiles: ["progressId"],
   applicationAcademics: ["progressId"],
+  courseEquivalencies: ["programId","member"],
   applicantReviews: ["share", "member"],
   applicantDownloads: ["shareId", "progressId", "member", "programId"],
   programAttendance: [

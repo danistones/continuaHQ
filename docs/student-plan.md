@@ -201,11 +201,21 @@ Manual attendance uses the existing admin session and a student email challenge.
 
 The local [session analytics](information-sessions.md#unique-attendees) view compares first-time and returning attendees across the selected program. It tracks saved onboarding starts and completions, draft applications, submissions, admission offers and college-confirmed enrollments. Directors and co-directors can confirm or correct enrollment on an admitted application after checking the college roster. Staff reports stay within the assigned pathway. Automated admissions decisions and registrar imports remain out of scope.
 
+### Applicant profile review on localhost
+
+Run `./Start-Applicant-Review.command` for an isolated synthetic profile. Staff can start a highlight directly from a document row, drag to annotate, and return to the matching note from History. The original PDF and staff copy are separate download options. Decisions take place in the PDF viewer. Undo records a new event and recalculates the estimate. A saved GPA review or preliminary file decision updates the program estimate for the student and staff. Signed applications stay frozen. The review queue and Points redesign are separate work. Before any hosted release, reconcile the current deployed onboarding and review modules with the local source and verify both roles on development.
+
 ### Next development sequence
 
-1. Confirm LBCC’s transfer plus/minus conversion, ranking, repeat and equivalency policies before activating a cohort. Program-specific grade points use a configurable 4.0 scale. Synthetic score parity in the [staff applicant pool](staff-workspace.md) is covered. Both Nursing pathways now have predefined rules. The [development invitation test](owner-access.md) passed for both.
-2. Scan the session form with a physical phone and verify a completed student’s draft and submission handoff on the hosted development portals with synthetic records. The mobile browser test passed for a new account, receipt, prefill and student setup on December 26, 2026. Confirm the official application channel, transcript delivery and retention arrangements with the college before opening a real intake.
-3. Connect the staff decision workflow to authorized review events. Preserve the reviewer, decision, rationale and time before releasing any outcome to the student. Evidence requests are paused.
+1. Complete the staff review workflow before the LBCC demo. Connect a submitted application queue to authorized review events with a reviewer, decision, rationale and time before communicating any outcome. Keep profile pre-reviews separate.
+2. Demonstrate a complete synthetic cohort with reproducible scores and a correction history. Include reused course determinations, duplicate attempts, stale evidence and tied scores.
+3. Before opening a real intake, verify transfer grading, repeat, equivalency and ranking policy with LBCC, plus the official application channel, transcript delivery and retention arrangements. The owner confirmed the physical phone check-in flow works. Retest the handoff on device later.
+
+### Applicant and check-in workflows
+
+A signed-in QR visitor's unsent contact and pathway answers resume on a same-tab reload. Scope them to the sign-in session, QR token and student revision. Expire them at the Pacific deadline, on sign-out or after successful submission. The form window and server submission checks still apply. No unsent details go to the attendance roster.
+
+Staff can track outstanding private notes and review exact course determinations in the [staff workspace](staff-workspace.md). Profile score updates feed the student's preliminary program view. Signed packets retain their submission scores.
 
 ### Student testing in Admin
 

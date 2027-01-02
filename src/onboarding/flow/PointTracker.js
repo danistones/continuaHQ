@@ -1,3 +1,4 @@
+import {useReviewedProgram} from "../../record/ProgramFeedback";
 import { GridPending } from "../../auth/SessionPending";
 import { j as i } from "./BrandMark.js";
 import { a as l } from "./paginated_query_client.js";
@@ -51,6 +52,7 @@ function v({
   cohort: t,
   documents: u,
 }) {
+  const reviewed=useReviewedProgram(o,t);
   const { guide: a, error: n } = y(o, s, m, t),
     c = P(l.transcripts.preview);
   if (!a && !n) return i.jsx(GridPending, { label: "Loading the scoring guide" });
@@ -62,7 +64,7 @@ function v({
     });
   const { files: p, choices: g } = f(r, o);
   return i.jsx(x, {
-    guide: a,
+    guide: a, reviewed, digest:m,
     initialCriterion: e,
     files: p,
     choices: g,

@@ -1,6 +1,7 @@
 import { SessionPending } from "../auth/SessionPending";
-import { useState } from "react";
-import { useClerk, useSignIn, useSignUp } from "@clerk/react";
+import { checkInKey, clearCheckIn } from "./checkInDraft";
+import { useEffect, useState } from "react";
+import { useClerk, useSignIn, useSignUp, useAuth } from "@clerk/react";
 import { useAction, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Button } from "../ui";
@@ -36,9 +37,37 @@ function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
   );
   const submit = useAction(api.infoSessions.checkIn);
   const { signOut } = useClerk();
+  const [cache, setCache] = useState<{ id: string; key?: string }>();
+  const { sessionId: id } = useAuth();
+  const draftKey = id && cache?.id === id ? cache.key : undefined;
+  useEffect(() => {
+    if (!id || !signedIn) return;
+    let live = true;
+    void checkInKey(id, token)
+      .catch(() => undefined)
+      .then((key) => {
+        if (live) setCache({ id, key });
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, token, signedIn]);
+  useEffect(() => {
+    if (!signedIn) clearCheckIn(cache?.key);
+    else if (
+      data === null ||
+      data?.kind === "closed" ||
+      data?.kind === "receipt"
+    )
+      clearCheckIn(draftKey);
+  }, [signedIn, data, draftKey, cache]);
   const [saved, setSaved] = useState<Receipt>();
   if (session === null || data === null) return <Unavailable />;
-  if (!session || (signedIn && !data)) return <SessionPending />;
+  if (
+    !session ||
+    (signedIn && (!data || (id && data.kind === "form" && cache?.id !== id)))
+  )
+    return <SessionPending />;
   const receipt =
     data?.kind === "receipt" ? data.receipt : signedIn ? saved : undefined;
   return (
@@ -51,7 +80,10 @@ function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => void signOut({ redirectUrl: "/check-in#" + token })}
+            onClick={() => {
+              clearCheckIn(draftKey);
+              void signOut({ redirectUrl: "/check-in#" + token });
+            }}
           >
             Sign out
           </Button>
@@ -67,9 +99,11 @@ function Screen({ token, signedIn }: { token: string; signedIn: boolean }) {
         <DetailsForm
           session={session}
           data={data}
-          key={data.revision}
+          key={String(id) + "-" + data.revision}
+          draftKey={draftKey}
           submit={async (answers) => {
             setSaved(await submit({ token, ...answers }));
+            clearCheckIn(draftKey);
           }}
         />
       ) : (

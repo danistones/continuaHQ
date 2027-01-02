@@ -383,6 +383,13 @@ export async function profileFor(
         ...(version
           ? {
               responses: selection.responses,
+              ...(s.sciencePicks
+                ? {
+                    sciencePicks: s.sciencePicks.filter((p) =>
+                      paths.includes(p.program),
+                    ),
+                  }
+                : {}),
               ...(s.cohorts?.length
                 ? {
                     cohorts: s.cohorts.filter((c) => paths.includes(c.program)),
@@ -461,6 +468,24 @@ export const save = mutation({
       draft.cohorts ??
       s.cohorts?.filter((c) => draft.pathways.includes(c.program)) ??
       [];
+    if (
+      draft.sciencePicks &&
+      (draft.sciencePicks.length > 128 ||
+        new Set(
+          draft.sciencePicks.map((p) => JSON.stringify([p.program, p.key])),
+        ).size !== draft.sciencePicks.length ||
+        draft.sciencePicks.some(
+          (p) =>
+            p.key.length > 180 ||
+            p.program.length > 180 ||
+            p.release.length > 512 ||
+            (p.source &&
+              (!Number.isSafeInteger(p.source.index) ||
+                p.source.index < 0 ||
+                !Number.isSafeInteger(p.source.uploadedAt))),
+        ))
+    )
+      throw new ConvexError("Check the selected science courses.");
     let programRules = await releasedPlans(ctx, draft.schools, cohorts);
     const selecting =
       (current === "pathways" && advancing) ||

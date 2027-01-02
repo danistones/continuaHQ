@@ -1,3 +1,4 @@
+import {mergeFeedback,mergeComparison} from "../../record/mergeFeedback";
 import { GridPending } from "../../auth/SessionPending";
 import { r as j, j as e } from "./BrandMark.js";
 import { I, a as B, B as R } from "./ui.js";
@@ -72,6 +73,7 @@ function le({ plans: s, initialPlan: l, home: a, children: p }) {
   });
 }
 function re({
+  reviewed, digest,
   guide: s,
   initialCriterion: l,
   files: a,
@@ -92,8 +94,9 @@ function re({
     d = null;
   }
   if (!d) return e.jsx(Q, { files: a, loadFile: r, documents: h });
-  const g = U(d, p);
-  if (!g)
+  const g = mergeFeedback(U(d, p),reviewed,digest);
+  d=mergeComparison(d,reviewed,digest);
+  if (!g || !d)
     return e.jsx(_, {
       children: "Scoring rules for this program need confirmation.",
     });

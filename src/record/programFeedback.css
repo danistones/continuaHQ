@@ -1,0 +1,62 @@
+.program-feedback {
+  width: min(1100px, calc(100% - 32px));
+  margin: 20px auto;
+  display: grid;
+  gap: 16px;
+  color: var(--fu-ink);
+  font:
+    14px/1.5 Geist,
+    system-ui,
+    sans-serif;
+}
+.program-feedback article {
+  border: 1px solid var(--fu-line);
+  border-radius: var(--fu-radius-lg);
+  background: var(--fu-surface, white);
+  padding: 22px;
+  display: grid;
+  gap: 16px;
+}
+.program-feedback header,
+.pf-gpas,
+.pf-file {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.program-feedback header span,
+.program-feedback small,
+.pf-gpas p {
+  font-size: 13px;
+  color: var(--fu-muted);
+}
+.program-feedback :is(h2, header strong) {
+  font-size: 18px;
+  font-weight: 550;
+  display: block;
+  letter-spacing: -0.025em;
+}
+.program-feedback details {
+  flex: 1;
+  min-width: min(256px, 100%);
+  background: var(--fu-sunken);
+  border-radius: 8px;
+  padding: 14px;
+}
+.program-feedback summary {
+  cursor: pointer;
+}
+.program-feedback summary b {
+  float: right;
+}
+.pf-file {
+  border-block-start: 1px solid var(--fu-line);
+  padding-top: 14px;
+}
+.pf-file p {
+  width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

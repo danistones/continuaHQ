@@ -1,0 +1,71 @@
+import { v, type Infer } from "convex/values";
+
+// Coordinates are relative to the rendered PDF page, independent of zoom.
+export const filePurpose = v.union(
+  v.literal("preview"),
+  v.literal("original"),
+  v.literal("annotated"),
+);
+export type FilePurpose = Infer<typeof filePurpose>;
+export const documentEvent = v.object({
+  key: v.string(),
+  action: v.union(
+    v.literal("comment"),
+    v.literal("resolve"),
+    v.literal("reopenNote"),
+    v.literal("approve"),
+    v.literal("decline"),
+    v.literal("clear"),
+  ),
+  noteRevision: v.optional(v.number()),
+  message: v.optional(v.string()),
+  area: v.optional(
+    v.object({
+      page: v.number(),
+      left: v.number(),
+      top: v.number(),
+      width: v.number(),
+      height: v.number(),
+    }),
+  ),
+});
+export type DocumentEvent = Infer<typeof documentEvent>;
+export const eventTitles = {
+  approve: "Pre-approved",
+  decline: "Pre-declined",
+  clear: "Reopened",
+  comment: "Commented on",
+  resolve: "Resolved a note on",
+  reopenNote: "Reopened a note on",
+};
+export function validEvent(e: DocumentEvent, pages: number) {
+  if (e.action === "resolve" || e.action === "reopenNote")
+    return (
+      Number.isSafeInteger(e.noteRevision) &&
+      (e.noteRevision ?? 0) > 0 &&
+      !e.area &&
+      e.message === undefined
+    );
+  if (e.noteRevision !== undefined) return false;
+  const a = e.area;
+  if (
+    (e.message?.length ?? 0) > 1000 ||
+    (["comment", "decline"].includes(e.action) && !e.message?.trim())
+  )
+    return false;
+  if (e.action === "clear" && e.message) return false;
+  return (
+    !a ||
+    (e.action === "comment" &&
+      Number.isSafeInteger(a.page) &&
+      a.page >= 1 &&
+      a.page <= pages &&
+      [a.left, a.top, a.width, a.height].every(Number.isFinite) &&
+      a.left >= 0 &&
+      a.top >= 0 &&
+      a.width > 0 &&
+      a.height > 0 &&
+      a.top + a.height <= 1 &&
+      a.left + a.width <= 1)
+  );
+}

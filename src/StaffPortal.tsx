@@ -400,6 +400,8 @@ function LiveApplicant({
 }) {
   const [receipt, setReceipt] = useState(false);
   const data = useQuery(api.applicantReview.profile, target);
+  const determineCourse = useMutation(api.applicantReview.determineCourse);
+  const reviewDocument = useMutation(api.applicantReview.reviewDocument);
   const save = useMutation(api.applicantReview.save),
     preview = useAction(api.applicantReview.preview),
     load = useAction(api.applications.download);
@@ -431,20 +433,37 @@ function LiveApplicant({
       <ApplicantReview
         key={data.version}
         data={data}
+        determine={async (input, revision) => {
+          await determineCourse({
+            ...target,
+            version: data.version,
+            revision,
+            input,
+          });
+        }}
+        write={async (event, revision) => {
+          await reviewDocument({
+            ...target,
+            version: data.version,
+            revision,
+            event,
+          });
+        }}
         openSubmission={packetId ? () => setReceipt(true) : undefined}
         save={async (selection) => {
           await save({
             ...target,
             ...selection,
-            revision: data.history[0]?.revision ?? 0,
+            revision: data.revision ?? data.history[0]?.revision ?? 0,
             version: data.version,
           });
         }}
-        load={async (index) => {
+        load={async (index, purpose) => {
           const key = data.files[index]?.key;
           if (!key || !data.files[index]?.available)
             throw Error("File unavailable");
-          if (data.files[index].previewOnly) return preview({ ...target, key });
+          if (data.files[index].previewOnly)
+            return preview({ ...target, key, purpose });
           if (!packetId) throw Error("No signed attachment");
           return load({ asStaff: true, progressId: packetId, key });
         }}

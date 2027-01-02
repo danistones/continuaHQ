@@ -1,0 +1,64 @@
+.sw-shell.lab {
+  display: block;
+}
+.lab .lab-bar,
+.lab .lab-bar > div,
+.lab .sw-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lab .lab-bar,
+.lab .sw-title {
+  justify-content: space-between;
+}
+.lab .lab-bar {
+  background: var(--fu-surface);
+  border-bottom: 1px solid var(--fu-line);
+  padding: 14px clamp(16px, 3vw, 52px);
+}
+.lab .lab-bar b {
+  font-size: 18px;
+  letter-spacing: -0.045em;
+}
+.lab .lab-bar span {
+  margin-left: 12px;
+  border-left: 1px solid var(--fu-line);
+  padding-left: 20px;
+  color: var(--fu-muted);
+}
+.lab .lab-bar small {
+  color: var(--fu-muted);
+  margin-right: 6px;
+}
+.lab .sw-page {
+  margin: auto;
+  display: block;
+  padding: 22px clamp(16px, 3vw, 52px);
+}
+.lab .sw-title {
+  margin: 0 0 18px;
+}
+.lab .sw-title p {
+  margin: 0;
+}
+.lab .sw-title strong {
+  font-size: 20px;
+}
+.lab .ar-doc-table col:last-child {
+  width: 175px;
+}
+.lab .sw-title h1 {
+  margin: 3px 0;
+}
+.lab .program-feedback {
+  margin: 0;
+  width: 100%;
+}
+@media (max-width: 590px) {
+  .lab .lab-bar small,
+  .lab .lab-bar span {
+    display: none;
+  }
+}

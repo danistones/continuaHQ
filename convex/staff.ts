@@ -44,13 +44,10 @@ import {
   activeProgram,
 } from "./portals.ts";
 import { authorized, studentName } from "./records.ts";
-import { profileFor } from "./onboarding.ts";
+import { sharedEvaluation } from "./applicantReview.ts";
 import { generic, qualify } from "./intake.ts";
 import { currentSchoolIds } from "./adnSchools.ts";
 import { canonicalStep } from "./setup.ts";
-import { confirmedRecords } from "../src/onboarding/confirmed.ts";
-import { compareSaved } from "../src/onboarding/estimate.ts";
-import { reviewEstimate } from "../src/onboarding/reviewEstimate.ts";
 import { logStaff } from "./staffAccess.ts";
 import { assessments, states } from "./staffChecks.ts";
 import {
@@ -434,40 +431,39 @@ const setupLabels = {
 async function estimate(
   ctx: QueryCtx,
   s: Doc<"students">,
+  grant: Doc<"recordShares">,
+  cohort: string,
+  planning: boolean,
+  canReview: boolean,
   release: Awaited<ReturnType<typeof publishedProgram>>,
-): Promise<Pick<Applicant, "score" | "reason">> {
-  const guide = release?.guide;
-  if (!release || !guide?.guidance.scoring)
+): Promise<Pick<Applicant, "score" | "reason" | "outstandingNotes">> {
+  if (!release?.guide?.guidance.scoring)
     return { score: null, reason: "No rubric" };
-  const id = guide.schoolCode + ":" + guide.pathway.code;
-  const { profile, catalog } = await profileFor(ctx, s, 2, { id, release });
-  if (!catalog) return { score: null, reason: "Check evidence" };
-  const { files, choices } = confirmedRecords(profile, id);
-  if (!files.length && !choices.length)
-    return { score: null, reason: "No evidence" };
-  try {
-    const result = compareSaved(
-      guide.pathway,
-      files,
-      choices,
-      { ...catalog, guidance: guide.guidance, pathName: guide.pathway.name },
-      undefined,
-      id,
-    );
-    const value = result && reviewEstimate(result, choices);
-    if (value)
-      return {
-        score: {
-          documented: value.documented,
-          projected: value.projected,
-          maximum: value.maximum,
-        },
-        reason: "",
-      };
-  } catch {
-    /* Unreconciled reports must never become zero scores. */
-  }
-  return { score: null, reason: "Check evidence" };
+  const { points, files } = await sharedEvaluation(
+    ctx,
+    s,
+    grant,
+    cohort,
+    planning,
+    canReview ? "counts" : false,
+    release,
+  );
+  const outstandingNotes = files.reduce(
+    (total, f) => total + (f.notes?.filter((n) => !n.resolved).length ?? 0),
+    0,
+  );
+  if (!points)
+    return {
+      outstandingNotes,
+      score: null,
+      reason: files.length ? "Check evidence" : "No evidence",
+    };
+  const { documented, projected, maximum } = points;
+  return {
+    outstandingNotes,
+    score: { documented, projected, maximum },
+    reason: "",
+  };
 }
 export const pool = query({
   args: {
@@ -609,11 +605,18 @@ export const pool = query({
               ? estimate(
                   ctx,
                   s,
+                  grant,
+                  cohort ?? "",
+                  planning,
+                  canReadPacket,
                   await guideFor(grant.pathway, cohort, planning),
                 )
               : { score: null, reason: "Private" };
           const canReadPacket = memberships.some(
-            (m) => m.programId === p._id && currentAssignment(m) && m.role !== "counselor",
+            (m) =>
+              m.programId === p._id &&
+              currentAssignment(m) &&
+              m.role !== "counselor",
           );
           const progress = await ctx.db
             .query("applicationProgress")
@@ -674,7 +677,10 @@ export const pool = query({
               ...(app.submittedAt !== undefined &&
               reviewStatus(app.status) === "Accepted" &&
               memberships.some(
-                (m) => m.programId === p._id && currentAssignment(m) && isDirector(m.role),
+                (m) =>
+                  m.programId === p._id &&
+                  currentAssignment(m) &&
+                  isDirector(m.role),
               ) &&
               (admissions || shared || visit || interest.listed)
                 ? {

@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { readCheckIn, saveCheckIn } from "./checkInDraft";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { ConvexError } from "convex/values";
 import { Button, Icon, Input, Select } from "../ui";
 import { FormSurface, FormAction, FormIntro } from "../patterns/Form";
@@ -17,7 +18,7 @@ import {
   formatLegalName,
   formatPhoneInput,
 } from "../../convex/setup";
-import { sessionState } from "../../convex/sessionModel";
+import { formDeadline, sessionState } from "../../convex/sessionModel";
 
 export function StudentFrame({
   session,
@@ -64,30 +65,60 @@ export function DetailsForm({
   session,
   data,
   submit,
+  draftKey,
   preview = false,
 }: {
   session: Session;
   data: StudentForm;
   submit: (answers: Answers) => Promise<void>;
+  draftKey?: string;
   preview?: boolean;
 }) {
   const now = useClock(session.openedAt);
   const available = sessionState(session, now) === "Open";
-  const [firstName, setFirst] = useState(data.firstName);
-  const [lastName, setLast] = useState(data.lastName);
-  const [phone, setPhone] = useState(data.phone);
+  const [saved] = useState(() => readCheckIn(draftKey, data.revision));
+  const restored = data.completed ? undefined : saved;
+  const [firstName, setFirst] = useState(restored?.firstName ?? data.firstName);
+  const [lastName, setLast] = useState(restored?.lastName ?? data.lastName);
+  const [phone, setPhone] = useState(restored?.phone ?? data.phone);
   const name = (value: string, original: string) =>
     value === original ? original : formatLegalName(value);
-  const [programId, choose] = useState(data.programId);
+  const [programId, choose] = useState(
+    data.options.find((p) => p.id === saved?.programId)?.id ?? data.programId,
+  );
   const program =
     data.options.find((p) => p.id === programId) ??
     data.options.find((p) => p.id === data.programId)!;
   const [cohort, select] = useState<Answers["interestCohortId"] | undefined>(
     () =>
+      program.cohorts.find(
+        (c) => program.id === saved?.programId && c.id === saved?.cohort,
+      )?.id ??
       program.cohorts.find((c) => c.name === data.preferred)?.id ??
       program.cohorts[0]?.id,
   );
   const selected = program.cohorts.find((c) => c.id === cohort);
+  useLayoutEffect(() => {
+    if (!draftKey) return;
+    saveCheckIn(draftKey, {
+      firstName,
+      lastName,
+      phone,
+      programId: program.id,
+      cohort: selected?.id,
+      revision: data.revision,
+      expires: formDeadline(session.endsAt),
+    });
+  }, [
+    draftKey,
+    firstName,
+    lastName,
+    phone,
+    program.id,
+    selected?.id,
+    data.revision,
+    session.endsAt,
+  ]);
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
   const common = {

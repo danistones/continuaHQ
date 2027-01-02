@@ -164,6 +164,7 @@ test("accounts are retired and files are separated by purpose", () => {
     "collegeBrands",
     "collegeDirectory",
     "collegeInterests",
+    "courseEquivalencies",
     "courseSyllabi",
     "deletionRequests",
     "deletionTasks",

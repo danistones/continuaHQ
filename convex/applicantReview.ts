@@ -1,3 +1,13 @@
+import {
+  matchInput,
+  applied,
+  latestMatch,
+  canPublish,
+  identity,
+  type Matching,
+  type MatchRow,
+} from "./courseDeterminations.ts";
+import { ofKind } from "../program-review/model.ts";
 import { continuaId, sessionReceipts } from "./poolInterests.ts";
 import { ConvexError, v } from "convex/values";
 import {
@@ -19,7 +29,15 @@ import {
   sharedSources,
   studentName,
 } from "./records.ts";
-import { profileFor } from "./onboarding.ts";
+import {
+  filePurpose,
+  type FilePurpose,
+  documentEvent,
+  validEvent,
+  type DocumentEvent,
+} from "./profileEvent.ts";
+import { linkEvidence, scoreSelections } from "./profileEvidence.ts";
+import { currentStudent, profileFor } from "./onboarding.ts";
 import { planningProgram, publishedProgram } from "./programRelease.ts";
 import { confirmedRecords } from "../src/onboarding/confirmed.ts";
 import { compareSaved } from "../src/onboarding/estimate.ts";
@@ -31,6 +49,7 @@ import {
   rubricSections,
   includedCourses,
   reviewChanges,
+  selectionEdits,
   historyChanges,
   type PersonalInfo,
   average,
@@ -242,18 +261,66 @@ async function reading(ctx: QueryCtx, a: Access) {
       version: a.grant.version,
     };
   }
-  const { student, grant, cohort, app } = a;
+  return sharedEvaluation(
+    ctx,
+    a.student,
+    a.grant,
+    a.cohort,
+    !a.app,
+    a.viewer.role !== "counselor",
+  );
+}
+function scoped(
+  ctx: QueryCtx,
+  share: Doc<"recordShares">["_id"] | Doc<"applicationPackets">["_id"],
+  cohort: string,
+) {
+  return ctx.db
+    .query("applicantReviews")
+    .withIndex("by_scope", (q) => q.eq("share", share).eq("cohort", cohort))
+    .order("desc");
+}
+
+export async function sharedEvaluation(
+  ctx: QueryCtx,
+  student: Doc<"students">,
+  grant: Doc<"recordShares">,
+  cohort: string,
+  planning: boolean,
+  staff: boolean | "counts",
+  cached?: Awaited<ReturnType<typeof publishedProgram>>,
+) {
   const [school, code] = grant.pathway.split(":");
-  const [pack, release] = await Promise.all([
+  const visibleReview = (
+    q: import("convex/server").FilterBuilder<
+      import("./_generated/dataModel").DataModel["applicantReviews"]
+    >,
+  ) =>
+    q.and(
+      q.neq(q.field("document.action"), "comment"),
+      q.neq(q.field("document.action"), "resolve"),
+      q.neq(q.field("document.action"), "reopenNote"),
+    );
+  const [pack, release, last] = await Promise.all([
     packet(ctx, student, grant),
-    !app && cohort
-      ? planningProgram(ctx, school, code, cohort)
-      : publishedProgram(ctx, school, code, undefined, cohort || undefined),
+    cached !== undefined
+      ? cached
+      : planning && cohort
+        ? planningProgram(ctx, school, code, cohort)
+        : publishedProgram(ctx, school, code, undefined, cohort || undefined),
+    staff
+      ? scoped(ctx, grant._id, cohort).first()
+      : scoped(ctx, grant._id, cohort).filter(visibleReview).first(),
   ]);
   const guide = release?.guide;
   const source =
     guide && release
-      ? await profileFor(ctx, student, 2, { id: grant.pathway, release })
+      ? await profileFor(ctx, student, 2, {
+          id: grant.pathway,
+          // A draft uses publishedProgram, which pins the rules but omits
+          // the cohort field that onboarding includes in the pick identity.
+          release: { ...release, cohort: cohort || undefined },
+        })
       : null;
   const catalog = source?.catalog;
   const reference =
@@ -267,14 +334,14 @@ async function reading(ctx: QueryCtx, a: Access) {
           },
         }
       : undefined;
-  const { files, choices } = source
+  const { files: inputFiles, choices } = source
     ? confirmedRecords(source.profile, grant.pathway)
     : { files: [], choices: [] };
   // A program share covers only documents linked to this program. Filter
   // before scoring so other programs' evidence cannot appear in the trace.
   const uploaded = pack.record.documents.filter((d) => d.uploadedAt !== null);
   const fileMap: number[] = [];
-  const visible = files.filter((f) => {
+  const visible = inputFiles.filter((f) => {
     if (!f.uploadedAt && !f.confirmedAt) return false;
     const index = uploaded.findIndex((d) => {
       const a = d.target,
@@ -293,33 +360,89 @@ async function reading(ctx: QueryCtx, a: Access) {
     fileMap.push(index);
     return true;
   });
-  let result = null;
-  if (
-    reference?.catalog.guidance.scoring &&
-    (visible.length || choices.length)
-  ) {
-    try {
-      result = compareSaved(
-        reference.path,
-        visible,
-        choices,
-        reference.catalog,
-        undefined,
-        grant.pathway,
+  const originals = uploaded.map((d) =>
+    source?.profile.documents.find((row) => {
+      const x = row.target,
+        y = d.target;
+      return (
+        row.file?.uploadedAt === d.uploadedAt &&
+        x.kind === y.kind &&
+        x.fileKey === y.fileKey &&
+        (x.kind !== "school" ||
+          (y.kind === "school" && x.school === y.school)) &&
+        (x.kind !== "supplemental" ||
+          (y.kind === "supplemental" && x.label === y.label))
       );
-    } catch {
-      /* Conflicting evidence must not appear as a zero. */
-    }
-  }
-  const data = academicReview(
-    pack.record,
-    reference,
-    result,
-    choices,
-    new Date(Date.now()),
-    fileMap,
-    release?.rules.gradeScale,
+    }),
   );
+  // Compute file support on the original set, then score again without rejected evidence.
+  // This keeps a rejected upload findable under its original requirement.
+  function assess(excluded: Set<number>, links?: string[][]) {
+    const map: number[] = [];
+    const inputs = visible.flatMap((f, i) => {
+      const idx = fileMap[i];
+      if (excluded.has(idx)) return [];
+      map.push(idx);
+      if (
+        !links ||
+        f.target.kind !== "school" ||
+        links[idx]?.includes("points-degree") ||
+        !f.reading.record
+      )
+        return [f];
+      return [
+        {
+          ...f,
+          reading: {
+            ...f.reading,
+            record: { ...f.reading.record, awards: [] },
+          },
+        },
+      ];
+    });
+    let result = null;
+    if (
+      reference?.catalog.guidance.scoring &&
+      (inputs.length || choices.length || visible.length)
+    ) {
+      try {
+        result = compareSaved(
+          reference.path,
+          inputs,
+          choices,
+          reference.catalog,
+          undefined,
+          grant.pathway,
+        );
+      } catch {
+        /* Conflicting evidence must not appear as zero. */
+      }
+    }
+    return academicReview(
+      pack.record,
+      reference,
+      result,
+      choices,
+      new Date(Date.now()),
+      map,
+      release?.rules.gradeScale,
+    );
+  }
+  const data = assess(new Set());
+  const { sections, scienceSources, unresolvedScience } = source
+    ? linkEvidence(
+        data,
+        {
+          ...source.profile,
+          draft: {
+            ...source.profile.draft,
+            sciencePicks: student.sciencePicks,
+          },
+        },
+        grant.pathway,
+        originals,
+      )
+    : { sections: [], scienceSources: {}, unresolvedScience: 0 };
   // Bind course positions to the entire visible record, including source edits,
   // program matches and term status, without storing a second copy of the files.
   const stamp = JSON.stringify([
@@ -329,32 +452,289 @@ async function reading(ctx: QueryCtx, a: Access) {
     guide?.pathway.digest,
     cohort,
     data,
+    sections,
+    scienceSources,
+    unresolvedScience,
   ]);
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(stamp),
   );
   const version = btoa(String.fromCharCode(...new Uint8Array(digest)));
-  return {
-    ...data,
-    version,
-    sections: rubricSections(guide?.pathway),
-    // PDF permissions are independent of grade calculations and review versions.
-    files: pack.files.map((f, i) => {
-      const source = pack.sources[i];
-      const allowed = source?.enabled && a.viewer.role !== "counselor";
+  const declined = new Set<number>();
+  const files = await Promise.all(
+    pack.files.map(async (f, i): Promise<ReviewData["files"][number]> => {
+      const src = pack.sources[i];
+      const available = !!src?.enabled && !!staff;
+      const notes: NonNullable<typeof f.notes> = [];
+      let decision: DocumentEvent | undefined;
+      if (src && last) {
+        const events = ctx.db
+          .query("applicantReviews")
+          .withIndex("by_document", (q) =>
+            q
+              .eq("share", grant._id)
+              .eq("cohort", cohort)
+              .eq("document.key", src.key),
+          )
+          .order("desc");
+        const permitted = available ? events : events.filter(visibleReview);
+        const states = new Map<number, { by: string; at: number } | null>();
+        for await (const e of permitted) {
+          const doc = e.document!;
+          if (doc.action === "resolve" || doc.action === "reopenNote") {
+            if (available && !states.has(doc.noteRevision!))
+              states.set(
+                doc.noteRevision!,
+                doc.action === "resolve"
+                  ? { by: e.reviewer ?? "Staff", at: e.at }
+                  : null,
+              );
+          } else if (doc.action === "comment") {
+            if (available)
+              notes.push({
+                message: doc.message!,
+                resolved: states.get(e.revision) ?? undefined,
+                area: doc.area,
+                revision: e.revision,
+                reviewer: e.reviewer ?? "Staff",
+                at: e.at,
+              });
+          } else if (!decision) {
+            decision = doc;
+            if (doc.action === "decline") declined.add(i);
+            if (!available) break;
+          }
+        }
+      }
       return {
         ...f,
+        pages: originals[i]?.file?.reading?.pages,
+        sections: sections[i] ?? [],
         details: uploaded[i]?.items,
         previewOnly: true,
-        ...(allowed ? { key: source.key, available: true } : {}),
+        ...(decision && decision.action !== "clear" ? { decision } : {}),
+        ...(available
+          ? {
+              key: src!.key,
+              available: true,
+              canDownload: grant.recordNotice === 2,
+              notes,
+            }
+          : {}),
       };
     }),
+  );
+  const selection =
+    last?.version === version
+      ? { science: last.science, relevant: last.relevant }
+      : data.baseline;
+  if (
+    declined.size ||
+    originals.some((d) => d && "awardExpected" in d && d.awardExpected)
+  ) {
+    const reviewed = assess(declined, sections);
+    data.points = reviewed.points;
+    if (declined.size) {
+      data.overall = reviewed.overall;
+      if ([...declined].some((i) => files[i]?.type === "Exam"))
+        data.exam = reviewed.exam?.matched ? reviewed.exam : null;
+      for (const c of data.courses) {
+        if (c.sources.length && c.sources.every((s) => declined.has(s.index))) {
+          c.value = null;
+          c.excludedByReview = true;
+        }
+      }
+    }
+  }
+  const decisions = last
+    ? await applied(ctx, grant, cohort, version, data.courses)
+    : new Map<number, import("./courseDeterminations.ts").Determination>();
+  let matching: Matching | undefined;
+  if (
+    staff === true &&
+    guide &&
+    release &&
+    grant.recordNotice === 2 &&
+    student.userId
+  ) {
+    const practice = !!(await ctx.db.get(student.userId))?.tester;
+    const policyKey = JSON.stringify([
+      cohort,
+      release.revision,
+      guide.pathway.digest,
+    ]);
+    const options = ofKind(guide.pathway, "course").map((r) => ({
+      key: r.key,
+      title: r.title,
+    }));
+    const rows: MatchRow[] = [];
+    const cache = new Map<
+      string,
+      Promise<Awaited<ReturnType<typeof latestMatch>>>
+    >();
+    await Promise.all(
+      data.courses.map(async (c, index) => {
+        const file = c.sources[0]?.index;
+        const d = originals[file];
+        if (
+          !d ||
+          d.target.kind !== "school" ||
+          !files[file]?.available ||
+          !("collegeId" in d) ||
+          d.file?.checkedKind !== "school" ||
+          d.file.nameMatch === "different" ||
+          d.file.reading?.record?.kind === "schedule"
+        )
+          return;
+        const code = identity(c, d.collegeId);
+        if (!code) return;
+        let task = cache.get(code);
+        if (!task) {
+          task = latestMatch(ctx, grant.programId, practice, policyKey, code);
+          cache.set(code, task);
+        }
+        const previous = await task;
+        const current = decisions.get(index);
+        rows.push({
+          index,
+          identity: code,
+          ...(previous?.active
+            ? {
+                saved: {
+                  reference: previous._id,
+                  target: previous.target,
+                  at: previous.at,
+                },
+              }
+            : {}),
+          ...(current && current.action !== "withdraw" ? { current } : {}),
+        });
+      }),
+    );
+    matching = {
+      practice,
+      release: policyKey,
+      options,
+      canPublish: false,
+      rows: rows.sort((a, b) => a.index - b.index),
+    };
+  }
+  const policy = reference?.catalog.guidance.scoring;
+  scoreSelections(
+    data,
+    selection,
+    scienceSources,
+    declined,
+    policy?.partialScience === false ? policy.scienceKeys : [],
+  );
+  return {
+    ...data,
+    selection,
+    version,
+    files,
+    scienceSources,
+    unresolvedScience,
+    matching,
+    courseDecisions: [...decisions.values()].flatMap((d) =>
+      d.action === "withdraw" || data.courses[d.index]?.excludedByReview
+        ? []
+        : [
+            {
+              course: d.label,
+              requirement: d.title,
+              confirmed: d.action !== "deny",
+            },
+          ],
+    ),
+    sections: rubricSections(guide?.pathway),
     archive: pack.archive,
     ruleRevision: release?.revision ?? null,
-    canEdit: a.viewer.role !== "counselor" && !!release,
+    canEdit: staff && !!release,
+    digest: guide?.pathway.digest,
+    college: guide?.school,
+    programName: release?.name ?? grant.pathway,
+    reviewedAt: last?.at,
   };
 }
+
+export const mine = query({
+  args: {},
+  handler: async (ctx) => {
+    const s = await currentStudent(ctx);
+    const grants = await ctx.db
+      .query("recordShares")
+      .withIndex("by_student_program", (q) => q.eq("studentId", s._id))
+      .collect();
+    const results = [];
+    for (const grant of grants) {
+      if (!(await authorized(ctx, grant))) continue;
+      const cohort =
+        s.cohorts?.find((c) => c.program === grant.pathway)?.name ?? "";
+      const app = await ctx.db
+        .query("applicationProgress")
+        .withIndex("by_application", (q) =>
+          q
+            .eq("studentId", s._id)
+            .eq("programId", grant.programId)
+            .eq("cohort", cohort),
+        )
+        .first();
+      const d = await sharedEvaluation(ctx, s, grant, cohort, !app, false);
+      results.push({
+        program: grant.pathway,
+        college: d.college,
+        digest: d.digest,
+        name: d.programName,
+        cohort,
+        reviewedAt: d.reviewedAt,
+        courseDecisions: d.courseDecisions,
+        gpas: scopes.map((scope) => {
+          const g = average(d, scope, d.selection[scope]);
+          return {
+            scope,
+            value: g.value,
+            units: g.weight,
+            qualityPoints: g.total,
+            courses: d.selection[scope].map((i) => ({
+              code: d.courses[i].code,
+              term: d.courses[i].term,
+              counted: d.courses[i].value !== null,
+            })),
+          };
+        }),
+        points: d.points && {
+          documented: d.points.documented,
+          projected: d.points.projected,
+          maximum: d.points.maximum,
+          rows: d.points.rows.map(
+            ({ key, documented, projected, scored, summary, band, why }) => ({
+              key,
+              documented,
+              projected,
+              scored,
+              summary,
+              band,
+              why,
+            }),
+          ),
+        },
+        documents: d.files.flatMap((f) =>
+          f.decision
+            ? [
+                {
+                  name: f.label,
+                  decision: f.decision.action,
+                  feedback: f.decision.message,
+                },
+              ]
+            : [],
+        ),
+      });
+    }
+    return results;
+  },
+});
 
 // Disclose the reason for a restriction without returning any withheld fields.
 function accessLevel(a: Access): NonNullable<ReviewData["access"]> {
@@ -396,12 +776,7 @@ async function personalInfo(ctx: QueryCtx, a: Access): Promise<PersonalInfo> {
 }
 
 const reviews = (ctx: QueryCtx, a: Access) =>
-  ctx.db
-    .query("applicantReviews")
-    .withIndex("by_record", (q) =>
-      q.eq("share", a.grant._id).eq("row", a.row).eq("cohort", a.cohort),
-    )
-    .order("desc");
+  scoped(ctx, a.grant._id, a.cohort);
 export const profile = query({
   args: target,
   handler: async (ctx, args): Promise<ReviewData | null> => {
@@ -421,12 +796,49 @@ export const profile = query({
     const history = await Promise.all(
       old.slice(0, 12).map(async (r, index) => {
         const member = r.reviewer && r.role ? null : await ctx.db.get(r.member);
+        const prior = old[index + 1];
+        // Positions only mean something within one academic version. Never guess
+        // which attempt changed from a course code or a display string.
+        const previous =
+          prior?.version === r.version
+            ? prior
+            : r.revision === 1 || prior
+              ? data.baseline
+              : undefined;
+        const edits =
+          !r.determination &&
+          !r.document &&
+          r.version === data.version &&
+          previous
+            ? selectionEdits(previous, r)
+            : [];
+        const targets = [true, false].flatMap((added) =>
+          edits.filter((e) => e.added === added).map((e) => e.index),
+        );
         return {
           at: r.at,
-          reason: r.reason,
+          reason:
+            r.determination && a.viewer.role === "counselor"
+              ? undefined
+              : r.reason,
           reviewer: r.reviewer || member?.displayName || "Name unavailable",
           role: r.role ?? member?.role,
-          ...historyChanges(data, r, old[index + 1]),
+          ...(r.determination
+            ? { determination: r.determination }
+            : r.document
+              ? {
+                  document: {
+                    ...r.document,
+                    label:
+                      data.files.find((f) => f.key === r.document?.key)
+                        ?.label ?? "Earlier file",
+                  },
+                }
+              : historyChanges(data, r, old[index + 1])),
+          ...(targets.length &&
+          targets.length === (r.added?.length ?? 0) + (r.removed?.length ?? 0)
+            ? { courseTargets: targets }
+            : {}),
           current: r.version === data.version,
           revision: r.revision,
           values: r.values,
@@ -434,7 +846,27 @@ export const profile = query({
         };
       }),
     );
-    return { ...data, selection, history, personal, access: accessLevel(a) };
+    const allowed = history.filter(
+      (h) =>
+        !("document" in h) ||
+        data.files.some((f) => f.available && f.key === h.document?.key),
+    );
+    return {
+      ...data,
+      selection,
+      history: allowed,
+      ...("matching" in data && data.matching
+        ? {
+            matching: {
+              ...data.matching,
+              canPublish: canPublish(a.viewer.role),
+            },
+          }
+        : {}),
+      revision: latest?.revision ?? 0,
+      personal,
+      access: accessLevel(a),
+    };
   },
 });
 export const save = mutation({
@@ -496,10 +928,19 @@ export const save = mutation({
   },
 });
 
-const previewTarget = { ...target, key: v.string() };
-async function approvedSource(ctx: QueryCtx, args: Target & { key: string }) {
+const previewTarget = {
+  ...target,
+  key: v.string(),
+  purpose: v.optional(filePurpose),
+};
+async function approvedSource(
+  ctx: QueryCtx,
+  args: Target & { key: string; purpose?: FilePurpose },
+) {
   const a = await access(ctx, args);
   if (!a || a.kind !== "shared" || a.viewer.role === "counselor")
+    throw denied();
+  if (args.purpose && args.purpose !== "preview" && a.grant.recordNotice !== 2)
     throw denied();
   const record = await recordFor(ctx, a.student, a.grant.pathway);
   const files = await sharedSources(ctx, a.student, a.grant, record);
@@ -520,6 +961,60 @@ async function approvedSource(ctx: QueryCtx, args: Target & { key: string }) {
     shareId: a.grant._id,
   };
 }
+export const reviewDocument = mutation({
+  args: {
+    ...target,
+    version: v.string(),
+    revision: v.number(),
+    event: documentEvent,
+  },
+  handler: async (ctx, args) => {
+    const a = await access(ctx, args);
+    if (!a || a.kind !== "shared" || a.viewer.role === "counselor")
+      throw denied();
+    const event = {
+      ...args.event,
+      message: args.event.message?.trim() || undefined,
+    };
+    const [verified, d, last, member] = await Promise.all([
+      approvedSource(ctx, { ...args, key: event.key }),
+      reading(ctx, a),
+      reviews(ctx, a).first(),
+      ctx.db.get(a.viewer.membershipId),
+    ]);
+    if (!member || !d.canEdit || !verified || !("selection" in d))
+      throw denied();
+    if (d.version !== args.version || (last?.revision ?? 0) !== args.revision)
+      throw stale();
+    const file = d.files.find((f) => f.key === event.key && f.available);
+    if (!file || !validEvent(event, file.pages ?? 0))
+      throw new ConvexError("Check the note, page and highlighted area.");
+    if (event.action === "resolve" || event.action === "reopenNote") {
+      const note = file.notes?.find((n) => n.revision === event.noteRevision);
+      if (!note || !!note.resolved === (event.action === "resolve"))
+        throw stale();
+    } else if (
+      event.action !== "comment" &&
+      event.action === (file.decision?.action ?? "clear")
+    )
+      throw stale();
+    await ctx.db.insert("applicantReviews", {
+      share: a.grant._id,
+      row: a.row,
+      cohort: a.cohort,
+      member: a.viewer.membershipId,
+      role: member.role,
+      reviewer: member.displayName?.trim() || "Name unavailable",
+      revision: args.revision + 1,
+      version: d.version,
+      document: event,
+      at: Date.now(),
+      ...d.selection,
+      included: [],
+      values: [],
+    });
+  },
+});
 export const previewSource = internalQuery({
   args: previewTarget,
   handler: approvedSource,
@@ -531,6 +1026,7 @@ export const logPreview = internalMutation({
     if (source.id !== args.id) throw denied();
     await ctx.db.insert("applicantDownloads", {
       shareId: source.shareId,
+      purpose: args.purpose ?? "preview",
       programId: args.programId,
       member: source.member,
       key: args.key,
@@ -557,5 +1053,238 @@ export const preview = action({
       id: source.id,
     });
     return bytes;
+  },
+});
+
+export const determineCourse = mutation({
+  args: {
+    ...target,
+    version: v.string(),
+    revision: v.number(),
+    input: matchInput,
+  },
+  handler: async (ctx, args) => {
+    const a = await access(ctx, args);
+    if (
+      !a ||
+      a.kind !== "shared" ||
+      a.viewer.role === "counselor" ||
+      a.grant.recordNotice !== 2
+    )
+      throw denied();
+    const [d, last, actor] = await Promise.all([
+      reading(ctx, a),
+      reviews(ctx, a).first(),
+      ctx.db.get(a.viewer.membershipId),
+    ]);
+    if (!actor || !d.canEdit || !("matching" in d) || !d.matching)
+      throw denied();
+    const { action, index, target, publish, expected } = args.input;
+    const basis = args.input.basis?.trim();
+    const { practice, release, rows, options } = d.matching;
+    const row = rows.find((r) => r.index === index);
+    const course = d.courses[index];
+    const option = options.find((o) => o.key === target);
+    if (
+      !row ||
+      !course ||
+      !option ||
+      (last?.revision ?? 0) !== args.revision ||
+      args.version !== d.version ||
+      row.saved?.reference !== expected
+    )
+      throw stale();
+    if ((publish || action === "retire") && !canPublish(actor.role))
+      throw denied();
+    if (publish && (action !== "confirm" || row.saved)) throw stale();
+    if (
+      (action === "reuse" || action === "retire") &&
+      row.saved?.target !== target
+    )
+      throw stale();
+    if (action === "withdraw" && row.current?.target !== target) throw stale();
+    if (action !== "withdraw" && action !== "retire" && row.current)
+      throw new ConvexError(
+        "Withdraw the existing decision before changing it.",
+      );
+    if (
+      action !== "retire" &&
+      action !== "withdraw" &&
+      course.selectedScienceKey &&
+      course.selectedScienceKey !== target
+    )
+      throw new ConvexError("Review the selected science requirement.");
+    if (
+      ((action === "confirm" || action === "deny" || action === "retire") &&
+        !basis) ||
+      (basis?.length ?? 0) > 500
+    )
+      throw new ConvexError(
+        "Enter the basis for this determination in 500 characters or fewer.",
+      );
+    let reference =
+      action === "reuse" || action === "retire" ? expected : undefined;
+    const at = Date.now();
+    if (publish || action === "retire") {
+      reference = await ctx.db.insert("courseEquivalencies", {
+        programId: args.programId,
+        practice,
+        release,
+        identity: row.identity,
+        target,
+        active: publish,
+        member: actor._id,
+        at,
+      });
+    }
+    await ctx.db.insert("applicantReviews", {
+      share: a.grant._id,
+      row: a.row,
+      cohort: a.cohort,
+      member: actor._id,
+      role: actor.role,
+      reviewer: actor.displayName?.trim() || "Name unavailable",
+      revision: args.revision + 1,
+      version: d.version,
+      at,
+      ...d.selection,
+      values: [],
+      included: [],
+      determination: {
+        index,
+        action,
+        target,
+        title: option.title,
+        label: [course.code, course.school, course.term].join(" · "),
+        publish,
+        ...(reference ? { reference } : {}),
+      },
+      ...(basis ? { reason: basis } : {}),
+    });
+  },
+});
+
+// Operator-only release check. Never return names, courses, file IDs or access tokens.
+// Read the persisted picks independently of the program's saved GPA overrides.
+export const selectionAudit = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { cursor }) => {
+    const batch = await ctx.db
+      .query("students")
+      .paginate({ cursor, numItems: 3 });
+    const stats = {
+      active: 0,
+      picks: 0,
+      shared: 0,
+      unshared: 0,
+      verified: 0,
+      stale: 0,
+      missingUpload: 0,
+      changedRelease: 0,
+      unresolvedRow: 0,
+      mismatches: 0,
+      degreeFiles: 0,
+      overrides: 0,
+    };
+    for (const s of batch.page) {
+      if (!s.userId || s.completedAt === undefined) continue;
+      const u = await ctx.db.get(s.userId);
+      if (u?.status !== "active" || u.role !== "student") continue;
+      stats.active++;
+      const grants = await ctx.db
+        .query("recordShares")
+        .withIndex("by_student_program", (q) => q.eq("studentId", s._id))
+        .collect();
+      const picks = (s.sciencePicks ?? []).filter(
+        (p) => p.source && p.program.startsWith("long-beach-city-college:"),
+      );
+      stats.picks += picks.length;
+      let seen = 0;
+      for (const grant of grants) {
+        if (
+          !grant.pathway.startsWith("long-beach-city-college:") ||
+          !(await authorized(ctx, grant))
+        )
+          continue;
+        const cohort =
+          s.cohorts?.find((c) => c.program === grant.pathway)?.name ?? "";
+        const app = await ctx.db
+          .query("applicationProgress")
+          .withIndex("by_application", (q) =>
+            q
+              .eq("studentId", s._id)
+              .eq("programId", grant.programId)
+              .eq("cohort", cohort),
+          )
+          .first();
+        const record = await sharedEvaluation(
+          ctx,
+          s,
+          grant,
+          cohort,
+          !app,
+          false,
+        );
+        stats.shared++;
+        const stored = picks.filter((p) => p.program === grant.pathway);
+        seen += stored.length;
+        const docs = await ctx.db
+          .query("transcripts")
+          .withIndex("by_student_school", (q) => q.eq("studentId", s._id))
+          .collect();
+        for (const p of stored) {
+          const src = p.source!;
+          const file = docs.find(
+            (d) =>
+              d.collegeId === src.collegeId &&
+              d.fileKey === src.fileKey &&
+              d.file?.uploadedAt === src.uploadedAt,
+          );
+          const row = record.courses.findIndex(
+            (c) => c.selectedScienceKey === p.key,
+          );
+          const index = record.scienceSources[row];
+          if (row < 0) {
+            if (!file) stats.missingUpload++;
+            else if (
+              !record.digest ||
+              p.release !==
+                JSON.stringify([cohort, record.ruleRevision, record.digest])
+            )
+              stats.changedRelease++;
+            else stats.unresolvedRow++;
+            stats.stale++;
+            continue;
+          }
+          const match = record.courses[row].sources.some(
+            (r) => r.index === index && r.itemKey === "course-" + src.index,
+          );
+          if (
+            !file ||
+            !match ||
+            record.files[index]?.at !== src.uploadedAt ||
+            !record.baseline.science.includes(row)
+          )
+            stats.mismatches++;
+          else stats.verified++;
+        }
+        const awards = docs.filter((d) => d.awardExpected && d.file);
+        for (const f of record.files.filter(
+          (f) =>
+            f.type === "Transcript" && f.sections?.includes("points-degree"),
+        )) {
+          if (awards.length && !awards.some((d) => d.file?.uploadedAt === f.at))
+            stats.mismatches++;
+          stats.degreeFiles++;
+        }
+        if (
+          JSON.stringify(record.selection.science) !==
+          JSON.stringify(record.baseline.science)
+        )
+          stats.overrides++;
+      }
+      stats.unshared += picks.length - seen;
+    }
+    return { stats, cursor: batch.isDone ? null : batch.continueCursor };
   },
 });
