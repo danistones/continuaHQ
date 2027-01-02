@@ -215,7 +215,7 @@ Run `./Start-Applicant-Review.command` for an isolated synthetic profile. Staff 
 
 A signed-in QR visitor's unsent contact and pathway answers resume on a same-tab reload. Scope them to the sign-in session, QR token and student revision. Expire them at the Pacific deadline, on sign-out or after successful submission. The form window and server submission checks still apply. No unsent details go to the attendance roster.
 
-Staff can track outstanding private notes and review exact course determinations in the [staff workspace](staff-workspace.md). Profile score updates feed the student's preliminary program view. Signed packets retain their submission scores.
+Staff can annotate documents with private notes and review exact course determinations in the [staff workspace](staff-workspace.md). Profile score updates feed the student's preliminary program view. Signed packets retain their submission scores.
 
 ### Student testing in Admin
 

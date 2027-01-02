@@ -426,12 +426,11 @@ function Documents({
     support: "",
   };
   const [filter, update] = useState(empty);
-  const [outstanding, onlyOpen] = useState(false);
   const files = data.files;
   const sections = documentSections(data, selected);
   const section = sections.find((s) => s.key === filter.support);
   const needle = filter.query.trim().toLowerCase();
-  const searchedFiles = files
+  const indexed = files
     .map((file, i) => ({
       file,
       i,
@@ -445,16 +444,6 @@ function Documents({
         .toLowerCase()
         .includes(needle),
     );
-  const pending = searchedFiles
-    .filter(
-      ({ file, i }) =>
-        (!filter.type || file.type === filter.type) &&
-        (!section || section.files.has(i)),
-    )
-    .flatMap(({ file }) => file.notes?.filter((n) => !n.resolved) ?? []);
-  const indexed = outstanding
-    ? searchedFiles.filter(({ file }) => file.notes?.some((n) => !n.resolved))
-    : searchedFiles;
   const byType = indexed.filter(
     ({ file }) => !filter.type || file.type === filter.type,
   );
@@ -522,28 +511,12 @@ function Documents({
           onValueChange={(value) => revise("support", value)}
         />
       </div>
-      {(outstanding || files.some((f) => f.notes?.length)) && (
-        <div className="ar-open-filter">
-          <button
-            className="ar-note-filter"
-            aria-pressed={outstanding}
-            onClick={() => {
-              onlyOpen(!outstanding);
-              set(0);
-            }}
-          >
-            Outstanding corrections ({pending.length})
-          </button>
-        </div>
-      )}
       <Pages count={matches.length} index={at} change={set} noun="documents" />
       {matches.length === 0 ? (
         <p className="ar-empty">
-          {outstanding
-            ? "No outstanding corrections match these filters."
-            : section && !section.files.size
-              ? "No documents are linked to " + section.title + "."
-              : "No documents match these filters."}
+          {section && !section.files.size
+            ? "No documents are linked to " + section.title + "."
+            : "No documents match these filters."}
         </p>
       ) : (
         <div className="ar-scroll">
@@ -614,14 +587,10 @@ function Documents({
                               onClick={() =>
                                 open(
                                   i,
-                                  f.notes?.find(
-                                    (n) => !outstanding || !n.resolved,
-                                  )?.area?.page,
+                                  f.notes?.[0]?.area?.page,
                                   undefined,
                                   "open",
-                                  f.notes?.find(
-                                    (n) => !outstanding || !n.resolved,
-                                  )?.revision,
+                                  f.notes?.[0]?.revision,
                                 )
                               }
                             >

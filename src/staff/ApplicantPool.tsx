@@ -102,7 +102,7 @@ export function ApplicantPool({
       ),
     ]),
   ].sort();
-  const extra = [f.stage, f.attendance, f.status, f.corrections].filter(
+  const extra = [f.stage, f.attendance, f.status].filter(
     (value) => value !== "all",
   ).length;
   const filtered =
@@ -263,16 +263,6 @@ export function ApplicantPool({
               go(0);
             }}
           />
-          {select("corrections", "All reviews", [
-            {
-              value: "open",
-              label:
-                "Outstanding corrections (" +
-                filterPool(rows, { ...f, corrections: "open" }, null, false)
-                  .length +
-                ")",
-            },
-          ])}
           {select("attendance", "Info session", [
             { value: "attended", label: "Attended" },
             { value: "absent", label: "Not attended" },
@@ -351,12 +341,6 @@ export function ApplicantPool({
                       }
                       href={link(r)}
                     />
-                    {!!r.outstandingNotes && (
-                      <span className="text-xs text-fu-muted">
-                        {r.outstandingNotes} open{" "}
-                        {r.outstandingNotes === 1 ? "note" : "notes"}
-                      </span>
-                    )}
                   </td>
                   <td data-label="Program / cohort">
                     <div className="flex flex-col gap-0.5">

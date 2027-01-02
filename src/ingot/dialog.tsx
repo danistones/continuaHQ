@@ -8,6 +8,7 @@ export interface DialogProps {
   trigger?: ReactElement;
   open?: boolean;
   onOpenChange?: (o: boolean) => void;
+  onOpenChangeComplete?: (open: boolean) => void;
   className?: string;
   title: string;
   description?: string;
@@ -18,6 +19,7 @@ export interface DialogProps {
 export function Dialog({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   className,
   trigger,
   placement = "center",
@@ -27,7 +29,11 @@ export function Dialog({
   footer,
 }: DialogProps) {
   return (
-    <D.Root open={open} onOpenChange={onOpenChange}>
+    <D.Root
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
+    >
       {trigger && <D.Trigger render={trigger} />}
       <D.Portal>
         <D.Backdrop className="fixed inset-0 z-40 bg-fu-scrim transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />

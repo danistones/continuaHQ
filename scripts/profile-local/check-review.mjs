@@ -37,22 +37,6 @@ export async function checkReview(home) {
     const hit = async (name) => {
       step = "click " + name;
       const button = btn(name);
-      if (name === "Resolve note" || name === "Reopen") {
-        await button.scrollIntoViewIfNeeded();
-        await button.click({ trial: true });
-        assert(
-          await button.evaluate((el) => {
-            const r = el.getBoundingClientRect();
-            return el.contains(
-              document.elementFromPoint(
-                r.left + r.width / 2,
-                r.top + r.height / 2,
-              ),
-            );
-          }),
-          "Note control is covered",
-        );
-      }
       await button.click();
       step = "after " + name;
     };
@@ -93,23 +77,29 @@ export async function checkReview(home) {
     await p
       .getByRole("button", { name: "Check final grade.", exact: true })
       .waitFor();
-    await hit("Resolve note");
-    await btn("Reopen").waitFor();
-    await p.getByText(/Resolved by/).waitFor();
+    assert.equal(
+      await p
+        .getByRole("button", { name: /^(Resolve note|Reopen|Outstanding)/ })
+        .count(),
+      0,
+    );
     await hit("Close");
-    await hit("Outstanding corrections (0)");
-    await p
-      .getByText("No outstanding corrections match these filters.")
-      .waitFor();
-    await hit("Outstanding corrections (0)");
-    await hit("Open " + pdf);
-    await hit("Reopen");
-    await btn("Resolve note").waitFor();
-    assert.equal(await p.getByText(/Resolved by/).count(), 0);
-    await hit("Close");
-    await hit("Outstanding corrections (1)");
+    const reader = p.getByRole("dialog");
+    await reader.waitFor({ state: "detached" });
     await btn("Open " + pdf).waitFor();
-    assert.equal(await btn("Open Harbor College").count(), 0);
+    await btn("Open Harbor College").waitFor();
+    assert.equal(await p.getByText(/Outstanding corrections/).count(), 0);
+    step = "reopen annotated file with motion";
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+    await hit("Open " + pdf);
+    await btn("Check final grade.").waitFor();
+    assert.equal(
+      await reader.evaluate((el) => getComputedStyle(el).transitionProperty),
+      "translate",
+    );
+    await hit("Close");
+    await reader.waitFor({ state: "detached" });
+    await p.emulateMedia({ reducedMotion: "reduce" });
     step = "course match";
     await tab(/^Courses/);
     const row = p.getByRole("row").filter({ hasText: "ANATOMY 1" });
@@ -145,7 +135,7 @@ export async function checkReview(home) {
     );
     assert.deepEqual(errors, []);
     console.log(
-      "Note resolution, filters, course matching, privacy and mobile layout passed.",
+      "Note persistence, drawer motion, course matching, privacy and mobile layout passed.",
     );
   } catch (e) {
     // These artifacts are from the isolated synthetic browser only.

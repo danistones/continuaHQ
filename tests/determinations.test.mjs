@@ -334,7 +334,7 @@ test("practice suggestions remain separate from live, sibling programs and revis
   assert.equal(await rowsFor(f.programId, true, release + "-new"), null);
   assert.equal(await rowsFor(f.sibling, true, release), null);
 });
-test("outstanding corrections intersect the other filters and remove closed reviews", async () => {
+test("historical note counts do not affect profile visibility or searches", async () => {
   const { filterPool, initial } = await import("../src/staff/model.ts");
   const rows = [
     { name: "One", outstandingNotes: 1 },
@@ -349,8 +349,9 @@ test("outstanding corrections intersect the other filters and remove closed revi
       null,
       false,
     );
-  assert.deepEqual(filter(""), [rows[0], rows[2]]);
+  assert.equal("corrections" in initial, false);
+  assert.deepEqual(filter(""), rows);
   assert.deepEqual(filter("th"), [rows[2]]);
   rows[2].outstandingNotes = 0;
-  assert.deepEqual(filter("th"), []);
+  assert.deepEqual(filter("th"), [rows[2]]);
 });

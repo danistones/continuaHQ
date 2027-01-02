@@ -140,6 +140,9 @@ export function FileDesk({
   initialNote?: number;
   downloadStatus?: string;
 }) {
+  // Enter after mount and keep the PDF in place until the exit transition ends.
+  const [isOpen, setOpen] = useState(false);
+  useEffect(() => setOpen(true), []);
   const [mode, setMode] = useState<"open" | "comment" | "decline">("open");
   const [message, text] = useState(""),
     [error, setError] = useState(""),
@@ -153,11 +156,9 @@ export function FileDesk({
   const start = useRef<{ x: number; y: number; pointer: number } | null>(null),
     base = useRef(revision);
   const root = useRef<HTMLDivElement>(null);
-  const [outstanding, filterNotes] = useState(false);
   const notes = file.notes ?? [],
     active = hover ?? focus,
     decision = file.decision?.action;
-  const openCount = notes.filter((n) => !n.resolved).length;
   const dirty = !!message.trim() || !!area;
   const reduced = () => motion() === "instant";
   function reset() {
@@ -170,7 +171,7 @@ export function FileDesk({
   }
   function discard(exit = false) {
     if (busy || (dirty && !window.confirm("Discard the unsaved note?"))) return;
-    if (exit) close();
+    if (exit) setOpen(false);
     else reset();
   }
   function compose(next: "comment" | "decline") {
@@ -190,10 +191,9 @@ export function FileDesk({
     if (!drawing && mode === "open") base.current = revision;
     draw(!drawing);
   }
-  async function save(action: DocumentEvent["action"], noteRevision?: number) {
+  async function save(action: "comment" | "decline" | "approve" | "clear") {
     if (!write || !file.key || busy || !ready) return;
-    const direct =
-      action === "clear" || action === "approve" || noteRevision !== undefined;
+    const direct = action === "clear" || action === "approve";
     const expected = direct ? revision : base.current;
     if (!direct && !message.trim()) return;
     if (expected !== revision) {
@@ -209,17 +209,12 @@ export function FileDesk({
         {
           key: file.key,
           action,
-          ...(noteRevision ? { noteRevision } : {}),
           ...(!direct ? { message: message.trim() } : {}),
           ...(action === "comment" && area ? { area } : {}),
         },
         expected,
       );
       reset();
-      if (noteRevision !== undefined) {
-        select(undefined);
-        over(undefined);
-      }
       if (action === "comment") {
         select(expected + 1);
         over(undefined);
@@ -329,7 +324,10 @@ export function FileDesk({
   const privateNote = mode === "comment";
   return (
     <Dialog
-      open
+      open={isOpen}
+      onOpenChangeComplete={(open) => {
+        if (!open) close();
+      }}
       placement="right"
       className={"ar-reader" + (write || notes.length ? " ar-desk" : "")}
       onOpenChange={(v) => {
@@ -357,7 +355,6 @@ export function FileDesk({
                       <>
                         {notes.map(
                           (note, i) =>
-                            (!outstanding || !note.resolved) &&
                             note.area?.page === n && (
                               <button
                                 key={note.revision}
@@ -588,35 +585,15 @@ export function FileDesk({
             <div className="ar-notes-heading">
               <strong>Staff notes</strong>
               <span>{notes.length}</span>
-              {!!notes.length && (
-                <button
-                  className="ar-note-filter"
-                  aria-pressed={outstanding}
-                  onClick={() => {
-                    filterNotes(!outstanding);
-                    select(undefined);
-                    over(undefined);
-                  }}
-                >
-                  Outstanding ({openCount})
-                </button>
-              )}
             </div>
             <section className="ar-notes">
               {!notes.length && <p>No staff notes yet.</p>}
-              {outstanding && !openCount && <p>All notes resolved.</p>}
               {notes.map((note, i) => {
-                if (outstanding && note.resolved) return null;
                 const time = new Date(note.at).toLocaleString(),
                   id = note.revision,
                   number = notes.length - i;
                 return (
-                  <article
-                    key={id}
-                    data-resolved={!!note.resolved}
-                    data-note={id}
-                    {...pair(id, "note")}
-                  >
+                  <article key={id} data-note={id} {...pair(id, "note")}>
                     <div className="ar-note-head">
                       {note.area ? (
                         <span className="ar-pin" aria-hidden>
@@ -649,31 +626,6 @@ export function FileDesk({
                     >
                       {note.message}
                     </button>
-                    <div className="ar-note-state">
-                      {note.resolved && (
-                        <span
-                          title={new Date(note.resolved.at).toLocaleString()}
-                        >
-                          <Icon name="check" size={14} />
-                          Resolved by {note.resolved.by}
-                        </span>
-                      )}
-                      {write && !drawing && !form && (
-                        <button
-                          type="button"
-                          disabled={!ready || busy}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void save(
-                              note.resolved ? "reopenNote" : "resolve",
-                              id,
-                            );
-                          }}
-                        >
-                          {note.resolved ? "Reopen" : "Resolve note"}
-                        </button>
-                      )}
-                    </div>
                   </article>
                 );
               })}

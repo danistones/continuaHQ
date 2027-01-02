@@ -131,9 +131,9 @@ For the **15-minute hypothesis**, time batch preparation and one complete file r
 For the **60–80% target**, have the same staff perform comparable manual and assisted tasks on matched fictional sets. Alternate which method comes first. Define task boundaries before timing, include handoffs and rework, and log idle time separately. Compare outcomes and missed discrepancies against independent expected results. Calculate savings as 100 × (baseline person-minutes − assisted person-minutes) ÷ baseline person-minutes. A zero baseline is unmeasurable. Report workload and errors together, even when the target is missed.
 
 
-### Resolve corrections and reuse equivalencies
+### Private notes and reusable equivalencies
 
-In Applicant pool, choose Filters → Outstanding corrections to find applicants with unresolved staff notes. In Documents the filter counts notes and shows affected uploads. In a PDF select Outstanding to limit the cards and pins together. Resolve note and Reopen append private events. Original comments, highlights and earlier decisions stay available. Readers without file permissions cannot see the notes.
+Staff can leave a private note on a document or drag to highlight an area in the PDF. Select the note count beside the document to reopen it. Hover or focus a note to find its highlight. Notes stay available alongside earlier decisions and do not require a follow-up action. Readers without file permissions cannot see the notes.
 
 In Courses choose Check equivalency on a verified transcript row. Staff can confirm or deny a requirement match with a private rationale. The outcome is visible to the student. Review GPAs still controls course inclusion. Program directors, co-directors and administrators can opt in to future suggestions. Exact matches require the same sending college, campus, code, title, unit amount and system, receiving pathway, cohort and rule version. Tester records have a separate scope. A saved match requires an explicit action on each new profile. Retiring a suggestion stops future reuse and preserves prior determinations. Withdraw a particular decision separately. Historical rows remain tied to the reviewed record version. Never transfer notes, applicant identifiers or grades into the shared match list.
 

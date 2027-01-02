@@ -40,7 +40,6 @@ export const initial = {
   stage: "all",
   status: "all",
   attendance: "all",
-  corrections: "all",
   access: "all",
 };
 export type Sort =
@@ -86,7 +85,6 @@ export function filterPool(
         filters.attendance ?? "all",
         r.attendedOn ? "attended" : "absent",
       ) &&
-      (filters.corrections !== "open" || !!r.outstandingNotes) &&
       matches(filters.access ?? "all", recordAccess(r)) &&
       matches(filters.program, r.programId ?? "none") &&
       matches(filters.cohort, r.cohort ? "term:" + r.cohort : "none") &&

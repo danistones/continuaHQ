@@ -189,13 +189,6 @@ export async function reviewPdf(
       ].join("   /   "),
       true,
     );
-    if (note.resolved)
-      await line(
-        "Resolved by " +
-          note.resolved.by +
-          " · " +
-          new Date(note.resolved.at).toISOString(),
-      );
     for (const part of note.message.split(/\r?\n/)) await line(part);
     top -= 14;
   }
