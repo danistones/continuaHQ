@@ -240,6 +240,9 @@ async function checkSidebar(until, portal) {
   const side = find(".sw-side");
   const divider = find(".sw-resize");
   const toggle = find(".sw-brand button");
+  const mark = find(".sw-wordmark .continua-mark");
+  const name = find(".sw-wordmark strong");
+  const body = find(".sw-body");
   expect(!find(".sw-brand > span"), portal + " duplicate role badge");
   const picker = find(".admin-mobile-nav");
   const active = find(".sw-side [aria-current=page]");
@@ -322,7 +325,36 @@ async function checkSidebar(until, portal) {
         portal + " icon shifted vertically",
       );
     });
-    if (px !== 64) {
+    aligned(
+      rect(mark).left + rect(mark).width / 2,
+      rect(side).left + 32,
+      portal + " stationary mark",
+    );
+    aligned(
+      rect(body).right,
+      rect(find(".sw-shell")).right,
+      portal + " workspace edge",
+    );
+    const compact = px === 64;
+    expect(
+      getComputedStyle(mark).opacity === "1" &&
+        getComputedStyle(name).opacity === (compact ? "0" : "1") &&
+        getComputedStyle(toggle.querySelector("svg")).opacity ===
+          (compact ? "0" : "1"),
+      portal + " wordmark and toggle visibility",
+    );
+    if (compact) {
+      expect(
+        document
+          .elementFromPoint(rect(mark).left + 13, center(rect(mark)))
+          ?.closest("button") === toggle,
+        portal + " mark expands sidebar",
+      );
+    } else {
+      expect(
+        rect(toggle).left - rect(name).right >= 32,
+        portal + " wordmark clearance",
+      );
       fits(find(".sw-wordmark"), portal + " wordmark");
       for (const label of all(".sw-side nav button span")) {
         fits(label, portal + " " + label.textContent);
@@ -339,7 +371,7 @@ async function checkSidebar(until, portal) {
     divider.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   try {
     reset();
-    await size(218);
+    await size(240);
     const before = rect(find(".sw-body")).width;
     // Synthetic pointer events have no active device for native capture.
     const pointer = (type, x) =>
@@ -353,25 +385,54 @@ async function checkSidebar(until, portal) {
       );
     divider.setPointerCapture = () => {};
     try {
-      pointer("pointerdown", 218);
-      pointer("pointermove", 190);
+      pointer("pointerdown", 240);
       await until(() => side.dataset.resizing, portal + " drag started");
-      aligned(
-        rect(divider).left + rect(divider).width / 2,
-        190,
-        portal + " drag guide",
-      );
-      aligned(rect(find(".sw-body")).width, before, portal + " drag reflow");
+      // Include both sides of the compact threshold, then reverse the drag.
+      for (const x of [268, 220, 182, 142, 138, 94, 64, 146, 225]) {
+        pointer("pointermove", x);
+        aligned(
+          rect(divider).left + rect(divider).width / 2,
+          x,
+          portal + " divider follows pointer",
+        );
+        aligned(rect(side).right, x, portal + " live sidebar width");
+        aligned(rect(body).left, x, portal + " attached workspace");
+        aligned(
+          rect(body).right,
+          rect(find(".sw-shell")).right,
+          portal + " fixed right edge",
+        );
+        aligned(rect(mark).left + 13, 32, portal + " fixed mark");
+        expect(
+          getComputedStyle(divider).backgroundImage === "none",
+          portal + " detached blue guide",
+        );
+        if (x < 180)
+          expect(
+            getComputedStyle(name).opacity === "0",
+            portal + " title overlaps toggle",
+          );
+      }
       key("Escape");
       await until(() => !side.dataset.resizing, portal + " drag canceled");
-      pointer("pointerup", 190);
-      await size(218);
-      pointer("pointerdown", 218);
-      pointer("pointermove", 188);
-      pointer("pointerup", 188);
-      await size(188);
+      pointer("pointerup", 225);
+      await size(240);
+      pointer("pointerdown", 240);
+      pointer("pointermove", 265);
+      pointer("pointerup", 265);
+      await size(265);
+      pointer("pointerdown", 265);
+      pointer("pointermove", 112);
+      pointer("pointerup", 112);
+      await size(64);
+      toggle.click();
+      await size(265);
+      pointer("pointerdown", 265);
+      pointer("pointermove", 284);
+      pointer("pointercancel", 284);
+      await size(265);
       reset();
-      await size(218);
+      await size(240);
     } finally {
       delete divider.setPointerCapture;
     }
@@ -379,7 +440,7 @@ async function checkSidebar(until, portal) {
     await size(64);
     aligned(
       rect(find(".sw-body")).width - before,
-      154,
+      176,
       portal + " gained space",
     );
     for (const item of all(".sw-side nav button")) {
@@ -415,9 +476,9 @@ async function checkSidebar(until, portal) {
     );
     active.blur();
     toggle.click();
-    await size(218);
+    await size(240);
     key("ArrowLeft");
-    await size(208);
+    await size(230);
     key("End");
     await size(300);
     key("Home");
@@ -427,7 +488,7 @@ async function checkSidebar(until, portal) {
     key("Home");
     await size(64);
     key("ArrowRight");
-    await size(176);
+    await size(216);
     for (const item of all(".sw-side nav button")) {
       fits(item, portal + " narrow navigation");
       expect(
@@ -437,11 +498,11 @@ async function checkSidebar(until, portal) {
     }
     if (saved !== undefined)
       expect(
-        JSON.parse(localStorage.getItem(storeKey))?.width === 176,
+        JSON.parse(localStorage.getItem(storeKey))?.width === 216,
         portal + " saved preference",
       );
     reset();
-    await size(218);
+    await size(240);
   } finally {
     if (saved === null) localStorage.removeItem(storeKey);
     else if (saved !== undefined) localStorage.setItem(storeKey, saved);

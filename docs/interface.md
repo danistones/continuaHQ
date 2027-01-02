@@ -124,7 +124,7 @@ Use the shared Auton palette for the admin and staff workspaces, their loading s
 
 In Admin, Workspace contains Overview, Accounts, Staff and Provider cleanup. Programs contains Program rules, Cohorts, Info sessions and Brand kit. Activity is hidden in both portals. Existing activity records remain available to the backend and old admin bookmarks for Activity open Overview.
 
-On desktop, hover or focus a page to see what it does. The button at the right of the sidebar header switches between icons and the last expanded width. Drag the divider to preview a width, release to apply or press Escape to cancel. Use the arrow keys on the focused divider to resize. Double-click to reset. Each browser remembers Admin and Staff separately. Offline previews use separate preferences.
+On desktop, hover or focus a page to see what it does. The button at the right of the sidebar header switches between icons and the last expanded width. In the icon rail, click the Continua mark to expand. Drag the divider to resize the sidebar and workspace together. Release to save or press Escape to cancel. Use the arrow keys on the focused divider to resize. Double-click to reset. Each browser remembers Admin and Staff separately. Offline previews use separate preferences.
 
 Show PDF upload health at the top of Overview. Active failures, stale checks, refresh errors and recent recoveries also appear on other admin tabs. Expand the row for individual checks and incident times. Refresh the visible workspace every 30 seconds and on reconnect or return. Mark results overdue after 11 minutes. Show Recovered for one hour after the first passing check, then keep the most recent incident available under Healthy.
 

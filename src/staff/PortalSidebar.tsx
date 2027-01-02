@@ -23,9 +23,8 @@ export function PortalSidebar({
 }: Props) {
   const id = useId();
   const portal = owner ? "Admin" : "Staff";
-  const { width, collapsed, dragging, slide, toggle, handle } = useSidebarWidth(
-    "continua.sidebar." + (preview ? "preview." : "") + portal,
-  );
+  const { sidebar, width, collapsed, dragging, toggle, handle } =
+    useSidebarWidth("continua.sidebar." + (preview ? "preview." : "") + portal);
   const action = collapsed ? "Expand sidebar" : "Collapse sidebar";
   const groups = [...new Set(pages.map((page) => page.group))].map((group) => ({
     group,
@@ -33,11 +32,11 @@ export function PortalSidebar({
   }));
   return (
     <aside
+      ref={sidebar}
       className="sw-side"
       aria-label={portal}
       id={id}
       data-compact={collapsed || undefined}
-      data-slide={slide || undefined}
       data-resizing={dragging || undefined}
       style={{ "--sidebar-width": width + "px" } as CSSProperties}
     >

@@ -1,21 +1,22 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 const compact = 64;
-const min = 176;
+const min = 216;
 const max = 300;
-const initial = { width: 218, collapsed: false };
+const initial = { width: 240, collapsed: false };
 
 function load(key: string) {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "null");
     if (
       Number.isInteger(value?.width) &&
-      value.width >= min &&
+      value.width >= 176 &&
       value.width <= max &&
       typeof value.collapsed === "boolean"
     )
       return {
-        width: value.width as number,
+        // Keep the previous collapsed preference, even for older narrow rails.
+        width: Math.max(min, value.width),
         collapsed: value.collapsed as boolean,
       };
   } catch {
@@ -26,18 +27,16 @@ function load(key: string) {
 
 export function useSidebarWidth(key: string) {
   const [size, set] = useState(() => load(key));
-  const [slide, setSlide] = useState(false);
+  const sidebar = useRef<HTMLElement>(null);
   const [dragging, drag] = useState(false);
   const start = useRef<{
     pointer: number;
     divider: HTMLElement;
-    x: number;
-    size: typeof initial;
+    offset: number;
   } | null>(null);
   const width = size.collapsed ? compact : size.width;
 
   function save(next: typeof initial) {
-    setSlide(!start.current && next.collapsed !== size.collapsed);
     set(next);
     try {
       localStorage.setItem(key, JSON.stringify(next));
@@ -46,23 +45,26 @@ export function useSidebarWidth(key: string) {
     }
   }
   function toggle() {
+    if (start.current) return;
     save({ ...size, collapsed: !size.collapsed });
   }
-  function resized(x: number) {
-    const from = start.current!;
-    const target = Math.round(
-      (from.size.collapsed ? compact : from.size.width) + x - from.x,
+  function dragWidth(x: number) {
+    return Math.min(
+      max,
+      Math.max(compact, Math.round(x - start.current!.offset)),
     );
-    // Snap to an icon rail instead of clipping labels. Remember the prior width.
-    return target < (min + compact) / 2
-      ? { ...from.size, collapsed: true }
-      : { width: Math.min(max, Math.max(min, target)), collapsed: false };
   }
   function endDrag() {
-    if (!start.current) return;
-    start.current.divider.style.removeProperty("translate");
+    const from = start.current;
+    if (!from) return;
     start.current = null;
+    sidebar.current?.style.removeProperty("width");
+    if (from.divider.hasPointerCapture(from.pointer))
+      from.divider.releasePointerCapture(from.pointer);
     drag(false);
+  }
+  function cancel(e: PointerEvent) {
+    if (start.current?.pointer === e.pointerId) endDrag();
   }
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "Escape") return endDrag();
@@ -109,32 +111,45 @@ export function useSidebarWidth(key: string) {
     onKeyDown,
     onDoubleClick: () => save(initial),
     onPointerDown(e: PointerEvent<HTMLElement>) {
-      if (!e.isPrimary || e.button !== 0 || start.current) return;
+      const side = sidebar.current;
+      if (!side || !e.isPrimary || e.button !== 0 || start.current) return;
+      // Catch a moving rail where it is, even mid-transition.
+      const current = side.getBoundingClientRect().width;
       e.currentTarget.setPointerCapture(e.pointerId);
       e.currentTarget.focus({ preventScroll: true });
+      side.style.width = current + "px";
       start.current = {
         pointer: e.pointerId,
         divider: e.currentTarget,
-        x: e.clientX,
-        size,
+        offset: e.clientX - current,
       };
       drag(true);
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
-      if (start.current?.pointer !== e.pointerId) return;
-      // Only move the guide. Reflowing the applicant table on every pointer
-      // event would repeatedly switch its responsive columns during a drag.
-      const next = resized(e.clientX);
-      e.currentTarget.style.translate =
-        (next.collapsed ? compact : next.width) - width + "px";
+      if (start.current?.pointer !== e.pointerId || !sidebar.current) return;
+      // One write, no layout reads, React renders or storage writes per move.
+      sidebar.current.style.width = dragWidth(e.clientX) + "px";
     },
     onPointerUp(e: PointerEvent) {
       if (start.current?.pointer !== e.pointerId) return;
-      save(resized(e.clientX));
+      const target = dragWidth(e.clientX);
+      // Follow the pointer continuously. Only settle to a usable width on release.
+      save(
+        target < (min + compact) / 2
+          ? { ...size, collapsed: true }
+          : { width: Math.max(min, target), collapsed: false },
+      );
       endDrag();
     },
-    onLostPointerCapture: endDrag,
-    onPointerCancel: endDrag,
+    onLostPointerCapture: cancel,
+    onPointerCancel: cancel,
   };
-  return { width, collapsed: size.collapsed, dragging, slide, toggle, handle };
+  return {
+    sidebar,
+    width,
+    collapsed: size.collapsed,
+    dragging,
+    toggle,
+    handle,
+  };
 }

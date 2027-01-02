@@ -236,39 +236,34 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
     scrollbar-gutter: stable;
   }
   .sw-shell[data-system="auton"] {
-    container-type: inline-size;
-    overflow-x: clip;
-    --rail-time: 220ms;
     & .sw-side {
+      container: sidebar / inline-size;
       width: var(--sidebar-width);
       overflow: visible;
       padding: 0 10px 12px;
       gap: 18px;
       z-index: 3;
     }
-    /* Keep the workspace at the wider of its two sizes during the slide.
-       Tables cross their breakpoints just once, even on a busy page. */
-    & .sw-side[data-compact] + .sw-body {
-      min-width: calc(100cqi - 64px);
-    }
-    & .sw-side[data-slide] {
-      transition: width var(--rail-time) cubic-bezier(0.25, 0.8, 0.25, 1);
-    }
-    & .sw-side[data-slide]:not([data-compact]) + .sw-body {
-      transition: min-width 0s var(--rail-time);
+    /* The grid shares one moving edge. Let the workspace fill the remaining
+       space on every frame, with no delayed width change or detached guide. */
+    & .sw-side:not([data-resizing]) {
+      transition: width 250ms cubic-bezier(0.33, 0, 0.3, 1);
     }
     & .sw-brand {
+      position: relative;
       padding: 0;
       gap: 0;
       font-size: 19px;
-    }
-    & .sw-wordmark {
-      min-width: 0;
       overflow: clip;
-      white-space: nowrap;
     }
-    & .sw-wordmark svg {
-      margin-left: 8px;
+    /* The same mark stays centered over the nav icons. At 64px the button
+       rests just behind it and the mark itself is the expand target. */
+    & .sw-wordmark {
+      position: absolute;
+      left: 9px;
+      z-index: 1;
+      pointer-events: none;
+      white-space: nowrap;
     }
     & .sw-brand button {
       margin-left: auto;
@@ -349,23 +344,33 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
       font-size: 14px;
       font-weight: 520;
     }
-    &
-      .sw-side[data-slide]
-      :is(.sw-wordmark, nav p, nav button span, .sw-staff-identity) {
-      transition: opacity 100ms ease-out 110ms;
-    }
-    & .sw-side[data-compact] {
-      & :is(.sw-wordmark, nav p, nav button span, .sw-staff-identity) {
-        pointer-events: none;
+    /* Fade by available space, not elapsed time. Even a fast reversal cannot
+       leave the wordmark under the button. Older browsers use the cutoffs. */
+    @container sidebar (width < 194px) {
+      & .sw-wordmark strong {
         opacity: 0;
-        transition: opacity 65ms ease-out;
+        opacity: calc((100cqi - 170px) / 24px);
       }
-      & nav > div::before {
+    }
+    @container sidebar (width < 170px) {
+      & .sw-wordmark strong {
+        display: none;
+      }
+    }
+    @container sidebar (width < 178px) {
+      & :is(.sw-side nav p, .sw-side nav button span, .sw-staff-identity) {
+        opacity: 0;
+        opacity: calc((100cqi - 140px) / 38px);
+      }
+      & .sw-side nav > div::before {
         opacity: 1;
-        transition: opacity 100ms ease-out 85ms;
+        opacity: calc((140px - 100cqi) / 38px);
       }
+    }
+    @container sidebar (width < 116px) {
       & .sw-brand button svg {
-        transform: scaleX(-1);
+        opacity: 0;
+        opacity: calc((100cqi - 86px) / 30px);
       }
     }
     & .sw-resize {
@@ -384,18 +389,18 @@ body:has(.sw-shell[data-system="auton"]) .sw-modal {
       width: 3px;
       border-radius: 4px;
       background: var(--fu-line-strong);
+      opacity: 0;
+      transition: opacity 120ms;
     }
     & .sw-resize:is(:hover, :focus-visible),
     & .sw-side[data-resizing] .sw-resize {
       outline: none;
-      background: linear-gradient(var(--fu-accent), var(--fu-accent)) center /
-        2px 100% no-repeat;
       &::before {
-        width: 5px;
-        background: var(--fu-accent);
+        opacity: 1;
       }
     }
     & .sw-resize:focus-visible::before {
+      background: var(--fu-accent);
       box-shadow: 0 0 0 3px var(--fu-accent-soft);
     }
     &:has(.sw-side[data-resizing]) {
