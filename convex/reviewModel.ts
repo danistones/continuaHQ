@@ -39,6 +39,7 @@ export type ReviewFile = {
   notes?: {
     message: string;
     resolved?: { by: string; at: number };
+    highlightRemoved?: true;
     area?: DocumentEvent["area"];
     reviewer: string;
     at: number;

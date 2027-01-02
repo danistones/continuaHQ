@@ -90,6 +90,7 @@ export async function patchApplicant(modules) {
     assert(
       [
         "aa80bb539132c04fa5eda28c9433bbd223ffd1dd274d14262be8daf532c22469",
+        "293e771cbb3a576a215413b9e45668d19dde3269b2eb46c6fc0dd53beaefb023",
         "728f4ca9a9b68f0f57c8b817fe3531f321297c6d4897b26e3dd7c6642b851c0a",
       ].includes(digest(review.source)),
       "Review the current applicant module before publishing",
@@ -162,8 +163,26 @@ async function Ye(ctx,student,grant,cohort,planning,canReview,release){
     schema.source = additions + schema.source;
     delete schema.sourceMap;
   }
+  // An installed review schema already contains the other private note events.
+  // Extend just its existing action union without recompiling unrelated tables.
+  if (!schema.source.includes('"removeHighlight"')) {
+    const previous =
+      /([\w$]+)\.literal\("reopenNote"\),\1\.literal\("approve"\)/g;
+    assert.equal(
+      schema.source.match(previous)?.length,
+      1,
+      "Unexpected note action validator",
+    );
+    schema.source = schema.source.replace(previous, (_, v) =>
+      ["reopenNote", "removeHighlight", "restoreHighlight", "approve"]
+        .map((a) => v + '.literal("' + a + '")')
+        .join(","),
+    );
+    delete schema.sourceMap;
+  }
   assert(
-    schema.source.includes("continuaReviewFields") &&
+    schema.source.includes('"restoreHighlight"') &&
+      schema.source.includes("continuaReviewFields") &&
       staff.source.includes("continuaApplicantEvaluation"),
   );
 }
@@ -186,6 +205,35 @@ export function checkIndexes(change) {
 export function checkSchema(previous, next) {
   const old = JSON.parse(previous),
     installed = JSON.parse(next);
+  if (old.tables.some((t) => t.tableName === "courseEquivalencies")) {
+    const actions = (schema) =>
+      schema.tables.find((t) => t.tableName === "applicantReviews")
+        ?.documentType.value.document?.fieldType.value.action.fieldType;
+    const before = actions(old),
+      after = actions(installed);
+    assert(
+      before?.type === "union" && after?.type === "union",
+      "Missing review actions",
+    );
+    const additions = ["removeHighlight", "restoreHighlight"];
+    for (const name of additions) {
+      assert(!before.value.some((x) => x.value === name));
+      assert.equal(
+        after.value.filter((x) => x.type === "literal" && x.value === name)
+          .length,
+        1,
+      );
+    }
+    after.value = after.value.filter((x) => !additions.includes(x.value));
+    const byName = (a, b) => a.tableName.localeCompare(b.tableName);
+    old.tables.sort(byName);
+    installed.tables.sort(byName);
+    assert(
+      isDeepStrictEqual(old, installed),
+      "Unexpected schema changes beyond private highlight actions",
+    );
+    return;
+  }
   const added = installed.tables.filter(
     (t) => t.tableName === "courseEquivalencies",
   );

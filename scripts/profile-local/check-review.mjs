@@ -100,6 +100,61 @@ export async function checkReview(home) {
     await hit("Close");
     await reader.waitFor({ state: "detached" });
     await p.emulateMedia({ reducedMotion: "reduce" });
+    await hit("Highlight " + pdf);
+    const layer = reader.locator(".ar-draw").first();
+    const field = reader.getByRole("textbox", { name: "Private note" });
+    const drag = async (top) => {
+      step = "drag highlighted area";
+      await layer.waitFor();
+      await reader.locator("canvas[data-painted]").first().waitFor();
+      const b = await layer.boundingBox();
+      assert(b && b.width > 100);
+      await p.mouse.move(b.x + b.width * 0.1, b.y + b.height * top);
+      await p.mouse.down();
+      await p.mouse.move(b.x + b.width * 0.7, b.y + b.height * (top + 0.025), {
+        steps: 8,
+      });
+      await p.mouse.up();
+      await field.waitFor();
+    };
+    await drag(0.19);
+    await hit("Undo highlight");
+    await layer.waitFor();
+    await drag(0.23);
+    await field.fill("First marked line.");
+    await hit("Save note");
+    await btn("Remove highlight 2").waitFor();
+    await drag(0.32);
+    await field.fill("Second marked line.");
+    await field.press("Control+Enter");
+    await btn("Remove highlight 3").waitFor();
+    await layer.waitFor();
+    assert.equal(await reader.locator("[data-mark]").count(), 2);
+    await hit("Undo last highlight");
+    await btn("Restore highlight 3").waitFor();
+    await layer.waitFor();
+    await hit("Stop highlighting");
+    await layer.waitFor({ state: "detached" });
+    await hit("Restore highlight 3");
+    await btn("Remove highlight 3").waitFor();
+    await hit("Remove highlight 2");
+    await btn("Restore highlight 2").waitFor();
+    assert.equal(await reader.locator("[data-mark]").count(), 1);
+    await hit("Close");
+    await reader.waitFor({ state: "detached" });
+    await p.reload();
+    await tab(/^Documents/);
+    await hit("Open " + pdf);
+    await btn("First marked line.").waitFor();
+    await btn("Go to highlight 3. Second marked line.").waitFor();
+    await hit("Restore highlight 2");
+    await btn("Go to highlight 2. First marked line.").waitFor();
+    assert.equal(await reader.locator("[data-mark]").count(), 2);
+    await hit("Close");
+    await reader.waitFor({ state: "detached" });
+    console.log(
+      "Continuous highlighting, undo, note preservation and restore after reload passed.",
+    );
     step = "course match";
     await tab(/^Courses/);
     const row = p.getByRole("row").filter({ hasText: "ANATOMY 1" });
@@ -122,9 +177,20 @@ export async function checkReview(home) {
     await p.getByText("Equivalent to Human Anatomy").waitFor();
     assert.equal(await p.getByText("Example program guide").count(), 0);
     assert.equal(await p.getByText("Check final grade.").count(), 0);
+    assert.equal(await p.getByText(/marked line\./).count(), 0);
     step = "mobile layout";
     await p.setViewportSize({ width: 390, height: 844 });
     await hit("Staff profile");
+    await tab(/^Documents/);
+    await hit("Highlight " + pdf);
+    await layer.waitFor();
+    assert(
+      await reader.evaluate((el) => el.scrollWidth <= el.clientWidth + 2),
+      "Mobile viewer overflow",
+    );
+    await hit("Stop highlighting");
+    await hit("Close");
+    await reader.waitFor({ state: "detached" });
     await tab(/^Courses/);
     await row.getByRole("button", { name: "Confirmed" }).click();
     await p.getByRole("dialog").waitFor();

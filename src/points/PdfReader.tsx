@@ -266,6 +266,7 @@ function Page({
     let cancelled = false,
       stop: (() => void) | undefined;
     if (!visible || !width) {
+      delete target.dataset.painted;
       target.width = target.height = 0;
       return;
     }
@@ -285,6 +286,7 @@ function Page({
       const task = page.render({ canvas: target, viewport: view });
       stop = () => task.cancel();
       await task.promise;
+      if (!cancelled) target.dataset.painted = "true";
     }
     paint().catch(() => {
       if (!cancelled) fail(true);

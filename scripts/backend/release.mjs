@@ -175,7 +175,7 @@ async function deploy() {
             startPush,
             dryRun,
             message: applicant
-              ? "Review applicant evidence, resolve notes and save verified course equivalencies"
+              ? "Allow staff to remove and restore private highlights while preserving notes"
               : "Record PDF check failures and automatic recoveries for admin",
           },
           true,

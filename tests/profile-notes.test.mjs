@@ -144,3 +144,77 @@ test("activity keeps exact changed course positions across a later comment", asy
   });
   assert.deepEqual((await f.review()).history[1].courseTargets, [add, drop]);
 });
+
+test("staff can remove and restore a specific highlight without changing private notes, decisions or scores", async (t) => {
+  const f = await evidenceFixture(t);
+  const initial = await f.review();
+  const [file, other] = initial.files.filter((x) => x.available);
+  const key = file.key;
+  const read = (d) => d.files.find((x) => x.key === key);
+  const area = { page: 1, left: 0.1, top: 0.36, width: 0.55, height: 0.03 };
+  await f.event(initial, { key, action: "approve" });
+  const before = await f.student();
+  const approved = await f.review();
+  await f.event(approved, {
+    key,
+    action: "comment",
+    area,
+    message: "Read the original course title.",
+  });
+  const first = await f.review();
+  const remove = {
+    key,
+    action: "removeHighlight",
+    noteRevision: first.revision,
+  };
+  const restore = { ...remove, action: "restoreHighlight" };
+  const secondArea = { ...area, top: 0.75 };
+  await f.event(first, {
+    key,
+    action: "comment",
+    area: secondArea,
+    message: "College name",
+  });
+  const second = await f.review();
+  await f.event(second, { key, action: "comment", message: "File note" });
+  const all = await f.review();
+  await assert.rejects(f.event(first, remove));
+  await assert.rejects(f.event(all, remove, f.clients[0]));
+  for (const invalid of [
+    restore,
+    { ...remove, key: other.key },
+    { ...remove, noteRevision: all.revision },
+    { ...remove, area },
+    { ...remove, message: "rewrite" },
+    { ...remove, noteRevision: 0 },
+    { key, action: "removeHighlight" },
+  ]) {
+    await assert.rejects(f.event(all, invalid));
+  }
+  await f.event(all, remove);
+  const removed = await f.review();
+  assert.equal(read(removed).notes.length, 3);
+  assert.equal(read(removed).notes[2].message, read(first).notes[0].message);
+  assert.equal(read(removed).notes[2].area, undefined);
+  assert.equal(read(removed).notes[2].highlightRemoved, true);
+  assert.deepEqual(read(removed).notes[1].area, secondArea);
+  assert.deepEqual(read(removed).decision, read(approved).decision);
+  assert.deepEqual(removed.points, approved.points);
+  assert.deepEqual(await f.student(), before);
+  assert.equal(removed.history[0].document.noteRevision, first.revision);
+  await assert.rejects(f.event(removed, remove));
+  await assert.rejects(f.event(removed, restore, f.clients[0]));
+  await f.event(removed, restore);
+  const restored = await f.review();
+  assert.deepEqual(read(restored).notes, read(all).notes);
+  assert.deepEqual(await f.student(), before);
+  assert.deepEqual(
+    restored.history.slice(0, 2).map((h) => h.document.action),
+    ["restoreHighlight", "removeHighlight"],
+  );
+  assert(
+    !JSON.stringify(await f.review(f.clients[0])).includes("removeHighlight"),
+  );
+  await f.event(restored, remove);
+  assert.equal(read(await f.review()).notes[2].area, undefined);
+});

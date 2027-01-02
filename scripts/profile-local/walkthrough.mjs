@@ -234,7 +234,7 @@ export async function capture(home) {
       );
       await p.keyboard.press("Meta+Enter");
       await drawer.locator("[data-note]").first().waitFor();
-      await hit("Highlight");
+      await button("Stop highlighting").waitFor();
       await mark(
         0.299,
         "Physiology verified against the original grade and four semester units.",
@@ -337,7 +337,7 @@ export async function capture(home) {
         await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth + 2),
         "Mobile drawer overflow",
       );
-      await hit("Cancel highlight");
+      await hit("Stop highlighting");
       await close();
       assert.ok(
         await p.evaluate(

@@ -11,7 +11,12 @@ import { GridPending } from "../auth/SessionPending";
 import { Button, Dialog, DropdownMenu, Icon, IconButton, Tooltip } from "../ui";
 import type { ReviewFile } from "../../convex/reviewModel";
 import { eventTitles, type DocumentEvent } from "../../convex/profileEvent";
-const Reader = lazy(() => import("../points/PdfReader"));
+const loadReader = () => import("../points/PdfReader");
+const Reader = lazy(loadReader);
+// Only warm the viewer code. Reading a file still requires an explicit open.
+function prepareReader() {
+  void loadReader().catch(() => {});
+}
 type Area = NonNullable<DocumentEvent["area"]>;
 export type Mode = "open" | "highlight";
 export type Write = (event: DocumentEvent, revision: number) => Promise<void>;
@@ -71,7 +76,11 @@ export function FileActions({
   busy,
 }: FileControls & { edit: boolean; open: (mode: Mode) => void }) {
   return (
-    <div className="ar-tools">
+    <div
+      className="ar-tools"
+      onPointerEnter={prepareReader}
+      onFocus={prepareReader}
+    >
       <Button
         variant="secondary"
         size="sm"
@@ -147,8 +156,12 @@ export function FileDesk({
   const [message, text] = useState(""),
     [error, setError] = useState(""),
     [busy, wait] = useState(false);
-  const [area, setArea] = useState<Area>(),
-    [drawing, draw] = useState(initial === "highlight");
+  const [area, setArea] = useState<Area>();
+  // The tool stays active while the composer pauses pointer capture.
+  const [highlighting, setHighlighting] = useState(initial === "highlight");
+  const [picking, setPicking] = useState(false);
+  const drawing = highlighting && (mode === "open" || picking);
+  const [recent, setRecent] = useState<number>();
   const [focus, select] = useState<number | undefined>(initialNote),
     [hover, over] = useState<number>();
   const [ready, loaded] = useState(false);
@@ -159,18 +172,24 @@ export function FileDesk({
   const notes = file.notes ?? [],
     active = hover ?? focus,
     decision = file.decision?.action;
+  const lastMark = notes.find((n) => n.revision === recent && n.area);
   const dirty = !!message.trim() || !!area;
   const reduced = () => motion() === "instant";
   function reset() {
     setMode("open");
     setError("");
     setArea(undefined);
-    draw(false);
+    setPicking(false);
     text("");
     start.current = null;
   }
   function discard(exit = false) {
-    if (busy || (dirty && !window.confirm("Discard the unsaved note?"))) return;
+    if (
+      busy ||
+      ((exit ? dirty : message.trim()) &&
+        !window.confirm("Discard the unsaved note?"))
+    )
+      return;
     if (exit) setOpen(false);
     else reset();
   }
@@ -188,12 +207,40 @@ export function FileDesk({
     setError("");
     select(undefined);
     over(undefined);
-    if (!drawing && mode === "open") base.current = revision;
-    draw(!drawing);
+    if (highlighting) {
+      if (drawing) setArea(undefined);
+      setHighlighting(false);
+      setPicking(false);
+      setRecent(undefined);
+    } else {
+      setHighlighting(true);
+      setPicking(mode === "comment" && !area);
+    }
   }
-  async function save(action: "comment" | "decline" | "approve" | "clear") {
+  function undoDraft() {
+    start.current = null;
+    setArea(undefined);
+    setError("");
+    if (!message.trim()) {
+      reset();
+      if (highlighting) root.current?.focus({ preventScroll: true });
+    } else textarea.current?.focus();
+  }
+  async function save(
+    action:
+      | "comment"
+      | "decline"
+      | "approve"
+      | "clear"
+      | "removeHighlight"
+      | "restoreHighlight",
+    noteRevision?: number,
+  ) {
     if (!write || !file.key || busy || !ready) return;
-    const direct = action === "clear" || action === "approve";
+    const changeMark =
+      action === "removeHighlight" || action === "restoreHighlight";
+    if (changeMark && (mode !== "open" || dirty || !noteRevision)) return;
+    const direct = action === "clear" || action === "approve" || changeMark;
     const expected = direct ? revision : base.current;
     if (!direct && !message.trim()) return;
     if (expected !== revision) {
@@ -209,14 +256,21 @@ export function FileDesk({
         {
           key: file.key,
           action,
+          ...(changeMark ? { noteRevision } : {}),
           ...(!direct ? { message: message.trim() } : {}),
           ...(action === "comment" && area ? { area } : {}),
         },
         expected,
       );
       reset();
+      if (highlighting) root.current?.focus({ preventScroll: true });
       if (action === "comment") {
         select(expected + 1);
+        setRecent(highlighting && area ? expected + 1 : undefined);
+        over(undefined);
+      } else if (changeMark) {
+        setRecent(undefined);
+        select(noteRevision);
         over(undefined);
       }
     } catch (e) {
@@ -250,7 +304,7 @@ export function FileDesk({
     if (done) {
       start.current = null;
       if (ok) {
-        draw(false);
+        setPicking(false);
         setMode("comment");
         select(undefined);
       } else setError("Drag over a larger area.");
@@ -290,7 +344,7 @@ export function FileDesk({
   }, [ready, focus, initialNote, notes.length]);
   const [origin, from] = useState<"note" | "mark">("note");
   useEffect(() => {
-    if (hover === undefined || drawing) return;
+    if (hover === undefined || (drawing && origin === "mark")) return;
     const timer = setTimeout(
       () => reveal(hover, origin === "note" ? "mark" : "note"),
       reduced() ? 0 : 135,
@@ -299,7 +353,7 @@ export function FileDesk({
   }, [hover, origin, drawing]);
   function pair(id: number, side: "mark" | "note") {
     const enter = () => {
-      if (!drawing) {
+      if (!drawing || side === "note") {
         over(id);
         from(side);
       }
@@ -335,7 +389,31 @@ export function FileDesk({
       }}
       title={file.label}
     >
-      <div className="ar-desk-body" ref={root} data-drawing={drawing}>
+      <div
+        className="ar-desk-body"
+        ref={root}
+        tabIndex={-1}
+        data-drawing={drawing}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.defaultPrevented || busy) return;
+          if (e.key === "Escape" && highlighting) {
+            e.preventDefault();
+            e.stopPropagation();
+            highlight();
+          } else if (
+            drawing &&
+            lastMark &&
+            (e.metaKey || e.ctrlKey) &&
+            !e.shiftKey &&
+            e.key.toLowerCase() === "z" &&
+            !start.current &&
+            !(e.target instanceof HTMLTextAreaElement)
+          ) {
+            e.preventDefault();
+            void save("removeHighlight", lastMark.revision);
+          }
+        }}
+      >
         <div className="pt-reader">
           <Suspense fallback={<GridPending label="Preparing preview" />}>
             <Reader
@@ -393,15 +471,23 @@ export function FileDesk({
                             style={style(area)}
                           />
                         )}
-                        {drawing && write && (
+                        {drawing && write && ready && !busy && (
                           <div
                             className="ar-draw"
                             aria-label={"Highlight area on page " + n}
                             onPointerDown={(e) => {
-                              if (e.button !== 0 || !e.isPrimary) return;
+                              if (
+                                e.button !== 0 ||
+                                !e.isPrimary ||
+                                start.current
+                              )
+                                return;
                               e.preventDefault();
                               e.currentTarget.setPointerCapture(e.pointerId);
                               setError("");
+                              if (mode === "open") base.current = revision;
+                              select(undefined);
+                              over(undefined);
                               start.current = {
                                 ...point(e),
                                 pointer: e.pointerId,
@@ -434,17 +520,29 @@ export function FileDesk({
                   {write && (
                     <Button
                       size="sm"
-                      variant={drawing ? "primary" : "secondary"}
-                      aria-pressed={drawing}
+                      variant={highlighting ? "primary" : "secondary"}
+                      aria-pressed={highlighting}
                       disabled={!ready || busy || mode === "decline"}
                       onClick={highlight}
-                      leading={<Icon name="Pencil" size={15} />}
+                      leading={
+                        <Icon
+                          name={highlighting ? "check" : "Pencil"}
+                          size={15}
+                        />
+                      }
                     >
-                      {drawing
-                        ? "Cancel highlight"
-                        : area
-                          ? "Redraw"
-                          : "Highlight"}
+                      {highlighting ? "Stop highlighting" : "Highlight"}
+                    </Button>
+                  )}
+                  {write && drawing && lastMark && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy || !ready}
+                      aria-label="Undo last highlight"
+                      onClick={() => save("removeHighlight", lastMark.revision)}
+                    >
+                      Undo
                     </Button>
                   )}
                   {write && !drawing && mode === "open" && (
@@ -467,7 +565,7 @@ export function FileDesk({
               </div>
               {drawing && (
                 <p role="status" className="ar-draw-tip">
-                  Drag on the PDF to add a note.
+                  Drag on the PDF, then save your note.
                 </p>
               )}
               {form && write && (
@@ -498,6 +596,16 @@ export function FileDesk({
                       }}
                     />
                   </label>
+                  {privateNote && area && (
+                    <button
+                      type="button"
+                      className="ar-highlight-action"
+                      disabled={busy}
+                      onClick={undoDraft}
+                    >
+                      Undo highlight
+                    </button>
+                  )}
                   {!privateNote && (
                     <p>
                       This removes the file from the estimate and shares your
@@ -622,10 +730,34 @@ export function FileDesk({
                         note.message
                       }
                       aria-pressed={focus === id}
-                      disabled={drawing}
                     >
                       {note.message}
                     </button>
+                    {write && (note.area || note.highlightRemoved) && (
+                      <button
+                        type="button"
+                        className="ar-highlight-action"
+                        aria-label={
+                          (note.highlightRemoved
+                            ? "Restore highlight "
+                            : "Remove highlight ") + number
+                        }
+                        disabled={busy || !ready || mode !== "open" || dirty}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void save(
+                            note.highlightRemoved
+                              ? "restoreHighlight"
+                              : "removeHighlight",
+                            id,
+                          );
+                        }}
+                      >
+                        {note.highlightRemoved
+                          ? "Restore highlight"
+                          : "Remove highlight"}
+                      </button>
+                    )}
                   </article>
                 );
               })}

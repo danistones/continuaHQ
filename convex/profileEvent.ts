@@ -13,6 +13,8 @@ export const documentEvent = v.object({
     v.literal("comment"),
     v.literal("resolve"),
     v.literal("reopenNote"),
+    v.literal("removeHighlight"),
+    v.literal("restoreHighlight"),
     v.literal("approve"),
     v.literal("decline"),
     v.literal("clear"),
@@ -37,9 +39,16 @@ export const eventTitles = {
   comment: "Commented on",
   resolve: "Resolved a note on",
   reopenNote: "Reopened a note on",
+  removeHighlight: "Removed a highlight from",
+  restoreHighlight: "Restored a highlight on",
 };
 export function validEvent(e: DocumentEvent, pages: number) {
-  if (e.action === "resolve" || e.action === "reopenNote")
+  if (
+    e.action === "resolve" ||
+    e.action === "reopenNote" ||
+    e.action === "removeHighlight" ||
+    e.action === "restoreHighlight"
+  )
     return (
       Number.isSafeInteger(e.noteRevision) &&
       (e.noteRevision ?? 0) > 0 &&

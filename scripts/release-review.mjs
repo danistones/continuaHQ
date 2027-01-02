@@ -13,7 +13,7 @@ if (
   )
 ) {
   console.error(
-    "Use --development or --release in the clean applicant-evidence checkout.",
+    "Use --development or --release in the clean applicant review checkout.",
   );
   process.exit(1);
 }

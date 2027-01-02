@@ -296,10 +296,13 @@ export async function sharedEvaluation(
       import("./_generated/dataModel").DataModel["applicantReviews"]
     >,
   ) =>
-    q.and(
-      q.neq(q.field("document.action"), "comment"),
-      q.neq(q.field("document.action"), "resolve"),
-      q.neq(q.field("document.action"), "reopenNote"),
+    // Only decisions are student-visible document events. Private annotations
+    // must not change which review sets the student’s estimate or timestamp.
+    q.or(
+      q.eq(q.field("document"), undefined),
+      q.eq(q.field("document.action"), "approve"),
+      q.eq(q.field("document.action"), "decline"),
+      q.eq(q.field("document.action"), "clear"),
     );
   const [pack, release, last] = await Promise.all([
     packet(ctx, student, grant),
@@ -480,9 +483,17 @@ export async function sharedEvaluation(
           .order("desc");
         const permitted = available ? events : events.filter(visibleReview);
         const states = new Map<number, { by: string; at: number } | null>();
+        // Newest first. Keep original geometry in the private event history.
+        const removed = new Map<number, boolean>();
         for await (const e of permitted) {
           const doc = e.document!;
-          if (doc.action === "resolve" || doc.action === "reopenNote") {
+          if (
+            doc.action === "removeHighlight" ||
+            doc.action === "restoreHighlight"
+          ) {
+            if (available && !removed.has(doc.noteRevision!))
+              removed.set(doc.noteRevision!, doc.action === "removeHighlight");
+          } else if (doc.action === "resolve" || doc.action === "reopenNote") {
             if (available && !states.has(doc.noteRevision!))
               states.set(
                 doc.noteRevision!,
@@ -495,7 +506,9 @@ export async function sharedEvaluation(
               notes.push({
                 message: doc.message!,
                 resolved: states.get(e.revision) ?? undefined,
-                area: doc.area,
+                ...(removed.get(e.revision)
+                  ? { highlightRemoved: true as const }
+                  : { area: doc.area }),
                 revision: e.revision,
                 reviewer: e.reviewer ?? "Staff",
                 at: e.at,
@@ -989,7 +1002,19 @@ export const reviewDocument = mutation({
     const file = d.files.find((f) => f.key === event.key && f.available);
     if (!file || !validEvent(event, file.pages ?? 0))
       throw new ConvexError("Check the note, page and highlighted area.");
-    if (event.action === "resolve" || event.action === "reopenNote") {
+    if (
+      event.action === "removeHighlight" ||
+      event.action === "restoreHighlight"
+    ) {
+      const note = file.notes?.find((n) => n.revision === event.noteRevision);
+      if (
+        !note ||
+        (event.action === "removeHighlight"
+          ? !note.area
+          : !note.highlightRemoved)
+      )
+        throw stale();
+    } else if (event.action === "resolve" || event.action === "reopenNote") {
       const note = file.notes?.find((n) => n.revision === event.noteRevision);
       if (!note || !!note.resolved === (event.action === "resolve"))
         throw stale();
