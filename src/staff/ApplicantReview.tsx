@@ -857,12 +857,10 @@ function HistoryEntry({
         )}
       </dl>
       {det ? null : h.document ? (
-        (h.document.message || linkedNote) && (
+        (h.document.message || linkedNote?.message) && (
           <p className="ar-note">
             {noteId ? "Staff only · " : "Student feedback · "}
-            {h.document.message ||
-              linkedNote?.message ||
-              "Highlight on page " + linkedNote?.area?.page}
+            {h.document.message || linkedNote?.message}
           </p>
         )
       ) : (
@@ -1008,7 +1006,8 @@ export function ApplicantReview({
       // bytes, which PDF.js can transfer to its worker and detach.
       const source = await load(i, annotated ? "annotated" : "original");
       if (!source?.byteLength) throw Error("Empty file");
-      hint = "Couldn’t add annotations to this PDF. Try Original PDF.";
+      hint =
+        "Couldn’t create a complete staff copy. Check whether this PDF allows printing or copying.";
       const bytes = annotated
         ? Uint8Array.from(
             await (await import("./reviewPdf")).reviewPdf(source, file),

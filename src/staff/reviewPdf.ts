@@ -37,16 +37,42 @@ export function pageSpace(media: Rect, crop: Rect, angle: number) {
   };
 }
 
-// Work on a fresh byte buffer. This file is generated on demand for authorized staff only.
+type ReviewSource = Pick<ReviewFile, "label" | "notes" | "pages">;
+async function renderCopy(source: ArrayBuffer) {
+  const [reader, { default: worker }, { renderStaffPages }] = await Promise.all(
+    [
+      import("pdfjs-dist"),
+      import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+      import("./renderStaffPages.ts"),
+    ],
+  );
+  reader.GlobalWorkerOptions.workerSrc = worker;
+  return renderStaffPages(source, reader);
+}
+
+// Preserve searchable source text where possible. If an existing file structure
+// can't be edited, rebuild visible pages before applying the same annotations.
 export async function reviewPdf(
   source: ArrayBuffer,
-  file: Pick<ReviewFile, "label" | "notes">,
+  file: ReviewSource,
+  render: (source: ArrayBuffer) => Promise<PDFDocument> = renderCopy,
 ) {
+  if (!file.notes?.length) throw Error("No saved annotations");
+  try {
+    const pdf = await PDFDocument.load(source.slice(0), {
+      updateMetadata: false,
+      throwOnInvalidObject: true,
+    });
+    return await annotate(pdf, file);
+  } catch {
+    const pdf = await render(source);
+    return annotate(pdf, file);
+  }
+}
+async function annotate(pdf: PDFDocument, file: ReviewSource) {
   const notes = [...(file.notes ?? [])].reverse();
-  if (!notes.length) throw Error("No saved annotations");
-  const pdf = await PDFDocument.load(source.slice(0), {
-    updateMetadata: false,
-  });
+  if (!pdf.getPageCount() || (file.pages && file.pages !== pdf.getPageCount()))
+    throw Error("Incomplete source pages");
   const regular = await pdf.embedFont(StandardFonts.Helvetica),
     bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const pages = pdf.getPages();

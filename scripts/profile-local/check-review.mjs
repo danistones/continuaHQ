@@ -24,6 +24,10 @@ export async function checkReview(home) {
     });
     p.setDefaultTimeout(9000);
     const errors = [];
+    p.on("dialog", async (dialog) => {
+      errors.push("Unexpected confirmation dialog");
+      await dialog.dismiss();
+    });
     p.on("pageerror", () => errors.push("Unexpected browser error"));
     await p.route("**/*", (r) =>
       new URL(r.request().url()).origin === new URL(home).origin
@@ -140,6 +144,11 @@ export async function checkReview(home) {
       );
     };
     await drag(0.19);
+    await field.fill("Discard me");
+    await hit("Cancel");
+    await layer.waitFor();
+    assert.equal(await reader.locator("[data-mark]").count(), 0);
+    await drag(0.19);
     await hit("Undo highlight");
     await layer.waitFor();
     await drag(0.23);
@@ -150,7 +159,7 @@ export async function checkReview(home) {
     await btn("Delete highlight 2").waitFor();
     await drag(0.32);
     assert.equal(await field.inputValue(), "");
-    await hit("Save highlight");
+    await field.press("Enter");
     await btn("Delete highlight 3").waitFor();
     await layer.waitFor();
     assert.equal(await reader.locator("[data-mark]").count(), 2);
@@ -173,11 +182,34 @@ export async function checkReview(home) {
     assert.equal(await p.getByText("First marked line.").count(), 0);
     await hit("Undo deletion 2");
     await btn("Go to highlight 2. First marked line.").waitFor();
-    await btn("Go to highlight 3. Page 1").waitFor();
+    await btn("Go to highlight 3").waitFor();
+    assert.equal(await btn("Go to highlight 3").textContent(), "");
     assert.equal(await reader.locator("[data-mark]").count(), 2);
     await reader.locator('[data-mark="2"]').hover();
     await hit("Resize highlight 2");
+    const box = reader.locator(".ar-resize");
+    const before = await box.evaluate((el) => el.style.width);
     await resize("saved highlight", -40, 7);
+    await hit("Cancel placement");
+    assert.equal(await box.evaluate((el) => el.style.width), before);
+    await resize("saved highlight", -40, 7);
+    step = "move saved highlight";
+    const mark = reader.locator('[data-mark="2"]');
+    const pos = await mark.boundingBox();
+    const x = pos.x + pos.width / 2,
+      y = pos.y + pos.height / 2;
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(x + 25, y - 18, { steps: 6 });
+    await p.mouse.up();
+    const moved = await mark.boundingBox();
+    assert(
+      Math.abs(moved.x - pos.x - 25) < 3 && Math.abs(moved.y - pos.y + 18) < 3,
+    );
+    assert(Math.abs(moved.width - pos.width) < 1);
+    const savedLeft = await box.evaluate((el) => el.style.left);
+    await hit("Save highlight placement");
+    await reader.getByText("Highlight saved", { exact: true }).waitFor();
     const savedWidth = await reader
       .locator(".ar-resize")
       .evaluate((el) => el.style.width);
@@ -192,6 +224,7 @@ export async function checkReview(home) {
     await hit("Open " + pdf);
     await hit("Reopen highlight 2");
     await grip.waitFor();
+    assert.equal(await box.evaluate((el) => el.style.left), savedLeft);
     assert.equal(
       await reader.locator(".ar-resize").evaluate((el) => el.style.width),
       savedWidth,
@@ -200,13 +233,10 @@ export async function checkReview(home) {
     await reader
       .getByRole("button", { name: /^Pre-approved document · Maya Chen · / })
       .waitFor();
-    await hit("History");
-    await reader.getByText("Resized highlight", { exact: true }).waitFor();
-    await reader.getByText("Resolved highlight", { exact: true }).waitFor();
-    await reader.getByText("Reopened highlight", { exact: true }).waitFor();
-    await reader.getByText("Added comment", { exact: true }).waitFor();
-    await reader.getByText("Pre-approved document", { exact: true }).waitFor();
-    await hit("Comments");
+    assert.equal(await reader.getByRole("tab", { name: /History/ }).count(), 0);
+    assert.equal(await reader.getByRole("tab").count(), 2);
+    await reader.getByRole("tab", { name: /^Comments/ }).click();
+    await btn("Check final grade.").waitFor();
     assert.equal(await reader.locator("[data-note]").count(), 1);
     await hit("Delete comment 1");
     await btn("Undo deletion 1").waitFor();
@@ -256,7 +286,7 @@ export async function checkReview(home) {
       "Original and annotated PDF downloads verified from reader and table.",
     );
     console.log(
-      "Standalone highlights, comment deletion, draft and saved resizing, resolve, reopen, decision history, undo and reload passed.",
+      "Standalone highlights, comment deletion, Enter to save, cancel, move, resize, resolve, reopen, decision timestamp, undo and reload passed.",
     );
     step = "course match";
     await tab(/^Courses/);

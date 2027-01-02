@@ -6,16 +6,20 @@ import {
   useState,
   type PointerEvent,
 } from "react";
-import { HighlightBox } from "./HighlightBox";
-import {
-  DocumentHistory,
-  PendingRemoval,
-  ReviewTime,
-  describe,
-} from "./DocumentHistory";
+import { changed } from "./placement";
+import { HighlightBox, useHighlightDrag } from "./HighlightBox";
+import { PendingRemoval, ReviewTime, describe } from "./DocumentHistory";
 import { ConvexError } from "convex/values";
 import { GridPending } from "../auth/SessionPending";
-import { Button, Dialog, DropdownMenu, Icon, IconButton, Tooltip } from "../ui";
+import {
+  Button,
+  Dialog,
+  DropdownMenu,
+  Icon,
+  IconButton,
+  Tooltip,
+  Tabs,
+} from "../ui";
 import type { ReviewFile } from "../../convex/reviewModel";
 import { eventTitles, type DocumentEvent } from "../../convex/profileEvent";
 const loadReader = () => import("../points/PdfReader");
@@ -167,9 +171,20 @@ export function FileDesk({
   // The tool stays active while the composer pauses pointer capture.
   const [highlighting, setHighlighting] = useState(initial === "highlight");
   const [picking, setPicking] = useState(false);
-  const drawing = highlighting && (mode === "open" || picking);
+
   const [recent, setRecent] = useState<number>();
-  const [history, showHistory] = useState(false);
+  const moveRegion = useHighlightDrag();
+  const [placement, stage] = useState<{
+    id: number;
+    area: Area;
+    revision: number;
+  }>();
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const timeout = window.setTimeout(() => setSaved(false), 1800);
+    return () => window.clearTimeout(timeout);
+  }, [saved]);
   const [group, choose] = useState<"highlights" | "comments">(() =>
     initial === "highlight" ||
     (initialNote
@@ -182,10 +197,52 @@ export function FileDesk({
   const [bounds, setBounds] = useState<Area>();
   const [focus, select] = useState<number | undefined>(initialNote),
     [hover, over] = useState<number>();
-  useEffect(() => setBounds(undefined), [revision, focus]);
+  const drawing = highlighting && !placement && (mode === "open" || picking);
+  useEffect(() => {
+    if (placement && placement.revision !== revision && !busy) {
+      stage(undefined);
+      setBounds(undefined);
+      setError(
+        "The review changed. Check the latest position before editing again.",
+      );
+    }
+  }, [revision, placement, busy]);
   const current = file.notes?.find((note) => note.revision === focus);
   const editable = mode === "open" && !current?.resolved ? current?.area : area;
-  const region = bounds ?? editable;
+  const region = bounds ?? placement?.area ?? editable;
+  function moveStart(id: number) {
+    setSaved(false);
+    setError("");
+    choose("highlights");
+    select(id);
+    over(undefined);
+  }
+  function place(id: number, next: Area, expected: number) {
+    setBounds(undefined);
+    const original = file.notes?.find((n) => n.revision === id)?.area;
+    setSaved(false);
+    if (expected !== revision || !original) {
+      setError(
+        "The review changed. Check the latest position before editing again.",
+      );
+      return;
+    }
+    stage(
+      changed(original, next)
+        ? { id, area: next, revision: expected }
+        : undefined,
+    );
+  }
+  function cancelPlacement() {
+    stage(undefined);
+    setBounds(undefined);
+    setError("");
+    setSaved(false);
+  }
+  function savePlacement() {
+    if (placement) void save("resizeHighlight", placement.id, placement);
+    else if (area && mode === "comment") void save("highlight");
+  }
   const decisionEvent = file.activity?.find(
     (e) =>
       e.action === "approve" || e.action === "decline" || e.action === "clear",
@@ -195,15 +252,21 @@ export function FileDesk({
   const start = useRef<{ x: number; y: number; pointer: number } | null>(null),
     base = useRef(revision);
   const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (placement && !root.current?.contains(document.activeElement))
+      root.current?.focus({ preventScroll: true });
+  }, [placement]);
   const notes = file.notes ?? [],
     active = hover ?? focus,
     decision = file.decision?.action;
   const highlightCount = notes.filter((n) => n.area).length;
   const commentCount = notes.length - highlightCount;
   const lastMark = notes.find((n) => n.revision === recent && n.area);
-  const dirty = !!message.trim() || !!area;
+  const dirty = !!message.trim() || !!area || !!placement;
   const reduced = () => motion() === "instant";
   function reset() {
+    stage(undefined);
+    setSaved(false);
     setMode("open");
     setError("");
     setArea(undefined);
@@ -213,20 +276,15 @@ export function FileDesk({
     start.current = null;
   }
   function discard(exit = false) {
-    if (
-      busy ||
-      ((exit ? dirty : message.trim()) &&
-        !window.confirm("Discard your unsaved changes?"))
-    )
-      return;
+    if (busy) return;
     if (exit) setOpen(false);
     else reset();
   }
   function compose(next: "comment" | "decline") {
-    showHistory(false);
     if (next === "comment") choose("comments");
     base.current = revision;
     setError("");
+    setSaved(false);
     setMode(next);
     select(undefined);
   }
@@ -244,7 +302,6 @@ export function FileDesk({
       setPicking(false);
       setRecent(undefined);
     } else {
-      showHistory(false);
       choose("highlights");
       setHighlighting(true);
       setPicking(mode === "comment" && !area);
@@ -256,7 +313,6 @@ export function FileDesk({
     setError("");
     if (!message.trim()) {
       reset();
-      showHistory(false);
       if (highlighting) root.current?.focus({ preventScroll: true });
     } else textarea.current?.focus();
   }
@@ -273,7 +329,9 @@ export function FileDesk({
       action === "resolve" ||
       action === "reopenNote" ||
       action === "resizeHighlight";
-    if (changeMark && (mode !== "open" || dirty || !noteRevision)) return;
+    if (placement && action !== "resizeHighlight") return;
+    if (changeMark && (mode !== "open" || (!resize && dirty) || !noteRevision))
+      return;
     const direct = action === "clear" || action === "approve" || changeMark;
     const expected = resize?.revision ?? (direct ? revision : base.current);
     if (!direct && !message.trim() && !(action === "highlight" && area)) return;
@@ -299,7 +357,8 @@ export function FileDesk({
         expected,
       );
       reset();
-      showHistory(false);
+      if (action === "resizeHighlight" || action === "highlight")
+        setSaved(true);
       if (highlighting) root.current?.focus({ preventScroll: true });
       if (action === "comment" || action === "highlight") {
         choose(action === "highlight" ? "highlights" : "comments");
@@ -390,19 +449,20 @@ export function FileDesk({
       box.scrollTo({ top, left, behavior: instant ? "instant" : motion() });
   }
   useEffect(() => {
-    if (!ready || focus === undefined || history) return;
+    if (!ready || focus === undefined || placement) return;
     reveal(focus, "mark", focus === initialNote);
     reveal(focus, "note", focus === initialNote);
-  }, [ready, focus, initialNote, notes.length, history, group]);
+  }, [ready, focus, initialNote, notes.length, group]);
   const [origin, from] = useState<"note" | "mark">("note");
   useEffect(() => {
-    if (hover === undefined || (drawing && origin === "mark")) return;
+    if (placement || hover === undefined || (drawing && origin === "mark"))
+      return;
     const timer = setTimeout(
       () => reveal(hover, origin === "note" ? "mark" : "note"),
       reduced() ? 0 : 135,
     );
     return () => clearTimeout(timer);
-  }, [hover, origin, drawing]);
+  }, [hover, origin, drawing, placement]);
   function pair(id: number, side: "mark" | "note") {
     const enter = () => {
       if (!drawing || side === "note") {
@@ -421,7 +481,7 @@ export function FileDesk({
       onFocus: enter,
       onBlur: leave,
       onClick: () => {
-        showHistory(false);
+        if (placement && id !== placement.id) return;
         if (side === "mark") choose("highlights");
         select(id);
         reveal(id, side === "note" ? "mark" : "note");
@@ -450,7 +510,23 @@ export function FileDesk({
         data-drawing={drawing}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.defaultPrevented || busy) return;
-          if (e.key === "Escape" && highlighting) {
+          if (e.key === "Escape" && (placement || form)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (placement) cancelPlacement();
+            else reset();
+          } else if (
+            e.key === "Enter" &&
+            !e.shiftKey &&
+            !e.altKey &&
+            (placement || (form && privateNote && area)) &&
+            (e.target === root.current ||
+              (e.target instanceof HTMLElement &&
+                e.target.closest(".ar-resize [data-grip], .ar-mark, .ar-move")))
+          ) {
+            e.preventDefault();
+            if (!e.repeat) savePlacement();
+          } else if (e.key === "Escape" && highlighting) {
             e.preventDefault();
             e.stopPropagation();
             highlight();
@@ -492,8 +568,11 @@ export function FileDesk({
                                 className="ar-mark-wrap"
                                 key={note.revision}
                                 style={style(
-                                  bounds && !form && focus === note.revision
-                                    ? bounds
+                                  !form &&
+                                    focus === note.revision &&
+                                    region &&
+                                    !note.resolved
+                                    ? region
                                     : note.area,
                                 )}
                                 data-selected={focus === note.revision}
@@ -510,9 +589,42 @@ export function FileDesk({
                                       !note.resolved
                                     )
                                   }
-                                  disabled={form}
+                                  disabled={
+                                    form ||
+                                    busy ||
+                                    (!!placement &&
+                                      placement.id !== note.revision)
+                                  }
                                   data-mark={note.revision}
                                   {...pair(note.revision, "mark")}
+                                  data-movable={
+                                    !!write && !note.resolved && !form
+                                  }
+                                  {...(write &&
+                                  !note.resolved &&
+                                  !form &&
+                                  ready &&
+                                  !busy
+                                    ? moveRegion(
+                                        {
+                                          area:
+                                            placement?.id === note.revision
+                                              ? placement.area
+                                              : note.area,
+                                          revision:
+                                            placement?.revision ?? revision,
+                                          preview: setBounds,
+                                          commit: (next, expected) =>
+                                            place(
+                                              note.revision,
+                                              next,
+                                              expected,
+                                            ),
+                                        },
+                                        "move",
+                                        () => moveStart(note.revision),
+                                      )
+                                    : {})}
                                   aria-label={
                                     "Show highlight " +
                                     (notes.length - i) +
@@ -545,7 +657,7 @@ export function FileDesk({
                                     {!note.resolved && (
                                       <button
                                         type="button"
-                                        title="Resize highlight"
+                                        title="Move or resize highlight"
                                         aria-label={
                                           "Resize highlight " +
                                           (notes.length - i)
@@ -553,7 +665,6 @@ export function FileDesk({
                                         disabled={busy || !ready}
                                         onClick={() => {
                                           choose("highlights");
-                                          showHistory(false);
                                           select(note.revision);
                                           over(undefined);
                                         }}
@@ -597,7 +708,12 @@ export function FileDesk({
                             <HighlightBox
                               key={area ? "draft" : focus}
                               area={region}
-                              revision={revision}
+                              revision={placement?.revision ?? revision}
+                              draft={!!area}
+                              save={
+                                placement || area ? savePlacement : undefined
+                              }
+                              cancel={area ? () => discard() : cancelPlacement}
                               preview={setBounds}
                               commit={(next, expected) => {
                                 if (area) {
@@ -607,12 +723,7 @@ export function FileDesk({
                                     preventScroll: true,
                                   });
                                 } else if (current) {
-                                  setBounds(next);
-                                  void save(
-                                    "resizeHighlight",
-                                    current.revision,
-                                    { area: next, revision: expected },
-                                  );
+                                  place(current.revision, next, expected);
                                 }
                               }}
                             />
@@ -631,8 +742,8 @@ export function FileDesk({
                               e.preventDefault();
                               e.currentTarget.setPointerCapture(e.pointerId);
                               setError("");
+                              setSaved(false);
                               if (mode === "open") base.current = revision;
-                              showHistory(false);
                               setBounds(undefined);
                               select(undefined);
                               over(undefined);
@@ -663,59 +774,86 @@ export function FileDesk({
             className="ar-sidebar"
           >
             <section className="ar-controls">
-              <div className="ar-line">
-                <div className="ar-tools">
-                  {write && (
-                    <Button
-                      size="sm"
-                      variant={highlighting ? "primary" : "secondary"}
-                      aria-pressed={highlighting}
-                      disabled={!ready || busy || mode === "decline"}
-                      onClick={highlight}
-                      leading={
-                        <Icon
-                          name={highlighting ? "check" : "Pencil"}
-                          size={15}
-                        />
-                      }
-                    >
-                      {highlighting ? "Stop highlighting" : "Highlight"}
-                    </Button>
-                  )}
-                  {write && drawing && lastMark && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={busy || !ready}
-                      aria-label="Undo last highlight"
-                      onClick={() =>
-                        save("deleteAnnotation", lastMark.revision)
-                      }
-                    >
-                      Undo
-                    </Button>
-                  )}
-                  {write && !drawing && mode === "open" && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={!ready || busy}
-                      leading={<Icon name="chat" size={16} />}
-                      onClick={() => compose("comment")}
-                    >
-                      Comment
-                    </Button>
-                  )}
+              {placement ? (
+                <div className="ar-line">
+                  <Button
+                    size="sm"
+                    disabled={busy || !ready}
+                    onClick={savePlacement}
+                    leading={<Icon name="check" size={15} />}
+                  >
+                    {busy ? "Saving…" : "Save placement"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={cancelPlacement}
+                  >
+                    Cancel
+                  </Button>
                 </div>
-                <Downloads
-                  file={file}
-                  busy={downloading || busy}
-                  download={download}
-                />
-              </div>
-              {drawing && (
+              ) : (
+                <div className="ar-line">
+                  <div className="ar-tools">
+                    {write && (
+                      <Button
+                        size="sm"
+                        variant={highlighting ? "primary" : "secondary"}
+                        aria-pressed={highlighting}
+                        disabled={!ready || busy || mode === "decline"}
+                        onClick={highlight}
+                        leading={
+                          <Icon
+                            name={highlighting ? "check" : "Pencil"}
+                            size={15}
+                          />
+                        }
+                      >
+                        {highlighting ? "Stop highlighting" : "Highlight"}
+                      </Button>
+                    )}
+                    {write && drawing && lastMark && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy || !ready}
+                        aria-label="Undo last highlight"
+                        onClick={() =>
+                          save("deleteAnnotation", lastMark.revision)
+                        }
+                      >
+                        Undo
+                      </Button>
+                    )}
+                    {write && !drawing && mode === "open" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!ready || busy}
+                        leading={<Icon name="chat" size={16} />}
+                        onClick={() => compose("comment")}
+                      >
+                        Comment
+                      </Button>
+                    )}
+                  </div>
+                  <Downloads
+                    file={file}
+                    busy={downloading || busy || dirty}
+                    download={download}
+                  />
+                </div>
+              )}
+              {saved && !form && (
+                <p className="ar-saved" role="status">
+                  <Icon name="check" size={15} />
+                  Highlight saved
+                </p>
+              )}
+              {drawing && !saved && (
                 <p role="status" className="ar-draw-tip">
-                  Drag to highlight. Use the handles to resize.
+                  Drag to highlight. Press Enter to save.
                 </p>
               )}
               {form && write && (
@@ -740,12 +878,15 @@ export function FileDesk({
                       onChange={(e) => text(e.target.value)}
                       onKeyDown={(e) => {
                         if (
-                          (e.metaKey || e.ctrlKey) &&
+                          (e.metaKey || e.ctrlKey || (privateNote && area)) &&
+                          !e.altKey &&
+                          !e.shiftKey &&
                           e.key === "Enter" &&
                           !e.nativeEvent.isComposing
                         ) {
                           e.preventDefault();
-                          void save(privateNote && area ? "highlight" : mode);
+                          if (!e.repeat)
+                            void save(privateNote && area ? "highlight" : mode);
                         }
                       }}
                     />
@@ -796,7 +937,7 @@ export function FileDesk({
                   </div>
                 </div>
               )}
-              {!drawing && !form && write && (
+              {!placement && !drawing && !form && write && (
                 <div
                   className="ar-review-actions"
                   key={decision ?? "pending"}
@@ -873,186 +1014,172 @@ export function FileDesk({
               {downloadStatus && <p role="status">{downloadStatus}</p>}
               {error && <p role="alert">{error}</p>}
             </section>
-            <div
-              className="ar-notes-heading"
-              role="group"
-              aria-label="Document annotations"
-            >
-              <button
-                type="button"
-                aria-pressed={!history && group === "comments"}
-                aria-label="Comments"
-                onClick={() => {
-                  choose("comments");
-                  showHistory(false);
-                }}
-              >
-                Comments <span>{commentCount}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={!history && group === "highlights"}
-                aria-label="Highlights"
-                onClick={() => {
-                  choose("highlights");
-                  showHistory(false);
-                }}
-              >
-                Highlights <span>{highlightCount}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={history}
-                onClick={() => showHistory(true)}
-              >
-                History
-              </button>
-            </div>
-            {history ? (
-              <DocumentHistory
-                file={file}
-                show={(id) => {
-                  choose(
-                    notes.find((n) => n.revision === id)?.area
-                      ? "highlights"
-                      : "comments",
-                  );
-                  showHistory(false);
-                  select(id);
-                  over(undefined);
-                }}
-              />
-            ) : (
-              <section
-                className="ar-notes"
-                aria-label={group === "highlights" ? "Highlights" : "Comments"}
-              >
-                {!(group === "highlights" ? highlightCount : commentCount) && (
-                  <p>No {group} yet.</p>
-                )}
-                {notes.map((note, i) => {
-                  if (!!note.area !== (group === "highlights")) return null;
-                  const id = note.revision,
-                    number = notes.length - i;
-                  return (
-                    <article key={id} data-note={id} {...pair(id, "note")}>
-                      <div className="ar-note-head">
-                        {note.area ? (
-                          <span className="ar-pin" aria-hidden>
-                            {number}
-                          </span>
-                        ) : (
-                          <Icon name="chat" size={15} />
-                        )}
-                        <b>{note.reviewer}</b>
-                        <ReviewTime
-                          by={note.reviewer}
-                          at={note.at}
-                          action={
-                            note.area || note.highlightRemoved
-                              ? "Highlighted"
-                              : "Commented"
-                          }
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        className="ar-note-body"
-                        aria-label={
-                          (note.area
-                            ? "Go to highlight " + number + ". "
-                            : "") + (note.message || "Page " + note.area?.page)
-                        }
-                        aria-pressed={focus === id}
-                      >
-                        {note.message || "Page " + note.area?.page}
-                      </button>
-                      {note.area && (
-                        <div
-                          className="ar-actor"
-                          data-resolved={!!note.resolved}
-                        >
-                          <span>
-                            {note.resolved
-                              ? "Resolved by " + note.resolved.by
-                              : "Open highlight"}
-                          </span>
-                          {note.resolved && (
-                            <ReviewTime
-                              by={note.resolved.by}
-                              at={note.resolved.at}
-                              action="Resolved"
-                            />
-                          )}
-                        </div>
-                      )}
-                      {note.highlightRemoved && <p>Highlight removed</p>}
-                      {write && (
-                        <div className="ar-note-actions">
-                          {note.area && (
-                            <button
-                              type="button"
-                              className="ar-highlight-action"
-                              aria-label={
-                                (note.resolved
-                                  ? "Reopen highlight "
-                                  : "Resolve highlight ") + number
-                              }
-                              disabled={
-                                busy || !ready || mode !== "open" || dirty
-                              }
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void save(
-                                  note.resolved ? "reopenNote" : "resolve",
-                                  id,
-                                );
-                              }}
-                            >
-                              {note.resolved ? "Reopen" : "Resolve"}
-                            </button>
-                          )}
-
-                          {note.highlightRemoved && (
-                            <button
-                              type="button"
-                              className="ar-highlight-action"
-                              disabled={
-                                busy || !ready || mode !== "open" || dirty
-                              }
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void save("restoreHighlight", id);
-                              }}
-                            >
-                              Restore highlight
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="ar-highlight-action ar-delete"
-                            aria-label={
-                              "Delete " +
-                              (note.area ? "highlight " : "comment ") +
-                              number
-                            }
-                            disabled={
-                              busy || !ready || mode !== "open" || dirty
-                            }
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void save("deleteAnnotation", id);
-                            }}
+            <div className="ar-annotation-tabs">
+              <Tabs
+                value={group}
+                ariaLabel="Document annotations"
+                onValueChange={(v) =>
+                  choose(v === "comments" ? "comments" : "highlights")
+                }
+                items={["comments", "highlights"].map((view) => ({
+                  value: view,
+                  label: (
+                    <>
+                      {view === "comments" ? "Comments" : "Highlights"}{" "}
+                      <span className="ar-tab-count">
+                        {view === "comments" ? commentCount : highlightCount}
+                      </span>
+                    </>
+                  ),
+                  content: (
+                    <section
+                      className="ar-notes"
+                      aria-label={
+                        view === "highlights" ? "Highlights" : "Comments"
+                      }
+                    >
+                      {!(view === "highlights"
+                        ? highlightCount
+                        : commentCount) && <p>No {view} yet.</p>}
+                      {notes.map((note, i) => {
+                        if (!!note.area !== (view === "highlights"))
+                          return null;
+                        const id = note.revision,
+                          number = notes.length - i;
+                        return (
+                          <article
+                            key={id}
+                            data-note={id}
+                            {...pair(id, "note")}
                           >
-                            Delete
-                          </button>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </section>
-            )}
+                            <div className="ar-note-head">
+                              {note.area ? (
+                                <span className="ar-pin" aria-hidden>
+                                  {number}
+                                </span>
+                              ) : (
+                                <Icon name="chat" size={15} />
+                              )}
+                              <b>{note.reviewer}</b>
+                              <ReviewTime
+                                by={note.reviewer}
+                                at={note.at}
+                                action={
+                                  note.area || note.highlightRemoved
+                                    ? "Highlighted"
+                                    : "Commented"
+                                }
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              className={
+                                note.message
+                                  ? "ar-note-body"
+                                  : "ar-note-body ar-empty-mark"
+                              }
+                              aria-label={
+                                note.area
+                                  ? "Go to highlight " +
+                                    number +
+                                    (note.message ? ". " + note.message : "")
+                                  : note.message
+                              }
+                              aria-pressed={focus === id}
+                            >
+                              {note.message}
+                            </button>
+                            {note.area && (
+                              <div
+                                className="ar-actor"
+                                data-resolved={!!note.resolved}
+                              >
+                                <span>
+                                  {note.resolved
+                                    ? "Resolved by " + note.resolved.by
+                                    : "Open highlight"}
+                                </span>
+                                {note.resolved && (
+                                  <ReviewTime
+                                    by={note.resolved.by}
+                                    at={note.resolved.at}
+                                    action="Resolved"
+                                  />
+                                )}
+                              </div>
+                            )}
+                            {note.highlightRemoved && <p>Highlight removed</p>}
+                            {write && (
+                              <div className="ar-note-actions">
+                                {note.area && (
+                                  <button
+                                    type="button"
+                                    className="ar-highlight-action"
+                                    aria-label={
+                                      (note.resolved
+                                        ? "Reopen highlight "
+                                        : "Resolve highlight ") + number
+                                    }
+                                    disabled={
+                                      busy || !ready || mode !== "open" || dirty
+                                    }
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void save(
+                                        note.resolved
+                                          ? "reopenNote"
+                                          : "resolve",
+                                        id,
+                                      );
+                                    }}
+                                  >
+                                    {note.resolved ? "Reopen" : "Resolve"}
+                                  </button>
+                                )}
+
+                                {note.highlightRemoved && (
+                                  <button
+                                    type="button"
+                                    className="ar-highlight-action"
+                                    disabled={
+                                      busy || !ready || mode !== "open" || dirty
+                                    }
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void save("restoreHighlight", id);
+                                    }}
+                                  >
+                                    Restore highlight
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="ar-highlight-action ar-delete"
+                                  aria-label={
+                                    "Delete " +
+                                    (note.area ? "highlight " : "comment ") +
+                                    number
+                                  }
+                                  disabled={
+                                    busy || !ready || mode !== "open" || dirty
+                                  }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void save("deleteAnnotation", id);
+                                  }}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </section>
+                  ),
+                }))}
+              />
+            </div>
           </div>
         )}
       </div>
